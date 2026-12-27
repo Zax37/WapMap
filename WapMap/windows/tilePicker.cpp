@@ -347,18 +347,21 @@ void winTilePicker::Draw(int piCode) {
 
 void winTilePicker::RenderSingleTile(int i, int x, int y, int d, DWORD borderColor, bool drawInfo, bool byTileID) {
     auto *es = GV->editState;
-    auto *ad = es->MDI->GetActiveDoc();
     if (i == EWW_TILE_ERASE) {
         int iconD = 32;
         GV->sprIcons[Icon_Erase]->Render(x + d/2 - iconD/2, y + d/2 - iconD/2);
     } else if (i == EWW_TILE_FILL) {
-        int qColor = es->hDataCtrl->GetPalette()->GetColor(es->GetActivePlane()->GetFillColor());
+        auto* plane = es->GetActivePlane();
+        if (!plane) return;
+        int qColor = es->hDataCtrl->GetPalette()->GetColor(plane->GetFillColor());
         SHR::SetQuad(&q, qColor, x, y, x + d, y + d);
         hge->Gfx_RenderQuad(&q); 
     } else if (i == EWW_TILE_NONE) {
         GV->gcnParts.sprIconError->RenderStretch(x, y, x + d, y + d);
     } else if (i >= 0) {
-        cTileImageSet *set = es->hTileset->GetSet(es->GetActivePlane()->GetImageSet(0));
+        auto* plane = es->GetActivePlane();
+        if (!plane) return;
+        cTileImageSet *set = es->hTileset->GetSet(plane->GetImageSet(0));
         if (!set) return;
         cTile *tile = byTileID ? set->GetTile(i) : set->GetTileByIterator(i);
         if (!tile) {
@@ -372,13 +375,13 @@ void winTilePicker::RenderSingleTile(int i, int x, int y, int d, DWORD borderCol
             spr->SetFlip(0, 0);
             spr->SetHotSpot(0, 0);
             spr->SetColor(0xFFFFFFFF);
-            int tileW = GV->editState->GetActivePlane()->GetTileWidth(),
-                tileH = GV->editState->GetActivePlane()->GetTileHeight(),
-                maxTileW =  GV->editState->hTileset->GetMaxTileWidth(),
-                maxTileH = GV->editState->hTileset->GetMaxTileHeight();
+            int tileW = plane->GetTileWidth(),
+                tileH = plane->GetTileHeight(),
+                maxTileW =  es->hTileset->GetMaxTileWidth(),
+                maxTileH = es->hTileset->GetMaxTileHeight();
             spr->RenderStretch(x, y, x + (d*maxTileW/tileW), y + (d*maxTileH/tileH));
             if (tile && drawInfo) {
-                if (cbShowProperties->isSelected() && es->GetActivePlane()->GetFlag(WWD::PLANE_FLAGS::Flag_p_MainPlane)) {
+                if (cbShowProperties->isSelected() && plane->GetFlag(WWD::PLANE_FLAGS::Flag_p_MainPlane)) {
                     float scaleX = (float)d / tileW,
                         scaleY = (float)d / tileH;
                     es->DrawTileAttributes(tile->GetID(), x, y, scaleX, scaleY);
@@ -406,7 +409,6 @@ void winTilePicker::RenderSingleTile(int i, int x, int y, int d, DWORD borderCol
 void winTilePicker::Rebuild(bool forceSliderRefresh) {
     auto *es = GV->editState;
     int at = es->iActiveTool,
-        tp = es->MDI->GetActiveDoc()->iTilePicked[es->MDI->GetActiveDoc()->iTileSlot],
         bp = es->MDI->GetActiveDoc()->iBrushPicked,
         dm = es->iTileDrawMode;
     bool isBrush = at == EWW_TOOL_BRUSH,
@@ -467,15 +469,17 @@ void winTilePicker::Rebuild(bool forceSliderRefresh) {
 }
 
 void winTilePicker::RefreshSlider(bool forceSliderRefresh) {
-    auto *es = GV->editState;
-    cTileImageSet *set = es->hTileset->GetSet(es->GetActivePlane()->GetImageSet(0));
     int scale = 0;
-    if (!set)
-        scale = 0;
-    else if (es->iActiveTool == EWW_TOOL_BRUSH)
-        scale = set->GetBrushesCount() * (iTileDim + 4) - sliPicker->getHeight();
-    else
-        scale = int((set->GetTilesCount() + 2) / 4 + 1) * (iTileDim + 4) - sliPicker->getHeight() + 10;
+    auto *es = GV->editState;
+    auto* plane = es->GetActivePlane();
+    if (plane) {
+        cTileImageSet *set = es->hTileset->GetSet(plane->GetImageSet(0));
+        
+        if (set && es->iActiveTool == EWW_TOOL_BRUSH)
+            scale = set->GetBrushesCount() * (iTileDim + 4) - sliPicker->getHeight();
+        else if (set)
+            scale = int((set->GetTilesCount() + 2) / 4 + 1) * (iTileDim + 4) - sliPicker->getHeight() + 10;
+    }
 
     sliPicker->setEnabled(scale > 0);
     if (scale > 0)
@@ -490,8 +494,10 @@ void winTilePicker::RefreshSlider(bool forceSliderRefresh) {
 
 void winTilePicker::HandleBrushSwitch(int itOld, int itNew) {
     int off = 0;
-    auto *plane = GV->editState->hParser->GetPlane(GV->editState->MDI->GetActiveDoc()->iSelectedPlane);
-    cTileImageSet *set = GV->editState->hTileset->GetSet(plane->GetImageSet(0));
+    auto *es = GV->editState;
+    auto *plane = es->hParser->GetPlane(es->MDI->GetActiveDoc()->iSelectedPlane);
+    if (!plane) return;
+    cTileImageSet *set = es->hTileset->GetSet(plane->GetImageSet(0));
     if (!set) return;
     if (itOld >= 0 && itOld < set->GetBrushesCount()) {
         auto *br = set->GetBrushByIterator(itOld);
@@ -517,18 +523,19 @@ void winTilePicker::HandleBrushSwitch(int itOld, int itNew) {
 
 void winTilePicker::CloseBrush() {
     auto *es = GV->editState;
-    if (!es->MDI->GetActiveDoc())
-        return;
-    int brushPicked = es->MDI->GetActiveDoc()->iBrushPicked;
-    if (brushPicked >= 0) {
-        auto set = es->hTileset->GetSet(es->GetActivePlane()->GetImageSet(0));
-        if (!set || set->GetBrushesCount() == 0 || brushPicked >= set->GetBrushesCount()) {
-            es->MDI->GetActiveDoc()->iBrushPicked = EWW_TILE_NONE;
+    auto *ad = es->MDI->GetActiveDoc();
+    if (!ad) return;
+    if (ad->iBrushPicked >= 0) {
+        auto *plane = es->GetActivePlane();
+        if (!plane) return;
+        auto set = es->hTileset->GetSet(plane->GetImageSet(0));
+        if (!set || set->GetBrushesCount() == 0 || ad->iBrushPicked >= set->GetBrushesCount()) {
+            ad->iBrushPicked = EWW_TILE_NONE;
             return;
         }
-        auto *br = set->GetBrushByIterator(brushPicked);
+        auto *br = set->GetBrushByIterator(ad->iBrushPicked);
         if (br && br->HasSettings())
             br->RemoveSettingsFromContainer(&myWin);
-        es->MDI->GetActiveDoc()->iBrushPicked = EWW_TILE_NONE;
+        ad->iBrushPicked = EWW_TILE_NONE;
     }
 }
