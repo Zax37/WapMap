@@ -523,6 +523,12 @@ void cMDI::SaveCurrent() {
     }
 }
 
+void cMDI::ReloadActiveDoc() {
+    m_iContextMenuFocusedDoc = m_iActiveDoc;
+    bReloadingMap = true;
+    GV->StateMgr->Push(new State::LoadMap(GetActiveDoc()->hParser->GetFilePath()));
+}
+
 void cMDI::UpdateMaxTabSize() {
     cTabMDI::MaxTabWidth = m_vhDoc.empty() ? hge->System_GetState(HGE_SCREENWIDTH) : (hge->System_GetState(HGE_SCREENWIDTH) - 16 - m_iAddTabButtonOffset * 2) / m_vhDoc.size();
 }

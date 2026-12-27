@@ -190,6 +190,8 @@ public:
 
     void UnlockMapReload() { bReloadingMap = 0; };
 
+    void ReloadActiveDoc();
+
     void UpdateMaxTabSize();
 
     void BackToLastActive() { SetActiveDocIt(m_iLastActiveDoc); }

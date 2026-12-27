@@ -22,7 +22,7 @@ static const char* const usedLibsCreditLines[] {
 };
 
 winAbout::winAbout() : cWindow(GETL(Lang_About)) {
-    int h = GV->sprLogoBig->GetHeight() + 105 + 22 * 4;
+    int h = GV->sprLogoBig->GetHeight() + 105 + 22 * 5;
     for (auto line : usedLibsCreditLines) {
         h += GV->fntMyriad16->GetStringBlockHeight(usedLibsCreditsBlockWidth, line) + usedLibsCreditsBlockLineSpacing;
     }
@@ -53,6 +53,9 @@ void winAbout::Draw(int piCode) {
 
     GV->fntMyriad16->printf(dx, dy, HGETEXT_LEFT, "%s kijanek6 & Zax37.",
                             0, GETL2S("WinAuthors", "Func_1"));
+    dy += 22;
+    GV->fntMyriad16->printf(dx, dy, HGETEXT_LEFT, "%s TSXD.",
+                            0, GETL2S("WinAuthors", "AdditionalProgramming"));
     dy += 22;
     GV->fntMyriad16->printf(dx, dy, HGETEXT_LEFT, "%s Tomalla.",
                             0, GETL2S("WinAuthors", "Func_2"));

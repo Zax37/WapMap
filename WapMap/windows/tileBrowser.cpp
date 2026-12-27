@@ -5,6 +5,7 @@
 #include "../states/imageImport.h"
 #include "../databanks/tiles.h"
 #include "../states/dialog.h"
+#include <algorithm>
 
 #define TILES_GROUP_SPACE 32
 #define WIN_TILE_BROWSER_WIDTH 850
@@ -544,6 +545,10 @@ void winTileBrowser::RenameTileSet(cTileImageSet* ts) {
         State::MessageBox(GETL(Lang_Error), GETL2SV("Win_TileBrowser", L"RenameErrorEmpty"), ST_DIALOG_ICON_ERROR);
         return;
     }
+    // tile sets are always registered with uppercase names
+    std::transform(newName.begin(), newName.end(), newName.begin(), ::toupper);
+    if (newName == initName)
+        return;
     cBankTile *hTileset = GV->editState->hTileset;
     for (int i = 0; i < hTileset->GetSetsCount(); i++) {
         const char *name = hTileset->GetSet(i)->GetName();
@@ -578,6 +583,9 @@ void winTileBrowser::RenameTileSet(cTileImageSet* ts) {
     GV->editState->MarkUnsaved();
     GV->editState->MDI->SaveCurrent();
     GV->Console->Printf("Changed the name of tile set %s to %s.", initName.c_str(), newName.c_str());
+    // mount points and tile file paths still refer to the old directory
+    if (GV->editState->MDI->GetActiveDoc()->bSaved)
+        GV->editState->MDI->ReloadActiveDoc();
 }
 
 void winTileBrowser::ChangeTileID(cTileImageSet* ts) {

@@ -2308,6 +2308,10 @@ void State::EditingWW::GainFocus(const ReturnCode& code, bool bFlipped) {
         case ReturnCodeType::LoadMap:
             if (code.value != 0) {
                 DocumentData *dd = (DocumentData *) code.value;
+                // must run while hParser & co. still point to the previous document
+                if (MDI->GetActiveDoc() != NULL) {
+                    PrepareForDocumentSwitch();
+                }
                 hParser = dd->hParser;
                 SprBank = dd->hSprBank;
                 hTileset = dd->hTilesBank;
@@ -2317,9 +2321,6 @@ void State::EditingWW::GainFocus(const ReturnCode& code, bool bFlipped) {
                 hCustomLogics = dd->hCustomLogicBank;
                 hPalettesBank = dd->hPalettesBank;
                 //delete md;
-                if (MDI->GetActiveDoc() != NULL) {
-                    PrepareForDocumentSwitch();
-                }
                 hAppMenu->SyncDocumentOpened();
                 MDI->SetActiveDoc(MDI->AddDocument(dd));
                 SynchronizeWithParser();
@@ -3215,6 +3216,11 @@ void State::EditingWW::DocumentSwitched() {
     tfmsSaveAs->setText(pathtemp, true);
 
     hInvCtrl->MapSwitch();
+    // object mode is only valid on the main plane
+    if (iMode == EWW_MODE_OBJECT && !(GetActivePlane()->GetFlags() & WWD::Flag_p_MainPlane)) {
+        SetTool(EWW_TOOL_NONE);
+        SetMode(EWW_MODE_TILE);
+    }
     hAppMenu->SyncDocumentSwitched();
     hNativeController->SyncDocumentSwitched(hParser);
 

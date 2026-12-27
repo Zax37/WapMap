@@ -530,7 +530,8 @@ void State::EditingWW::AddTileToTileGhosting(int i, int x, int y, bool byID) {
     tg.x = tg.pl->ClampX(x);
     tg.y = tg.pl->ClampY(y);
     if (i >= 0 && !byID) {
-        auto *tile = hTileset->GetSet(GetActivePlane()->GetImageSet(0))->GetTileByIterator(i);
+        auto *set = hTileset->GetSet(GetActivePlane()->GetImageSet(0));
+        auto *tile = set ? set->GetTileByIterator(i) : NULL;
         tg.id = tile ? tile->GetID() : EWW_TILE_UNKNOWN;
     } else
         tg.id = i;
@@ -584,6 +585,14 @@ void State::EditingWW::FloodFill(int x, int y, int tile) {
 
     if (tile == base || tile == EWW_TILE_NONE) return;
 
+    int newTileID = 0;
+    if (tile != EWW_TILE_ERASE && tile != EWW_TILE_FILL) {
+        auto *set = hTileset->GetSet(GetActivePlane()->GetImageSet(0));
+        auto *newTile = set ? set->GetTileByIterator(tile) : NULL;
+        if (!newTile) return;
+        newTileID = newTile->GetID();
+    }
+
     int width = GetActivePlane()->GetPlaneWidth(),
         height = GetActivePlane()->GetPlaneHeight(),
         size = width * height,
@@ -607,8 +616,7 @@ void State::EditingWW::FloodFill(int x, int y, int tile) {
         fillTile = [&t]() { t->SetFilled(); };
     } else {
         // imgSet
-        int id = hTileset->GetSet(GetActivePlane()->GetImageSet(0))->GetTileByIterator(tile)->GetID();
-        fillTile = [&t, id]() { t->SetID(id); };
+        fillTile = [&t, newTileID]() { t->SetID(newTileID); };
     }
 
     struct Placement { int x; int it; };

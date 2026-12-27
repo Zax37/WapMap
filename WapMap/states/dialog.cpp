@@ -82,7 +82,7 @@ void State::Dialog::Init() {
     if (textField) {
         textField->setDimension(gcn::Rectangle(0, 0, width - (iIcon ? 90 : 15), 20));
         if (bNumerical)
-            textField->SetNumerical(1);
+            textField->SetNumerical(1, 0);
         if (iLength)
             textField->setMaxLength(iLength);
         win->add(textField, iIcon ? 72 : 5, messageHeight + 12);

@@ -491,6 +491,7 @@ void winTilePicker::RefreshSlider(bool forceSliderRefresh) {
 void winTilePicker::HandleBrushSwitch(int itOld, int itNew) {
     int off = 0;
     auto *plane = GV->editState->hParser->GetPlane(GV->editState->MDI->GetActiveDoc()->iSelectedPlane);
+    if (!plane) return;
     cTileImageSet *set = GV->editState->hTileset->GetSet(plane->GetImageSet(0));
     if (!set) return;
     if (itOld >= 0 && itOld < set->GetBrushesCount()) {
