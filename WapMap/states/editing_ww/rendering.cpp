@@ -635,7 +635,7 @@ int State::EditingWW::RenderPlane(WWD::Plane *plane, int pl) {
                         ++tgIterator;
 
                     if (tgIterator != vTileGhosting.end()) {
-                        if (tgIterator->id == EWW_TILE_PIPETTE) {
+                        if (tgIterator->id == EWW_TILE_HIGHLIGHT) {
                             if (plane == tgIterator->pl && x == tgIterator->x && y == tgIterator->y) {
                                 pickerHighlight = true;
                                 if (tile->IsInvisible()) {
@@ -650,12 +650,8 @@ int State::EditingWW::RenderPlane(WWD::Plane *plane, int pl) {
                             }
                         } else if (cy == tgIterator->y && cx == tgIterator->x && plane == tgIterator->pl) {
                             if (tgIterator->id >= 0 && tgIterator->id != tile->GetID()) {
-                                auto *tile = hTileset->GetSet(plane->GetImageSet(0))->GetTile(tgIterator->id);
-                                hgeSprite *spr;
-                                if (!tile)
-                                    spr = GV->sprUnknownTile;
-                                else
-                                    spr = tile->GetImage();
+                                auto *ctile = hTileset->GetSet(plane->GetImageSet(0))->GetTile(tgIterator->id);
+                                hgeSprite *spr = ctile ? ctile->GetImage() : GV->sprUnknownTile;
                                 spr->SetColor(SETA(col, 160));
                                 spr->SetHotSpot(0, 0);
                                 spr->RenderEx(posX, posY, 0, fZoom);
@@ -664,9 +660,18 @@ int State::EditingWW::RenderPlane(WWD::Plane *plane, int pl) {
                                 }
                                 ghosted = true;
                             } else if (tgIterator->id == EWW_TILE_ERASE && !tile->IsInvisible()) {
+                                hge->Gfx_RenderLine(posX, posY, posX + tw, posY, TILE_ERASER_PREVIEW_COLOR_DARK);
+                                hge->Gfx_RenderLine(posX, posY + th, posX + tw, posY + th, TILE_ERASER_PREVIEW_COLOR_DARK);
+                                hge->Gfx_RenderLine(posX, posY - 1, posX - 1, posY + th, TILE_ERASER_PREVIEW_COLOR_DARK);
+                                hge->Gfx_RenderLine(posX + tw, posY - 1, posX + tw, posY + th, TILE_ERASER_PREVIEW_COLOR_DARK);
+
+                                hge->Gfx_RenderLine(posX, posY + 1, posX + tw - 1, posY + 1, TILE_ERASER_PREVIEW_COLOR_BRIGHT);
+                                hge->Gfx_RenderLine(posX + 1, posY + th - 1, posX + tw - 1, posY + th - 1, TILE_ERASER_PREVIEW_COLOR_BRIGHT);
+                                hge->Gfx_RenderLine(posX + 1, posY + 1, posX + 1, posY + th - 1, TILE_ERASER_PREVIEW_COLOR_BRIGHT);
+                                hge->Gfx_RenderLine(posX + tw - 1, posY + 1, posX + tw - 1, posY + th - 1, TILE_ERASER_PREVIEW_COLOR_BRIGHT);
                                 ghosted = true;
                             } else if (tgIterator->id == EWW_TILE_FILL && !tile->IsFilled()) {
-                                SHR::SetQuad(&q, SETA(hDataCtrl->GetPalette()->GetColor(plane->GetFillColor()), GETA(col)),
+                                SHR::SetQuad(&q, SETA(hDataCtrl->GetPalette()->GetColor(plane->GetFillColor()), 160),
                                              posX, posY, ceil(posX + tw), ceil(posY + th));
                                 hge->Gfx_RenderQuad(&q);
                                 ghosted = true;
@@ -2858,6 +2863,7 @@ void State::EditingWW::DrawSelectFillColor() {
         if (hge->Input_KeyDown(HGEK_LBUTTON) && sely * 16 + selx != GetActivePlane()->GetFillColor()) {
             GetActivePlane()->SetFillColor(sely * 16 + selx);
             vPort->MarkToRedraw();
+            MarkUnsaved();
         }
     }
     for (int y = 0; y < 16; y++)
@@ -2949,7 +2955,7 @@ void State::EditingWW::ViewportOverlay() {
 }
 
 void State::EditingWW::RenderCloudTip(int x, int y, int w, int h, int ax, int ay) {
-    SHR::SetQuad(&q, GV->colBase & 0x7FFFFFFF, x, y, x + w, y + h);
+    SHR::SetQuad(&q, GV->colBase & 0xAFFFFFFF, x, y, x + w, y + h);
     hge->Gfx_RenderQuad(&q);
     hgeTriple tr;
     tr.tex = 0;
@@ -2986,13 +2992,21 @@ void State::EditingWW::RenderTileClipboardPreview() {
 
     cTileClipboardEntry *cbEntry = arTileClipboard[iCurTileCbE];
 
-    int tileW = 64, tileH = 64;
+    auto *ts = hTileset->GetSet(cbEntry->imageset);
+    int tileW = ts ? ts->GetTilesWidth() : 64,
+        tileH = ts ? ts->GetTilesHeight() : 64;
+    int sprTileW = hTileset->GetMaxTileWidth(),
+        sprTileH = hTileset->GetMaxTileHeight();
     if (tileW * cbEntry->width > 400 || tileW * cbEntry->height > 400) {
         int bigger = cbEntry->width > cbEntry->height ? cbEntry->width : cbEntry->height;
-        tileW = 400 / bigger;
-        tileH = 400 / bigger;
+        int d = 400 / bigger;
+        sprTileW = d * sprTileW / tileW;
+        sprTileH = d * sprTileH / tileH;
+        tileW = d;
+        tileH = d;
     }
-    int px = 24, py = hge->System_GetState(HGE_SCREENHEIGHT) - (tileH * cbEntry->height) - 100;
+    int px = 24,
+        py = hge->System_GetState(HGE_SCREENHEIGHT) - (tileH * cbEntry->height) - 100;
     RenderCloudTip(px - 14, py - 10, tileW * cbEntry->width + 28, tileH * cbEntry->height + 55, butMicroTileCB->getX() + 12,
                    butMicroTileCB->getY() - 3);
     for (int i = 0, y = 0; y < cbEntry->height; y++) {
@@ -3001,15 +3015,21 @@ void State::EditingWW::RenderTileClipboardPreview() {
             if (tile->IsInvisible() || tile->IsFilled())
                 continue;
             uint16_t id = tile->GetID();
-            cTile *tileImg = hTileset->GetTile(cbEntry->imageset, id);
+            int dx = px + tileW * x,
+                dy = py + tileH * y;
+            if (!ts) {
+                GV->sprUnknownTile->RenderStretch(dx, dy, dx + tileW, dy + tileH);
+                continue;
+            }
+            cTile *tileImg = ts->GetTile(id);
             if (!tileImg) {
-                GV->sprUnknownTile->RenderStretch(px + tileW * x, py + tileH * y, px + tileW * (x + 1), py + tileH * (y + 1));
+                GV->sprUnknownTile->RenderStretch(dx, dy, dx + tileW, dy + tileH);
             } else {
                 hgeSprite *spr = tileImg->GetImage();
                 spr->SetColor(0xFFFFFFFF);
                 spr->SetFlip(0, 0);
                 spr->SetHotSpot(0, 0);
-                spr->RenderStretch(px + tileW * x, py + tileH * y, px + tileW * (x + 1), py + tileH * (y + 1));
+                spr->RenderStretch(dx, dy, dx + sprTileW, dy + sprTileH);
             }
         }
     }
@@ -3237,162 +3257,4 @@ void State::EditingWW::DrawCrashRetrieve() {
     }
     if (szCrashRetrieveMore != NULL)
         GV->fntMyriad16->Render(dx, dy + 30 + 25 * c, HGETEXT_LEFT, szCrashRetrieveMore, 0);
-}
-
-void State::EditingWW::DrawTilePicker() {
-    float mx, my;
-    hge->Input_GetMousePos(&mx, &my);
-    bool hasMouse = conMain->getWidgetAt(mx, my) == winTilePicker;
-    int dx, dy;
-    winTilePicker->getAbsolutePosition(dx, dy);
-
-    hge->Gfx_RenderLine(dx, dy + 68, dx + winTilePicker->getWidth(), dy + 68, GV->colLineDark);
-    hge->Gfx_RenderLine(dx, dy + 69, dx + winTilePicker->getWidth(), dy + 69, GV->colLineBright);
-
-    hge->Gfx_RenderLine(dx, dy + iTilePickerOffUp + 13, dx + winTilePicker->getWidth(), dy + iTilePickerOffUp + 13,
-                        GV->colLineDark);
-    hge->Gfx_RenderLine(dx, dy + iTilePickerOffUp + 14, dx + winTilePicker->getWidth(), dy + iTilePickerOffUp + 14,
-                        GV->colLineBright);
-
-    hge->Gfx_RenderLine(dx, dy + winTilePicker->getHeight() - iTilePickerOffDown + 20,
-                        dx + winTilePicker->getWidth(), dy + winTilePicker->getHeight() - iTilePickerOffDown + 20,
-                        GV->colLineDark);
-    hge->Gfx_RenderLine(dx, dy + winTilePicker->getHeight() - iTilePickerOffDown + 21,
-                        dx + winTilePicker->getWidth(), dy + winTilePicker->getHeight() - iTilePickerOffDown + 21,
-                        GV->colLineBright);
-
-    cTileImageSet *set = hTileset->GetSet(GetActivePlane()->GetImageSet(0));
-    if (set) {
-        if (iActiveTool == EWW_TOOL_BRUSH && iTilePicked >= 0 && set->GetBrushByIterator(iTilePicked)->HasSettings()) {
-            hge->Gfx_RenderLine(dx, dy + winTilePicker->getHeight() - 40,
-                                dx + winTilePicker->getWidth(), dy + winTilePicker->getHeight() - 40,
-                                GV->colLineDark);
-            hge->Gfx_RenderLine(dx, dy + winTilePicker->getHeight() - 39,
-                                dx + winTilePicker->getWidth(), dy + winTilePicker->getHeight() - 39,
-                                GV->colLineBright);
-        }
-
-        int itpx = dx + 4, itpy = dy + iTilePickerOffUp + 16;
-        hge->Gfx_SetClipping(itpx, itpy, 230, slitpiPicker->getHeight());
-
-        if (mx > itpx && mx < itpx + 230 && my > itpy && my < itpy + slitpiPicker->getHeight() && slitpiPicker->isEnabled()) {
-            slitpiPicker->setValue(slitpiPicker->getValue() - 100 * hge->Input_GetMouseWheel());
-        }
-
-        int scroll = slitpiPicker->getValue();
-        if (iActiveTool == EWW_TOOL_BRUSH) {
-            int ioldsel = iTilePicked;
-            int loopst = scroll / 57, loopen = slitpiPicker->getHeight() / 57 + 2;
-            if (set->GetBrushesCount() == 0) {
-                GV->fntMyriad16->SetColor(0xFFe1e1e1);
-                GV->fntMyriad16->printf(itpx + 115, itpy + slitpiPicker->getHeight() / 2, HGETEXT_CENTER,
-                                        GETL(Lang_NoBrushes), 0);
-            }
-            for (int i = 0; i < set->GetBrushesCount() && i < (loopst + loopen); i++) {
-                int drx = itpx + 2 + 12, dry = itpy + 4 + i * 57 - scroll;
-                cBrush *brush = set->GetBrushByIterator(i);
-                hgeSprite *spr = NULL;
-                if (brush->GetIcon() == BRUSHICON_INVALID) {
-                    spr = GV->gcnParts.sprIconError;
-                } else {
-                    cTile *tile = set->GetTile(brush->GetIcon());
-                    if (tile == NULL) {
-                        spr = GV->sprSmiley;
-                    } else {
-                        spr = tile->GetImage();
-                        spr->SetColor(0xFFFFFFFF);
-                        spr->SetFlip(0, 0);
-                        spr->SetHotSpot(0, 0);
-                    }
-                }
-                spr->RenderStretch(drx, dry, drx + 48, dry + 48);
-                hge->Gfx_RenderLine(drx - 2, dry - 1, drx + 50, dry - 1, GV->colLineDark);
-                hge->Gfx_RenderLine(drx - 1, dry + 50, drx + 50, dry + 50, GV->colLineDark);
-                hge->Gfx_RenderLine(drx - 1, dry - 1, drx - 1, dry + 50, GV->colLineDark);
-                hge->Gfx_RenderLine(drx + 50, dry - 1, drx + 50, dry + 50, GV->colLineDark);
-                DWORD colBorder = GV->colLineBright;
-                if (hasMouse &&
-                    (mx > drx && my > dry && mx < drx + 48 && my < dry + 48 ||
-                     mx > drx + 55 && mx < drx + 55 + GV->fntMyriad16->GetStringWidth(brush->GetName()) &&
-                     my > dry + 14 && my < dry + 34)
-                    && my > itpy && my < itpy + slitpiPicker->getHeight()) {
-                    colBorder = TILE_HIGHLIGHT_COLOR;
-                    if (hge->Input_KeyDown(HGEK_LBUTTON))
-                        iTilePicked = i;
-                } else if (i == iTilePicked) {
-                    colBorder = TILE_PICK_COLOR;
-                }
-                hge->Gfx_RenderLine(drx - 1, dry, drx + 49, dry, colBorder);
-                hge->Gfx_RenderLine(drx, dry + 49, drx + 49, dry + 49, colBorder);
-                hge->Gfx_RenderLine(drx, dry, drx, dry + 49, colBorder);
-                hge->Gfx_RenderLine(drx + 49, dry, drx + 49, dry + 49, colBorder);
-
-                GV->fntMyriad16->SetColor(colBorder == GV->colLineBright ? 0xFFe1e1e1 : colBorder);
-                GV->fntMyriad16->Render(drx + 55, dry + 14, HGETEXT_LEFT, brush->GetName(), 0);
-            }
-            if (ioldsel != iTilePicked) {
-                HandleBrushSwitch(ioldsel, iTilePicked);
-            }
-        } else {
-            int loopst = scroll / 57 * 4, loopen = slitpiPicker->getHeight() / 57 * 4 + 8;
-            if (loopst < 0) loopst = 0;
-            for (int i = -3 + loopst; i < set->GetTilesCount() && i < (-2 + loopst + loopen); i++) {
-                int idx = (i + 3) % 4, idy = (i + 3) / 4;
-                int drx = itpx + 2 + idx * 57, dry = itpy + 4 + idy * 57 - scroll + 10;
-                if (i == -3) {
-                    GV->sprIcons[Icon_Pipette]->Render(drx + 8, dry + 8);
-                } else if (i == -2) {
-                    GV->sprIcons[Icon_Erase]->Render(drx + 8, dry + 8);
-                } else if (i == -1) {
-                    SHR::SetQuad(&q, hDataCtrl->GetPalette()->GetColor(GetActivePlane()->GetFillColor()), drx, dry,
-                                 drx + 48, dry + 48);
-                    hge->Gfx_RenderQuad(&q);
-                } else {
-                    cTile *tile = set->GetTileByIterator(i);
-                    tile->GetImage()->SetFlip(0, 0);
-                    tile->GetImage()->SetHotSpot(0, 0);
-                    tile->GetImage()->SetColor(0xFFFFFFFF);
-                    float scaleX = 48.f / GV->editState->GetActivePlane()->GetTileWidth(),
-                          scaleY = 48.f / GV->editState->GetActivePlane()->GetTileHeight();
-                    tile->GetImage()->RenderEx(drx, dry, 0, scaleX, scaleY);
-                    if (cbtpiShowProperties->isSelected()) {
-                        DrawTileAttributes(tile->GetID(), drx, dry, scaleX, scaleY);
-                    }
-                    if (cbtpiShowTileID->isSelected()) {
-                        GV->fntMyriad16->SetColor(0xFF000000);
-                        GV->fntMyriad16->printf(drx + 24 + 1, dry + 1 + 32, HGETEXT_CENTER, "%d", 0, tile->GetID());
-                        GV->fntMyriad16->SetColor(0xFFFFFFFF);
-                        GV->fntMyriad16->printf(drx + 24, dry + 32, HGETEXT_CENTER, "%d", 0, tile->GetID());
-                    }
-                }
-                hge->Gfx_RenderLine(drx - 2, dry - 1, drx + 50, dry - 1, GV->colLineDark);
-                hge->Gfx_RenderLine(drx - 1, dry + 50, drx + 50, dry + 50, GV->colLineDark);
-                hge->Gfx_RenderLine(drx - 1, dry - 1, drx - 1, dry + 50, GV->colLineDark);
-                hge->Gfx_RenderLine(drx + 50, dry - 1, drx + 50, dry + 50, GV->colLineDark);
-                DWORD colBorder = GV->colLineBright;
-                if (iTilePicked == EWW_TILE_PIPETTE && iPipetteTileHL != EWW_TILE_NONE)
-                    if (iPipetteTileHL == EWW_TILE_ERASE && i == -2) colBorder = TILE_HIGHLIGHT_COLOR;
-                    else if (iPipetteTileHL == EWW_TILE_FILL && i == -1) colBorder = TILE_HIGHLIGHT_COLOR;
-                    else if (iPipetteTileHL == i) colBorder = TILE_HIGHLIGHT_COLOR;
-                if (mx > drx && my > dry && mx < drx + 48 && my < dry + 48 && hasMouse && my > itpy &&
-                    my < itpy + slitpiPicker->getHeight()) {
-                    colBorder = TILE_HIGHLIGHT_COLOR;
-                    if (hge->Input_KeyDown(HGEK_LBUTTON)) {
-                        iTilePicked = (i < 0 ? i - 1 : i);
-                        if (i == -1) {
-                            wintpFillColor->setVisible(1);
-                        }
-                    }
-                } else if (i < 0 && i - 1 == iTilePicked || i >= 0 && i == iTilePicked ||
-                           iTilePicked == EWW_TILE_PIPETTE && i == -3) {
-                    colBorder = TILE_PICK_COLOR;
-                }
-                hge->Gfx_RenderLine(drx - 1, dry, drx + 49, dry, colBorder);
-                hge->Gfx_RenderLine(drx, dry + 49, drx + 49, dry + 49, colBorder);
-                hge->Gfx_RenderLine(drx, dry, drx, dry + 49, colBorder);
-                hge->Gfx_RenderLine(drx + 49, dry, drx + 49, dry + 49, colBorder);
-            }
-        }
-    }
-
 }

@@ -266,7 +266,7 @@ public:
 
     void FixCustomDir();
 
-    void FixTileProperties(std::vector<int>& idsToAdd);
+    void FixTileProperties(int maxTileID);
 
     void OpenCodeEditor(std::string logicName, bool nonExisting = false);
 

@@ -83,6 +83,12 @@ public:
 
     const char *GetName() { return m_szName; }
 
+    void SetName(const char* str) { 
+        delete [] m_szName;
+        m_szName = new char[strlen(str) + 1];
+        strcpy(m_szName, str);
+    };
+
     void UpdateHash();
 
     std::string GetHash() { return strHash; }
@@ -90,6 +96,10 @@ public:
     void Load() override {}
 
     void Unload() override {}
+
+    int GetTilesWidth() { return tileWidth; }
+
+    int GetTilesHeight() {return tileHeight; }
 };
 
 class cTilesetTexture {
@@ -132,6 +142,9 @@ private:
     std::vector<cTilesetTexture *> vTexes;
     bool bReloadBrushes = false;
 
+    int m_iMaxTileWidth;
+    int m_iMaxTileHeight;
+
     void SortTilesets();
 
 public:
@@ -168,6 +181,10 @@ public:
     void RedrawAssets();
 
     cTileImageSet *AllocateAssetForMountPoint(cDC_MountEntry mountEntry) override;
+
+    int GetMaxTileWidth() { return m_iMaxTileWidth; };
+
+    int GetMaxTileHeight() { return m_iMaxTileHeight; };
 };
 
 #endif

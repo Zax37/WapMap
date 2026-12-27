@@ -389,6 +389,28 @@ namespace State {
 
         valtmp = atoi(tfadvID->getText().c_str());
 
+        auto *mainPlane = GV->editState->hParser->GetMainPlane();
+        int sameIDObjectsCount = 0;
+        for (int i = 0; i < mainPlane->GetObjectsCount(); i++) {
+            if (mainPlane->GetObjectByIterator(i)->GetParam(WWD::Param_ID) == valtmp)
+                sameIDObjectsCount++;
+        }
+        
+        if (sameIDObjectsCount > 1 || sameIDObjectsCount == 1 && valtmp != hObj->GetParam(WWD::Param_ID)) {
+            int r = State::MessageBox(PRODUCT_NAME, GETL2S("ObjectProperties", "IDDuplicate"),
+                                            ST_DIALOG_ICON_WARNING, ST_DIALOG_BUT_YESNO);
+            if (r == RETURN_YES) {
+                int uniqueID = 1;
+                while (1) {
+                    if (!mainPlane->GetObjectByObjectID(uniqueID)) 
+                        break;
+                    else
+                        uniqueID++;
+                }
+                valtmp = uniqueID;
+            }
+        }
+
         if (valtmp != hObj->GetParam(WWD::Param_ID)) {
             hObj->SetParam(WWD::Param_ID, valtmp);
             change = 1;

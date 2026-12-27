@@ -45,6 +45,7 @@
 #include "../windows/paletteBrowser.h"
 #include "../windows/goToCoords.h"
 #include "../windows/goToLocation.h"
+#include "../windows/hotkeys.h"
 
 #ifndef byte
 typedef unsigned char byte;
@@ -68,6 +69,9 @@ typedef unsigned long DWORD;
 #define TILE_PICK_COLOR_SOLID       0xFF00FF00
 #define TILE_HIGHLIGHT_COLOR_SOLID  0xFFFFFF00
 
+#define TILE_ERASER_PREVIEW_COLOR_DARK 0xFF900000
+#define TILE_ERASER_PREVIEW_COLOR_BRIGHT 0xFFFF3030
+
 #define EWW_MODE_NONE       -1
 #define EWW_MODE_TILE        0
 #define EWW_MODE_OBJECT      1
@@ -78,6 +82,7 @@ typedef unsigned long DWORD;
 #define EWW_TOOL_FILL            3  //tile mode flood feature
 #define EWW_TOOL_WRITEID         4 //tile mode write id
 #define EWW_TOOL_ZOOM            5 //zoom
+#define EWW_TOOL_PIPETTE         6 //pipette
 
 #define EWW_TOOL_DUPLICATE       9  //object duplication
 #define EWW_TOOL_MOVEOBJECT      10  //moving objects, self-explaining
@@ -98,7 +103,8 @@ typedef unsigned long DWORD;
 #define EWW_TILE_NONE       -1
 #define EWW_TILE_FILL       -2
 #define EWW_TILE_ERASE      -3
-#define EWW_TILE_PIPETTE    -4
+#define EWW_TILE_HIGHLIGHT  -4
+#define EWW_TILE_UNKNOWN    -5
 
 #define EWW_DRAW_POINT      0
 #define EWW_DRAW_LINE       1
@@ -124,9 +130,8 @@ typedef unsigned long DWORD;
 #define VP_PLANEPROPERTIES  17
 #define VP_WELCOMESCREEN    18
 #define VP_CRASHRETRIEVE    19
-#define VP_TILEPICKER       20
-#define VP_LOGICBROWSER     21
-#define VP_TILEBROWSER      22
+#define VP_LOGICBROWSER     20
+#define VP_TILEBROWSER      21
 
 #define LMODEL_PLANES           0
 #define LMODEL_SCALE            1
@@ -308,6 +313,8 @@ class winImageSetBrowser;
 class winOptions;
 
 class winAbout;
+
+class winTilePicker;
 
 namespace SHR {
     class ComboBut;
@@ -671,7 +678,8 @@ namespace State {
         int iMode;
         int iActiveTool;
 
-        int iTilePicked;
+        int iPipetteTileHL;
+        
         bool lockDrawing;
 
         bool bExit;
@@ -764,11 +772,33 @@ namespace State {
 
         void ExitMode(int piMode);
 
-        bool TileThink(bool pbConsumed);
-
         bool ObjectThink(bool pbConsumed);
 
+        bool TileThink(bool pbConsumed);
+
+        void PipetteTileHighlight();
+
+        void TileClipboardGhostPreview(int mouseX, int mouseY);
+
         void FloodFill(int x, int y, int tile);
+
+        void PencilThink(int hx, int hy, int hxUnwrapped, int hyUnwrapped);
+
+        void WriteIDThink(int hx, int hy);
+
+        bool PipetteThink(int hx, int hy);
+
+        void PencilPointThink(int *hx, int *hy, int hxUnwrapped, int hyUnwrapped);
+
+        void PencilLineThink(int hx, int hy);
+
+        void PencilRectThink(int hx, int hy);
+
+        void PencilEllipseThink(int hx, int hy);
+
+        void AddTileToTileGhosting(int i, int x, int y, bool byID = 0);
+
+        void PlacePencilTiles();
 
         void DrawTileAttributes(int tileId, float posX, float posY, float widthMod, float heightMod, unsigned char a = 255);
 
@@ -1047,31 +1077,9 @@ namespace State {
 
         SHR::Slider *sliZoom;
 
-        //tilepicker
-        SHR::Win *winTilePicker;
-        SHR::But *buttpiModePencil, *buttpiModeBrush, *buttpiSpray, *buttpiReloadBrush,
-                *buttpiPoint, *buttpiLine, *buttpiRect, *buttpiEllipse, *buttpiFlood;
-        SHR::Lab *labtpiReloadBrush, *labtpiModePencil, *labtpiModeBrush, *labtpiToolOptions, *labtpiPointSize, *labtpiSpraySize,
-                *labtpiSprayDensity, *labtpiLineThickness;
-        SHR::CBox *cbtpiRectFilled, *cbtpiEllipseFilled;
-        SHR::Slider *slitpiPointSize, *slitpiSpraySize, *slitpiSprayDensity, *slitpiLineThickness;
-        SHR::CBox *cbtpiShowTileID, *cbtpiShowProperties;
-        SHR::Slider *slitpiPicker;
-        int iTilePickerOffUp, iTilePickerOffDown;
-        int iTileDrawMode;
-        int iPipetteTileHL;
-        bool btpiFixedPos;
-        WIDG::Viewport *vptpi;
-
         //float fHomeBackButTimer;
 
-        void RebuildTilePicker(bool forceSliderRefresh = false);
-
-        void RefreshTilePickerSlider(bool forceSliderRefresh = false);
-
-        void DrawTilePicker();
-
-        void HandleBrushSwitch(int itOld, int itNew);
+        int iTileDrawMode;
 
         void SyncDB_ImageSets();
 
@@ -1091,10 +1099,12 @@ namespace State {
         winTileBrowser *hwinTileBrowser;
         winImageSetBrowser *hwinImageSetBrowser;
         winOptions *hwinOptions;
+        winHotkeys *hwinHotkeys;
         winAbout *hwinAbout;
         winPaletteBrowser *hwinPaletteBrowser;
         winGoToCoords *hwinGoToCoords;
         winLocationsBrowser *hwinLocationsBrowser;
+        winTilePicker *hwinTilePicker;
 
         void TextEditMoveToNextTile(bool saving = false);
 
