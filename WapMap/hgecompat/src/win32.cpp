@@ -146,6 +146,8 @@ public:
             if (const auto callback = hge_->System_GetState(HGE_FILEDROPFUNC)) {
                 callback();
             }
+        } else if (const auto callback = hge_->System_GetState(HGE_FILEDRAGOUTFUNC)) {
+            callback();
         }
         hge_->System_GetDraggedFiles().clear();
         return S_OK;
