@@ -358,6 +358,7 @@ Games::Context State::EditingWW::GetScriptContext(int x, int y) {
     context.y = y;
     context.planeWidth = GetActivePlane()->GetPlaneWidthPx();
     context.planeHeight = GetActivePlane()->GetPlaneHeightPx();
+    if (hSndBank->getNumberOfElements() > 0) context.firstSound = hSndBank->getElementAt(0);
     context.hasImageSet = [this](const std::string &name) { return SprBank->GetAssetByID(name.c_str()) != nullptr; };
     context.hasSound = [this](const std::string &name) { return hSndBank->GetAssetByID(name.c_str()) != nullptr; };
     context.images = [this](const std::string &name) {

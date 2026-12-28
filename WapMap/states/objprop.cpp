@@ -30,7 +30,8 @@ namespace State {
                         logicFound = true;
                         break;
                     }
-                if (!logicFound) {
+                // Without a list there's nothing to compare with.
+                if (!logicFound && m_hOwn->getNumberOfElements() > 0) {
                     int r = State::MessageBox(PRODUCT_NAME, GETL2S("ObjectProperties", "NoLogicStandard"),
                                               ST_DIALOG_ICON_WARNING, ST_DIALOG_BUT_YESNO);
                     if (r == RETURN_NO) return;

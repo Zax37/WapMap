@@ -381,6 +381,7 @@ public:
     char *szUrlTCR;
 
     Games::Registry games;
+    std::vector<std::string> gameScriptErrors; // the first ones from loading, shown when the editor starts
 
     std::map<WWD::GAME, std::string> gamePaths;
 

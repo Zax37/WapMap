@@ -1978,6 +1978,14 @@ bool State::EditingWW::Think() {
         hwinOptions->SyncWithExe(game);
     }
 
+    if (!GV->gameScriptErrors.empty()) {
+        std::string message = GETL2S("GameScripts", "LoadError");
+        for (const auto &error : GV->gameScriptErrors) message += "\n" + error;
+        GV->gameScriptErrors.clear();
+        State::MessageBox(PRODUCT_NAME, message.c_str(), ST_DIALOG_ICON_ERROR);
+        return false;
+    }
+
     if (!vstrMapsToLoad.empty()) {
         const std::string path = vstrMapsToLoad[0];
         vstrMapsToLoad.erase(vstrMapsToLoad.begin());

@@ -1,4 +1,4 @@
--- Get Medieval. Only what's needed to open maps; types, toolbar and editors can be added like in claw/.
+-- Get Medieval. The windows and buttons only cover the most important objects so far; more can be added like in claw/.
 return {
     api = 1,
     name = "Get Medieval",
@@ -7,6 +7,7 @@ return {
     levelPrefix = "DUNGEON",
     levels = 8,
     levelName = "{NewMap.Area} %d",
+    newMap = { tilesPath = "\\DUNGEON%d\\TILES" },
 
     brushPrefix = "m",
     brushConstant = "wmGETMEDIEVAL",
@@ -21,4 +22,10 @@ return {
     },
     transparent = { color = 0xFF0084 },
     startMarker = { imageSet = "GAME_CONFIGCONTROLS", frame = 3 },
+
+    logics = include("logics"),
+    types = include("types"),
+    toolbar = { { "item", "chest", "enemy", "spawner" }, { "door", "doorTrigger", "teleporter" } },
+    toolbarItems = include("toolbarItems"),
+    editors = include("editors"),
 }

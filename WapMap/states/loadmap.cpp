@@ -8,6 +8,7 @@
 #include "../version.h"
 #include <cstdint>
 #include <cstdio>
+#include <set>
 #include <sstream>
 #include "../cDocumentAssets.h"
 #ifdef WAPMAP_ENABLE_IMGUI
@@ -163,6 +164,24 @@ void State::LoadMap::Destroy() {
     delete gui;
 }
 
+// Without the game's script or files the map opens with no graphics. Tells why, once for each game.
+static void WarnAboutMissingGame(WWD::GAME game) {
+    static std::set<WWD::GAME> warned;
+    const auto *script = GV->games.FindByWwdGame(game);
+    std::string message;
+    if (!script) {
+        message = GETL2S("GameScripts", "UnknownGame");
+    } else {
+        const auto &info = script->GetInfo();
+        const auto &path = GV->gamePaths[game];
+        if (!path.empty() && (info.archive.empty() || SHR::PathExists(path + "/" + info.archive) ||
+                              SHR::PathExists(path + "/Assets"))) return;
+        message = GETL2S("GameScripts", "NoFiles");
+        if (const auto place = message.find("%s"); place != std::string::npos) message.replace(place, 2, info.name);
+    }
+    if (warned.insert(game).second) State::MessageBox(PRODUCT_NAME, message.c_str(), ST_DIALOG_ICON_WARNING);
+}
+
 bool State::LoadMap::Think() {
     if (finishing || !wasRendered) return false;
     GV->Console->Think();
@@ -223,6 +242,7 @@ bool State::LoadMap::Think() {
 
             GV->Console->Printf("~g~Map loaded ~w~(~y~%s~w~ by ~y~%s~w~, base level %d).", dd->hParser->GetName(),
                 dd->hParser->GetAuthor(), dd->hParser->GetBaseLevel());
+            WarnAboutMissingGame(dd->hParser->GetGame());
         }
 
         _popMe({ ReturnCodeType::LoadMap, reinterpret_cast<std::intptr_t>(dd) });

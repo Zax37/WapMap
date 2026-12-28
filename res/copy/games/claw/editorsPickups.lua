@@ -42,8 +42,10 @@ return {
             v.glitter = obj.logic == "TreasurePowerup"
         end,
         layout = function()
+            local options = itemOptions(treasures)
+            table.insert(options, 4, { gap = true }) -- the others come in four colours, a row for each kind
             return {
-                { kind = "imageChoice", id = "item", options = itemOptions(treasures) },
+                { kind = "imageChoice", id = "item", options = options, columns = 4 },
                 { kind = "checkbox", id = "glitter", label = "EditObj_Treasure.AddGlitter" },
             }
         end,

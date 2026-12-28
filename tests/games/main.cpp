@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <fstream>
 #include <iostream>
+#include <set>
 #include <sstream>
 
 using namespace Games;
@@ -89,6 +90,8 @@ namespace {
             ++kinds[p[0]];
             if (p[0] == "TYPE") {
                 const auto names = Split(p[2], ',');
+                // Claw and Get Medieval both have rats, and the latter has its own window for them now.
+                if (names[0] == "Rat" && games.FindByWwdGame(std::stoi(p[1])) == games.Find("getmedieval")) continue;
                 auto expected = p;
                 expected[3] = Id(expected[3]);
                 if (names[1].empty()) plain[{p[1], names[0]}] = Join(expected, 3);
@@ -101,7 +104,8 @@ namespace {
                         if (i > 4 && expected.size()) expected += "| ";
                     } else expected += Id(p[i]) + ' ';
                 }
-                if (games.FindByWwdGame(std::stoi(p[1])) == games.Find("gruntz")) continue; // has its own buttons now
+                if (games.FindByWwdGame(std::stoi(p[1])) == games.Find("gruntz") ||
+                    games.FindByWwdGame(std::stoi(p[1])) == games.Find("getmedieval")) continue; // has its own buttons now
                 for (const auto &item : games.FindByWwdGame(std::stoi(p[1]))->GetToolbar(std::stoi(p[2])))
                     actual += (item.startsGroup && !actual.empty() ? "| " : "") + item.id + ' ';
                 Equal(actual, expected, "toolbar " + p[1] + ' ' + p[2]);
@@ -310,6 +314,13 @@ namespace {
         form = gruntz.OpenEditor(icon, context);
         Check(form && Get(*form, "spell") == Value(3), "spell of a wand");
 
+        icon.imageSet = "GAME_INGAMEICONZ_POWERUPZ_MEGAPHONEZ";
+        icon.params[ParamFaceDir] = icon.params[ParamScore] = 0;
+        icon.params[ParamX] = 101;
+        form = gruntz.OpenEditor(icon, context);
+        Check(form && form->Save() && form->GetObject().params == icon.params, "a megaphone without an order can be saved");
+        Check(form && !form->Set("order", Value(-1)) && Fields(*form) == "order called item ", "the order is above the images");
+
         Object covered;
         covered.logic = "CoveredPowerup";
         covered.params[ParamPowerup] = 58;
@@ -325,6 +336,71 @@ namespace {
         form = gruntz.OpenEditor(covered, context);
         Check(form && form->Save() && form->GetObject().params[ParamSmarts] == 7, "a giant rock doesn't uncover a tile");
         Equal(gruntz.GetInfo().GetTilesPath(3), std::string("\\AREA3\\TILEZ"), "tiles path of a new map");
+    }
+
+    void GetMedieval(Game &game) {
+        Context context;
+        context.level = 1;
+        context.x = 1500;
+        context.y = 1000;
+        context.planeWidth = context.planeHeight = 12800;
+        std::string buttons;
+        const auto &logics = game.GetInfo().logics;
+        for (const auto &item : game.GetToolbar(1)) {
+            buttons += item.id + ' ';
+            const auto created = game.CreateObject(item.id, context);
+            Check(created && game.OpenEditor(created->object, context), item.id + " has a window");
+            Check(created && std::ranges::find(logics, created->object.logic) != logics.end(), item.id + " has a known logic");
+        }
+        Equal(buttons, std::string("item chest enemy spawner door doorTrigger teleporter "), "Get Medieval's toolbar");
+
+        Object chest;
+        chest.logic = "TreasureChest";
+        chest.params[ParamPowerup] = 9;
+        auto form = game.OpenEditor(chest, context);
+        if (!form) return Check(false, "window of a chest");
+        Equal(Fields(*form), std::string("item "), "fields of a chest");
+        Check(form->Set("item", Value(30)) && Get(*form, "time") == Value(30000) && form->Set("time", Value(25000)) && form->Save() &&
+              form->GetObject().params[ParamPowerup] == 30 && form->GetObject().params[ParamSmarts] == 25000, "an artifact in a chest");
+        const auto inside = game.GetOverlay(form->GetObject(), context);
+        Check(inside.size() == 1 && inside[0].imageSet == "GAME_POWERUPS_ARTIFACT1", "the content is shown");
+        Check(form->Set("item", Value(1)) && form->Save() && form->GetObject().params[ParamSmarts] == 0, "no time for a treasure");
+        chest.params[ParamPowerup] = 77;
+        chest.params[ParamSmarts] = 5;
+        form = game.OpenEditor(chest, context);
+        Check(form && form->Save() && form->GetObject().params == chest.params, "an unknown content is kept");
+
+        Object item;
+        item.logic = "Powerup";
+        item.imageSet = "GAME_POWERUPS_TREASURE3A";
+        form = game.OpenEditor(item, context);
+        Check(form && form->Save() && form->GetObject().imageSet == item.imageSet, "an unlisted item is kept");
+        Check(form && form->Set("imageSet", Value("GAME_POWERUPS_KEY1")) && form->GetObject().imageSet == "GAME_POWERUPS_KEY1", "a key");
+
+        Object spawner;
+        spawner.logic = "Spawner";
+        spawner.name = "Orc";
+        spawner.userRects[0] = {1, 0, 0, 1};
+        form = game.OpenEditor(spawner, context);
+        Check(form && Get(*form, "left") == Value(true) && Get(*form, "up") == Value(false) && form->Set("enemy", Value("Bat")) &&
+              form->Set("left", Value(false)) && form->Save() && form->GetObject().name == "Bat" &&
+              form->GetObject().imageSet == "ENEMIES_BATSPAWNER" && form->GetObject().userRects[0] == Rect{0, 0, 0, 1}, "a spawner");
+        Equal(game.GetOverlay(spawner, context).size(), size_t(2), "directions of a spawner");
+        Check(form && form->Set("down", Value(false)) && !form->CanSave(), "enemies have to come out somewhere");
+
+        Object door;
+        door.logic = "VertDoor";
+        door.params[ParamSmarts] = 3;
+        form = game.OpenEditor(door, context);
+        Check(form && Get(*form, "lock") == Value(3) && form->Set("vertical", Value(false)) && form->Set("lock", Value(5)) && form->Save() &&
+              form->GetObject().logic == "HorzDoor" && form->GetObject().params[ParamSmarts] == 5, "a door");
+        for (const char *logic : {"Orc", "Dragon", "EndOfLevel", "Teleporter"}) {
+            Object object;
+            object.logic = logic;
+            const auto *type = game.GetType(object.logic, object.imageSet);
+            Check(type && (type->Is("enemy") || type->Is("levelEnd") || type->Is("warp")), std::string("traits of ") + logic);
+        }
+        Equal(game.GetInfo().GetTilesPath(3), std::string("\\DUNGEON3\\TILES"), "tiles path of a new map");
     }
 
     void Editors(Game &claw) {
@@ -410,7 +486,7 @@ namespace {
         o.logic = "TreasurePowerup";
         o.imageSet = "GAME_TREASURE_COINS";
         auto form = claw.OpenEditor(o, OnLevel(1));
-        Check(form && form->GetFields()[0].options.size() == 31 && Get(*form, "item") == Value(33), "treasures");
+        Check(form && form->GetFields()[0].options.size() == 32 && Get(*form, "item") == Value(33), "treasures");
         Check(form->Set("item", 1) && form->GetObject().imageSet == "GAME_TREASURE_GOLDBARS" && Get(*form, "glitter") == Value(true) &&
               form->GetObject().logic == "TreasurePowerup" && form->GetObject().params[ParamZ] == 1000, "gold bars glitter");
         Check(form->Set("item", 33) && form->GetObject().logic == "GlitterlessPowerup", "coins don't");
@@ -972,6 +1048,12 @@ int main(int argc, char **argv) {
     Legacy(games, argv[2]);
     Editors(*games.Find("claw"));
     Gruntz(*games.Find("gruntz"));
+    GetMedieval(*games.Find("getmedieval"));
+    for (const auto &game : games.GetGames()) {
+        const auto &logics = game->GetInfo().logics;
+        Check(logics.size() > 50, game->GetInfo().id + " has its own list of logics");
+        Equal(std::set<std::string>(logics.begin(), logics.end()).size(), logics.size(), game->GetInfo().id + " has no logic twice");
+    }
     for (auto test : {Pickups, Containers, Enemies, Hazards, Sounds, Elevators, Decorations, EveryEditor, Overlays}) test(*games.Find("claw"));
     for (const auto &m : messages) std::cerr << m << '\n';
     Check(messages.empty(), "scripts run without errors");

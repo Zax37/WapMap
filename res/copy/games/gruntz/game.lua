@@ -24,7 +24,7 @@ return {
     transparent = { color = 0xFF0084 },
     startMarker = { imageSet = "GAME_GRUNTSELECTEDSPRITE" },
 
-    logics = { "CoveredPowerup", "ExitTrigger", "GiantRock", "GruntCreationPoint", "GruntStartingPoint", "InGameIcon" },
+    logics = include("logics"),
     types = include("types"),
     toolbar = { { "grunt", "pickup", "covered", "giantRock" } },
     toolbarItems = include("toolbarItems"),

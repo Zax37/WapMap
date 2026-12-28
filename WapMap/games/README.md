@@ -4,12 +4,12 @@ Everything specific to a game lives in `games/<id>/game.lua` next to the editor 
 is supported when its directory exists, and removing the directory removes the support. `game.h` is the editor's side of
 this interface; it doesn't depend on the rest of WapMap, so scripts can be tested without it (`tests/games`).
 
-Claw has a complete set of windows and drawing, Gruntz a few windows to start from, and Get Medieval only what's needed to
-open and make maps.
+Claw has a complete set of windows and drawing, Gruntz and Get Medieval a few windows to start from.
 
 ## Adding a game
 
-`res/copy/games/getmedieval/game.lua` is about the smallest useful script. The file returns a table:
+`levelPrefix`, `packages` and `folders` are enough to open maps; `res/copy/games/getmedieval` shows a small game with a few
+windows. The file returns a table:
 
 | Field | Meaning |
 | --- | --- |
@@ -28,7 +28,7 @@ open and make maps.
 | `defaultDirection` | Part of image set names that the names of animations leave out. |
 | `transparent` | `{ index = n }` (palette index) or `{ color = 0xRRGGBB }`. |
 | `startMarker` | `{ imageSet, frame, z }` drawn where the player starts. |
-| `logics` | Names suggested in object properties. |
+| `logics` | All logics of the game: suggested in object properties, which warn about any other. Every game has its own list. |
 | `types` | Kinds of objects, below. |
 | `toolbar`, `toolbarItems` | Buttons for adding objects, below. |
 | `items` | List of `{ id, imageSet, hint, unusableHint }`: what containers and enemies can hold, what an item does, and why it does nothing in some objects. |
@@ -157,7 +157,7 @@ A field is a table with these keys, most of them optional:
 | `invalid` | `true` marks the value as wrong; the object can't be saved until it's corrected. |
 | `min`, `max` | Range of a number, or `max` as the number of slots of `items`. |
 | `options` | List of `{ value, label, icon, imageSet, index, hint, enabled, gap }` to choose from. Without `index` the image is animated. `gap` is an empty place in a grid. |
-| `columns` | Of a grid of icons; all in a row by default. |
+| `columns` | Of a grid of icons or images; as many as fit by default. |
 | `rows` | Of a list, or of a text with more than one line. |
 | `sameRow` | Placed next to the field before it. |
 | `saves` | A button that saves the object and closes the window. |

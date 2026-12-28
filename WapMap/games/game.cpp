@@ -1216,6 +1216,7 @@ namespace Games {
                 ids.push_back(it->path().filename().string());
         }
         if (error && log) log("Can't read the games directory: " + error.message());
+        else if (ids.empty() && log) log("There are no games in the games directory.");
         std::sort(ids.begin(), ids.end());
         for (const auto &id : ids)
             if (auto game = Game::Load(gamesDir, id, log)) games.push_back(std::move(game));

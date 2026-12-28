@@ -39,6 +39,7 @@ local spells = {
 -- Fields that depend on the item: how long it works, its spell or what a megaphone calls for.
 local function readItemValues(obj, v)
     v.time, v.spell, v.order, v.called = 0, 0, obj.score, obj.points
+    v.noOrder = v.id == megaphone and v.order == 0 -- maps of the game have such megaphones too
     if v.id == wand or v.id == scroll then v.spell = obj.faceDir else v.time = obj.faceDir end
 end
 
@@ -59,7 +60,7 @@ local function addItemFields(fields, v)
     elseif v.id == megaphone then
         fields[#fields + 1] = {
             kind = "number", id = "order", label = "EditObj_Gruntz.Order", hint = "EditObj_Gruntz.OrderHint", min = 0,
-            max = 9999, invalid = v.order == 0
+            max = 9999, invalid = v.order == 0 and not v.noOrder
         }
         fields[#fields + 1] = {
             kind = "choice", id = "called", label = "EditObj_Gruntz.Called",
@@ -95,7 +96,9 @@ local pickup = {
         for i, item in ipairs(items) do
             if item.imageSet then options[#options + 1] = { value = i, imageSet = item.imageSet, hint = item.name } end
         end
-        return addItemFields({ { kind = "imageChoice", id = "item", options = options } }, v)
+        local fields = addItemFields({}, v) -- above the images, which can take most of the screen
+        fields[#fields + 1] = { kind = "imageChoice", id = "item", options = options }
+        return fields
     end,
     changed = function(obj, v)
         obj.imageSet = v.item > 0 and items[v.item].imageSet or v.original
@@ -103,7 +106,6 @@ local pickup = {
     end,
     moved = place,
     save = function(obj, v)
-        placeOnTile(obj)
         saveItemValues(obj, v)
     end,
     next = function() end,
@@ -137,7 +139,6 @@ local function hidden(title, withTile)
         changed = function(obj, v) obj.powerup = v.id end,
         moved = place,
         save = function(obj, v)
-            placeOnTile(obj)
             obj.powerup = v.id
             if withTile then obj.smarts = v.tile end
             saveItemValues(obj, v)
@@ -222,7 +223,6 @@ local grunt = {
     end,
     moved = place,
     save = function(obj, v)
-        placeOnTile(obj)
         obj.powerup = v.tool
         obj.points = v.team ~= 0 and v.behaviour or 0
         obj.damage = v.team ~= 0 and v.behaviour == toyer and v.toy or 0

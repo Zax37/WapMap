@@ -430,6 +430,7 @@ void cGlobals::Init() {
 
     games.Load(std::filesystem::absolute("games"), [this](const std::string &message) {
         Console->Printf("~r~Game scripts: ~w~%s", message.c_str());
+        if (gameScriptErrors.size() < 5) gameScriptErrors.push_back(message);
     });
     Games::Attach(games);
     for (const auto &game : games.GetGames())

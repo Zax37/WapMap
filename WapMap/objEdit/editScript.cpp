@@ -421,7 +421,7 @@ namespace ObjEdit {
                     control.cellWidth = std::max(IMAGE_SIZE + 6, captionWidth + 8);
                     control.cellHeight = IMAGE_SIZE + 6 + (captionWidth ? 20 : 0);
                     const int count = static_cast<int>(field.options.size());
-                    control.columns = std::clamp((end - MARGIN) / control.cellWidth, 1, std::max(1, count));
+                    control.columns = std::clamp((end - MARGIN) / control.cellWidth, 1, std::max(1, field.columns ? std::min(field.columns, count) : count));
                     y += (count + control.columns - 1) / control.columns * control.cellHeight + 4;
                     if (hasHints) {
                         control.hintY = y;
@@ -1014,7 +1014,7 @@ namespace ObjEdit {
         const int x = static_cast<int>(mx) - dx - control.x, y = static_cast<int>(my) - dy - win->getChildrenArea().y - control.y;
         if (x < 0 || y < 0 || x >= control.columns * control.cellWidth) return -1;
         const int option = y / control.cellHeight * control.columns + x / control.cellWidth;
-        return option < static_cast<int>(control.field.options.size()) ? option : -1;
+        return option < static_cast<int>(control.field.options.size()) && !control.field.options[option].gap ? option : -1;
     }
 
     std::string cEditObjScript::GetHint(const Control &control, int option) const {
@@ -1050,6 +1050,7 @@ namespace ObjEdit {
             if (field.kind != Field::ImageChoice) continue;
             const int selected = GetSelected(field), hover = hovered ? GetHoveredOption(control, mx, my) : -1;
             for (int i = 0; i < static_cast<int>(field.options.size()); ++i) {
+                if (field.options[i].gap) continue;
                 const float x = dx + control.x + i % control.columns * control.cellWidth + control.cellWidth / 2;
                 const float y = top + control.y + i / control.columns * control.cellHeight + IMAGE_SIZE / 2 + 2;
                 const float half = IMAGE_SIZE / 2 + 2;
@@ -1138,6 +1139,7 @@ namespace ObjEdit {
             const int selected = GetSelected(field);
             int hovered = -1, clicked = -1;
             for (int i = 0; i < static_cast<int>(field.options.size()); ++i) {
+                if (field.options[i].gap) continue;
                 ImGui::PushID(i);
                 const float x = static_cast<float>(control.x + i % control.columns * control.cellWidth);
                 const float y = static_cast<float>(control.y + i / control.columns * control.cellHeight);

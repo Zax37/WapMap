@@ -53,10 +53,10 @@ return {
             for i, checkpoint in ipairs(checkpoints) do
                 options[i] = {
                     value = checkpoint.logic, label = "EditObj_Checkpoint." .. checkpoint.label,
-                    imageSet = not checkpoint.hidden and checkpoint.imageSet or nil
+                    imageSet = checkpoint.imageSet
                 }
             end
-            return { { kind = "choice", id = "kind", options = options } }
+            return { { kind = "imageChoice", id = "kind", options = options } }
         end,
         changed = function(obj, v)
             for _, checkpoint in ipairs(checkpoints) do
