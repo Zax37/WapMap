@@ -150,10 +150,14 @@ local behaviours = {
     "Dumb Chaser", "Smart Chaser", "Hit and Runner", "Defender", "Post Guard", "Object Guard", "Bomber", "Brick Layer",
     "Gauntletz Grunt", "Goo Sucker", "Digger", "Time Bomber", "Tool Thief", "Toyer", "Magic Wand Grunt", "Scroll Grunt"
 }
-local behaviourOptions = {}
-for i, name in ipairs(behaviours) do behaviourOptions[i] = { value = i, label = name } end
+local function behaviourChoices(current)
+    local options = {}
+    for i, name in ipairs(behaviours) do options[i] = { value = i, label = name } end
+    if not behaviours[current] then options[#options + 1] = { value = current, label = tostring(current) } end
+    return options
+end
 
--- Guards stay in place and don't look around.
+-- Guards stay in place and don't look around. What they keep in these parameters isn't known for sure, so it's left alone.
 local function isGuard(behaviour) return behaviour == 5 or behaviour == 6 end
 
 local grunt = {
@@ -162,10 +166,11 @@ local grunt = {
         v.team = obj.smarts
         v.tool = obj.powerup
         v.toy = obj.damage
-        v.behaviour = behaviours[obj.points] and obj.points or 1
+        v.behaviour = obj.points ~= 0 and obj.points or 1
         v.range = obj.direction
         local r = obj.moveRect
         v.left, v.top, v.right, v.bottom = r.x1, r.y1, r.x2, r.y2
+        v.original = { behaviour = isGuard(v.behaviour) and v.behaviour, range = v.range, rect = r }
     end,
     layout = function(obj, v)
         local fields = {
@@ -184,7 +189,7 @@ local grunt = {
         if v.team == 0 then return fields end
         fields[#fields + 1] = { kind = "separator" }
         fields[#fields + 1] = {
-            kind = "choice", id = "behaviour", label = "EditObj_Gruntz.Behaviour", options = behaviourOptions
+            kind = "choice", id = "behaviour", label = "EditObj_Gruntz.Behaviour", options = behaviourChoices(v.behaviour)
         }
         if v.behaviour == toyer then
             fields[#fields + 1] = {
@@ -207,9 +212,13 @@ local grunt = {
     end,
     changed = function(obj, v)
         obj.smarts = v.team
-        obj.direction = v.team ~= 0 and not isGuard(v.behaviour) and v.range or 0
-        obj.moveRect = v.team ~= 0 and not isGuard(v.behaviour) and { x1 = v.left, y1 = v.top, x2 = v.right, y2 = v.bottom } or
-            { x1 = 0, y1 = 0, x2 = 0, y2 = 0 }
+        if v.team ~= 0 and v.behaviour == v.original.behaviour then
+            obj.direction, obj.moveRect = v.original.range, v.original.rect
+        elseif v.team ~= 0 and not isGuard(v.behaviour) then
+            obj.direction, obj.moveRect = v.range, { x1 = v.left, y1 = v.top, x2 = v.right, y2 = v.bottom }
+        else
+            obj.direction, obj.moveRect = 0, { x1 = 0, y1 = 0, x2 = 0, y2 = 0 }
+        end
     end,
     moved = place,
     save = function(obj, v)

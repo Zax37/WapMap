@@ -290,6 +290,13 @@ namespace {
               form->GetObject().moveRect == Rect(), "guards stay in place");
         form = gruntz.OpenEditor(saved, context);
         Check(form && Get(*form, "toy") == Value(23) && Get(*form, "range") == Value(6), "reopened enemy");
+        saved.params[ParamPoints] = 6;
+        form = gruntz.OpenEditor(saved, context);
+        Check(form && form->Set("tool", Value(1)) && form->Save() && form->GetObject().moveRect.x1 == 3 &&
+              form->GetObject().params[ParamDirection] == 6, "what a guard already has is kept");
+        saved.params[ParamPoints] = 40;
+        form = gruntz.OpenEditor(saved, context);
+        Check(form && form->Save() && form->GetObject().params[ParamPoints] == 40, "an unknown behaviour is kept");
 
         Object icon;
         icon.logic = "InGameIcon";

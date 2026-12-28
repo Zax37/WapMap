@@ -1,34 +1,43 @@
 # Game scripts
 
-Everything specific to a game is meant to live in `games/<id>/game.lua` next to the editor (`res/copy/games` here). A game
+Everything specific to a game lives in `games/<id>/game.lua` next to the editor (`res/copy/games` here). A game
 is supported when its directory exists, and removing the directory removes the support. `game.h` is the editor's side of
 this interface; it doesn't depend on the rest of WapMap, so scripts can be tested without it (`tests/games`).
 
-This is work in progress: parts of the editor still have Claw built in, including the "easy edit" windows listed in
-`res/copy/games/claw/editors.lua`.
+Claw has a complete set of windows and drawing, Gruntz a few windows to start from, and Get Medieval only what's needed to
+open and make maps.
 
 ## Adding a game
 
-`res/copy/games/gruntz/game.lua` is about the smallest useful script. The file returns a table:
+`res/copy/games/getmedieval/game.lua` is about the smallest useful script. The file returns a table:
 
 | Field | Meaning |
 | --- | --- |
 | `api` | Version of this interface, `1`. Required. |
-| `name` | Name shown to the user. |
-| `wwdGame` | Number of the game in the WWD library, if it knows the game. |
+| `name` | Name shown to the user, also the name of its path in `settings.cfg`. |
+| `wwdGame` | A number that identifies the game while the editor is running. Given automatically when missing. |
+| `offered` | `false` hides the game from the options and from new maps. |
 | `levelPrefix` | A map whose tiles path starts with this and a number belongs to the game; the number is the level. |
-| `extension` | Extension of the game's maps, `wwd` by default. |
+| `extension` | Extension of the game's maps, `wwd` by default. Recognizes them when no other game uses it. |
 | `levels` | Number of levels. |
+| `levelName` | Name of a level in the window of a new map; `%d` is its number. |
+| `newMap` | `{ file, tilesPath, extraPlanes }`. `file` is a map in the game's directory to start from, without it the map is empty. `tilesPath` is written to its header, made of `levelPrefix` and the folder with tiles by default. `extraPlanes` lets the user leave out planes other than the main one. `%d` is the level in both paths. |
 | `archive`, `executable` | Files in the game's directory. |
-| `packages` | List of `{ source, mount }`: directories of the archive to load and the prefix of their image sets. `%d` is the level. |
+| `packages` | List of `{ source, mount, describesAssets }`: directories of the archive to load and the prefix of their image sets. `%d` is the level. `describesAssets` lets the custom directory of a map describe what's in the package; it only works for the one mounted as `LEVEL`. |
+| `folders` | `{ images, sounds, anims, tiles, logics }`: names of the folders in the archive. `IMAGES`, `SOUNDS`, `ANIS`, `TILES` and `LOGICS` by default. |
+| `defaultDirection` | Part of image set names that the names of animations leave out. |
 | `transparent` | `{ index = n }` (palette index) or `{ color = 0xRRGGBB }`. |
 | `startMarker` | `{ imageSet, frame, z }` drawn where the player starts. |
 | `logics` | Names suggested in object properties. |
 | `types` | Kinds of objects, below. |
 | `toolbar`, `toolbarItems` | Buttons for adding objects, below. |
-| `items` | List of `{ id, imageSet }`: what containers and enemies can hold. |
+| `items` | List of `{ id, imageSet, hint, unusableHint }`: what containers and enemies can hold, what an item does, and why it does nothing in some objects. |
 | `editors` | "Easy edit" windows, below. |
-| `launch` | `function(map, options)` returning the command line for testing a map. |
+| `movedArea` | `function(obj)`: what happens to the area in `minX` to `maxY` when the object is moved. `"always"` moves it too, `"ask"` asks the user, nothing moves it only with copies. With `"attackRect"` as the second result it's about that rectangle. |
+| `treasures` | List of `{ imageSet, label, value }` counted in map statistics. `imageSet` is a part of the name. |
+| `brushPrefix`, `brushConstant` | What names of the game's files in `brush` begin with, and the name of the game in them. |
+| `installKeys` | List of `{ key, prefix, subkey, value }`: where in `HKEY_LOCAL_MACHINE` the installation directory is written. With `prefix` the first subkey of `key` that begins with it is searched. |
+| `launch` | Parameters for testing a map, below. |
 
 Everything except `api` is optional. `toolbar` and `items` can also be functions that take the level number and return the
 list. Mistakes, unknown fields included, are logged; a game whose `game.lua` fails isn't available.
@@ -37,7 +46,23 @@ list. Mistakes, unknown fields included, are logged; a game whose `game.lua` fai
 another game, so that a similar one only changes what differs (see `claw2`). Scripts have Lua's basic, `string`, `table` and
 `math` functions, but no access to files or the system. Write them so that they work in both Lua 5.1 and 5.4.
 
-Captions are either `Section.Key` of the language files or plain text.
+Captions are either `Section.Key` of the language files, plain text, or text with `{Section.Key}` inside.
+
+Apart from scripts the directory can contain `icon.png` (16x16), `iconBig.png` (32x32) and `levels.png`, a row of 16x16 icons
+of the levels.
+
+### Launching
+
+Without `launch` the game is started with no parameters. It has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `version` | `{ major, minor }` of the first executable that understands the parameters. |
+| `section` | Section of `settings.cfg` for the options. |
+| `title`, `missing` | Shown over the options; `missing` when the version is too old. |
+| `fromPosition` | `true` when the game can start in any place of the map. |
+| `options` | List of `{ kind, id, key, label }`, where `kind` is `checkbox` or `resolution` and `key` is the name in `settings.cfg`. A resolution uses two names, with `Width` and `Height` added. |
+| `arguments(map, options)` | Returns the list of parameters. `options` holds the checkboxes by `id`, and `width`, `height`, `x` and `y` when they are set. |
 
 ## Objects
 
@@ -50,8 +75,14 @@ Functions get the object as `obj`, with fields named like in object properties: 
 A rectangle is a table `{ x1, y1, x2, y2 }` with these names as keys. Reading one gives a copy: to change it, assign a whole
 one. `obj` can only be used during the call, and only changed where noted.
 
-`ctx` holds `level`, `x`, `y`, `planeWidth`, `planeHeight`, `bounds` (of the drawn object), `firstSound` and the functions
-`hasImageSet(name)` and `hasSound(name)`.
+`ctx` holds:
+
+- `level`, `planeWidth` and `planeHeight`; `x` and `y`, where a new object is placed;
+- `bounds` of the drawn object, `hotX` and `hotY`: the hot spot of its image, from the center of the image;
+- `movedX` and `movedY`, how far the object has just been dragged;
+- `editing`, whether the window of the object is open;
+- `firstSound`, one of the loaded sounds for objects that must have some;
+- `hasImageSet(name)`, `hasSound(name)`, `images(set)` (ids of the images), `imageWidth(set, id)`, `text("Section.Key")`.
 
 ## Types
 
@@ -63,14 +94,31 @@ The first entry that matches the object is used, so put special cases first.
 | `logics` or `logicContains` | Logics it applies to, or a part of their name. |
 | `imageSets`, `exceptImageSets` | Narrow it down by image set. |
 | `editor` | Name of its "easy edit" window. |
-| `traits` | What the editor should treat it as; `claw/types.lua` lists them. |
-| `sprite(obj)` | What to draw instead of the object's own image: `{ imageSet, frame, copies, stepX, stepY }`, all optional. |
-| `contents(obj)` | Ids of the items inside. |
+| `traits` | What the editor should treat it as, below. |
+| `sprite(obj, ctx)` | What to draw instead of the object's own image, below. |
+| `contents(obj)` | Ids of the items inside. The table can also have `unusable` (ids that do nothing there), and `imageSet` drawn behind the first `count` items. |
 | `overlay(obj, ctx)` | List of things to draw on the map for the object. |
 
-An overlay is made of `{ kind, x1, y1, x2, y2, color, text, values, fill, imageSet, frame }`, where `kind` is `area`,
-`arrow`, `image` or `text`, and `color` is `0xAARRGGBB`. An edge of an area at 0 is unbounded. `values` are numbers shown
-after the text.
+Traits: `enemy`, `boss`, `treasure` (can drop items), `soundTrigger`, `checkpoint`, `levelEnd`, `warp` (leads to `speedX`,
+`speedY`), `container` (its contents can be randomized) and `noDescription` (its parameters aren't written on the map).
+
+A sprite has these fields, all optional: `imageSet`, `frame`, `x` and `y` that move it, `copies` with `stepX` and `stepY` to
+repeat it in a row, `behind` with a list of `{ imageSet, frame, x, y }` drawn before it, and `margin`, a rectangle that tells
+how much further than the sprite the drawing reaches (`x1` and `y1` are negative then).
+
+An overlay is a list of tables with these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `kind` | `area`, `arrow`, `image` or `text`. |
+| `x1`, `y1`, `x2`, `y2` | Place on the map; images and texts only use `x1`, `y1`. An edge of an area at 0 is unbounded. |
+| `color` | `0xAARRGGBB`. |
+| `text`, `values` | A text, and numbers shown after it. An area can have them too. |
+| `fill` | `false` only draws the outline of an area. |
+| `twoHeaded` | An arrow with both ends. |
+| `imageSet`, `frame` | An image; the object itself when there is none. |
+| `centered`, `large`, `offsetX`, `offsetY` | Look of a text; the offsets are in pixels regardless of zoom. |
+| `nextToImage` | A text to the right of the last image, whose center is at `x1`, `y1`. |
 
 ## Toolbar
 
@@ -89,6 +137,13 @@ the values of the fields.
 - `changed(obj, v, ctx, field)` reacts to a change right away, so that it's visible on the map.
 - `save(obj, v, ctx)` stores the values in the object.
 - `next(obj, v, ctx)` prepares the values for another object placed after this one.
+- `moved(obj, v, ctx)` is called after the object was dragged by `ctx.movedX`, `ctx.movedY`.
+- `others(obj, v, ctx)` returns more objects to put on the map, each as a table of what differs from the edited one. They
+  show right away and stay when the window is saved.
+- `overlay(obj, v, ctx)` returns what to draw on the map instead of the usual overlay.
+
+`single = true` removes the "add next" button. The table returned by `layout` can have `confirm`, a question asked before
+saving.
 
 A field is a table with these keys, most of them optional:
 
@@ -97,19 +152,29 @@ A field is a table with these keys, most of them optional:
 | `kind` | One of the kinds below. |
 | `id` | Name of its value in `v`. |
 | `label` | Text next to it. |
+| `hint` | Shown when the mouse is over it. |
 | `enabled` | `false` greys it out. |
 | `invalid` | `true` marks the value as wrong; the object can't be saved until it's corrected. |
 | `min`, `max` | Range of a number, or `max` as the number of slots of `items`. |
-| `options` | List of `{ value, label, icon, imageSet, index, hint }` to choose from. Without `index` the image is animated. |
+| `options` | List of `{ value, label, icon, imageSet, index, hint, enabled, gap }` to choose from. Without `index` the image is animated. `gap` is an empty place in a grid. |
+| `columns` | Of a grid of icons; all in a row by default. |
+| `rows` | Of a list, or of a text with more than one line. |
+| `sameRow` | Placed next to the field before it. |
+| `saves` | A button that saves the object and closes the window. |
+| `confirm` | A question asked before pressing a button. |
+| `groups` | Tabs of `image`: `{ label, prefix, imageSets }`. A set belongs to the first one that lists it or its prefix, or has neither. |
+| `separate` | Image sets in which every image of `image` is a separate choice. |
 | `forNext` | The field is only used by "add next". |
 | `pickHeight` | A number that can be picked on the map as the height above the object. |
 | `mirrored` | A vector that points right for a negative x. |
 | `imageSet`, `frame` | What marks a point on the map. For `items`, drawn next to the first `count` slots. |
 | `unusable` | Items that can be put in but do nothing. |
 
-Kinds: `label`, `separator`, `checkbox`, `number`, `text`, `choice`, `imageChoice`, `point` (`{ x, y }`), `vector` (`{ x, y }`
-from the object, an arrow on the map), `area` (`{ x1, y1, x2, y2 }`), `items` (list of ids, 0 for an empty slot), `sound`
-(a name from the sound bank) and `button`.
+Kinds: `label`, `separator`, `checkbox`, `number`, `text`, `choice`, `list` (a choice that shows a few rows at once),
+`imageChoice`, `image` (any of the loaded ones; the value is the name of the set, with `:` and the id of the image for sets in
+`separate`), `point` (`{ x, y }`), `handle` (a point dragged on the map, not in the window), `vector` (`{ x, y }` from the
+object, an arrow on the map), `area` (`{ x1, y1, x2, y2 }`), `items` (list of ids, 0 for an empty slot), `sound`, `animation`
+(names from their banks) and `button`.
 
 The script says what the fields are, and the editor decides how they look and how to pick a point or an area on the map.
 
