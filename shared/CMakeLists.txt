@@ -1,0 +1,19 @@
+# The part of shared/ that doesn't depend on the editor, HGE or Windows: game file formats and file helpers.
+find_package(ZLIB REQUIRED)
+
+add_library(wapcore STATIC
+    cANI.cpp
+    commonFunc.cpp
+    cPID.cpp
+    cREZ.cpp
+    cSFS.cpp
+    cWMD.cpp
+    cWWD.cpp
+    fileUtils.cpp
+)
+target_compile_features(wapcore PUBLIC cxx_std_20)
+target_include_directories(wapcore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(wapcore PUBLIC ZLIB::ZLIB)
+if (WIN32)
+    target_compile_definitions(wapcore PUBLIC NOMINMAX)
+endif ()

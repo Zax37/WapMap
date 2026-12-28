@@ -1,10 +1,10 @@
 #include "cREZ.h"
 
-#include <conio.h>
 #include <fstream>
 #include <cmath>
 #include <algorithm>
 #include "commonFunc.h"
+#include "fileUtils.h"
 
 const char* emptyString = "";
 
@@ -247,9 +247,7 @@ bool REZ::Parser::AttachFile(bool bForceReload) {
 }
 
 unsigned int REZ::Parser::GetActualModTime() {
-    WIN32_FILE_ATTRIBUTE_DATA fileAttrData = {0};
-    GetFileAttributesEx(strFilePath.c_str(), GetFileExInfoStandard, &fileAttrData);
-    return SHR::WinFileTimeToUnix(fileAttrData.ftLastWriteTime);
+    return (unsigned int) SHR::GetFileModificationTime(strFilePath);
 }
 
 void REZ::Parser::DetachFile() {
@@ -381,7 +379,7 @@ REZ::Element *REZ::Dir::GetElement(const char *pszName) {
         }
     } else {
         for (size_t i = 0; i < m_vElements.size(); i++) {
-            if (!strcmpi(filepath, m_vElements[i]->GetName())) {
+            if (SHR::CompareNoCase(filepath, m_vElements[i]->GetName()) == 0) {
                 if (buf != 0)
                     delete[] buf;
                 return m_vElements[i];

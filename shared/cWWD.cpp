@@ -1,7 +1,10 @@
 #include "cWWD.h"
+#include "fileUtils.h"
+#include <ctime>
 #include <fstream>
 #include <sstream>
 #include <algorithm>
+#include <set>
 
 #ifdef WAP_MAP
 #include "cProgressInfo.h"
@@ -26,7 +29,7 @@ WWD::Parser::Parser(GAME game, int baseLevel, int width, int height) {
     hMetaSerializer = nullptr;
     m_iGame = game;
     m_iBaseLevel = baseLevel;
-    SecureZeroMemory(&m_Header.size, sizeof(WWDHeader));
+    memset(&m_Header, 0, sizeof(WWDHeader));
     m_Header.size = sizeof(WWDHeader);
     m_Header.m_iFlags = Flag_w_UseZCoords | Flag_w_Compress;
     mainPlane = new Plane(width, height);
@@ -111,7 +114,8 @@ void WWD::Parser::LoadFromStream(std::istream *psSource) {
 #endif // WAP_MAP
 
     size_t pos = m_Header.size;
-    if (pos != m_Header.m_hPlanesStart) {
+    // 0 comes from new maps saved by WapMap 0.6.0 and older, which put the planes right after the header, as usual
+    if (m_Header.m_hPlanesStart != 0 && pos != m_Header.m_hPlanesStart) {
         psSource->seekg(m_Header.m_hPlanesStart - pos, std::ios_base::cur);
     }
 
@@ -293,81 +297,6 @@ void WWD::Parser::CleanStr(char *pszStr, int piSize) {
         pszStr[i] = '\0';
 }
 
-static bool FileExists(const std::string &strPath) {
-    return GetFileAttributesA(strPath.c_str()) != INVALID_FILE_ATTRIBUTES;
-}
-
-static std::string GetBackupPath(const std::string &strPath, int iNumber) {
-    return strPath + ".bak" + (iNumber > 1 ? std::to_string(iNumber) : "");
-}
-
-// Makes the given file the newest backup, shifting the older ones and removing those above the limit.
-static bool RotateBackups(const std::string &strPath, const std::string &strNewBackup, int iBackups) {
-    for (int i = iBackups + 1; FileExists(GetBackupPath(strPath, i)); i++)
-        DeleteFileA(GetBackupPath(strPath, i).c_str());
-
-    int iLast = 1;
-    while (iLast < iBackups && FileExists(GetBackupPath(strPath, iLast)))
-        iLast++;
-    for (int i = iLast; i > 1; i--) {
-        if (!MoveFileExA(GetBackupPath(strPath, i - 1).c_str(), GetBackupPath(strPath, i).c_str(), MOVEFILE_REPLACE_EXISTING))
-            return false;
-    }
-    return MoveFileExA(strNewBackup.c_str(), GetBackupPath(strPath, 1).c_str(), MOVEFILE_REPLACE_EXISTING);
-}
-
-// Replaces the file without ever leaving a partially written one under the target name: the data goes to
-// a temporary file next to it, is flushed to disk, and only then takes the place of the original.
-static bool WriteFileAtomically(const std::string &strPath, const std::string &strContent, int iBackups) {
-    const std::string strTempPath = strPath + ".tmp";
-    HANDLE hFile = CreateFileA(strTempPath.c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (hFile == INVALID_HANDLE_VALUE)
-        return false;
-
-    DWORD dwWritten = 0;
-    bool bOk = WriteFile(hFile, strContent.data(), (DWORD) strContent.size(), &dwWritten, NULL)
-               && dwWritten == strContent.size()
-               && FlushFileBuffers(hFile);
-    bOk = CloseHandle(hFile) && bOk;
-
-    // The current version stays under its own name until the swap. It only gets a second name (or a copy on
-    // file systems without hard links), and older backups aren't touched until the new version is in place.
-    const std::string strNewBackup = strPath + ".bak.tmp";
-    const bool bBackup = bOk && iBackups > 0 && FileExists(strPath);
-    bool bBackupOk = true;
-    DeleteFileA(strNewBackup.c_str()); // may be left over from an interrupted or failed save
-    if (bBackup) {
-        bBackupOk = CreateHardLinkA(strNewBackup.c_str(), strPath.c_str(), NULL)
-                    || CopyFileA(strPath.c_str(), strNewBackup.c_str(), TRUE);
-    }
-
-    if (bOk) {
-        // antivirus or indexing software may hold either file open for a moment
-        for (int i = 0; i < 10; i++) {
-            bOk = MoveFileExA(strTempPath.c_str(), strPath.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
-            if (bOk)
-                break;
-            DWORD dwError = GetLastError();
-            if (dwError != ERROR_SHARING_VIOLATION && dwError != ERROR_ACCESS_DENIED)
-                break;
-            Sleep(50);
-        }
-    }
-
-    if (!bOk)
-        DeleteFileA(strTempPath.c_str());
-
-    if (bBackup) {
-        if (bOk && bBackupOk)
-            bBackupOk = RotateBackups(strPath, strNewBackup, iBackups);
-        if (!bOk || !bBackupOk)
-            DeleteFileA(strNewBackup.c_str());
-        if (!bBackupOk)
-            GV->Console->Printf("~r~Unable to back up the previous version of ~y~%s~r~.~w~", strPath.c_str());
-    }
-    return bOk;
-}
-
 void WWD::Parser::CompileToFile(const char *pszFilename, bool pbWithActualDate, int piBackups) {
     if (pszFilename[0] == '\0')
         throw WWD_EXCEPTION(Error_SaveAccess);
@@ -383,12 +312,19 @@ void WWD::Parser::CompileToFile(const char *pszFilename, bool pbWithActualDate, 
     if (pbWithActualDate)
         strncpy(m_Header.m_szDate, datecopy, 64);
 
-    if (data.fail() || !WriteFileAtomically(pszFilename, data.str(), piBackups))
+    bool backupFailed = false;
+    const bool saved = !data.fail() && SHR::WriteFileAtomically(pszFilename, data.str(), piBackups, &backupFailed);
+#ifdef WAP_MAP
+    if (backupFailed)
+        GV->Console->Printf("~r~Unable to back up the previous version of ~y~%s~r~.~w~", pszFilename);
+#endif // WAP_MAP
+    if (!saved)
         throw WWD_EXCEPTION(Error_SaveAccess);
 }
 
 void WWD::Parser::CompileToStream(std::iostream *psDestination) {
     m_Header.m_iPlanesCount = m_hPlanes.size();
+    m_Header.m_hPlanesStart = m_Header.size;
     unsigned iOverallTilesCount = 0;
     unsigned iTilesStart = m_Header.size + m_hPlanes.size() * sizeof(PlaneHeader);
     unsigned iObjectsStart = iTilesStart;
@@ -498,7 +434,7 @@ void WWD::Parser::CompileToStream(std::iostream *psDestination) {
         if (!m_hTileAttribs[z]) {
             auto* tempAttrib = new WWD::DoubleTileAttrib(0, 0, WWD::Attrib_Clear);
             tempAttrib->compileToStream(psDestination);
-            delete [] tempAttrib;
+            delete tempAttrib;
         } else {
             m_hTileAttribs[z]->compileToStream(psDestination);
         }
@@ -1045,7 +981,7 @@ void WWD::Plane::AddObjectAndCalcID(Object *n) {
     m_vObjects.push_back(n);
 }
 
-WWD::GAME WWD::GetGameTypeFromFile(const char *pszFilepath, int *piBaseLevel) throw(Exception) {
+WWD::GAME WWD::GetGameTypeFromFile(const char *pszFilepath, int *piBaseLevel) {
     const char* dot = strrchr(pszFilepath, '.');
     if (!dot || (dot[1] != 'W' && dot[1] != 'w')) {
         throw WWD_EXCEPTION(Error_UnknownMapExtension);
@@ -1124,34 +1060,44 @@ void WWD::Object::SetAnim(const char *nanim) {
     strcpy(m_szAnim, nanim);
 }
 
+// The editor keeps the current state of an object in its user data.
+#ifdef WAP_MAP
+#define USER_DATA_OR(getter, value) (m_hUserData ? GetUserDataFromObj(this)->getter : (value))
+#else
+#define USER_DATA_OR(getter, value) (value)
+#endif // WAP_MAP
+
 int WWD::Object::GetX() {
-    return m_hUserData ? GetUserDataFromObj(this)->GetX() : GetParam(Param_LocationX);
+    return USER_DATA_OR(GetX(), GetParam(Param_LocationX));
 }
 
 int WWD::Object::GetY() {
-    return m_hUserData ? GetUserDataFromObj(this)->GetY() : GetParam(Param_LocationY);
+    return USER_DATA_OR(GetY(), GetParam(Param_LocationY));
 }
 
 int WWD::Object::GetZ() {
-    return m_hUserData ? GetUserDataFromObj(this)->GetZ() : GetParam(Param_LocationZ);
+    return USER_DATA_OR(GetZ(), GetParam(Param_LocationZ));
 }
 
 int WWD::Object::GetI() {
-    return m_hUserData ? GetUserDataFromObj(this)->GetI() : GetParam(Param_LocationI);
+    return USER_DATA_OR(GetI(), GetParam(Param_LocationI));
 }
 
 bool WWD::Object::GetFlipX() {
-    return m_hUserData ? GetUserDataFromObj(this)->GetFlipX() : GetDrawFlags() & Flag_dr_Mirror;
+    return USER_DATA_OR(GetFlipX(), GetDrawFlags() & Flag_dr_Mirror);
 }
 
 bool WWD::Object::GetFlipY() {
-    return m_hUserData ? GetUserDataFromObj(this)->GetFlipY() : GetDrawFlags() & Flag_dr_Invert;
+    return USER_DATA_OR(GetFlipY(), GetDrawFlags() & Flag_dr_Invert);
 }
 
 void WWD::Object::SetFlip(bool x, bool y) {
+#ifdef WAP_MAP
     if (m_hUserData) {
         GetUserDataFromObj(this)->SetFlip(x, y);
-    } else {
+    } else
+#endif // WAP_MAP
+    {
         int flags = m_iFlagsDraw & (Flag_dr_NoDraw | Flag_dr_Flash);
         if (x) flags |= Flag_dr_Mirror;
         if (y) flags |= Flag_dr_Invert;
@@ -1414,6 +1360,7 @@ void WWD::Plane::Resize(int nw, int nh, int ox, int oy, bool creating) {
             int objectsOffsetX = ox * m_Header.m_iTileW,
                 objectsOffsetY = oy * m_Header.m_iTileH;
 
+#ifdef WAP_MAP
             for (auto& object : m_vObjects) {
                 GetUserDataFromObj(object)->SetPos(object->GetParam(WWD::Param_LocationX) + objectsOffsetX, object->GetParam(WWD::Param_LocationY) + objectsOffsetY);
             }
@@ -1429,6 +1376,13 @@ void WWD::Plane::Resize(int nw, int nh, int ox, int oy, bool creating) {
             GetUserDataFromObj(GV->editState->hStartingPosObj)->SyncToObj();
             GV->editState->hParser->SetStartX(startX);
             GV->editState->hParser->SetStartY(startY);
+#else
+            // the start position belongs to the parser, so without the editor it's up to the caller to move it
+            for (auto& object : m_vObjects) {
+                object->SetParam(WWD::Param_LocationX, object->GetParam(WWD::Param_LocationX) + objectsOffsetX);
+                object->SetParam(WWD::Param_LocationY, object->GetParam(WWD::Param_LocationY) + objectsOffsetY);
+            }
+#endif // WAP_MAP
         }
 
         int i = 0, y = 0;
@@ -1494,10 +1448,12 @@ void WWD::Plane::Resize(int nw, int nh, int ox, int oy, bool creating) {
     m_Header.m_iWpx = m_Header.m_iW * m_Header.m_iTileW;
     m_Header.m_iHpx = m_Header.m_iH * m_Header.m_iTileH;
 
+#ifdef WAP_MAP
     if (!creating) {
         GV->editState->MarkUnsaved();
         GV->editState->vPort->MarkToRedraw();
     }
+#endif // WAP_MAP
 }
 
 void WWD::Plane::ResizeAnchor(int nw, int nh, int anchor) {
@@ -1545,9 +1501,8 @@ void WWD::Plane::ResizeAddTiles(int ax, int ay) {
 }
 
 void WWD::Parser::UpdateDate() {
-    SYSTEMTIME st;
-    GetLocalTime(&st);
-    sprintf(m_Header.m_szDate, "%02d:%02d %02d.%02d.%d", st.wHour, st.wMinute, st.wDay, st.wMonth, st.wYear);
+    const time_t now = time(NULL);
+    strftime(m_Header.m_szDate, sizeof(m_Header.m_szDate), "%H:%M %d.%m.%Y", localtime(&now));
 }
 
 void WWD::Parser::DeletePlane(int piID) {
@@ -1613,7 +1568,9 @@ void WWD::Parser::SetTileAttribs(int piTile, TileAttrib* htaAttribs)
             m_hTileAttribs[piTile] = new WWD::MaskTileAttrib((WWD::MaskTileAttrib*)htaAttribs);
             break;
         }
+#ifdef WAP_MAP
         GV->editState->MarkUnsaved(this);
+#endif // WAP_MAP
     }
 }
 
@@ -1635,5 +1592,7 @@ void WWD::Parser::SetTileAttribsCount(int i) {
             delete m_hTileAttribs[x];
         m_hTileAttribs.erase(m_hTileAttribs.begin() + start, m_hTileAttribs.begin() + start + num);
     }
+#ifdef WAP_MAP
     GV->editState->MarkUnsaved(this);
+#endif // WAP_MAP
 }

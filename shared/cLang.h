@@ -1,6 +1,7 @@
 #ifndef H_SHARED_LANGUAGE
 #define H_SHARED_LANGUAGE
 
+#include <cstdint>
 #include <unordered_map>
 #include "SimpleIni.h"
 
@@ -15,7 +16,7 @@ namespace SHR {
 
         const wchar_t *Transform(const wchar_t *str);
     public:
-        cLanguage(const char *pszName, int piVer) throw(int);
+        cLanguage(const char *pszName, int piVer);
 
         ~cLanguage();
 

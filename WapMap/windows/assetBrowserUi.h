@@ -28,6 +28,10 @@ inline ImVec2 TileScale(int width, int height) {
     if (width <= 0 || height <= 0) return {1, 1};
     return {static_cast<float>(bank->GetMaxTileWidth()) / width, static_cast<float>(bank->GetMaxTileHeight()) / height};
 }
+inline unsigned int FileSize(cAsset* asset) {
+    const auto& file = asset->GetFile();
+    return file.hFeed ? file.hFeed->GetFileSize(file.strPath.c_str()) : 0;
+}
 inline void Preview(HGE& renderer, hgeSprite* sprite, ImVec2 p, float size, bool stretch, bool checker, bool selected = false, bool hovered = false, ImVec2 stretchScale = {1, 1}) {
     auto* draw = ImGui::GetWindowDrawList();
     draw->AddRect({p.x - 2, p.y - 2}, {p.x + size + 2, p.y + size + 2}, IM_COL32(19, 19, 19, 255));

@@ -55,3 +55,14 @@ cmake -S tests\migration -B build\tests -A Win32
 cmake --build build\tests --config Release --parallel
 ctest --test-dir build\tests -C Release --output-on-failure
 ```
+
+### Other systems
+
+The editor itself still runs only on Windows. The code reading and writing the game's files (`shared/`) builds and is
+tested on Linux, macOS and Windows; it needs just CMake, a C++20 compiler and zlib:
+
+```
+cmake -S . -B build -DWAPMAP_BUILD_APP=OFF
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```

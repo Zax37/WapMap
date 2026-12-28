@@ -3,6 +3,7 @@
 #include "../../WapMap/globals.h"
 #include "../commonFunc.h"
 #include "../../WapMap/cInterfaceSheet.h"
+#include <cmath>
 
 namespace SHR {
     TextField::TextField() {

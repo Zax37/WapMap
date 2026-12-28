@@ -4,6 +4,8 @@
 #include "../states/editing_ww.h"
 #include "../cObjectUserData.h"
 #include "../databanks/sounds.h"
+#include <cwchar>
+#include <iterator>
 
 #define ADDSTANDSOUND(x) vsStandardSounds.push_back(std::pair<std::string,std::string>(x, GETL2S("Dialog_Translations", x)))
 
@@ -620,7 +622,7 @@ namespace ObjEdit {
     std::string lmEditObjDialogSizes::getElementAt(int i) {
         if (i < 0 || i > 6) return "";
         wchar_t id[64];
-        wsprintfW(id, L"FirstRect%d", i + 1);
+        swprintf(id, std::size(id), L"FirstRect%d", i + 1);
         return GETL2SV("EditObj_Dialog", id);
     }
 

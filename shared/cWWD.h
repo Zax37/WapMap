@@ -15,7 +15,10 @@
 #define RINT(i) read((char*)(&i), 4)
 
 #include <zlib.h>
+#include "platformTypes.h"
+#ifdef _WIN32
 #include <windows.h>
+#endif
 #include <string>
 #include <cstring>
 #include <cstdio>
@@ -586,7 +589,7 @@ namespace WWD {
         Plane(bool zeroFillHeader = true) {
             m_hTiles = NULL;
             if (zeroFillHeader) {
-                SecureZeroMemory(&m_Header.size, sizeof(PlaneHeader));
+                memset(&m_Header, 0, sizeof(PlaneHeader));
                 m_Header.size = sizeof(PlaneHeader);
             }
         };
@@ -883,7 +886,7 @@ namespace WWD {
         void LoadFromStream(std::istream *psSource);
     };
 
-    GAME GetGameTypeFromFile(const char *pszFilepath, int *piBaseLevel = NULL) throw(Exception);
+    GAME GetGameTypeFromFile(const char *pszFilepath, int *piBaseLevel = NULL);
 }
 
 #endif

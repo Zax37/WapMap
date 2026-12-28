@@ -6,6 +6,7 @@
 #include "guichan/mouseevent.hpp"
 #include "guichan/mouseinput.hpp"
 #include "../../WapMap/cInterfaceSheet.h"
+#include <cmath>
 
 extern HGE *hge;
 

@@ -355,6 +355,7 @@
     <ClCompile Include="..\shared\cPieChart.cpp" />
     <ClCompile Include="..\shared\cProgressInfo.cpp" />
     <ClCompile Include="..\shared\cREZ.cpp" />
+    <ClCompile Include="..\shared\fileUtils.cpp" />
     <ClCompile Include="..\shared\cSFS.cpp" />
     <ClCompile Include="..\shared\cStateMgr.cpp" />
     <ClCompile Include="..\shared\cWMD.cpp" />
@@ -578,6 +579,8 @@
     <ClInclude Include="..\shared\cRandomAccessFile.h" />
     <ClInclude Include="..\shared\cREZ.h" />
     <ClInclude Include="..\shared\parallelFor.h" />
+    <ClInclude Include="..\shared\fileUtils.h" />
+    <ClInclude Include="..\shared\platformTypes.h" />
     <ClInclude Include="..\shared\cSFS.h" />
     <ClInclude Include="..\shared\cStateMgr.h" />
     <ClInclude Include="..\shared\cWMD.h" />

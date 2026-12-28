@@ -4,9 +4,10 @@
 #include <cmath>
 #include <cstdio>
 #include <ctime>
-#include <sys/stat.h>
-#include <fstream>
-#include <direct.h>
+#include <cstring>
+#ifndef _WIN32
+#include <strings.h>
+#endif
 
 #ifdef WAP_MAP
 extern HGE *hge;
@@ -29,13 +30,6 @@ hgeFont *SHR::LoadFontFromSFS(cSFS_Repository *phRepo, const char *pszDesc, cons
 }
 
 #endif
-
-unsigned int SHR::WinFileTimeToUnix(FILETIME ft) {
-    ULARGE_INTEGER i;
-    i.LowPart = ft.dwLowDateTime;
-    i.HighPart = ft.dwHighDateTime;
-    return (unsigned) (i.QuadPart / 10000000 - 11644473600LL);
-}
 
 char *SHR::GetDir(const char *filepath) {
     char *dir;
@@ -183,6 +177,8 @@ char *SHR::GetFileWithoutExt(const char *file) {
     return ret;
 }
 
+#ifdef _WIN32
+
 char *SHR::GetClipboard() {
 #ifdef WAP_MAP
     if (!OpenClipboard(hge->System_GetState(HGE_HWND))) {
@@ -225,6 +221,16 @@ int SHR::SetClipboard(const char *str) {
     }
     CloseClipboard();
     return 1;
+}
+
+#endif
+
+int SHR::CompareNoCase(const char *str1, const char *str2) {
+#ifdef _WIN32
+    return _stricmp(str1, str2);
+#else
+    return strcasecmp(str1, str2);
+#endif
 }
 
 bool SHR::CompareStrings(const char *str1, const char *str2) {
@@ -315,6 +321,8 @@ char *SHR::FormatSize(DWORD bytes) {
     return ret;
 }
 
+#ifdef _WIN32
+
 std::vector<SHR::DisplayMode> SHR::GetDisplayModes() {
     std::vector<DisplayMode> vec;
     DEVMODE dm;
@@ -331,6 +339,8 @@ std::vector<SHR::DisplayMode> SHR::GetDisplayModes() {
     return vec;
 }
 
+#endif
+
 char *SHR::FormatTimeFromUnix(time_t tim) {
     struct tm *tm;
     tm = localtime(&tim);
@@ -339,29 +349,4 @@ char *SHR::FormatTimeFromUnix(time_t tim) {
     char *ret = new char[strlen(buf) + 1];
     strcpy(ret, buf);
     return ret;
-}
-
-void SHR::CopyDirR(const char *szSource, const char *szDest) {
-    HANDLE hFind = INVALID_HANDLE_VALUE;
-    WIN32_FIND_DATA fdata;
-    hFind = FindFirstFile(szSource, &fdata);
-    if (hFind == INVALID_HANDLE_VALUE) {
-        return;
-    }
-    std::string strSourcePath = szSource;
-    do {
-        if (fdata.cFileName[0] == '.' &&
-            (fdata.cFileName[1] == '\0' || fdata.cFileName[1] == '.' && fdata.cFileName[2] == '\0'))
-            continue;
-        std::string strAbsEntity = strSourcePath + "/" + fdata.cFileName,
-                strAbsDest = std::string(szDest) + "/" + fdata.cFileName;
-        if (fdata.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-            mkdir(strAbsDest.c_str());
-            CopyDirR(strAbsEntity.c_str(), strAbsDest.c_str());
-        } else {
-            std::ifstream src(strAbsEntity.c_str(), std::ios::binary);
-            std::ofstream dst(strAbsDest.c_str(), std::ios::binary);
-            dst << src.rdbuf();
-        }
-    } while (FindNextFile(hFind, &fdata) != 0);
 }

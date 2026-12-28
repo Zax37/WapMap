@@ -4,6 +4,8 @@
 #include "../states/editing_ww.h"
 #include "../states/dialog.h"
 #include <unordered_set>
+#include <cwchar>
+#include <iterator>
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../imguiTheme.h"
 #include "../legacyText.h"
@@ -183,7 +185,7 @@ winLocationsBrowser::winLocationsBrowser() : cWindow(getStr(L"WinCaption"), LOCA
     for (int i = 0; i < Locs::COUNT; i++) {
         lmLocs[i] = new LocationsList();
         wchar_t temp[32];
-        wsprintfW(temp, L"Tab_%d", i);
+        swprintf(temp, std::size(temp), L"Tab_%d", i);
         tabarLocs->addTab(getStr(temp));
     }
     
@@ -262,7 +264,7 @@ void winLocationsBrowser::AddFavLocation(int x, int y) {
         GV->editState->MarkUnsaved();
     } else {
         wchar_t temp[32];
-        wsprintfW(temp, L"DialogInputNameError_%d", rr);
+        swprintf(temp, std::size(temp), L"DialogInputNameError_%d", rr);
         State::MessageBox(GETL(Lang_Error), getStr(temp), ST_DIALOG_ICON_ERROR);
     }
 }
@@ -385,7 +387,7 @@ void winLocationsBrowser::action(const ActionEvent &actionEvent) {
                 GV->editState->MarkUnsaved();
             } else {
                 wchar_t temp[32];
-                wsprintfW(temp, L"DialogInputNameError_%d", rr);
+                swprintf(temp, std::size(temp), L"DialogInputNameError_%d", rr);
                 State::MessageBox(GETL(Lang_Error), getStr(temp), ST_DIALOG_ICON_ERROR);
             }
             RefreshLists();

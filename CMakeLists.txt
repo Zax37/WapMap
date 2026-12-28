@@ -2,6 +2,25 @@ cmake_minimum_required(VERSION 3.22)
 project(WapMap)
 
 ##----------------------------------------
+## The editor itself still needs Windows. The code that reads and writes the game's files (shared/) builds
+## on any system, on its own: cmake -S . -B build -DWAPMAP_BUILD_APP=OFF
+##----------------------------------------
+
+if (WIN32)
+    set(WAPMAP_BUILD_APP_DEFAULT ON)
+else ()
+    set(WAPMAP_BUILD_APP_DEFAULT OFF)
+endif ()
+option(WAPMAP_BUILD_APP "Build the editor (requires Windows)" ${WAPMAP_BUILD_APP_DEFAULT})
+
+if (NOT WAPMAP_BUILD_APP)
+    enable_testing()
+    add_subdirectory(shared)
+    add_subdirectory(tests/core)
+    return()
+endif ()
+
+##----------------------------------------
 ## Edit this to match your configuration
 ##----------------------------------------
 
@@ -83,36 +102,37 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/shared/cStateMgr.cpp
 	${PROJECT_SOURCE_DIR}/shared/cWMD.cpp
 	${PROJECT_SOURCE_DIR}/shared/cWWD.cpp
+	${PROJECT_SOURCE_DIR}/shared/fileUtils.cpp
 	${PROJECT_SOURCE_DIR}/shared/ZipLib/detail/EndOfCentralDirectoryBlock.cpp
 	${PROJECT_SOURCE_DIR}/shared/ZipLib/detail/ZipCentralDirectoryFileHeader.cpp
 	${PROJECT_SOURCE_DIR}/shared/ZipLib/detail/ZipGenericExtraField.cpp
 	${PROJECT_SOURCE_DIR}/shared/ZipLib/detail/ZipLocalFileHeader.cpp
 	${PROJECT_SOURCE_DIR}/shared/ZipLib/ZipArchive.cpp
 	${PROJECT_SOURCE_DIR}/shared/ZipLib/ZipArchiveEntry.cpp
-	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/cTooltip.cpp
-	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wButton.cpp
-	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wCheckbox.cpp
-	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wComboButton.cpp
-	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wContainer.cpp
-	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wContext.cpp
-	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wDropDown.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/cTooltip.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wButton.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wCheckbox.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wComboButton.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wContainer.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wContext.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wDropDown.cpp
 	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wIconListbox.cpp
-	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wInventory.cpp
-	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wLabel.cpp
-	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wLink.cpp
-	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wListbox.cpp
-	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wProgressBar.cpp
-	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wRadioBut.cpp
-	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wScrollArea.cpp
-	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wSlider.cpp
-	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wTab.cpp
-	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wTabbedArea.cpp
-	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wTextBox.cpp
-	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wTextDropDown.cpp
-	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wTextField.cpp
-	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wTree.cpp
-	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wWin.cpp
-	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wWinMgr.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wInventory.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wLabel.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wLink.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wListbox.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wProgressBar.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wRadioBut.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wScrollArea.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wSlider.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wTab.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wTabbedArea.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wTextBox.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wTextDropDown.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wTextField.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wTree.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wWin.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wWinMgr.cpp
 	${PROJECT_SOURCE_DIR}/shared/guichan/actionevent.cpp
 	${PROJECT_SOURCE_DIR}/shared/guichan/basiccontainer.cpp
 	${PROJECT_SOURCE_DIR}/shared/guichan/cliprectangle.cpp
@@ -159,15 +179,15 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/shared/guichan/widgets/textbox.cpp
 	${PROJECT_SOURCE_DIR}/shared/guichan/widgets/textfield.cpp
 	${PROJECT_SOURCE_DIR}/shared/guichan/widgets/window.cpp
-	${PROJECT_SOURCE_DIR}/shared/hashlib/hl_md5.cpp
-	${PROJECT_SOURCE_DIR}/shared/hashlib/hl_md5wrapper.cpp
-	${PROJECT_SOURCE_DIR}/shared/hashlib/hl_sha1.cpp
-	${PROJECT_SOURCE_DIR}/shared/hashlib/hl_sha1wrapper.cpp
-	${PROJECT_SOURCE_DIR}/shared/hashlib/hl_sha256.cpp
-	${PROJECT_SOURCE_DIR}/shared/hashlib/hl_sha256wrapper.cpp
-	${PROJECT_SOURCE_DIR}/shared/hashlib/hl_sha2ext.cpp
-	${PROJECT_SOURCE_DIR}/shared/hashlib/hl_sha384wrapper.cpp
-	${PROJECT_SOURCE_DIR}/shared/hashlib/hl_sha512wrapper.cpp
+	${PROJECT_SOURCE_DIR}/shared/HashLib/hl_md5.cpp
+	${PROJECT_SOURCE_DIR}/shared/HashLib/hl_md5wrapper.cpp
+	${PROJECT_SOURCE_DIR}/shared/HashLib/hl_sha1.cpp
+	${PROJECT_SOURCE_DIR}/shared/HashLib/hl_sha1wrapper.cpp
+	${PROJECT_SOURCE_DIR}/shared/HashLib/hl_sha256.cpp
+	${PROJECT_SOURCE_DIR}/shared/HashLib/hl_sha256wrapper.cpp
+	${PROJECT_SOURCE_DIR}/shared/HashLib/hl_sha2ext.cpp
+	${PROJECT_SOURCE_DIR}/shared/HashLib/hl_sha384wrapper.cpp
+	${PROJECT_SOURCE_DIR}/shared/HashLib/hl_sha512wrapper.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/bodyQuadTree.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cAppMenu.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cAppMenuNative.cpp
@@ -199,38 +219,38 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/WapMap/io/cWWDx.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/main.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/newsReader.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editAmbient.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editBreakPlank.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editCandy.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editCandyImGui.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editCheckpoint.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editCrabNest.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editCrate.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editCrumblingPeg.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editCurse.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editElevator.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editElevPath.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editEnemy.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editAmbient.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editBreakPlank.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editCandy.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editCandyImGui.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editCheckpoint.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editCrabNest.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editCrate.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editCrumblingPeg.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editCurse.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editElevator.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editElevPath.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editEnemy.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editFloorSpike.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editHealth.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editLaser.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editProjectile.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editRope.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editShake.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editSoundTrigger.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editSpecialPowerup.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editSpringboard.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editStalactite.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editStatue.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editText.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editTogglePeg.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editTreasure.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editWallCannon.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editWarp.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/editLavaHand.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/procPickRect.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editHealth.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editLaser.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editProjectile.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editRope.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editShake.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editSoundTrigger.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editSpecialPowerup.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editSpringboard.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editStalactite.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editStatue.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editText.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editTogglePeg.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editTreasure.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editWallCannon.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editWarp.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editLavaHand.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/procPickRect.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/objEdit/procPickXYLockable.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objedit/winInventoryPickbox.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/winInventoryPickbox.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/objQuadTree.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/rendering/cRenderableItem.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/editing_ww.cpp

@@ -1,8 +1,8 @@
 #include "cProgressInfo.h"
 
-cProgressInfo::cProgressInfo() {
-    InitializeCriticalSection(&cs);
+#include <cstring>
 
+cProgressInfo::cProgressInfo() {
     piInfo.szDetailedDescription = new char[1];
     piInfo.szDetailedDescription[0] = '\0';
     piInfo.iGlobalProgress = piInfo.iDetailedProgress = 0;
@@ -12,7 +12,6 @@ cProgressInfo::cProgressInfo() {
 }
 
 cProgressInfo::~cProgressInfo() {
-    DeleteCriticalSection(&cs);
     delete[] piInfo.szDetailedDescription;
 }
 
@@ -55,14 +54,14 @@ void cProgressInfo::MarkToUpdate(bool mark) {
 
 void cProgressInfo::Lock() {
     //while( bLocked ) Sleep(10);
-    while (TryEnterCriticalSection(&cs) == 0) { Sleep(5); }
+    cs.lock();
     bLocked = 1;
 }
 
 void cProgressInfo::Unlock() {
     //while( !bLocked ) Sleep(10);
-    LeaveCriticalSection(&cs);
     bLocked = 0;
+    cs.unlock();
 }
 
 void cProgressInfo::Set(int gp, int dp, int ge, int de) {
