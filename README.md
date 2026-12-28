@@ -56,10 +56,25 @@ cmake --build build\tests --config Release --parallel
 ctest --test-dir build\tests -C Release --output-on-failure
 ```
 
-### Other systems
+## Building on Linux
 
-The editor itself still runs only on Windows. The code reading and writing the game's files (`shared/`) builds and is
-tested on Linux, macOS and Windows; it needs just CMake, a C++20 compiler and zlib:
+The editor needs Git, Ninja, CMake 3.22 or newer, a C++20 compiler and a few development packages. On Ubuntu:
+
+```
+sudo apt install build-essential cmake ninja-build git liblua5.4-dev libcurl4-openssl-dev libgl-dev libx11-dev \
+  libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libasound2-dev
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DWAPMAP_ENABLE_IMGUI=ON
+cmake --build build
+bin/x64/RelWithDebInfo/WapMap
+```
+
+Settings are kept in `~/.config/wapmap`. The games are started with Wine. The automatic updates and the shell extension
+work only on Windows.
+
+## Other systems
+
+The code reading and writing the game's files (`shared/`) builds and is tested on Linux, macOS and Windows; it needs just
+CMake, a C++20 compiler and zlib:
 
 ```
 cmake -S . -B build -DWAPMAP_BUILD_APP=OFF
