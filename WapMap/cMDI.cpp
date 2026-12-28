@@ -440,8 +440,18 @@ bool cMDI::CanBeClosed(int i) {
         switch (State::MessageBox(PRODUCT_NAME, text, ST_DIALOG_ICON_WARNING, ST_DIALOG_BUT_YESNOCANCEL)) {
             case RETURN_YES:
                 if (strlen(m_vhDoc[i]->hParser->GetFilePath()) == 0) {
+                    // SaveAs works on the active document
+                    const int prevActive = GetActiveDocIt();
+                    if (i != prevActive) {
+                        GV->editState->PrepareForDocumentSwitch();
+                        SetActiveDocIt(i);
+                    }
                     GV->editState->SaveAs();
-                    if (i == GetActiveDocIt() && !m_vhDoc[i]->bSaved)
+                    if (i != prevActive) {
+                        GV->editState->PrepareForDocumentSwitch();
+                        SetActiveDocIt(prevActive);
+                    }
+                    if (!m_vhDoc[i]->bSaved)
                         return false; // cancelled or failed
                 } else {
                     try {
