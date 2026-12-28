@@ -781,9 +781,12 @@ bool HGE::RunOneFrame() {
         }
         const bool legacyDragging = state.currentKeys[HGEK_LBUTTON] || state.currentKeys[HGEK_RBUTTON] || state.currentKeys[HGEK_MBUTTON];
         bool nativeDragging = false;
+        // MouseDownOwned describes the previous click until ImGui handles a new
+        // one, so a press it has not seen yet must not count as its drag.
         for (int button = 0; button < 3; ++button)
             nativeDragging |= state.imguiCapturedMouseButtons[button] ||
-                (ImGui::GetIO().MouseDownOwned[button] && mouse.down(mouseButtons[button]));
+                (ImGui::GetIO().MouseDownOwned[button] && ImGui::GetIO().MouseDown[button] &&
+                 mouse.down(mouseButtons[button]));
         return WapMapImGui::CapturePointerAt({static_cast<float>(position.x), static_cast<float>(position.y)}, legacyDragging, nativeDragging);
     };
 #endif

@@ -1118,7 +1118,7 @@ namespace State {
         void SaveAs();
         void Export();
 
-        int iTileDrawStartX, iTileDrawStartY;
+        int iTileDrawStartX = -1, iTileDrawStartY = -1;
 
         SHR::Slider *sliZoom;
 

@@ -2481,6 +2481,8 @@ void State::EditingWW::LockToolSpecificFunctions(bool bLock) {
 }
 
 void State::EditingWW::SetTool(int iNewTool) {
+    // A shape abandoned halfway must not continue with the next tool.
+    iTileDrawStartX = iTileDrawStartY = -1;
     CloseTool(iNewTool);
     OpenTool(iNewTool);
     iActiveTool = iNewTool;
