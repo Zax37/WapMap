@@ -5,6 +5,7 @@
 #include "../shared/cPID.h"
 #include "cFileSystem.h"
 #include <hge.h>
+#include <functional>
 #include <memory>
 #include <unordered_map>
 #include "guichan/listmodel.hpp"
@@ -225,6 +226,9 @@ private:
     std::unordered_map<std::string, cPreparedImage> mapPreparedImages;
 
     void _RebuildMountIndex();
+
+    // Calls func(i) for every i in [0, count) on worker threads, ticking the looper (if there's one) in the meantime.
+    void _RunOnWorkers(size_t count, const std::function<void(size_t)> &func);
 
     cPreparedImage *_GetPreparedImage(const cFile &hFile);
 
