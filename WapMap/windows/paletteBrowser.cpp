@@ -33,8 +33,12 @@ void winPaletteBrowser::UpdatePalettes() {
 void winPaletteBrowser::OnDocumentChange() {
 #ifdef WAPMAP_ENABLE_IMGUI
     pendingPalette.clear();
-    if (!GV->editState->hPalettesBank) { Close(); return; }
 #endif
+    if (!GV->editState->hPalettesBank) {
+        lbPalettes->setListModel(NULL);
+        Close();
+        return;
+    }
     UpdatePalettes();
 }
 
