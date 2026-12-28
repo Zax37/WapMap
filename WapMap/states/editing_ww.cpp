@@ -2837,13 +2837,14 @@ void State::EditingWW::FixInterfacePositions() {
 }
 
 bool State::EditingWW::PromptExit() {
+    bool canExit = true;
+    GV->bPromptingExit = true;
     if (MDI->IsAnyDocUnsaved()) {
-        for (int i = 0; i < MDI->GetDocsCount(); i++) {
-            if (!MDI->CloseDocByIt(i)) return 0;
-            i--;
-        }
+        while (canExit && MDI->GetDocsCount() > 0)
+            canExit = MDI->CloseDocByIt(0);
     }
-    return 1;
+    GV->bPromptingExit = false;
+    return canExit;
 }
 
 int State::EditingWW::Scr2WrdX(WWD::Plane *pl, int px) {

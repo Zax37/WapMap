@@ -434,6 +434,7 @@ public:
     std::set<std::string> vstrNANIImagesets;
 
     bool anyMapLoaded = false;
+    bool bPromptingExit = false;
 
     std::string szLastInputDialogText;
 

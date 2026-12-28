@@ -234,7 +234,20 @@ namespace gcn
          */
         virtual void removeGlobalKeyListener(KeyListener* keyListener);
 
+        /**
+         * Makes the active Gui release all keys and mouse buttons before
+         * handling any further input. Should be called when the releases may
+         * be missed, e.g. when the application loses focus. It's not needed
+         * when switching to another Gui, as that is detected automatically.
+         */
+        static void invalidateInput();
+
     protected:
+        /**
+         * Drops all queued input and releases all keys and mouse buttons.
+         */
+        void releaseInput();
+
         /**
          * Handles all mouse input.
          *
@@ -486,6 +499,16 @@ namespace gcn
          * when the same button is released.
          */
         int mLastMouseDragButton;
+
+        /**
+         * Holds a bit mask of the mouse buttons currently pressed.
+         */
+        int mPressedMouseButtons;
+
+        /**
+         * Holds the Gui that handled the input most recently.
+         */
+        static Gui* mActive;
 
         /**
          * Holds the x position of current drag start

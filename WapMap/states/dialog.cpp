@@ -261,6 +261,24 @@ void State::Dialog::action(const gcn::ActionEvent &actionEvent) {
     _popMe({ ReturnCodeType::DialogState, value });
 }
 
+void State::Dialog::Dismiss() {
+    switch (iButtons & ST_DIALOG_BUT_MASK) {
+        case ST_DIALOG_BUT_OK:
+            butOK->simulatePress();
+            break;
+        case ST_DIALOG_BUT_YESNO:
+            butNo->simulatePress();
+            break;
+        case ST_DIALOG_BUT_OKCANCEL:
+        case ST_DIALOG_BUT_YESNOCANCEL:
+            butCancel->simulatePress();
+            break;
+        case ST_DIALOG_BUT_RETRYSKIP:
+            butSkip->simulatePress();
+            break;
+    }
+}
+
 void State::Dialog::keyReleased(KeyEvent &keyEvent) {
     switch(keyEvent.getKey().getValue()) {
         case Key::ENTER:
@@ -278,20 +296,7 @@ void State::Dialog::keyReleased(KeyEvent &keyEvent) {
             }
             break;
         case Key::ESCAPE:
-            switch (iButtons & ST_DIALOG_BUT_MASK) {
-                case ST_DIALOG_BUT_OK:
-                    butOK->simulatePress();
-                    break;
-                case ST_DIALOG_BUT_YESNO:
-                    butNo->simulatePress();
-                    break;
-                case ST_DIALOG_BUT_OKCANCEL:
-                    butCancel->simulatePress();
-                    break;
-                case ST_DIALOG_BUT_RETRYSKIP:
-                    butSkip->simulatePress();
-                    break;
-            }
+            Dismiss();
             break;
     }
     keyEvent.consume();

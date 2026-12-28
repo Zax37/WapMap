@@ -59,6 +59,8 @@
 #include "guichan/dragevent.hpp"
 
 namespace gcn {
+    Gui *Gui::mActive = NULL;
+
     Gui::Gui()
             : mTop(NULL),
               mGraphics(NULL),
@@ -73,11 +75,16 @@ namespace gcn {
               mLastMouseX(0),
               mLastMouseY(0),
               mClickCount(0),
-              mLastMouseDragButton(0) {
+              mLastMouseDragButton(0),
+              mPressedMouseButtons(0) {
         mFocusHandler = new FocusHandler();
     }
 
     Gui::~Gui() {
+        if (mActive == this) {
+            mActive = NULL;
+        }
+
         if (Widget::widgetExists(mTop)) {
             setTop(NULL);
         }
@@ -127,12 +134,76 @@ namespace gcn {
         if (mInput != NULL) {
             mInput->_pollInput();
 
+            if (mActive != this) {
+                mActive = this;
+                releaseInput();
+            }
+
             handleKeyInput();
             handleMouseInput();
 
         } // end if
 
         mTop->logic();
+    }
+
+    void Gui::invalidateInput() {
+        mActive = NULL;
+    }
+
+    void Gui::releaseInput() {
+        while (!mInput->isKeyQueueEmpty()) {
+            mInput->dequeueKeyInput();
+        }
+        while (!mInput->isMouseQueueEmpty()) {
+            mInput->dequeueMouseInput();
+        }
+
+        mShiftPressed = mMetaPressed = mControlPressed = mAltPressed = false;
+        mLastMousePressButton = 0;
+        mLastMousePressTimeStamp = 0;
+        mClickCount = 0;
+        mFocusHandler->setLastWidgetPressed(NULL);
+
+        if (mPressedMouseButtons == 0) {
+            return;
+        }
+
+        // Act as if the mouse left the window first, so that releasing the
+        // button doesn't press the widget below.
+        while (!mWidgetWithMouseQueue.empty()) {
+            Widget *widget = mWidgetWithMouseQueue.front();
+            mWidgetWithMouseQueue.pop_front();
+
+            if (Widget::widgetExists(widget)) {
+                distributeMouseEvent(widget,
+                                     MouseEvent::EXITED,
+                                     MouseEvent::EMPTY,
+                                     mLastMouseX,
+                                     mLastMouseY,
+                                     true,
+                                     true);
+            }
+        }
+
+        Widget *widget = mFocusHandler->getDraggedWidget();
+        if (widget == NULL) {
+            widget = getMouseEventSource(mLastMouseX, mLastMouseY);
+        }
+        mFocusHandler->setDraggedWidget(NULL);
+
+        const int buttons = mPressedMouseButtons;
+        mPressedMouseButtons = 0;
+        for (int button = MouseEvent::LEFT; button <= MouseEvent::MIDDLE; button++) {
+            if ((buttons & (1 << button)) != 0 && Widget::widgetExists(widget)) {
+                distributeMouseEvent(widget,
+                                     MouseEvent::RELEASED,
+                                     button,
+                                     mLastMouseX,
+                                     mLastMouseY,
+                                     true);
+            }
+        }
     }
 
     void Gui::draw() {
@@ -439,6 +510,8 @@ namespace gcn {
     }
 
     void Gui::handleMousePressed(const MouseInput &mouseInput) {
+        mPressedMouseButtons |= 1 << mouseInput.getButton();
+
         Widget *sourceWidget = getMouseEventSource(mouseInput.getX(), mouseInput.getY());
 
         if (mFocusHandler->getDraggedWidget() != NULL) {
@@ -517,6 +590,8 @@ namespace gcn {
     }
 
     void Gui::handleMouseReleased(const MouseInput &mouseInput) {
+        mPressedMouseButtons &= ~(1 << mouseInput.getButton());
+
         Widget *sourceWidget = getMouseEventSource(mouseInput.getX(), mouseInput.getY());
 
         if (mFocusHandler->getDraggedWidget() != NULL) {

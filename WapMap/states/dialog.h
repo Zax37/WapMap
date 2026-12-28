@@ -61,7 +61,14 @@ namespace State {
 
         void keyReleased(KeyEvent& keyEvent) override;
 
+        bool PromptExit() override {
+            Dismiss();
+            return false;
+        };
+
     private:
+        void Dismiss();
+
         gcn::Gui *gui;
         SHR::Win *win;
         int iIcon, iButtons;

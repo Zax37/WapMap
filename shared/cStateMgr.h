@@ -68,6 +68,10 @@ namespace SHR {
 
         cState *GetState() { return m_hStateStack.back(); };
 
+        size_t GetStatesCount() { return m_hStateStack.size(); };
+
+        bool IsChangePending() { return m_bPush || m_bPop || m_bReplace || m_bFlip; };
+
         void ReloadShader();
 
         bool BufferingEnabled() { return bBuffering; };
