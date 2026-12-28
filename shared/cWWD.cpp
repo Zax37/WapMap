@@ -295,20 +295,55 @@ void WWD::Parser::CleanStr(char *pszStr, int piSize) {
         pszStr[i] = '\0';
 }
 
+// Replaces the file without ever leaving a partially written one under the target name: the data goes to
+// a temporary file next to it, is flushed to disk, and only then takes the place of the original.
+static bool WriteFileAtomically(const std::string &strPath, const std::string &strContent) {
+    const std::string strTempPath = strPath + ".tmp";
+    HANDLE hFile = CreateFileA(strTempPath.c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (hFile == INVALID_HANDLE_VALUE)
+        return false;
+
+    DWORD dwWritten = 0;
+    bool bOk = WriteFile(hFile, strContent.data(), (DWORD) strContent.size(), &dwWritten, NULL)
+               && dwWritten == strContent.size()
+               && FlushFileBuffers(hFile);
+    bOk = CloseHandle(hFile) && bOk;
+
+    if (bOk) {
+        // antivirus or indexing software may hold either file open for a moment
+        for (int i = 0; i < 10; i++) {
+            bOk = MoveFileExA(strTempPath.c_str(), strPath.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+            if (bOk)
+                break;
+            DWORD dwError = GetLastError();
+            if (dwError != ERROR_SHARING_VIOLATION && dwError != ERROR_ACCESS_DENIED)
+                break;
+            Sleep(50);
+        }
+    }
+
+    if (!bOk)
+        DeleteFileA(strTempPath.c_str());
+    return bOk;
+}
+
 void WWD::Parser::CompileToFile(const char *pszFilename, bool pbWithActualDate) {
-    std::fstream file(pszFilename,
-                      std::ios_base::binary | std::ios_base::out | std::ios_base::trunc | std::ios_base::in);
-    if (file.fail())
+    if (pszFilename[0] == '\0')
         throw WWD_EXCEPTION(Error_SaveAccess);
+
+    // compile in memory first, so that an error here doesn't touch the disk at all
+    std::stringstream data(std::ios_base::binary | std::ios_base::out | std::ios_base::in);
     char datecopy[64];
     if (pbWithActualDate) {
         strncpy(datecopy, m_Header.m_szDate, 64);
         UpdateDate();
     }
-    CompileToStream(&file);
-    file.close();
+    CompileToStream(&data);
     if (pbWithActualDate)
         strncpy(m_Header.m_szDate, datecopy, 64);
+
+    if (data.fail() || !WriteFileAtomically(pszFilename, data.str()))
+        throw WWD_EXCEPTION(Error_SaveAccess);
 }
 
 void WWD::Parser::CompileToStream(std::iostream *psDestination) {
