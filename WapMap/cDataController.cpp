@@ -347,12 +347,17 @@ cPreparedImage *cDataController::_GetPreparedImage(const cFile &hFile) {
     return it == mapPreparedImages.end() ? 0 : &it->second;
 }
 
+void cDataController::_RunOnWorkers(size_t count, const std::function<void(size_t)> &func) {
+    if (GetLooper()) SHR::ParallelFor(count, func, [this] { GetLooper()->Tick(); });
+    else SHR::ParallelFor(count, func);
+}
+
 void cDataController::PrepareImages(const std::vector<cFile> &vFiles) {
     std::vector<cPreparedImage *> vImages;
     for (auto & file : vFiles)
         vImages.push_back(&mapPreparedImages[GetPreparedImageKey(file)]);
 
-    SHR::ParallelFor(vFiles.size(), [&](size_t i) {
+    _RunOnWorkers(vFiles.size(), [&](size_t i) {
         const cFile &file = vFiles[i];
         cPreparedImage &image = *vImages[i];
         const std::string strExt = GetLowerExtension(file.strPath);
@@ -508,15 +513,17 @@ std::vector<cFile> cDataController::GetFilesList(std::string strPath, int iLoadP
     cFileFeed *sourcefeed;
     std::vector<cFile> vR;
     sourcefeed = (iLoadPolicy == cDC_STANDARD ? hDisc : hCustom);
-    if (sourcefeed != 0) {
-        for (auto & strFile : sourcefeed->GetDirectoryContents(strPath.c_str(), 1))
-            vR.push_back({sourcefeed, strFile});
-    }
+    std::vector<cFileFeed *> vFeeds;
+    if (sourcefeed != 0) vFeeds.push_back(sourcefeed);
+    if (iLoadPolicy == cDC_STANDARD && hREZ != 0) vFeeds.push_back(hREZ);
+    std::vector<std::vector<std::string>> vContents(vFeeds.size());
+    _RunOnWorkers(vFeeds.size(), [&](size_t i) {
+        vContents[i] = vFeeds[i]->GetDirectoryContents(strPath.c_str(), 1);
+    });
 
-    if (iLoadPolicy == cDC_STANDARD && hREZ != 0) {
-        for (auto & strFile : hREZ->GetDirectoryContents(strPath.c_str(), 1))
-            vR.push_back({hREZ, strFile});
-    }
+    for (size_t i = 0; i < vFeeds.size(); i++)
+        for (auto & strFile : vContents[i])
+            vR.push_back({vFeeds[i], strFile});
     return vR;
 }
 
