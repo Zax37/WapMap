@@ -5,12 +5,16 @@ local lastOfFrame, flipX, flipY = 128, 8, 16
 local palettesOfRoom = 10
 
 -- Some names differ only in the size of letters, and the editor doesn't tell these apart.
-function assets.imageSet(kind)
-    return "GAME_" .. kind:upper() .. (kind:find(" %u") and "'" or "")
+local function setName(kind)
+    return kind:upper() .. (kind:find(" %u") and "'" or "")
 end
 
+-- The editor adds "GAME_" to the names of sets from the list.
+function assets.imageSet(kind) return "GAME_" .. setName(kind) end
+
 -- Objects without a picture of their own get one of these; the images are in markers.png.
-assets.markers = "GAME_MARKERS'"
+local markersSet = "MARKERS'"
+assets.markers = "GAME_" .. markersSet
 local markers = { "object", "start", "finish", "waker", "pot", "timer", "music", "camera" }
 for i, name in ipairs(markers) do markers[name] = i end
 local markerSize = 24
@@ -40,7 +44,7 @@ local function addImages(images, name, kind, world, prefix, firstRow)
                 file = prefix .. "-pictures-" .. picture.palette .. ".png",
                 palette = prefix .. "-palettes.png", row = firstRow + picture.palette,
                 x = place[1], y = place[2], width = place[3], height = place[4],
-                offsetX = x + place[5], offsetY = y + place[6],
+                offsetX = x, offsetY = y, -- the last two numbers of a place are only for loose pieces
                 flipX = math.floor(look / flipX) % 2 == 1, flipY = math.floor(look / flipY) % 2 == 1,
             }
         end
@@ -50,7 +54,7 @@ local function addImages(images, name, kind, world, prefix, firstRow)
         end
     end
     if #parts > 0 then frames[#frames + 1] = parts end
-    if #frames > 0 then images[assets.imageSet(name)] = frames end
+    if #frames > 0 then images[setName(name)] = frames end
 end
 
 function assets.list(map)
@@ -92,7 +96,7 @@ function assets.list(map)
             offsetX = -markerSize / 2, offsetY = -markerSize / 2,
         } }
     end
-    result.images[assets.markers] = own
+    result.images[markersSet] = own
     return result
 end
 

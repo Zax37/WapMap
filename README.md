@@ -2,7 +2,7 @@
 
 # WapMap
 
-WapMap is a WAP32 file editor, originally developed by kijanek6 in 2010–2013. It is primarily known as a Claw level editor and also supports Gruntz and Get Medieval maps to some extent.
+WapMap is a WAP32 file editor, originally developed by kijanek6 in 2010–2013. It is primarily known as a Claw level editor and also supports Gruntz and Get Medieval maps to some extent. It can also edit maps of any game in the [common format](docs/MAP-FORMAT.md) (`*.map.json`), with The Adventures of Lomax as the first one that has its graphics and object windows.
 
 After something close to another decade, I've managed to deliver only a couple new releases, but now,
 with LLMs becoming more and more capable and cheap, I'm hoping to finally bring this project into the 21st century.

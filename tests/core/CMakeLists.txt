@@ -11,3 +11,8 @@ add_test(NAME map_file_tests COMMAND map_file_tests)
 add_executable(map_format_tests mapFormat.cpp)
 target_link_libraries(map_format_tests PRIVATE wapcore)
 add_test(NAME map_format_tests COMMAND map_format_tests)
+
+# Also takes names of *.map.json files.
+add_executable(json_map_tests jsonMap.cpp)
+target_link_libraries(json_map_tests PRIVATE wapcore)
+add_test(NAME json_map_tests COMMAND json_map_tests)

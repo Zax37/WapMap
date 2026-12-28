@@ -123,7 +123,7 @@ cAppMenu::cAppMenu() {
     workcon->AddElement(APPMEN_GO_PREV_WARP, GETL2S("AppMenu", "Go_Prev_Warp"), GV->sprIcons16[Icon16_Warp]);
     workcon->AddElement(APPMEN_GO_LOCATION, GETL2S("AppMenu", "Go_Location"), GV->sprIcons16[Icon16_Location]);
     workcon->AddElement(APPMEN_GO_COORDS, GETL2S("AppMenu", "Go_Coords"), GV->sprIcons16[Icon16_Coords]);
-    workcon->AddElement(APPMEN_GO_ROOM, GETL2S("AppMenu", "Go_Room"), GV->sprIcons16[Icon16_Map]);
+    workcon->AddElement(APPMEN_GO_ROOM, GETL2S("AppMenu", "Go_Room"), GV->sprIcons16[Icon16_World]);
     conRooms = new SHR::Context(&GV->gcnParts, GV->fntMyriad16);
     conRooms->hide();
     conRooms->addActionListener(this);

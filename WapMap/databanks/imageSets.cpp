@@ -224,6 +224,7 @@ hgeSprite *cBankImageSet::GetObjectSprite(WWD::Object *obj, std::optional<Games:
     auto *game = GV->editState->GetGameScript();
     if (!game || !game->HasSprite(obj->GetLogic(), obj->GetImageSet())) return sprite;
     Games::Context context;
+    context.hasImageSet = [this](const std::string &set) { return GetAssetByID(set.c_str()) != nullptr; };
     if (sprite) {
         float x, y;
         sprite->SetFlip(obj->GetFlipX(), obj->GetFlipY(), true);

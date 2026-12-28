@@ -1040,14 +1040,14 @@ namespace {
         Check(info.describesAssets && info.startLogic == "Start" && info.properties.size() == 3, "lomax: manifest");
         Equal(info.properties[1].fields.size(), size_t(8), "lomax: parameters");
         const std::vector<std::tuple<int, int, int>> grounds = {
-            {0, 0, 0}, {128, 100, 100}, {184, 100, 100}, {192, 100, 100}, {208, 50, 100}, {218, 100, 50}, {224, 0, 50},
-            {240, 0, 100}, {248, 100, 0}
+            {0, 0, 0}, {128, 100, 100}, {184, 100, 100}, {192, 20, 20}, {201, 20, 20}, {208, 50, 0}, {218, 0, 50},
+            {224, 100, 50}, {232, 50, 100}, {240, 100, 0}, {248, 0, 100}
         };
         for (const auto &[value, left, right] : grounds) {
             const auto *ground = info.GetCollision(value);
             Check(ground && ground->left == left && ground->right == right, "lomax: ground " + std::to_string(value));
         }
-        Check(!info.GetCollision(1) && !info.GetCollision(200), "lomax: numbers that aren't ground");
+        Check(!info.GetCollision(1) && !info.GetCollision(191), "lomax: numbers that aren't ground");
 
         MapInfo map;
         map.name = "TEST";
@@ -1073,19 +1073,19 @@ namespace {
             Equal(tiles->second.palette, std::string("TEST-palettes.png"), "lomax: palettes");
             Equal(tiles->second.row, 21, "lomax: palette of the room");
         }
-        const auto thing = assets->images.find("GAME_THING");
+        const auto thing = assets->images.find("THING");
         Check(thing != assets->images.end() && thing->second.size() == 2 && thing->second.at(1).size() == 2, "lomax: frames");
         if (thing != assets->images.end() && thing->second.count(1)) {
             const auto &part = thing->second.at(1)[0];
             Check(part.file == "TEST-pictures-3.png" && part.row == 23 && part.x == 10 && part.y == 20 && part.width == 30 &&
-                  part.height == 40 && part.offsetX == -3 && part.offsetY == 7 && part.flipX && !part.flipY, "lomax: part");
+                  part.height == 40 && part.offsetX == -5 && part.offsetY == 3 && part.flipX && !part.flipY, "lomax: part");
             Check(thing->second.at(1)[1].flipY && !thing->second.at(1)[1].flipX, "lomax: turned over");
         }
-        Check(assets->images.count("GAME_BIG THING") && !assets->images.count("GAME_THING 2"), "lomax: kinds with pictures");
+        Check(assets->images.count("BIG THING") && !assets->images.count("THING 2"), "lomax: kinds with pictures");
         Check(game.GetRoomLabel(map.room).find("(10 x 5)") != std::string::npos, "lomax: name of a room");
 
         Context context;
-        context.hasImageSet = [&](const std::string &set) { return assets->images.count(set) != 0; };
+        context.hasImageSet = [&](const std::string &set) { return set.starts_with("GAME_") && assets->images.count(set.substr(5)) != 0; };
         context.object = [](int id) -> std::optional<Object> {
             if (id != 5) return {};
             Object other;
@@ -1117,7 +1117,7 @@ namespace {
         object.logic = "Generator";
         object.userValues[0] = 0;
         sprite = game.GetSprite(object, context);
-        Check(sprite && assets->images.count(sprite->imageSet) && assets->images.at(sprite->imageSet).count(sprite->frame), "lomax: marker");
+        Check(sprite && context.hasImageSet(sprite->imageSet) && assets->images.at(sprite->imageSet.substr(5)).count(sprite->frame), "lomax: marker");
         Equal(game.GetOverlay(object, context).size(), size_t(2), "lomax: reach");
         for (const auto &item : game.GetToolbar(1)) {
             const auto made = game.CreateObject(item.id, context);

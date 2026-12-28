@@ -1324,7 +1324,29 @@ void State::EditingWW::DrawViewport() {
         }*/
         hge->Gfx_SetClipping();
 
-        if (bDrawTileProperties) {
+        const auto *game = GetGameScript();
+        if (bDrawTileProperties && game && !game->GetInfo().collisions.empty()) {
+            // One line for each color, with the name of the first kind that has it.
+            std::vector<const Games::Collision *> kinds;
+            for (const auto &kind : game->GetInfo().collisions)
+                if ((kind.left || kind.right) && std::none_of(kinds.begin(), kinds.end(), [&](auto *k) { return k->color == kind.color; }))
+                    kinds.push_back(&kind);
+            const float left = vPort->GetX() + 10;
+            float top = vPort->GetY() + vPort->GetHeight() - 20 * (kinds.size() + 1);
+            const auto text = [&](float x, const char *caption) {
+                GV->fntMyriad16->SetColor(0xFF000000);
+                GV->fntMyriad16->Render(x + 1, top + 1, HGETEXT_LEFT, caption, 0);
+                GV->fntMyriad16->SetColor(0xFFFFFFFF);
+                GV->fntMyriad16->Render(x, top, HGETEXT_LEFT, caption, 0);
+            };
+            text(left, GETL(Lang_Legend));
+            for (const auto *kind : kinds) {
+                top += 20;
+                text(left + 50, Games::GetText(kind->label).c_str());
+                SHR::SetQuad(&q, SETA(kind->color, 0x77), left, top, left + 40, top + 15);
+                hge->Gfx_RenderQuad(&q);
+            }
+        } else if (bDrawTileProperties) {
             GV->fntMyriad16->SetColor(0xFF000000);
             GV->fntMyriad16->printf(vPort->GetX() + 11, vPort->GetY() + vPort->GetHeight() - 99, HGETEXT_LEFT,
                                     GETL(Lang_Legend), 0);

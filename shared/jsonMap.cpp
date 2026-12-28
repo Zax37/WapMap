@@ -21,7 +21,7 @@ using engine::map::Size;
 struct WWD::JsonSource {
     engine::map::Object object;
     Layer layer; // without its tiles and objects
-    int index = 0; // of the layer in its room
+    int index = 0; // of the layer in its room, or of the object in its layer
 };
 
 namespace {
@@ -407,7 +407,7 @@ namespace WWD {
                 auto *object = new Object();
                 plane->m_vObjects.push_back(object);
                 ReadObject(source, *object);
-                object->m_hSource = std::make_shared<const JsonSource>(JsonSource{source});
+                object->m_hSource = std::make_shared<const JsonSource>(JsonSource{source, {}, static_cast<int>(plane->m_vObjects.size())});
             }
             JsonSource source{{}, layer, index};
             source.layer.tiles.clear();
@@ -572,7 +572,14 @@ namespace WWD {
                     layer.tiles.push_back(tile.IsInvisible() ? EmptyTile : tile.IsFilled() ? FillTile : info.numbers.ToNumber(tile.GetID()));
                 }
             }
-            for (auto *object : plane.m_vObjects) layer.objects.push_back(WriteObject(*object, ids));
+            // Windows of the editor put a changed object at the end of the list; the file keeps the order.
+            auto objects = plane.m_vObjects;
+            const auto place = [](Object *object) {
+                const auto &source = object->m_hSource;
+                return source && source->object.id == object->GetParam(Param_ID) ? source->index : INT_MAX;
+            };
+            std::stable_sort(objects.begin(), objects.end(), [&](auto *a, auto *b) { return place(a) < place(b); });
+            for (auto *object : objects) layer.objects.push_back(WriteObject(*object, ids));
             return layer;
         }
 
@@ -605,6 +612,10 @@ namespace WWD {
                     if (id != Number(Find(own, property.name.c_str()))) put(property.name, id);
                     continue;
                 }
+                if (!property.list && !object.m_hSource) { // the game's own objects say it also when it's 0
+                    own[property.name] = GetField(object, property.fields[0]);
+                    continue;
+                }
                 if (same && !(property.list && changedType)) continue;
                 if (!property.list) {
                     put(property.name, GetField(object, property.fields[0]));
@@ -633,7 +644,8 @@ namespace WWD {
                     if (wanted != bits) put(property.flagProperty, wanted);
                 }
             for (const auto &field : NumberFields())
-                if (!PropertyOfField(field) && GetField(object, field) != GetField(old, field))
+                // New objects have -1 in "i", which means nothing to games with properties of their own.
+                if (!PropertyOfField(field) && (properties.empty() || object.m_hSource || field != "i") && GetField(object, field) != GetField(old, field))
                     put(field, GetField(object, field));
             for (int i = 0; i < 6; ++i)
                 if (const auto r = GetRect(object, i); r != GetRect(old, i))

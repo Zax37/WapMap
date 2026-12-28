@@ -12,6 +12,8 @@
 
 <ol>
     <li>Added a Linux version. It has to be built from the source code for now, see README.md.</li>
+    <li>Added support for maps in the common format (*.map.json). They are opened and saved like WWDs, and what the editor doesn't show in them is kept.</li>
+    <li>Added editing of The Adventures of Lomax: all rooms (Navigation, Rooms), graphics from the files next to the map, kinds of ground with slopes and easy editors.</li>
     <li>Added first easy editors for Gruntz: grunts, items on the ground, items under tiles and giant rocks.</li>
     <li>Added first easy editors for Get Medieval: items, treasure chests, enemies and their generators, doors, door triggers and teleporters.</li>
     <li>Object properties suggest the logics of the map's game, with full lists for Gruntz and Get Medieval.</li>
@@ -19,6 +21,7 @@
     <li>Moved everything specific to Claw, Gruntz and Get Medieval to scripts in the games folder. Easy editors, toolbar buttons and drawing of objects can be changed there, and support for another game can be added or removed without building the editor.</li>
     <li>File names and texts with Polish, Spanish and other accented letters now show correctly in every language that uses the Latin alphabet.</li>
     <li>Fixed newly created maps for games other than Claw not opening after being saved. Maps already saved that way can be opened again.</li>
+    <li>Fixed reading guides and favourite locations of a map in 64-bit versions.</li>
     <li>Fixed testing maps of other games from a chosen place using the options of Claw.</li>
     <li>Fixed not finding the game when WapMap is in a subfolder of it.</li>
     <li>Fixed custom assets not being copied when saving a map under another name.</li>
