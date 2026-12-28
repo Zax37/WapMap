@@ -6,6 +6,8 @@
 #include "cFileSystem.h"
 #include <hge.h>
 #include <hgeSprite.h>
+#include <memory>
+#include <unordered_map>
 #include "guichan/listmodel.hpp"
 
 namespace PID {
@@ -42,9 +44,6 @@ protected:
     std::string _strHash, _strName;
     cAssetPackage *hParent = 0;
     bool _bLoaded = false;
-    time_t _iLoadedDate = 0;
-    time_t _iLastDate = 0;
-    unsigned int _iFileSize = 0;
     cAssetBank<cAsset> *_hBank = 0;
     bool _bForceReload = false;
 
@@ -58,15 +57,10 @@ public:
 
     void SetFile(cFile nFile);
 
-    unsigned int GetFileSize() { return _iFileSize; }
-
     bool IsLoaded() { return _bLoaded; }
 
-    void SetFileModTime(time_t tTime) { _iLastDate = tTime; }
-
-    std::string GetHash() { return _strHash; }
-
-    bool IsActual() { return _bLoaded && (_iLoadedDate != 0 && _iLoadedDate == _iLastDate || _iLoadedDate == 0); }
+    // reads the whole file when called for the first time
+    std::string GetHash();
 
     virtual void Load() = 0;
 
@@ -80,7 +74,10 @@ public:
 
     cAssetBank<cAsset> *GetAssignedBank() { return _hBank; }
 
-    void SetForceReload(bool b) { _bForceReload = b; }
+    void SetForceReload(bool b) {
+        _bForceReload = b;
+        if (b) _strHash.clear();
+    }
 
     bool NeedReload() { return _bForceReload; }
 };
@@ -121,6 +118,9 @@ public:
     virtual void BatchProcessStart() {};
 
     virtual void BatchProcessEnd() {};
+
+    // called with all the files that are about to get their assets allocated
+    virtual void PrepareFiles(const std::vector<cFile> &vFiles) {};
 
     virtual std::string GetMountPointForFile(std::string strFilePath, std::string strPrefix) = 0;
 
@@ -189,6 +189,14 @@ struct cImageInfo {
     PID::FLAGS iFlags;
 };
 
+struct cPreparedImage {
+    bool bLoadable = false;
+    cImageInfo info = {};
+    int iWidth = 0, iHeight = 0;
+    std::unique_ptr<byte[]> pixels;
+    std::unique_ptr<PID::Palette> palette;
+};
+
 class cImage {
 protected:
     hgeSprite *imgSprite;
@@ -215,6 +223,13 @@ private:
     WWD::Parser* hParser;
 
     std::vector<cDC_MountEntry> vMountEntries;
+    std::unordered_map<std::string, size_t> mapMountEntries; // mount point -> position in vMountEntries
+
+    std::unordered_map<std::string, cPreparedImage> mapPreparedImages;
+
+    void _RebuildMountIndex();
+
+    cPreparedImage *_GetPreparedImage(const cFile &hFile);
 
     void _SortMountEntries();
 
@@ -262,6 +277,12 @@ public:
     bool RenderImageRaw(byte *hData, HTEXTURE texDest, int iRx, int iRy, int iRowSpan, int w, int h, PID::Palette *pal = 0);
 
     bool RenderImage(cFile hFile, HTEXTURE texDest, int iRx, int iRy, int iRowSpan);
+
+    // Reads and decodes the files on many threads, each opened just once. IsLoadableImage, GetImageRaw and RenderImage
+    // use the results until they're released. Everything's kept in memory, so big sets should be split into parts.
+    void PrepareImages(const std::vector<cFile> &vFiles);
+
+    void ReleasePreparedImages() { mapPreparedImages.clear(); }
 
     void SetLooper(cParallelLoop *h) { hLooper = h; };
 

@@ -30,15 +30,20 @@ cSndBankAsset::~cSndBankAsset() {
 }
 
 void cSndBankAsset::Load() {
+    Unload();
     unsigned int len;
     unsigned char *ptr = GetFile().hFeed->GetFileContent(GetFile().strPath.c_str(), len);
-    if (len == 0) return;
+    if (len == 0) {
+        delete[] ptr;
+        return;
+    }
     m_snd = hge->Effect_Load((const char *) ptr, len);
     delete[] ptr;
     _bLoaded = (m_snd != 0);
 }
 
 void cSndBankAsset::Unload() {
+    if (!_bLoaded) return;
     hge->Effect_Free(m_snd);
     m_snd = nullptr;
     _bLoaded = 0;
@@ -64,14 +69,10 @@ void cBankSound::BatchProcessEnd() {
     SortAssets();
     if (hDC->GetLooper())
         hDC->GetLooper()->Tick();
-    for (size_t i = 0; i < m_vAssets.size(); i++) {
-        char buf[256];
-        sprintf(buf, "Loading: %s [%zu/%zu]", m_vAssets[i]->GetName().c_str(), i, m_vAssets.size());
-        _ghProgressInfo.strDetailedCaption = buf;
-        _ghProgressInfo.iDetailedProgress = 50000 + (float(i) / float(m_vAssets.size())) * 50000.0f;
-        if (hDC->GetLooper() != 0)
-            hDC->GetLooper()->Tick();
-        m_vAssets[i]->Load();
+    for (auto & m_vAsset : m_vAssets) {
+        if (!m_vAsset->NeedReload()) continue;
+        m_vAsset->Unload();
+        m_vAsset->SetForceReload(false);
     }
 }
 

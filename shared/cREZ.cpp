@@ -70,16 +70,25 @@ REZ::Parser::~Parser() {
     }
 }
 
-void *REZ::File::GetData(int *oiDataSize) {
-    std::istream *stream = m_hOwner->GetSourceStream();
-    unsigned int pos = stream->tellg();
+void *REZ::File::GetData(int *oiDataSize, unsigned int iStart, unsigned int iLen) {
+    *oiDataSize = 0;
+    if (iStart > m_uiLen || iLen > m_uiLen - iStart) return NULL;
+    if (iLen == 0) iLen = m_uiLen - iStart;
 
-    stream->seekg(m_uiOffset);
-    void *data = new char[m_uiLen];
-    *oiDataSize = m_uiLen;
-    stream->LLEN(data, m_uiLen);
+    // the archive is kept open only while loading a map
+    cRandomAccessFile temporary;
+    const cRandomAccessFile *file = &m_hOwner->m_hDataFile;
+    if (!file->IsOpen()) {
+        temporary.Open(m_hOwner->strFilePath.c_str());
+        file = &temporary;
+    }
 
-    stream->seekg(pos);
+    char *data = new char[iLen];
+    if (!file->Read(m_uiOffset + iStart, data, iLen)) {
+        delete[] data;
+        return NULL;
+    }
+    *oiDataSize = iLen;
     return data;
 }
 
@@ -222,6 +231,7 @@ bool REZ::Parser::AttachFile(bool bForceReload) {
         return 0;
 
     m_isSource = new std::ifstream(strFilePath.c_str(), std::ifstream::binary | std::ifstream::in);
+    m_hDataFile.Open(strFilePath.c_str());
 
     unsigned int iNewRead = GetActualModTime();
 
@@ -243,6 +253,7 @@ unsigned int REZ::Parser::GetActualModTime() {
 }
 
 void REZ::Parser::DetachFile() {
+    m_hDataFile.Close();
     if (m_isSource != 0) {
         ((std::ifstream *) m_isSource)->close();
         delete m_isSource;

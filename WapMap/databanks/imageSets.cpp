@@ -33,20 +33,16 @@ cSprBankAsset::~cSprBankAsset() {
 }
 
 cSprBankAsset *cBankImageSet::GetAssetByID(const char *pszID) {
-    for (auto & m_vAsset : m_vAssets) {
-        if (!strcmp(m_vAsset->_strName.c_str(), pszID)) {
-            return m_vAsset;
-        }
-    }
-    return NULL;
+    auto it = mapAssets.find(pszID);
+    return it == mapAssets.end() ? NULL : it->second;
 }
 
-void cSprBankAssetIMG::Load() {
+bool cSprBankAssetIMG::CreateSprite() {
     size_t lp = GetFile().strPath.find_last_of('/');
     _strName = GetFile().strPath.substr((lp == std::string::npos ? 0 : lp + 1));
 
     if (!hParent || !hParent->GetParent()->IsLoadableImage(GetFile(), &imgInfo, cImageInfo::Full))
-        return;
+        return false;
     imgSprite = new hgeSprite(0, 0, 0, imgInfo.iWidth, imgInfo.iHeight);
     imgSprite->SetHotSpot(-imgInfo.iOffsetX + imgInfo.iWidth / 2, -imgInfo.iOffsetY + imgInfo.iHeight / 2);
 
@@ -59,6 +55,11 @@ void cSprBankAssetIMG::Load() {
 	}
 
     ((cBankImageSet *) _hBank)->atlaser.AddSprite(imgSprite);
+    return true;
+}
+
+void cSprBankAssetIMG::Load() {
+    if (!CreateSprite()) return;
     ((cBankImageSet *) _hBank)->atlaser.Pack();
 
     RenderToTexture();
@@ -121,8 +122,11 @@ std::string cSprBankAssetIMG::GetMountPoint() {
 }
 
 void cSprBankAsset::AddIMG(cSprBankAssetIMG *img) {
-    m_vSprites.push_back(img);
-    SortAndFixIterators();
+    auto it = m_vSprites.insert(std::ranges::upper_bound(m_vSprites, img, cSprBank_SortAssetImages), img);
+    for (; it != m_vSprites.end(); ++it)
+        (*it)->m_iIT = it - m_vSprites.begin();
+    m_iMaxID = m_vSprites.back()->m_iID;
+    UpdateHash();
 }
 
 void cSprBankAsset::DeleteIMG(cSprBankAssetIMG *img) {
@@ -170,13 +174,16 @@ void cSprBankAsset::SortAndFixIterators() {
     UpdateHash();
 }
 
-void cSprBankAsset::UpdateHash() {
+std::string cSprBankAsset::GetHash() {
+    if (m_bHashValid) return strHash;
     std::string acchash;
     for (auto & m_vSprite : m_vSprites)
         acchash.append(m_vSprite->GetHash());
     hashwrapper *hasher = new md5wrapper();
     strHash = hasher->getHashFromString(acchash);
     delete hasher;
+    m_bHashValid = true;
+    return strHash;
 }
 
 cSprBankAssetIMG *cSprBankAsset::GetIMGByID(int id) {
@@ -319,29 +326,45 @@ void cBankImageSet::BatchProcessEnd() {
     if (looper != 0)
         looper->Tick();
     SortAssets();
-    atlaser.Pack();
     int spritec = 0;
     for (auto & m_vAsset : m_vAssets)
         spritec += m_vAsset->m_vSprites.size();
     GV->Console->Printf("%d images in %zu image sets found. Loading...", spritec, m_vAssets.size());
 
-    int progress = 0;
+    std::vector<cSprBankAssetIMG *> vToLoad;
     for (auto & m_vAsset : m_vAssets) {
-        bool bAffected = false;
-        for (size_t x = 0; x < m_vAsset->m_vSprites.size(); x++) {
-            if (m_vAsset->m_vSprites[x]->IsLoaded())
-                continue;
-            char buf[256];
-            sprintf(buf, "Rendering: %s [%zu/%zu]", m_vAsset->GetID(), x, m_vAsset->m_vSprites.size());
-            _ghProgressInfo.strDetailedCaption = buf;
-            _ghProgressInfo.iDetailedProgress = 50000 + (float(progress) / float(spritec)) * 50000.0f;
-            if (looper) looper->Tick();
-            m_vAsset->m_vSprites[x]->Load();
-            progress++;
-            bAffected = true;
-        }
-        if (bAffected)
+        size_t affected = vToLoad.size();
+        for (auto & img : m_vAsset->m_vSprites)
+            if (!img->IsLoaded()) vToLoad.push_back(img);
+        if (vToLoad.size() != affected)
             m_vAsset->UpdateHash();
+    }
+
+    // decoded images are kept in memory until they're rendered, so do it in parts
+    const size_t PART_SIZE = 512;
+    for (size_t begin = 0; begin < vToLoad.size(); begin += PART_SIZE) {
+        const size_t end = std::min(begin + PART_SIZE, vToLoad.size());
+        std::vector<cFile> vFiles;
+        for (size_t i = begin; i < end; i++)
+            vFiles.push_back(vToLoad[i]->GetFile());
+        hDC->PrepareImages(vFiles);
+
+        std::vector<bool> vCreated;
+        for (size_t i = begin; i < end; i++)
+            vCreated.push_back(vToLoad[i]->CreateSprite());
+        atlaser.Pack(); // all at once, so that it can sort them
+
+        for (size_t i = begin; i < end; i++) {
+            if (!vCreated[i - begin]) continue;
+            char buf[256];
+            snprintf(buf, sizeof(buf), "Rendering: %s [%d/%d]", vToLoad[i]->hIS->GetID(), int(i), int(vToLoad.size()));
+            _ghProgressInfo.strDetailedCaption = buf;
+            _ghProgressInfo.iDetailedProgress = 50000 + (float(i) / float(vToLoad.size())) * 50000.0f;
+            if (looper) looper->Tick();
+            vToLoad[i]->RenderToTexture();
+            vToLoad[i]->_bLoaded = true;
+        }
+        hDC->ReleasePreparedImages();
     }
 }
 
@@ -389,6 +412,7 @@ cSprBankAsset *cBankImageSet::AllocateAssetForMountPoint(cDC_MountEntry mountEnt
     if (!as) {
         as = new cSprBankAsset(strID);
         m_vAssets.push_back(as);
+        mapAssets[strID] = as;
     }
     cSprBankAssetIMG *img = new cSprBankAssetIMG(mountEntry.vFiles[0], as->m_vSprites.size(), this, as, iFrame);
     as->AddIMG(img);
@@ -409,6 +433,7 @@ void cBankImageSet::DeleteAsset(cSprBankAsset *hAsset) {
     if (!img) return;
     set->DeleteIMG(img);
     if (set->GetSpritesCount() == 0) {
+        mapAssets.erase(strSet);
         for (size_t i = 0; i < m_vAssets.size(); i++)
             if (m_vAssets[i] == set) {
                 delete m_vAssets[i];

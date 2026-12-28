@@ -93,7 +93,10 @@ void cBankTile::BatchProcessEnd() {
                 f = true;
             }
         }
-        if (f) sets++;
+        if (f) {
+            sets++;
+            m_vhSet->UpdateHash();
+        }
     }
 
     GV->Console->Printf("~g~Found %d tiles in %d tile sets.", toloadc, sets);
@@ -150,6 +153,7 @@ void cBankTile::BatchProcessEnd() {
             caret++;
         }
     }
+    hDC->ReleasePreparedImages();
     if (bReloadBrushes) {
         SortTilesets();
     }
@@ -565,13 +569,16 @@ void cTile::Unload() {
     _bLoaded = false;
 }
 
-void cTileImageSet::UpdateHash() {
+std::string cTileImageSet::GetHash() {
+    if (m_bHashValid) return strHash;
     std::string acchash;
     for (auto & m_vTile : m_vTiles)
         acchash.append(m_vTile->GetHash());
     hashwrapper *hasher = new md5wrapper();
     strHash = hasher->getHashFromString(acchash);
     delete hasher;
+    m_bHashValid = true;
+    return strHash;
 }
 
 std::string cBankTile::GetMountPointForFile(std::string strFilePath, std::string strPrefix) {

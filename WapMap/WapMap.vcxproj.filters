@@ -995,7 +995,13 @@
     <ClInclude Include="..\shared\cProgressInfo.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\shared\cRandomAccessFile.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\shared\cREZ.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shared\parallelFor.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\shared\cSFS.h">
