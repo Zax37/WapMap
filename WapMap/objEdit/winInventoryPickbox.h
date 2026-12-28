@@ -2,6 +2,8 @@
 #define H_C_OE_INVPICKBOX
 
 #include <guichan/actionlistener.hpp>
+#include <string>
+#include <vector>
 #include "../wViewport.h"
 #include "../../shared/gcnWidgets/wWin.h"
 #include "../../shared/gcnWidgets/wSlider.h"
@@ -13,12 +15,16 @@ namespace ObjEdit {
         SHR::Slider *sli;
         WIDG::Viewport *vp;
 
-        bool isWarpNotFunctional;
+        std::vector<int> vUnusable;
+
+        std::string GetHint(int id) const;
+
+        bool IsUnusable(int id) const;
 #ifdef WAPMAP_ENABLE_IMGUI
         bool native = false, nativeVisible = false, nativePosition = true;
 #endif
     public:
-        cInvPickbox(bool isWarpNotFunctional = false);
+        cInvPickbox(std::vector<int> unusable = {});
 
         ~cInvPickbox();
 

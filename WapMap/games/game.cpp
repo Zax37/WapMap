@@ -381,9 +381,10 @@ namespace Games {
         }
 
         void PushContext(const Context &c) {
-            lua_createtable(L, 0, 9);
+            lua_createtable(L, 0, 11);
             const std::pair<const char *, int> numbers[] = {
-                {"level", c.level}, {"x", c.x}, {"y", c.y}, {"planeWidth", c.planeWidth}, {"planeHeight", c.planeHeight}
+                {"level", c.level}, {"x", c.x}, {"y", c.y}, {"planeWidth", c.planeWidth}, {"planeHeight", c.planeHeight},
+                {"movedX", c.movedX}, {"movedY", c.movedY}
             };
             for (const auto &[name, value] : numbers) {
                 lua_pushinteger(L, value);
@@ -652,7 +653,9 @@ namespace Games {
         lua_rawgeti(L, LUA_REGISTRYINDEX, h.items);
         if (!h.Resolve(level)) return result;
         ForEach(L, -1, [&] {
-            if (lua_istable(L, -1)) result.push_back({GetInt(L, -1, "id", -1), GetString(L, -1, "imageSet")});
+            if (lua_istable(L, -1))
+                result.push_back({GetInt(L, -1, "id", -1), GetString(L, -1, "imageSet"), GetString(L, -1, "hint"),
+                                  GetString(L, -1, "unusableHint")});
         });
         lua_settop(L, 0);
         return result;
@@ -764,7 +767,12 @@ namespace Games {
 
     bool Game::HasEditor(const Object &object) const {
         const ObjectType *type = GetType(object);
-        return type && !type->editor.empty();
+        if (!type || type->editor.empty() || host->editors < 0) return false;
+        lua_State *L = host->L;
+        lua_rawgeti(L, LUA_REGISTRYINDEX, host->editors);
+        const bool described = GetRaw(L, -1, type->editor.c_str()) == LUA_TTABLE;
+        lua_settop(L, 0);
+        return described;
     }
 
     std::unique_ptr<Form> Game::OpenEditor(const Object &object, const Context &context) {
@@ -779,7 +787,7 @@ namespace Games {
         : game(game), object(std::move(object)), context(std::move(context)) {}
 
     Form::~Form() {
-        for (int *reference : {&values, &open, &layout, &changed, &save, &next}) game.host->Unref(*reference);
+        for (int *reference : {&values, &open, &layout, &changed, &save, &next, &moved}) game.host->Unref(*reference);
     }
 
     bool Form::Open(const std::string &editor) {
@@ -790,13 +798,14 @@ namespace Games {
             lua_settop(L, 0);
             return false;
         }
-        h.CheckKeys("editor '" + editor + "'", {"title", "open", "layout", "changed", "save", "next"});
+        h.CheckKeys("editor '" + editor + "'", {"title", "open", "layout", "changed", "save", "next", "moved"});
         title = GetString(L, -1, "title");
         open = GetFunction(L, -1, "open");
         layout = GetFunction(L, -1, "layout");
         changed = GetFunction(L, -1, "changed");
         save = GetFunction(L, -1, "save");
         next = GetFunction(L, -1, "next");
+        moved = GetFunction(L, -1, "moved");
         lua_settop(L, 0);
         lua_newtable(L);
         values = luaL_ref(L, LUA_REGISTRYINDEX);
@@ -931,6 +940,23 @@ namespace Games {
 
     bool Form::Save() {
         return CanSave() && game.host->CallWithObject(save, object, true, context, 0, values);
+    }
+
+    bool Form::Move(int x, int y) {
+        Context movedContext = context;
+        movedContext.movedX = x - object.params[ParamX];
+        movedContext.movedY = y - object.params[ParamY];
+        Place(object.params[ParamID], x, y);
+        if (moved < 0) return true;
+        movedContext.x = x;
+        movedContext.y = y;
+        return game.host->CallWithObject(moved, object, true, movedContext, 0, values) && Layout();
+    }
+
+    void Form::Place(int objectId, int x, int y) {
+        object.params[ParamID] = objectId;
+        object.params[ParamX] = context.x = x;
+        object.params[ParamY] = context.y = y;
     }
 
     bool Form::PrepareNext() {

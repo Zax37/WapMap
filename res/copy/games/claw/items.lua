@@ -57,14 +57,17 @@ local items = {
     { id = 38, imageSet = "GAME_CURSES_LIFE" },
     { id = 39, imageSet = "GAME_CURSES_TREASURE" },
     { id = 40, imageSet = "GAME_CURSES_FREEZE" },
-    { id = 32, imageSet = "GAME_WARP" },
+    { id = 32, imageSet = "GAME_WARP", unusableHint = "EditObj_Inventory.E_32B" },
 }
 
 -- The health item of a level is saved under either of two numbers.
 local aliases = { [61] = 24 }
 
 local known = {}
-for _, item in ipairs(items) do known[item.id] = true end
+for _, item in ipairs(items) do
+    known[item.id] = true
+    item.hint = "EditObj_Inventory.E_" .. item.id
+end
 
 -- The number the item is listed under, or nil if there is no such item.
 function findItem(id)
@@ -90,7 +93,7 @@ return function(level)
     local result = {}
     for i, item in ipairs(items) do
         if item.id == 31 and not endsWithMapPiece(level) then
-            item = { id = 31, imageSet = "LEVEL_GEM" }
+            item = { id = 31, imageSet = "LEVEL_GEM", hint = item.hint }
         end
         result[i] = item
     end

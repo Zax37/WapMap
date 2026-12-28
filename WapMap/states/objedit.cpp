@@ -488,6 +488,24 @@ namespace ObjEdit {
                     ImGui::EndPopup();
                 }
                 ImGui::PopStyleVar();
+            } else if (auto* text = dynamic_cast<SHR::TextField*>(widget); text && nativeTextFields && !text->IsNumericalOnly()) {
+                const auto cp = LegacyText::CodePage(GV->Lang->GetCode());
+                auto [entry, inserted] = nativeTexts.try_emplace(widget);
+                auto& draft = entry->second;
+                if (inserted || draft.legacy != text->getText()) {
+                    draft.legacy = text->getText();
+                    std::snprintf(draft.text.data(), draft.text.size(), "%s", LegacyText::ToUtf8(draft.legacy, cp).c_str());
+                }
+                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {4, std::max(0.f, (20 - GV->fntMyriad16->GetHeight()) / 2)});
+                ImGui::SetNextItemWidth(static_cast<float>(text->getWidth()));
+                const bool edited = ImGui::InputText("##text", draft.text.data(), draft.text.size());
+                ImGui::PopStyleVar();
+                const auto encoded = LegacyText::FromUtf8(draft.text.data(), cp, std::max(size_t(128), text->getText().size()));
+                if ((!encoded || text->isMarkedInvalid()) && text->isLocallyEnabled()) {
+                    nativeValid = false;
+                    ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(220, 75, 75, 255));
+                }
+                if (edited && encoded) { text->setText(*encoded); draft.legacy = *encoded; nativeAction = text; }
             } else if (auto* field = dynamic_cast<SHR::TextField*>(widget)) {
                 auto [entry, inserted] = nativeIntegers.try_emplace(field);
                 auto& draft = entry->second;
@@ -526,8 +544,8 @@ namespace ObjEdit {
                 draw->AddRectFilled(p, {p.x + size.x, p.y + size.y}, IM_COL32(30, 30, 30, 255));
                 draw->AddRect(p, {p.x + size.x, p.y + size.y}, hovered ? IM_COL32(23, 150, 255, 255) : IM_COL32(75, 75, 75, 255));
                 const float imageSize = std::min(size.x, size.y) - 4;
-                if (slot->HasCrab()) NativeInventoryUi::Image({"LEVEL_HERMITCRAB", -1}, {p.x + 2, p.y + 2}, imageSize);
-                NativeInventoryUi::Image(item, {p.x + 2, p.y + 2}, imageSize, slot->IsWarpNotFunctional() && item.second == 32);
+                if (!slot->GetBackground().empty()) NativeInventoryUi::Image({slot->GetBackground(), -1}, {p.x + 2, p.y + 2}, imageSize);
+                NativeInventoryUi::Image(item, {p.x + 2, p.y + 2}, imageSize, slot->IsUnusable(item.second));
                 const auto assign = [&](int id) { nativeInventoryTarget = slot; nativeInventoryItem = id; nativeAction = slot; };
                 if (clicked) {
                     if (nativeInventorySelection >= 0) { assign(nativeInventorySelection); nativeInventorySelection = -1; }
@@ -554,38 +572,6 @@ namespace ObjEdit {
         }
     }
 
-    void cObjEdit::DrawNativeInventory(const int* items, SHR::RadBut* const* choices, int count, float effectY) {
-        int selected = 0;
-        for (int i = 0; i < count; ++i) if (choices[i]->isSelected()) selected = i;
-        int preview = selected;
-        const float top = ImGui::GetFrameHeight();
-        for (int i = 0; i < count; ++i) {
-            ImGui::PushID(choices[i]);
-            ImGui::SetCursorPos({choices[i]->getX() + 20.f, top + choices[i]->getY() - 22.f});
-            const auto p = ImGui::GetCursorScreenPos();
-            ImGui::BeginDisabled(nativeAction != nullptr);
-            const bool hit = ImGui::InvisibleButton("##preview", {48, 54}, ImGuiButtonFlags_EnableNav);
-            const bool hover = ImGui::IsItemHovered() || WapMapImGui::IsKeyboardFocused();
-            if (hover) preview = i;
-            auto* asset = hState->SprBank->GetAssetByID(hState->hInvCtrl->GetItemByID(items[i]).first.c_str());
-            auto* sprite = GV->sprSmiley;
-            if (asset && asset->GetSpritesCount() > 0) {
-                auto* image = asset->GetIMGByIterator(hState->hInvCtrl->GetAnimFrame() % asset->GetSpritesCount());
-                if (image && image->GetSprite()) sprite = image->GetSprite();
-            }
-            AssetBrowserUi::Preview(*hge, sprite, {p.x, p.y + 3}, 44, false, false, selected == i, hover);
-            if (hit) { choices[i]->setSelected(true); nativeAction = choices[i]; }
-            ImGui::EndDisabled(); ImGui::PopID();
-        }
-        if (effectY >= 0) {
-            wchar_t key[32]; wsprintfW(key, L"E_%d", hState->hInvCtrl->GetItemByID(items[preview]).second);
-            const std::string effect = std::string(GETL2S("EditObj_Inventory", "Effect")) + ": " + GETL2SV("EditObj_Inventory", key);
-            const auto origin = ImGui::GetWindowPos();
-            WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), *hge, *GV->fntMyriad16,
-                {origin.x + 7, origin.y + top + effectY}, effect.c_str());
-        }
-    }
-
     void cObjEdit::DrawImGui() {
         if (!BeginNativeWindow()) return;
         DrawNativeControls();
@@ -607,51 +593,5 @@ namespace ObjEdit {
         ImGui::End();
     }
 
-    void cObjEdit::DrawNativeSeries(SHR::Win* panel, SHR::TextField* delay, SHR::TextField* increment) {
-        const auto title = LegacyText::ToUtf8(panel->getCaption(), LegacyText::CodePage(GV->Lang->GetCode())) +
-            "###ObjectEditorSeries" + std::to_string(reinterpret_cast<std::uintptr_t>(this));
-        const auto main = NativeInventoryUi::MapOrigin();
-        ImGui::SetNextWindowPos({main.x + panel->getX(), main.y + panel->getY()}, ImGuiCond_FirstUseEver);
-        const float height = std::max(static_cast<float>(panel->getHeight()),
-            ImGui::GetFrameHeight() + _butAddNext->getY() + _butAddNext->getHeight() + 4);
-        ImGui::SetNextWindowSize({static_cast<float>(panel->getWidth()), height}, ImGuiCond_Always);
-        if (WapMapImGui::BeginFixedWindow(title.c_str(), nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoFocusOnAppearing)) {
-            WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, nullptr, panel->getCaption().c_str());
-            DrawNativeControls(panel);
-            const auto start = CoordinateNavigation::Parse(delay->getText()), step = CoordinateNavigation::Parse(increment->getText());
-            const bool fits = start && step && ObjectToolGeometry::CanOffset(*start, *step, 1);
-            const gcn::Rectangle area(0, static_cast<int>(ImGui::GetFrameHeight()), panel->getWidth(), panel->getHeight());
-            if (AssetBrowserUi::Button(*hge, *GV->fntMyriad16, *GV->hGfxInterface, area, _butAddNext, !nativeAction && nativeValid && fits)) nativeAction = _butAddNext;
-            if (!fits) {
-                const auto p = ImGui::GetWindowPos();
-                ImGui::GetWindowDrawList()->AddRect({p.x + increment->getX(), p.y + area.y + increment->getY()},
-                    {p.x + increment->getX() + increment->getWidth(), p.y + area.y + increment->getY() + increment->getHeight()}, IM_COL32(220, 75, 75, 255));
-            }
-            const bool focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-            nativeInputFocused |= focused;
-            if (focused && ImGui::IsKeyPressed(ImGuiKey_Escape)) nativeAction = vpAdv;
-        }
-        ImGui::End();
-    }
-
-    void cObjEdit::DrawNativeImageChoices(const std::vector<std::string>& sets, SHR::RadBut* const* choices, int frame) {
-        const float top = ImGui::GetFrameHeight();
-        for (size_t i = 0; i < sets.size(); ++i) {
-            auto* radio = choices[i];
-            if (!radio || !radio->isLocallyVisible()) continue;
-            ImGui::PushID(radio);
-            ImGui::SetCursorPos({radio->getX() + 22.f, top + 13});
-            const auto p = ImGui::GetCursorScreenPos();
-            ImGui::BeginDisabled(nativeAction || !radio->isLocallyEnabled());
-            const bool hit = ImGui::InvisibleButton("##preview", {48, 48}, ImGuiButtonFlags_EnableNav);
-            auto* asset = hState->SprBank->GetAssetByID(sets[i].c_str());
-            auto* image = asset && asset->GetSpritesCount() > 0 ? asset->GetIMGByIterator(frame % asset->GetSpritesCount()) : nullptr;
-            auto* sprite = image && image->GetSprite() ? image->GetSprite() : GV->sprSmiley;
-            AssetBrowserUi::Preview(*hge, sprite, p, 48, false, false, radio->isSelected(),
-                ImGui::IsItemHovered() || WapMapImGui::IsKeyboardFocused());
-            if (hit) { radio->setSelected(true); nativeAction = radio; }
-            ImGui::EndDisabled(); ImGui::PopID();
-        }
-    }
 #endif
 }

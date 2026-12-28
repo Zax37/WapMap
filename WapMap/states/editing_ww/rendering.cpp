@@ -6,12 +6,7 @@
 #include "../dialog.h"
 #include <cmath>
 #include <hgevector.h>
-#include "../../objEdit/editEnemy.h"
 #include "../../objEdit/editElevPath.h"
-#include "../../objEdit/editWarp.h"
-#include "../../objEdit/editCrate.h"
-#include "../../objEdit/editStatue.h"
-#include "../../objEdit/editSpringboard.h"
 #include "../../rendering/cRenderableItem.h"
 #include "../../databanks/imageSets.h"
 #include "../../databanks/anims.h"
@@ -1082,13 +1077,8 @@ void State::EditingWW::DrawViewport() {
                     if (!strcmp(vObjectsPicked[0]->GetLogic(), "SpringBoard") ||
                         !strcmp(vObjectsPicked[0]->GetLogic(), "GroundBlower") ||
                         !strcmp(vObjectsPicked[0]->GetLogic(), "WaterRock")) {
-                        if (iActiveTool == EWW_TOOL_EDITOBJ && hEditObj->iType == ObjEdit::enSpringboard &&
-                            ((ObjEdit::cEditObjSpringboard *) hEditObj)->bPicking) {
-                            minY = ((ObjEdit::cEditObjSpringboard *) hEditObj)->iPickY;
-                        } else {
-                            if (!maxY) minY = 450;
-                            else minY = maxY;
-                        }
+                        if (!maxY) minY = 450;
+                        else minY = maxY;
                         iSpringboardValue = minY;
                         minY = obj->GetY() - minY;
                         maxX = minX = maxY = 0;
@@ -1687,7 +1677,7 @@ void State::EditingWW::DrawViewport() {
                             int wOutX = Wrd2ScrX(GetActivePlane(), outX),
                                 wOutY = Wrd2ScrY(GetActivePlane(), outY);
                             auto bank = GV->editState->SprBank->GetAssetByID(
-                                    GetInventoryItemImageSet(GV->editState->hInvCtrl->GetItemByIt(EndOfLevelPowerupIt)));
+                                    GetInventoryItemImageSet(GV->editState->hInvCtrl->GetItemByID(31)));
                             auto image = bank ? bank->GetIMGByIterator(0) : nullptr;
                             hgeSprite *spr2 = image ? image->GetSprite() : GV->sprSmiley;
                             spr2->SetColor(0xBBFFFFFF);
@@ -1702,46 +1692,18 @@ void State::EditingWW::DrawViewport() {
                     }
                 } else if (!strcmp(obj->GetLogic(), "SpecialPowerup") &&
                            (!strcmp(obj->GetImageSet(), "GAME_WARP") || !strcmp(obj->GetImageSet(), "GAME_VERTWARP")) ||
-                           !strcmp(obj->GetLogic(), "BossWarp") && !strcmp(obj->GetImageSet(), "GAME_BOSSWARP") ||
-                           iActiveTool == EWW_TOOL_EDITOBJ &&
-                           (hEditObj->iType == ObjEdit::enWarp && ((ObjEdit::cEditObjWarp *) hEditObj)->bPick ||
-                            hEditObj->iType == ObjEdit::enCrate &&
-                            ((ObjEdit::cEditObjCrate *) hEditObj)->PreviewWarp()/* ||
-                            hEditObj->iType == ObjEdit::enStatue &&
-                            ((ObjEdit::cEditObjStatue *) hEditObj)->PreviewWarp()*/)) {
-                    int outX, outY;
-                    bool bdr = 0;
-                    if (iActiveTool == EWW_TOOL_EDITOBJ && conMain->getWidgetAt(mx, my) == vPort->GetWidget() &&
-                        (hEditObj->iType == ObjEdit::enWarp && ((ObjEdit::cEditObjWarp *) hEditObj)->bPick ||
-                         hEditObj->iType == ObjEdit::enCrate && ((ObjEdit::cEditObjCrate *) hEditObj)->Picking()/* ||
-                         hEditObj->iType == ObjEdit::enStatue && ((ObjEdit::cEditObjStatue *) hEditObj)->Picking()*/)) {
-                        outX = mx;
-                        outY = my;
-                        bdr = 1;
-                    } else {
-                        outX = Wrd2ScrX(GetActivePlane(), obj->GetParam(WWD::Param_SpeedX));
-                        outY = Wrd2ScrY(GetActivePlane(), obj->GetParam(WWD::Param_SpeedY));
-                    }
+                           !strcmp(obj->GetLogic(), "BossWarp") && !strcmp(obj->GetImageSet(), "GAME_BOSSWARP")) {
+                    const int drx = obj->GetParam(WWD::Param_SpeedX), dry = obj->GetParam(WWD::Param_SpeedY);
+                    const int outX = Wrd2ScrX(GetActivePlane(), drx), outY = Wrd2ScrY(GetActivePlane(), dry);
                     auto clawBank = SprBank->GetAssetByID("CLAW");
                     auto clawImage = clawBank ? clawBank->GetIMGByID(401) : nullptr;
                     hgeSprite *spr2 = clawImage ? clawImage->GetSprite() : GV->sprSmiley;
                     spr2->SetColor(0xBBFFFFFF);
                     spr2->RenderEx(outX, outY, 0, fZoom);
-                    if (iActiveTool != EWW_TOOL_EDITOBJ || bdr) {
-                        int drx, dry;
-                        if (bdr) {
-                            drx = Scr2WrdX(GetActivePlane(), outX);
-                            dry = Scr2WrdY(GetActivePlane(), outY);
-                        } else {
-                            drx = obj->GetParam(WWD::Param_SpeedX);
-                            dry = obj->GetParam(WWD::Param_SpeedY);
-                        }
-                        GV->fntMyriad16->printf(outX + spr2->GetWidth() / 2 + 1, outY + 1, HGETEXT_LEFT,
-                                                "~l~%s: %d, %d", 0, GETL2S("EditObj_Warp", "SpawnPos"), drx, dry);
-                        GV->fntMyriad16->printf(outX + spr2->GetWidth() / 2, outY, HGETEXT_LEFT,
-                                                "~w~%s: ~y~%d~w~, ~y~%d", 0, GETL2S("EditObj_Warp", "SpawnPos"), drx,
-                                                dry);
-                    }
+                    GV->fntMyriad16->printf(outX + spr2->GetWidth() / 2 + 1, outY + 1, HGETEXT_LEFT,
+                                            "~l~%s: %d, %d", 0, GETL2S("EditObj_Warp", "SpawnPos"), drx, dry);
+                    GV->fntMyriad16->printf(outX + spr2->GetWidth() / 2, outY, HGETEXT_LEFT,
+                                            "~w~%s: ~y~%d~w~, ~y~%d", 0, GETL2S("EditObj_Warp", "SpawnPos"), drx, dry);
                 }
                 if (iActiveTool == EWW_TOOL_EDITOBJ &&
                     (hEditObj->iType == ObjEdit::enPathElevator || hEditObj->IsMovingObject() ||
@@ -1989,7 +1951,7 @@ void State::EditingWW::DrawViewport() {
                             }
 
                         if (containsWarp && strcmp(obj->GetLogic(), "CrabNest") != 0) {
-                            if (iActiveTool != EWW_TOOL_EDITOBJ || hEditObj->iType != ObjEdit::enEnemy) {
+                            if (iActiveTool != EWW_TOOL_EDITOBJ) { // the window shows it
                                 int outX = obj->GetParam(WWD::Param_SpeedX),
                                     outY = obj->GetParam(WWD::Param_SpeedY);
 
@@ -2003,7 +1965,7 @@ void State::EditingWW::DrawViewport() {
                                     spr2->RenderEx(wOutX, wOutY, 0, fZoom);
 
                                     if (logicInfo.IsBoss()) { // make sure gem is on top and move second text
-                                        auto bank = GV->editState->SprBank->GetAssetByID(GetInventoryItemImageSet(GV->editState->hInvCtrl->GetItemByIt(EndOfLevelPowerupIt)));
+                                        auto bank = GV->editState->SprBank->GetAssetByID(GetInventoryItemImageSet(GV->editState->hInvCtrl->GetItemByID(31)));
                                         auto image = bank ? bank->GetIMGByIterator(0) : nullptr;
                                         spr2 = image ? image->GetSprite() : GV->sprSmiley;
                                         spr2->SetColor(0xBBFFFFFF);

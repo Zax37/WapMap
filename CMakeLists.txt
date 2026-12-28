@@ -221,35 +221,12 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/WapMap/io/cWWDx.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/main.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/newsReader.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editAmbient.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editBreakPlank.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editCandy.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editCandyImGui.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editCheckpoint.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editCrabNest.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editCrate.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editCrumblingPeg.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editCurse.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editElevator.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editElevPath.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editEnemy.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editFloorSpike.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editHealth.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editLaser.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editProjectile.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editRope.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editShake.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editSoundTrigger.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editSpecialPowerup.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editSpringboard.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editStalactite.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editStatue.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editScript.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editText.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editTogglePeg.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editTreasure.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editWallCannon.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editWarp.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editLavaHand.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/objEdit/procPickRect.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/objEdit/procPickXYLockable.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/objEdit/winInventoryPickbox.cpp

@@ -31,34 +31,11 @@ namespace SHR { class InvTab; }
 
 namespace ObjEdit {
     enum enType {
-        enCurse = 0,
         enPathElevator,
-        enCheckpoint,
-        enWarp,
-        enWallCannon,
-        enCrumblingPeg,
-        enStatue,
-        enBreakPlank,
-        enCrate,
-        enTreasure,
-        enRope,
-        enHealth,
-        enSpecialPowerup,
-        enTogglePeg,
         enCandy,
-        enSpringboard,
-        enDialog,
-        enProjectile,
         enElevator,
-        enCrabNest,
-        enShake,
-        enStalactite,
-        enLaser,
-        enAmbient,
-        enEnemy,
         enText,
-        enFloorSpike,
-        enLavaHand
+        enScript
     };
 
     class EditingWW;
@@ -96,6 +73,7 @@ namespace ObjEdit {
         bool nativeWindow = false, nativePosition = true, nativeInputFocused = false, nativeBusy = false;
         bool nativeOnScreen = false;
         bool nativeValid = true;
+        bool nativeTextFields = false; // fields that aren't numerical hold any text
         float nativeHeightLimit = 0, nativeFooterY = -1;
         struct NativeInteger { std::array<char, 64> text{}; std::string legacy; };
         std::map<SHR::TextField*, NativeInteger> nativeIntegers;
@@ -106,9 +84,6 @@ namespace ObjEdit {
         int nativeInventoryItem = -1, nativeInventorySelection = -1;
         bool BeginNativeWindow();
         void DrawNativeControls(SHR::Container* container = nullptr, int offsetX = 0, int offsetY = 0);
-        void DrawNativeInventory(const int* items, SHR::RadBut* const* choices, int count, float effectY);
-        void DrawNativeSeries(SHR::Win* panel, SHR::TextField* delay, SHR::TextField* increment);
-        void DrawNativeImageChoices(const std::vector<std::string>& sets, SHR::RadBut* const* choices, int frame);
         void EndNativeWindow();
 #endif
         DWORD dwHighlightColor;

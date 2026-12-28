@@ -9,9 +9,6 @@
 #include "../../WapMap/windows/mapShotValidation.h"
 #include "../../WapMap/windows/mapShotImageWriter.h"
 #include "../../WapMap/objEdit/pickRectGeometry.h"
-#include "../../WapMap/objEdit/timedSeries.h"
-#include "../../WapMap/objEdit/enemyGeometry.h"
-#include "../../WapMap/objEdit/ambientTiming.h"
 #include "../../WapMap/objEdit/textLayout.h"
 #include "../../WapMap/objEdit/cannonGeometry.h"
 #include "../../WapMap/objEdit/candySelection.h"
@@ -259,18 +256,6 @@ int main() {
         check(!MapTextLayout::Build(" \n~", 0, 0, 0, glyphWidth), "Unsupported-only text cannot create a placeholder object");
         check(!MapTextLayout::Build("AA", 2147483640, 0, 0, glyphWidth), "Text layout rejects coordinate overflow before mutating objects");
         check(MapTextLayout::Frame('a') == 1 && MapTextLayout::Frame('9') == 36 && MapTextLayout::Frame('*') == 54, "Game-font frame mapping remains compatible");
-        check(AmbientTiming::ValidInterval(0, 100), "Ambient interval accepts immediate minimum");
-        check(!AmbientTiming::ValidInterval(100, 100), "Ambient interval rejects equal endpoints");
-        check(!AmbientTiming::ValidInterval(101, 100) && !AmbientTiming::ValidInterval(-1, 100), "Ambient interval rejects reversed/negative bounds");
-        check(EnemyGeometry::InvalidDestination(100, 129, 640, 128) == std::array<bool, 2>{false, true}, "Enemy Y destination uses height on a wide map");
-        check(EnemyGeometry::InvalidDestination(100, 500, 128, 640) == std::array<bool, 2>{false, false}, "Tall map accepts Y beyond its width");
-        check(EnemyGeometry::InvalidDestination(0, 640, 128, 640) == std::array<bool, 2>{true, true}, "Enemy destination excludes zero and far edge");
-        check(TimedSeries::Delay("SawBlade2", 0, "SawBlade") == 750, "Saw preset delay survives Save/Add next reconstruction");
-        check(TimedSeries::Delay("SawBlade3", 0, "SawBlade") + 250 == 1750, "Saw series increments decoded preset delay");
-        check(TimedSeries::Delay("FloorSaw4", 0, "SawBlade") == 2250, "Legacy saw preset alias remains supported");
-        check(TimedSeries::Delay("FloorSpike3", 0, "FloorSpike") == 1500, "Spike preset delay");
-        check(TimedSeries::Delay("TogglePeg4", 0, "TogglePeg") == 2250, "Peg preset delay");
-        check(TimedSeries::Delay("TogglePeg", 900, "TogglePeg") == 900, "Explicit series delay remains unchanged");
         auto dragBounds = PickRectGeometry::FromDrag(100, 100, 30, 20);
         check(dragBounds.x1 == 30 && dragBounds.y1 == 20 && dragBounds.x2 == 100 && dragBounds.y2 == 100, "Rectangle supports reverse drag");
         dragBounds = PickRectGeometry::FromDrag(100, 100, 140, 170);

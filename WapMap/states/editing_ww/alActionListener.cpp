@@ -1,4 +1,5 @@
 #include "../editing_ww.h"
+#include "../../games/editor.h"
 #include "../../windows/mapShotValidation.h"
 #include "../../windows/mapShotImageWriter.h"
 #include "../../windows/chromeGeometry.h"
@@ -682,37 +683,15 @@ namespace State {
                 }
             } else if (actionEvent.getSource() == m_hOwn->advcon_Container) {
                 if (m_hOwn->advcon_Container->GetSelectedID() == OBJMENU_ADV_CONTAINER_RAND) {
-                    bool bstacked = strstr(m_hOwn->vObjectsPicked[0]->GetLogic(), "Stacked") != 0 ||
-                                    strstr(m_hOwn->vObjectsPicked[0]->GetLogic(), "Statue") != 0;
-                    int randc = 1;
-                    if (bstacked) {
-                        bool typicalcnt = (hge->Random_Int(0, 10) < 8);
-                        if (typicalcnt)
-                            randc = hge->Random_Int(2, 4);
-                        else
-                            randc = hge->Random_Int(4, 9);
-                    }
-
-                    int treasureid = hge->Random_Int(0, 31);
-                    if (treasureid == 3) treasureid++;
-                    m_hOwn->vObjectsPicked[0]->SetParam(WWD::Param_Powerup,
-                                                        m_hOwn->hInvCtrl->GetItemByIt(treasureid).second);
-                    for (int i = 0; i < 2; i++) {
-                        WWD::Rect r;
-                        int vals[4];
-                        for (int y = 0; y < 4; y++) {
-                            if (i * 4 + y + 1 < randc) {
-                                treasureid = hge->Random_Int(0, 31);
-                                if (treasureid == 3) treasureid++;
-                                vals[y] = m_hOwn->hInvCtrl->GetItemByIt(treasureid).second;
-                            } else
-                                vals[y] = 0;
-                        }
-                        r.x1 = vals[0];
-                        r.y1 = vals[1];
-                        r.x2 = vals[2];
-                        r.y2 = vals[3];
-                        m_hOwn->vObjectsPicked[0]->SetUserRect(i, r);
+                    // The same as opening the object's window, pressing the button and saving.
+                    auto *object = m_hOwn->vObjectsPicked[0];
+                    auto *game = m_hOwn->GetGameScript();
+                    const auto source = Games::ToScript(*object);
+                    const auto form = game ? game->OpenEditor(source, m_hOwn->GetScriptContext(source.params[Games::ParamX],
+                                                                                               source.params[Games::ParamY])) : nullptr;
+                    if (form && form->Set("randomize", {}) && form->Save()) {
+                        Games::FromScript(form->GetObject(), *object);
+                        m_hOwn->MarkUnsaved();
                     }
                     m_hOwn->objContext->setVisible(false);
                     m_hOwn->vPort->MarkToRedraw();

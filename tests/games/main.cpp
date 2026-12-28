@@ -279,7 +279,7 @@ namespace {
 
         Object elevator;
         elevator.logic = "Elevator";
-        Check(claw.HasEditor(elevator) && !claw.OpenEditor(elevator, context), "editors not written yet are left to the editor");
+        Check(!claw.HasEditor(elevator) && claw.GetType(elevator)->editor == "elevator" && !claw.OpenEditor(elevator, context), "editors not written yet are left to the editor");
     }
 
     Context OnLevel(int level) {
@@ -509,7 +509,7 @@ namespace {
                     Object o;
                     o.logic = logic;
                     o.imageSet = imageSet;
-                    if (!claw.HasEditor(o)) break;
+                    if (!claw.GetType(o) || claw.GetType(o)->editor.empty()) break;
                     const auto &editor = claw.GetType(o)->editor;
                     const auto form = claw.OpenEditor(o, OnLevel(level));
                     if (!form) {

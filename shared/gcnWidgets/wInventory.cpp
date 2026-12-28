@@ -5,12 +5,10 @@
 #include "../../WapMap/databanks/imageSets.h"
 
 namespace SHR {
-    InvTab::InvTab(guiParts *Parts, bool isWarpNotFunctional)
+    InvTab::InvTab(guiParts *Parts)
             : mHasMouse(false),
               mKeyPressed(false),
-              mMousePressed(false),
-              hasCrab(false),
-              isWarpNotFunctional(isWarpNotFunctional) {
+              mMousePressed(false) {
         setFocusable(true);
         adjustSize();
         setFrameSize(0);
@@ -49,8 +47,8 @@ namespace SHR {
         graphics->fillRectangle(gcn::Rectangle(0, 0, getWidth(), getHeight()));
         graphics->popClipArea();
 
-        if (hasCrab) {
-            cSprBankAsset *asset = GV->editState->SprBank->GetAssetByID("LEVEL_HERMITCRAB");
+        if (!mBackground.empty()) {
+            cSprBankAsset *asset = GV->editState->SprBank->GetAssetByID(mBackground.c_str());
             hgeSprite* spr = GV->sprSmiley;
             if (asset) {
                 auto img = asset->GetIMGByIterator(0);
@@ -75,7 +73,7 @@ namespace SHR {
                 spr = asset->GetIMGByIterator(iframe)->GetSprite();
             }
             if (isEnabled())
-                spr->SetColor(isWarpNotFunctional && mItem.second == 32 ? 0xFFFF5555 : 0xFFFFFFFF);
+                spr->SetColor(IsUnusable(mItem.second) ? 0xFFFF5555 : 0xFFFFFFFF);
             else
                 spr->SetColor(0x77FFFFFF);
             int grdim = spr->GetWidth();

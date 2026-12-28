@@ -26,6 +26,7 @@ namespace Games {
         int level = 0;
         int x = 0, y = 0;
         int planeWidth = 0, planeHeight = 0;
+        int movedX = 0, movedY = 0; // how far the object has just been dragged
         Rect bounds; // of the drawn object, on the map
         std::string firstSound; // of the loaded ones, for objects that must have some
         std::function<bool(const std::string &)> hasImageSet, hasSound;
@@ -79,6 +80,7 @@ namespace Games {
     struct Item {
         int id = -1;
         std::string imageSet;
+        std::string hint, unusableHint; // what it does, and why it doesn't in some objects
     };
 
     struct Sprite {
@@ -150,6 +152,12 @@ namespace Games {
         bool CanSave() const;
         bool Save();
 
+        // The object was dragged on the map.
+        bool Move(int x, int y);
+
+        // The form is used for another object, prepared with PrepareNext.
+        void Place(int objectId, int x, int y);
+
         // Whether the script knows how to prepare an object placed right after this one ("add next").
         bool CanAddNext() const { return next >= 0; }
         bool PrepareNext();
@@ -165,7 +173,7 @@ namespace Games {
         Context context;
         std::string title;
         std::vector<Field> fields;
-        int values = -1, open = -1, layout = -1, changed = -1, save = -1, next = -1;
+        int values = -1, open = -1, layout = -1, changed = -1, save = -1, next = -1, moved = -1;
     };
 
     class Game {

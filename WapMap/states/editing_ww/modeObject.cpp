@@ -5,34 +5,11 @@
 #include "../objprop.h"
 #include <cmath>
 #include "../../cNativeController.h"
-#include "../../objEdit/editCurse.h"
 #include "../../objEdit/editElevPath.h"
-#include "../../objEdit/editCheckpoint.h"
-#include "../../objEdit/editWarp.h"
-#include "../../objEdit/editWallCannon.h"
-#include "../../objEdit/editCrumblingPeg.h"
-#include "../../objEdit/editStatue.h"
-#include "../../objEdit/editBreakPlank.h"
-#include "../../objEdit/editCrate.h"
-#include "../../objEdit/editTreasure.h"
-#include "../../objEdit/editRope.h"
-#include "../../objEdit/editHealth.h"
-#include "../../objEdit/editSpecialPowerup.h"
-#include "../../objEdit/editTogglePeg.h"
+#include "../../objEdit/editScript.h"
 #include "../../objEdit/editCandy.h"
-#include "../../objEdit/editSpringboard.h"
-#include "../../objEdit/editSoundTrigger.h"
-#include "../../objEdit/editProjectile.h"
 #include "../../objEdit/editElevator.h"
-#include "../../objEdit/editCrabNest.h"
-#include "../../objEdit/editShake.h"
-#include "../../objEdit/editLaser.h"
-#include "../../objEdit/editStalactite.h"
-#include "../../objEdit/editAmbient.h"
-#include "../../objEdit/editEnemy.h"
 #include "../../objEdit/editText.h"
-#include "../../objEdit/editFloorSpike.h"
-#include "../../objEdit/editLavaHand.h"
 #include "../../databanks/imageSets.h"
 #include "../../databanks/logics.h"
 #include "../../databanks/sounds.h"
@@ -377,36 +354,12 @@ namespace {
     template<class Editor>
     ObjEdit::cObjEdit *OpenEditor(WWD::Object *obj, State::EditingWW *state) { return new Editor(obj, state); }
 
-    // Easy edit windows by the names game scripts give them.
+    // Easy edit windows scripts don't describe yet, by the names of editors.
     const std::map<std::string, ObjEdit::cObjEdit *(*)(WWD::Object *, State::EditingWW *), std::less<>> editors = {
-        {"ambient", OpenEditor<ObjEdit::cEditObjAmbient>},
-        {"breakPlank", OpenEditor<ObjEdit::cEditObjBreakPlank>},
-        {"cannon", OpenEditor<ObjEdit::cEditObjWallCannon>},
-        {"checkpoint", OpenEditor<ObjEdit::cEditObjCheckpoint>},
-        {"crabNest", OpenEditor<ObjEdit::cEditObjCrabNest>},
-        {"crate", OpenEditor<ObjEdit::cEditObjCrate>},
-        {"crumblingPeg", OpenEditor<ObjEdit::cEditObjCrumblingPeg>},
-        {"curse", OpenEditor<ObjEdit::cEditObjCurse>},
         {"decoration", OpenEditor<ObjEdit::cEditObjCandy>},
         {"elevator", OpenEditor<ObjEdit::cEditObjElevator>},
-        {"enemy", OpenEditor<ObjEdit::cEditObjEnemy>},
-        {"floorSpike", OpenEditor<ObjEdit::cEditObjFloorSpike>},
-        {"health", OpenEditor<ObjEdit::cEditObjHealth>},
-        {"laser", OpenEditor<ObjEdit::cEditObjLaser>},
-        {"lavaHand", OpenEditor<ObjEdit::cEditObjLavaHand>},
         {"pathElevator", OpenEditor<ObjEdit::cEditObjElevPath>},
-        {"powerup", OpenEditor<ObjEdit::cEditObjSpecialPowerup>},
-        {"projectile", OpenEditor<ObjEdit::cEditObjProjectile>},
-        {"rope", OpenEditor<ObjEdit::cEditObjRope>},
-        {"shake", OpenEditor<ObjEdit::cEditObjShake>},
-        {"soundTrigger", OpenEditor<ObjEdit::cEditObjSoundTrigger>},
-        {"springboard", OpenEditor<ObjEdit::cEditObjSpringboard>},
-        {"stalactite", OpenEditor<ObjEdit::cEditObjStalactite>},
-        {"statue", OpenEditor<ObjEdit::cEditObjStatue>},
         {"text", OpenEditor<ObjEdit::cEditObjText>},
-        {"togglePeg", OpenEditor<ObjEdit::cEditObjTogglePeg>},
-        {"treasure", OpenEditor<ObjEdit::cEditObjTreasure>},
-        {"warp", OpenEditor<ObjEdit::cEditObjWarp>},
     };
 }
 
@@ -433,6 +386,10 @@ Games::Context State::EditingWW::GetScriptContext(int x, int y) {
 bool State::EditingWW::IsEditableObject(WWD::Object *obj, ObjEdit::cObjEdit **hEdit) {
     const auto *type = GetObjectType(obj);
     if (!type) return false;
+    if (GetGameScript()->HasEditor(Games::ToScript(*obj))) {
+        if (hEdit) *hEdit = new ObjEdit::cEditObjScript(obj, this, *GetGameScript());
+        return true;
+    }
     const auto editor = editors.find(type->editor);
     if (editor == editors.end()) return false;
     if (hEdit) *hEdit = editor->second(obj, this);
