@@ -4,6 +4,7 @@
 #include "../cObjectUserData.h"
 #include "../platform/platform.h"
 #include "../../shared/commonFunc.h"
+#include "../../shared/fileUtils.h"
 #include <array>
 #include <filesystem>
 #include <memory>
@@ -39,6 +40,7 @@ namespace {
         return icons;
     }
 
+#ifdef _WIN32
     std::string WithoutSlash(std::string path) {
         while (!path.empty() && (path.back() == '/' || path.back() == '\\')) path.pop_back();
         return path;
@@ -69,16 +71,20 @@ namespace {
         RegCloseKey(key);
         return result;
     }
+#endif
 
     std::string FindInstallation(const Games::Info &info) {
+#ifdef _WIN32
         for (const auto &key : info.installKeys)
             if (auto path = ReadInstallKey(key); !path.empty()) return path;
+#endif
 
         std::error_code error;
         const auto directory = Platform::ApplicationDirectory().parent_path(); // it ends with a separator
         if (directory.empty() || info.executable.empty()) return {};
         for (const auto &candidate : {directory, directory.parent_path()})
-            if (std::filesystem::is_regular_file(candidate / info.executable, error)) return Platform::NarrowPath(candidate);
+            if (std::filesystem::is_regular_file(SHR::FindPath(Platform::NarrowPath(candidate / info.executable)), error))
+                return Platform::NarrowPath(candidate);
         return {};
     }
 }
@@ -108,8 +114,7 @@ namespace Games {
             const auto &info = game->GetInfo();
             auto &path = GV->gamePaths[static_cast<WWD::GAME>(info.wwdGame)];
             path = GV->ini->GetValue("Paths", info.name.c_str(), "");
-            std::error_code error;
-            if (!info.offered || (!path.empty() && std::filesystem::exists(path, error))) continue;
+            if (!info.offered || (!path.empty() && SHR::PathExists(path))) continue;
             if (!path.empty()) GV->Console->Printf("~r~Setting's %s path invalid: '~y~%s~r~'!", info.name.c_str(), path.c_str());
             const auto found = FindInstallation(info);
             if (found.empty()) {
@@ -121,7 +126,7 @@ namespace Games {
             GV->ini->SetValue("Paths", info.name.c_str(), path.c_str());
             changed = true;
         }
-        if (changed) GV->ini->SaveFile("settings.cfg");
+        if (changed) GV->SaveSettings();
     }
 
     WWD::GAME GetDefaultGame() {

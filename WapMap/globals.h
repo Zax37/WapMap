@@ -412,6 +412,10 @@ public:
 
     void ResetWD();
 
+    void LoadSettings();
+
+    void SaveSettings();
+
     State::EditingWW *editState;
     int iScreenW, iScreenH;
 

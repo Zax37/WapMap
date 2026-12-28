@@ -1,7 +1,6 @@
 #pragma once
 #include "globals.h"
 #include "imguiTheme.h"
-#include "legacyText.h"
 #include "../shared/gcnWidgets/wContext.h"
 #include <cmath>
 
@@ -10,12 +9,11 @@ template<class QueueAction>
 void ContextMenu(SHR::Context* context, HGE& renderer, const QueueAction& queue, int depth=0) {
     if(!context || depth>16) return;
     ImGui::PushID(context);
-    const auto cp=LegacyText::CodePage(GV->Lang->GetCode());
     for(int i=0;i<context->GetElementsCount();++i) {
         auto* entry=context->GetElementAt(i);
         if(context->HasSeparatorBefore(i)) ImGui::Separator();
         ImGui::PushID(i);
-        const auto label="        "+LegacyText::ToUtf8(entry->GetCaption(),cp);
+        const auto label="        "+std::string(entry->GetCaption());
         auto* draw=ImGui::GetWindowDrawList();
         const auto drawIcons=[&] {
             const auto p=ImGui::GetItemRectMin(),end=ImGui::GetItemRectMax();

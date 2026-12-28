@@ -1,4 +1,5 @@
 #include "cPieChart.h"
+#include <cstring>
 
 #include <algorithm>
 

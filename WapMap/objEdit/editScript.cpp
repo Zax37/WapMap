@@ -582,7 +582,7 @@ namespace ObjEdit {
             if (control.box && &control != edited && control.box->getText() != GetString(field.value)) {
                 control.box->setText(GetString(field.value));
 #ifdef WAPMAP_ENABLE_IMGUI
-                control.nativeText = LegacyText::ToUtf8(control.box->getText(), LegacyText::CodePage(GV->Lang->GetCode()));
+                control.nativeText = control.box->getText();
 #endif
             }
             if (control.dropDown && control.dropDown->getSelected() != selected) control.dropDown->setSelected(selected, false);
@@ -1118,8 +1118,7 @@ namespace ObjEdit {
                     ImGui::SetCursorPos({static_cast<float>(control.x), static_cast<float>(control.y)});
                     const bool edited = MapTextInput::Multiline("##text", control.nativeText, {static_cast<float>(control.cellWidth),
                                                                                               static_cast<float>(control.cellHeight)});
-                    const auto encoded = LegacyText::FromUtf8(control.nativeText, LegacyText::CodePage(GV->Lang->GetCode()),
-                                                              control.nativeText.size());
+                    const auto encoded = LegacyText::MapText(control.nativeText, control.nativeText.size());
                     if (!encoded || (field.invalid && field.enabled)) {
                         nativeValid = false;
                         draw->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(220, 75, 75, 255));

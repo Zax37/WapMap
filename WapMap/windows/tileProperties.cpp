@@ -4,7 +4,6 @@
 #include "../databanks/tiles.h"
 #include "../cInterfaceSheet.h"
 #include "../imguiTheme.h"
-#include "../legacyText.h"
 #include "../langID.h"
 #include "coordinateNavigation.h"
 #include "tilePropertyGeometry.h"
@@ -120,7 +119,7 @@ void winTileProperties::DrawImGui() {
     }
     int type = draft->getType();
     ImGui::SetNextWindowSize({300.f, type == WWD::AttribType_Double ? 350.f : 260.f}, ImGuiCond_Always);
-    const auto title = LegacyText::ToUtf8(GETL(Lang_TileProperties), LegacyText::CodePage(GV->Lang->GetCode())) + "###WapMapTileProperties";
+    const auto title = std::string(GETL(Lang_TileProperties)) + "###WapMapTileProperties";
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar)) {
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, GETL(Lang_TileProperties));

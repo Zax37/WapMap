@@ -4,7 +4,9 @@
 #include "../shared/commonFunc.h"
 #include "globals.h"
 #include "version.h"
-#include <process.h>
+#include "platform/platform.h"
+#include <chrono>
+#include <thread>
 
 static size_t MsgCallback(void *ptr, size_t size, size_t nmemb, void *data) {
     fwrite(ptr, size, nmemb, (FILE *) data);
@@ -13,7 +15,7 @@ static size_t MsgCallback(void *ptr, size_t size, size_t nmemb, void *data) {
 
 void _ThreadedLoadRSS_TCR(void *pParams) {
     cNewsReader *owner = (cNewsReader *) pParams;
-    FILE *tcrSaveFile = fopen("various/tcr.tmp", "w");
+    FILE *tcrSaveFile = fopen(Platform::UserFile("various/tcr.tmp").c_str(), "w");
 
     CURL *curlTCR = curl_easy_init();
     char adress[512];
@@ -33,7 +35,7 @@ void _ThreadedLoadRSS_TCR(void *pParams) {
     long tm;
     curl_multi_timeout(curlMultiHandle, &tm);
     if (tm > 0)
-        Sleep(tm);
+        std::this_thread::sleep_for(std::chrono::milliseconds(tm));
 
     while (1) {
         int alive;
@@ -48,7 +50,7 @@ void _ThreadedLoadRSS_TCR(void *pParams) {
     curl_multi_cleanup(curlMultiHandle);
     fclose(tcrSaveFile);
 
-    FILE *cache = fopen("various/tcr.cache", "r");
+    FILE *cache = fopen(Platform::UserFile("various/tcr.cache").c_str(), "r");
     char *cachestr = NULL;
     int cachestrlen = 0;
     if (cache != NULL) {
@@ -66,7 +68,7 @@ void _ThreadedLoadRSS_TCR(void *pParams) {
     char *site = NULL;
     int sitelen = 0;
 
-    FILE *read = fopen("various/tcr.tmp", "rb");
+    FILE *read = fopen(Platform::UserFile("various/tcr.tmp").c_str(), "rb");
     bool loadcache = 1;
     if (read != NULL) {
         fseek(read, 0, SEEK_END);
@@ -78,15 +80,15 @@ void _ThreadedLoadRSS_TCR(void *pParams) {
             fread(site, 1, sitelen, read);
             fclose(read);
             source = site;
-            unlink("various/tcr.cache");
-            rename("various/tcr.tmp", "various/tcr.cache");
+            unlink(Platform::UserFile("various/tcr.cache").c_str());
+            rename(Platform::UserFile("various/tcr.tmp").c_str(), Platform::UserFile("various/tcr.cache").c_str());
             loadcache = 0;
         }
     }
     if (loadcache) {
         if (cachestr != NULL)
             source = cachestr;
-        unlink("various/tcr.tmp");
+        unlink(Platform::UserFile("various/tcr.tmp").c_str());
     }
 
     if (cachestr == NULL || cachestr[0] == '\0') {
@@ -215,7 +217,7 @@ cNewsReader::cNewsReader() {
     bSuccessTCR = bTCRReady = bWMReady = 0;
     iNewsCountFromTCR = 0;
 
-    _beginthread(_ThreadedLoadRSS_TCR, 0, this);
+    std::thread(_ThreadedLoadRSS_TCR, this).detach();
 }
 
 cNewsReader::~cNewsReader() {

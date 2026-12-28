@@ -322,7 +322,9 @@ namespace gcn {
                 keysym = Key::ENTER;
                 break;
             default:
-                if (chr >= 'A' && chr <= 'Z') {
+                if (chr >= 128) {
+                    keysym = Key::UNICODE_CHARACTER + chr;
+                } else if (chr >= 'A' && chr <= 'Z') {
                     keysym = chr;
                 } else if (key >= HGEK_A && key <= HGEK_Z) {
                     keysym = 'a' + key - HGEK_A;

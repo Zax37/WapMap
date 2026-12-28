@@ -1,7 +1,7 @@
 #include "platform.h"
+#include "../legacyText.h"
 
 #include "cursorImages.h"
-#include "../legacyText.h"
 #include "hge.h"
 
 #include <SDL3/SDL.h>
@@ -197,6 +197,19 @@ std::string Platform::NarrowPath(const fs::path &path) {
 #endif
 }
 
+std::string Platform::FromAnsi(const std::string &text) {
+#ifdef _WIN32
+    DWORD codePage = CP_ACP; // GetACP() gives the one from the manifest
+    GetLocaleInfoEx(LOCALE_NAME_SYSTEM_DEFAULT, LOCALE_IDEFAULTANSICODEPAGE | LOCALE_RETURN_NUMBER,
+                    reinterpret_cast<wchar_t *>(&codePage), sizeof(codePage) / sizeof(wchar_t));
+    std::wstring wide(MultiByteToWideChar(codePage, 0, text.data(), static_cast<int>(text.size()), nullptr, 0), 0);
+    MultiByteToWideChar(codePage, 0, text.data(), static_cast<int>(text.size()), wide.data(), static_cast<int>(wide.size()));
+    return NarrowPath(wide);
+#else
+    return LegacyText::ToUtf8(text, 1252);
+#endif
+}
+
 void Platform::ShowErrorBox(const char *title, const char *message) {
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, message, MainWindow());
 }
@@ -204,15 +217,111 @@ void Platform::ShowErrorBox(const char *title, const char *message) {
 std::string Platform::GetClipboardText() {
     char *text = SDL_GetClipboardText();
     if (!text) return {};
-    // Characters the text fields can't hold become question marks, as they always did when pasting.
-    std::string result = LegacyText::FromUtf8Lossy(text, CP_ACP);
+    std::string result = text;
     SDL_free(text);
     return result;
 }
 
 bool Platform::SetClipboardText(const std::string &text) {
-    return SDL_SetClipboardText(LegacyText::ToUtf8(text, CP_ACP).c_str());
+    return SDL_SetClipboardText(text.c_str());
 }
+
+#ifdef _WIN32
+Platform::Point Platform::CursorPosition() {
+    POINT position{};
+    GetCursorPos(&position);
+    return {position.x, position.y};
+}
+
+Platform::Point Platform::WindowPosition() {
+    RECT bounds{};
+    GetWindowRect(hge->System_GetState(HGE_HWND), &bounds);
+    return {bounds.left, bounds.top};
+}
+
+void Platform::MoveWindow(const Point position) {
+    SetWindowPos(hge->System_GetState(HGE_HWND), nullptr, position.x, position.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
+}
+
+void Platform::SetWindowBounds(const Rectangle &bounds) {
+    SetWindowPos(hge->System_GetState(HGE_HWND), nullptr, bounds.x, bounds.y, bounds.width, bounds.height,
+                 SWP_SHOWWINDOW);
+}
+
+Platform::Rectangle Platform::WorkArea() {
+    MONITORINFO info{};
+    info.cbSize = sizeof(info);
+    GetMonitorInfoA(MonitorFromWindow(hge->System_GetState(HGE_HWND), MONITOR_DEFAULTTOPRIMARY), &info);
+    return {info.rcWork.left, info.rcWork.top, info.rcWork.right - info.rcWork.left,
+            info.rcWork.bottom - info.rcWork.top};
+}
+
+void Platform::MinimizeWindow() {
+    ShowWindow(hge->System_GetState(HGE_HWND), SW_MINIMIZE);
+}
+
+Platform::Point Platform::DesktopSize() {
+    RECT desktop{};
+    GetWindowRect(GetDesktopWindow(), &desktop);
+    return {desktop.right, desktop.bottom};
+}
+
+unsigned Platform::DoubleClickTime() {
+    return GetDoubleClickTime();
+}
+
+void Platform::Beep() {
+    MessageBeep(MB_ICONWARNING);
+}
+#else
+Platform::Point Platform::CursorPosition() {
+    float x{}, y{};
+    SDL_GetGlobalMouseState(&x, &y);
+    return {static_cast<int>(x), static_cast<int>(y)};
+}
+
+Platform::Point Platform::WindowPosition() {
+    Point position{};
+    SDL_GetWindowPosition(MainWindow(), &position.x, &position.y);
+    return position;
+}
+
+void Platform::MoveWindow(const Point position) {
+    SDL_SetWindowPosition(MainWindow(), position.x, position.y);
+}
+
+void Platform::SetWindowBounds(const Rectangle &bounds) {
+    SDL_SetWindowPosition(MainWindow(), bounds.x, bounds.y);
+    SDL_SetWindowSize(MainWindow(), bounds.width, bounds.height);
+    SDL_SyncWindow(MainWindow());
+}
+
+Platform::Rectangle Platform::WorkArea() {
+    SDL_Rect area{};
+    if (!SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(MainWindow()), &area))
+        SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &area);
+    return {area.x, area.y, area.w, area.h};
+}
+
+void Platform::MinimizeWindow() {
+    SDL_MinimizeWindow(MainWindow());
+}
+
+Platform::Point Platform::DesktopSize() {
+    SDL_Rect bounds{};
+    if (SDL_InitSubSystem(SDL_INIT_VIDEO)) {
+        SDL_GetDisplayBounds(SDL_GetPrimaryDisplay(), &bounds);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    }
+    return {bounds.w, bounds.h};
+}
+
+unsigned Platform::DoubleClickTime() {
+    return 500;
+}
+
+void Platform::Beep() {} // there's no common system sound
+#endif
 
 void Platform::SetCursor(const Cursor cursor) {
     auto &entry = cursors[static_cast<size_t>(cursor)];
@@ -294,4 +403,21 @@ std::string Platform::GamePath(const fs::path &path) {
 fs::path Platform::ApplicationDirectory() {
     const char *path = SDL_GetBasePath();
     return path ? FromUtf8(path) : fs::path();
+}
+
+std::string Platform::UserFile(const std::string &name) {
+#ifdef _WIN32
+    return name;
+#else
+    static const fs::path directory = [] {
+        const char *config = SDL_getenv("XDG_CONFIG_HOME");
+        const char *home = SDL_getenv("HOME");
+        fs::path result = config && *config == '/' ? fs::path(config) : fs::path(home ? home : "/tmp") / ".config";
+        result /= "wapmap";
+        std::error_code ec;
+        fs::create_directories(result, ec);
+        return result;
+    }();
+    return (directory / name).string();
+#endif
 }

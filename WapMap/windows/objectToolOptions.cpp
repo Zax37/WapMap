@@ -3,7 +3,6 @@
 #include "../states/editing_ww.h"
 #include "../cInterfaceSheet.h"
 #include "../imguiTheme.h"
-#include "../legacyText.h"
 #include "../langID.h"
 #include "coordinateNavigation.h"
 #include "objectToolGeometry.h"
@@ -84,7 +83,7 @@ void winObjectToolOptions::DrawImGui() {
     }
     auto* legacy = duplicate ? e.winDuplicate : e.winSpacing;
     ImGui::SetNextWindowSize({static_cast<float>(legacy->getWidth()), static_cast<float>(legacy->getHeight() + (duplicate ? 22 : 0))}, ImGuiCond_Always);
-    const auto title = LegacyText::ToUtf8(legacy->getCaption(), LegacyText::CodePage(GV->Lang->GetCode())) +
+    const auto title = std::string(legacy->getCaption()) +
         (duplicate ? "###WapMapDuplicate" : "###WapMapSpacing");
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse)) {
@@ -152,7 +151,7 @@ void winObjectBrushOptions::DrawImGui() {
         positionOnOpen = false;
     }
     ImGui::SetNextWindowSize({330, 185}, ImGuiCond_Always);
-    const auto title = LegacyText::ToUtf8(GETL(Lang_BrushProperties), LegacyText::CodePage(GV->Lang->GetCode())) + "###WapMapObjectBrush";
+    const auto title = std::string(GETL(Lang_BrushProperties)) + "###WapMapObjectBrush";
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse)) {
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, GETL(Lang_BrushProperties));
@@ -242,7 +241,7 @@ void winObjectAreaOptions::DrawImGui() {
         positionOnOpen = false;
     }
     ImGui::SetNextWindowSize({450, 190}, ImGuiCond_Always);
-    const auto title = LegacyText::ToUtf8(GETL2S("ObjProp", "SelVals"), LegacyText::CodePage(GV->Lang->GetCode())) + "###WapMapObjectArea";
+    const auto title = std::string(GETL2S("ObjProp", "SelVals")) + "###WapMapObjectArea";
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse)) {
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, GETL2S("ObjProp", "SelVals"));

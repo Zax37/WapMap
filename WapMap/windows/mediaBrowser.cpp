@@ -7,7 +7,6 @@
 #include "../databanks/imageSets.h"
 #include "../cSoundPlayer.h"
 #include "../imguiTheme.h"
-#include "../legacyText.h"
 #include "../langID.h"
 #include "assetBrowserUi.h"
 #include "mediaPlayback.h"
@@ -95,7 +94,7 @@ void winMediaBrowser::Select(cAsset* asset, bool autoPlay) {
         const auto& info = Games::GetInfo(document->GetGame());
         const auto set = MediaPlayback::ImageSet(asset->GetName(), ani && ani->GetImageset() ? ani->GetImageset() : "",
             info.folders.images, info.defaultDirection, [](const std::string& name) { return GV->editState->SprBank->GetAssetByID(name.c_str()) != nullptr; });
-        const auto utf8 = LegacyText::ToUtf8(set, LegacyText::CodePage(GV->Lang->GetCode()));
+        const std::string& utf8 = set;
         std::snprintf(imageSet.data(), imageSet.size(), "%s", utf8.c_str());
     } else {
         effect = static_cast<cSndBankAsset*>(asset)->GetSound();
@@ -151,16 +150,15 @@ void winMediaBrowser::DrawImGui() {
     }
     ImGui::SetNextWindowSize({950, 600}, ImGuiCond_Always);
     const char* caption = sounds ? GETL2S("WinDatabase", "Tab_Sounds") : GETL2S("WinDatabase", "Tab_Anims");
-    const auto cp = LegacyText::CodePage(GV->Lang->GetCode());
-    const auto title = LegacyText::ToUtf8(caption, cp) + (sounds ? "###WapMapSounds" : "###WapMapAnimations");
+    const auto title = std::string(caption) + (sounds ? "###WapMapSounds" : "###WapMapAnimations");
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse)) {
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, caption);
         label(text(sounds ? L"LoadedSounds" : L"LoadedAnimations"), 8, 32);
         at(8, 52); ImGui::SetNextItemWidth(300);
-        const auto hint = LegacyText::ToUtf8(text(L"Filter"), cp);
+        const std::string hint = text(L"Filter");
         ImGui::InputTextWithHint("##filter", hint.c_str(), filter.data(), filter.size());
-        const auto needle = upper(LegacyText::FromUtf8(filter.data(), cp, 255).value_or(""));
+        const auto needle = upper(filter.data());
         std::vector<cAsset*> assets;
         const int count = sounds ? e.hSndBank->getNumberOfElements() : e.hAniBank->getNumberOfElements();
         for (int i = 0; i < count; ++i) {
@@ -200,7 +198,7 @@ void winMediaBrowser::DrawImGui() {
                 WapMapImGui::BitmapText(draw, *hge, *GV->fntMyriad16, {p.x + textX, p.y + rowHeight / 2 + 3}, detail.c_str());
                 draw->PopClipRect(); ImGui::PopID();
                 if (ImGui::IsItemHovered()) {
-                    const auto fullName = LegacyText::ToUtf8(asset->GetName(), cp);
+                    const std::string fullName = asset->GetName();
                     ImGui::SetTooltip("%s", fullName.c_str());
                 }
             }
@@ -277,8 +275,7 @@ void winMediaBrowser::DrawAnimation() {
     const float imagesFieldX = imagesX + GV->fntMyriad16->GetStringWidth(imagesCaption) + 8.f;
     label(imagesCaption, imagesX, 214); at(imagesFieldX, 208); ImGui::SetNextItemWidth(std::max(80.f, 935.f - imagesFieldX));
     ImGui::InputText("##imageset", imageSet.data(), imageSet.size());
-    const auto setName = LegacyText::FromUtf8(imageSet.data(), LegacyText::CodePage(GV->Lang->GetCode()), 255);
-    auto* set = setName ? GV->editState->SprBank->GetAssetByID(setName->c_str()) : nullptr;
+    auto* set = GV->editState->SprBank->GetAssetByID(imageSet.data());
     const auto sprite = [&](int i) -> hgeSprite* {
         auto* image = set ? set->GetIMGByID(ani->GetFrame(i)->GetImageID()) : nullptr;
         return image && image->IsLoaded() ? image->GetSprite() : nullptr;
@@ -331,7 +328,7 @@ void winMediaBrowser::DrawAnimation() {
                 WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), *hge, *GV->fntMyriad16, {p.x + 45, p.y + 102}, caption.c_str());
                 if (ImGui::IsItemHovered()) {
                     const char* key = ani->GetFrame(i)->GetKeyFrameName();
-                    const auto utf8 = LegacyText::ToUtf8(key ? key : "", LegacyText::CodePage(GV->Lang->GetCode()));
+                    const std::string utf8 = key ? key : "";
                     ImGui::SetTooltip("ID: %d\n%d ms%s%s", ani->GetFrame(i)->GetImageID(), ani->GetFrame(i)->GetDuration(), key ? "\n" : "", utf8.c_str());
                 }
                 ImGui::PopID();

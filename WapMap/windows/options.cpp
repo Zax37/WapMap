@@ -12,7 +12,6 @@
 #include "../platform/platform.h"
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../imguiTheme.h"
-#include "../legacyText.h"
 #endif
 #include <algorithm>
 #include <cstdio>
@@ -112,18 +111,9 @@ winOptions::winOptions() : cWindow(GETL(Lang_Options)) {
         ddoptLang->adjustHeight();
         conWapMap->add(ddoptLang, xOffset + labLang->getWidth() + 8, yOffset - 2);
 
-        HANDLE hFind = INVALID_HANDLE_VALUE;
-        WIN32_FIND_DATA fdata;
-        hFind = FindFirstFile("lang/*", &fdata);
-        if (hFind != INVALID_HANDLE_VALUE) {
-            do {
-                if (fdata.cFileName[0] != '.') {
-                    std::string filen = fdata.cFileName;
-                    filen = filen.substr(0, filen.rfind('.'));
-                    lmLang->Add(filen);
-                }
-            } while (FindNextFile(hFind, &fdata) != 0);
-            FindClose(hFind);
+        for (const auto &file : SHR::ListDirectory("lang")) {
+            if (file.strName[0] != '.')
+                lmLang->Add(file.strName.substr(0, file.strName.rfind('.')));
         }
 
         yOffset += 22;
@@ -467,7 +457,7 @@ void winOptions::action(const ActionEvent &actionEvent) {
         }
         controller->SaveOptions();
 
-        GV->ini->SaveFile("settings.cfg");
+        GV->SaveSettings();
         Close();
     } else for (const auto &page : gamePages) {
         if (actionEvent.getSource() == page.path) {
@@ -518,7 +508,7 @@ void winOptions::UpdatedExePath(const GamePage &page, bool forceDetect) {
 #ifdef WAPMAP_ENABLE_IMGUI
 void winOptions::UpdateNativePath(int index) {
     if (index < 0 || index >= static_cast<int>(paths.size())) return;
-    const auto text = LegacyText::ToUtf8(gamePages[index].path->getText(), CP_ACP);
+    const std::string text = gamePages[index].path->getText();
     std::snprintf(paths[index].data(), paths[index].size(), "%s", text.c_str());
 }
 
@@ -534,8 +524,7 @@ void winOptions::DrawImGui() {
         ImGui::SetNextWindowFocus(); positionOnOpen = false;
     }
     ImGui::SetNextWindowSize({static_cast<float>(width), static_cast<float>(height)}, ImGuiCond_Always);
-    const auto cp = LegacyText::CodePage(GV->Lang->GetCode());
-    const auto title = LegacyText::ToUtf8(GETL(Lang_Options), cp) + "###WapMapSettings";
+    const auto title = std::string(GETL(Lang_Options)) + "###WapMapSettings";
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse)) {
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, GETL(Lang_Options));
@@ -591,11 +580,11 @@ void winOptions::DrawImGui() {
         for (auto* dropdown : {ddoptLang, page ? page->resolution : nullptr}) if (dropdown && dropdown->getParent() == category) {
             ImGui::PushID(dropdown); position(dropdown); ImGui::SetNextItemWidth(static_cast<float>(dropdown->getWidth()));
             auto* model = dropdown->getListModel(); const int index = dropdown->getSelected();
-            const auto preview = index >= 0 && index < model->getNumberOfElements() ? LegacyText::ToUtf8(model->getElementAt(index), cp) : std::string{};
+            const auto preview = index >= 0 && index < model->getNumberOfElements() ? std::string(model->getElementAt(index)) : std::string{};
             ImGui::BeginDisabled(!dropdown->isLocallyEnabled());
             if (WapMapImGui::BeginCombo(*hge, GV->hGfxInterface->sprDropDownBarArrow, "##value", preview.c_str())) {
                 for (int i = 0; i < model->getNumberOfElements(); ++i) {
-                    ImGui::PushID(i); const auto text = LegacyText::ToUtf8(model->getElementAt(i), cp);
+                    ImGui::PushID(i); const std::string text = model->getElementAt(i);
                     if (ImGui::Selectable(text.c_str(), index == i)) {
                         dropdown->setSelected(i);
                         if (dropdown == ddoptLang) action(gcn::ActionEvent(ddoptLang, ""));
@@ -610,16 +599,8 @@ void winOptions::DrawImGui() {
             const int index = selected - 1; auto* field = page->path;
             position(field); ImGui::SetNextItemWidth(static_cast<float>(field->getWidth()));
             const bool entered = ImGui::InputText("##path", paths[index].data(), paths[index].size(), ImGuiInputTextFlags_EnterReturnsTrue);
-            const auto encoded = LegacyText::FromUtf8(paths[index].data(), CP_ACP, 4096);
-            if (!encoded) {
-                draw->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(220, 75, 75, 255));
-                if (ImGui::IsItemHovered()) {
-                    const auto message = LegacyText::ToUtf8(GETL2S("MapProperties", "InvalidText"), cp);
-                    ImGui::SetTooltip("%s", message.c_str());
-                }
-            }
-            if (encoded && (entered || ImGui::IsItemDeactivatedAfterEdit())) {
-                field->setText(*encoded);
+            if (entered || ImGui::IsItemDeactivatedAfterEdit()) {
+                field->setText(paths[index].data());
                 if (page->version) pendingProbe = true;
             }
         }
@@ -652,16 +633,11 @@ void winOptions::DrawImGui() {
             ImGui::EndDisabled();
             ImGui::PopID();
         }
-        std::vector<std::optional<std::string>> encodedPaths;
-        bool valid = ddoptLang->getSelected() >= 0 && ddoptLang->getSelected() < lmLang->getNumberOfElements();
-        for (const auto& path : paths) {
-            encodedPaths.push_back(LegacyText::FromUtf8(path.data(), CP_ACP, 4096));
-            valid = valid && encodedPaths.back().has_value();
-        }
+        const bool valid = ddoptLang->getSelected() >= 0 && ddoptLang->getSelected() < lmLang->getNumberOfElements();
         ImGui::SetCursorPos({static_cast<float>(width - 108), static_cast<float>(height - 39)});
         ImGui::BeginDisabled(!valid || pendingAction != nullptr);
         if (WapMapImGui::BitmapButton(*hge, *GV->fntMyriad16, *GV->hGfxInterface, butSave->getCaption().c_str(), {100, 33})) {
-            for (int i = 0; i < static_cast<int>(gamePages.size()); ++i) gamePages[i].path->setText(*encodedPaths[i]);
+            for (int i = 0; i < static_cast<int>(gamePages.size()); ++i) gamePages[i].path->setText(paths[i].data());
             pendingAction = butSave;
         }
         ImGui::EndDisabled();

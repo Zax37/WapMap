@@ -20,7 +20,7 @@ namespace State {
         std::string alt_map; // contents of the template of a new map
         bool alt_planes;
         int alt_width, alt_height;
-        char alt_name[64], alt_author[64];
+        std::string alt_name, alt_author;
         bool wasRendered = false;
         bool finishing = false;
         int loadError = -1;

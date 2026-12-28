@@ -266,7 +266,7 @@ namespace State {
                     const auto &info = Games::GetInfo(m_hOwn->hParser->GetGame());
                     const std::string folder = info.folders.images + "_";
                     char imgset[256];
-                    ZeroMemory(&imgset, 256);
+                    memset(&imgset, 0, 256);
                     if (ani->GetImageset() != NULL)
                         strcpy(imgset, ani->GetImageset());
                     if (strlen(imgset) == 0) {
@@ -1054,7 +1054,7 @@ namespace State {
         m_hOwn = owner;
         lastPressedWasAlt = false;
         mTitleBarClickPending = false;
-        mTitleBarClickTime = 0;
+        mTitleBarClickTime = {};
     }
 
     void EditingWWMainListener::focusLost(const FocusEvent& event) {
@@ -1380,9 +1380,9 @@ namespace State {
             }
             int rx = mouseEvent.getX() - (hge->System_GetState(HGE_SCREENWIDTH) - LAY_APP_BUTTONS_COUNT * LAY_APP_BUTTON_W - m_hOwn->bMaximized * 2);
             if (rx < 0) {
-                const DWORD now = GetTickCount();
+                const auto now = std::chrono::steady_clock::now();
                 if (mTitleBarClickPending &&
-                    now - mTitleBarClickTime <= GetDoubleClickTime()) {
+                    now - mTitleBarClickTime <= std::chrono::milliseconds(Platform::DoubleClickTime())) {
                     mTitleBarClickPending = false;
                     m_hOwn->bDragWindow = false;
                     m_hOwn->ToggleFullscreen();
@@ -1391,18 +1391,17 @@ namespace State {
                     mTitleBarClickTime = now;
                     m_hOwn->bDragWindow = true;
                     GV->SetCursor(DRAG);
-                    POINT mouse;
-                    GetCursorPos(&mouse);
+                    const Platform::Point mouse = Platform::CursorPosition();
                     m_hOwn->iWindowDragX = mouse.x;
                     m_hOwn->iWindowDragY = mouse.y;
-                    GetWindowRect(hge->System_GetState(HGE_HWND), &m_hOwn->windowDragStartRect);
+                    m_hOwn->windowDragStart = Platform::WindowPosition();
                 }
             } else {
                 mTitleBarClickPending = false;
                 int i = rx / LAY_APP_BUTTON_W;
                 switch (i) {
                     case 0:
-                        ShowWindow(hge->System_GetState(HGE_HWND), SW_MINIMIZE);
+                        Platform::MinimizeWindow();
                         break;
                     case 1:
                         m_hOwn->ToggleFullscreen();

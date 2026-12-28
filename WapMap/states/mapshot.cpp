@@ -14,7 +14,6 @@
 #include <cstdio>
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../imguiTheme.h"
-#include "../legacyText.h"
 #endif
 
 extern HGE *hge;
@@ -242,7 +241,7 @@ bool State::MapShot::Render() {
     ImGui::SetNextWindowViewport(viewport->ID);
     ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
     ImGui::SetNextWindowSize({420, 225.f + (sprPreview ? iPreviewH : 0)}, ImGuiCond_Always);
-    const auto title = LegacyText::ToUtf8(GETL(Lang_MakingMapshot), LegacyText::CodePage(GV->Lang->GetCode())) + "###WapMapExportProgress";
+    const auto title = std::string(GETL(Lang_MakingMapshot)) + "###WapMapExportProgress";
     if (WapMapImGui::BeginFixedWindow(title.c_str(), nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse, false)) {
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, nullptr, GETL(Lang_MakingMapshot));
         ImGui::SetCursorPos({12, 36});

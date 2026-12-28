@@ -75,7 +75,7 @@ struct stGuideLine {
 };
 
 struct stLocation {
-    char Name[64] = {0};
+    std::string Name;
     unsigned int X;
     unsigned int Y;
     WWD::Object *Object = NULL;

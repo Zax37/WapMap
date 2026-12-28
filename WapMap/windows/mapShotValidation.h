@@ -1,5 +1,7 @@
 #pragma once
+#ifdef _WIN32
 #include <Windows.h>
+#endif
 #include <filesystem>
 #include <cmath>
 #include <limits>
@@ -30,8 +32,16 @@ inline bool CanSave(const std::string& path) {
     auto parent = destination.parent_path();
     if (parent.empty()) parent = std::filesystem::current_path(error);
     if (error || destination.filename().empty()) return false;
+#ifdef _WIN32
     const DWORD attributes = GetFileAttributesW(destination.c_str());
     if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_READONLY))) return false;
+#else
+    const auto status = std::filesystem::status(destination, error);
+    using std::filesystem::perms;
+    if (std::filesystem::is_directory(status) ||
+        (std::filesystem::exists(status) && (status.permissions() & perms::owner_write) == perms::none)) return false;
+    error.clear(); // a missing file is fine
+#endif
     return std::filesystem::is_directory(parent, error) && !error;
 }
 inline std::optional<std::pair<int, int>> Dimensions(int width, int height, double scale) {

@@ -4,7 +4,11 @@
 */
 #include "hge.h"
 #include "hge_internal.h"
+#ifdef _WIN32
 #include "win32.h"
+#else
+#include "desktopWindow.h"
+#endif
 
 #define SDL_MAIN_HANDLED
 #include <SDL3/SDL_main.h>
@@ -21,14 +25,38 @@
 #include <deque>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 
 namespace {
 
+#ifdef _WIN32
 HWND GetNativeWindow(SDL_Window* window) {
     return window ? static_cast<HWND>(SDL_GetPointerProperty(
         SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr)) : nullptr;
+}
+#endif
+
+SDL_Point GetWindowOrigin(SDL_Window* window) {
+#ifdef _WIN32
+    POINT origin{};
+    ClientToScreen(GetNativeWindow(window), &origin);
+    return {static_cast<int>(origin.x), static_cast<int>(origin.y)};
+#else
+    SDL_Point origin{};
+    SDL_GetWindowPosition(window, &origin.x, &origin.y);
+    return origin;
+#endif
+}
+
+bool IsTopWindowAt(SDL_Window* window, const SDL_Point& position) {
+#ifdef _WIN32
+    return WindowFromPoint({position.x, position.y}) == GetNativeWindow(window);
+#else
+    (void) position;
+    return SDL_GetMouseFocus() == window;
+#endif
 }
 
 bool HasFocus(SDL_Window* window) {
@@ -37,8 +65,8 @@ bool HasFocus(SDL_Window* window) {
 
 struct PhysicalMouse {
     SDL_MouseButtonFlags buttons{};
-    POINT screen{};
-    POINT client{};
+    SDL_Point screen{};
+    SDL_Point client{};
     bool down(const int button) const { return (buttons & SDL_BUTTON_MASK(button)) != 0; }
 };
 
@@ -49,9 +77,13 @@ PhysicalMouse GetPhysicalMouse(SDL_Window* window) {
     PhysicalMouse mouse;
     float x{}, y{};
     mouse.buttons = SDL_GetGlobalMouseState(&x, &y);
-    mouse.screen = {static_cast<LONG>(x), static_cast<LONG>(y)};
+    mouse.screen = {static_cast<int>(x), static_cast<int>(y)};
     mouse.client = mouse.screen;
-    if (window) ScreenToClient(GetNativeWindow(window), &mouse.client);
+    if (window) {
+        const auto origin = GetWindowOrigin(window);
+        mouse.client.x -= origin.x;
+        mouse.client.y -= origin.y;
+    }
     return mouse;
 }
 
@@ -64,6 +96,7 @@ using CreatePlatformWindowFn = void (*)(ImGuiViewport*);
 using RenderPlatformWindowFn = void (*)(ImGuiViewport*, void*);
 CreatePlatformWindowFn originalCreatePlatformWindow{};
 RenderPlatformWindowFn originalRenderPlatformWindow{};
+#ifdef _WIN32
 std::unordered_map<HWND, WNDPROC> previousViewportWindowProcs;
 LRESULT CALLBACK ViewportWindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
 
@@ -124,6 +157,14 @@ LRESULT CALLBACK ViewportWindowProc(HWND window, UINT message, WPARAM wparam, LP
     }
     return CallWindowProcW(previousProc, window, message, wparam, lparam);
 }
+#else
+void ConfigurePlatformWindow(ImGuiViewport* viewport) {
+    originalCreatePlatformWindow(viewport);
+    if (!viewport->PlatformHandle) {
+        throw std::runtime_error(std::string("Could not create an ImGui viewport window: ") + SDL_GetError());
+    }
+}
+#endif
 
 void RenderPlatformWindow(ImGuiViewport* viewport, void* argument) {
     UseTextureFilters(viewport->DrawData);
@@ -149,6 +190,8 @@ void ShutdownImGui() {
     originalRenderPlatformWindow = nullptr;
 }
 
+// Other systems keep them above their parent window, and raising a window there would also activate it.
+#ifdef _WIN32
 void RaiseAuxiliaryViewportsAboveDocuments() {
     const HWND foregroundWindow = GetForegroundWindow();
     DWORD foregroundProcessId = 0;
@@ -170,6 +213,36 @@ void RaiseAuxiliaryViewportsAboveDocuments() {
                                      std::to_string(GetLastError()) + ").");
         }
     }
+}
+#endif
+#endif
+
+#ifndef _WIN32
+// Punctuation depends on the layout, while a key without a Latin letter keeps the one from its position.
+int MapLayoutKey(const SDL_KeyboardEvent& event) {
+    if (event.key >= SDLK_A && event.key <= SDLK_Z) return HGEK_A + static_cast<int>(event.key - SDLK_A);
+    if (event.scancode == SDL_SCANCODE_0) return HGEK_0;
+    if (event.scancode >= SDL_SCANCODE_1 && event.scancode <= SDL_SCANCODE_9) {
+        return HGEK_1 + (event.scancode - SDL_SCANCODE_1);
+    }
+    switch (event.key) {
+    case SDLK_SEMICOLON: return HGEK_SEMICOLON;
+    case SDLK_EQUALS: return HGEK_EQUALS;
+    case SDLK_COMMA: return HGEK_COMMA;
+    case SDLK_MINUS: return HGEK_MINUS;
+    case SDLK_PERIOD: return HGEK_PERIOD;
+    case SDLK_SLASH: return HGEK_SLASH;
+    case SDLK_GRAVE: return HGEK_GRAVE;
+    case SDLK_LEFTBRACKET: return HGEK_LBRACKET;
+    case SDLK_BACKSLASH: return HGEK_BACKSLASH;
+    case SDLK_RIGHTBRACKET: return HGEK_RBRACKET;
+    case SDLK_APOSTROPHE: return HGEK_APOSTROPHE;
+    default: break;
+    }
+    if (event.scancode >= SDL_SCANCODE_A && event.scancode <= SDL_SCANCODE_Z) {
+        return HGEK_A + (event.scancode - SDL_SCANCODE_A);
+    }
+    return HGEK_NO_KEY;
 }
 #endif
 
@@ -228,6 +301,9 @@ int MapKeyboardKey(const SDL_KeyboardEvent& event) {
         const bool numeric = (event.mod & SDL_KMOD_NUM) != 0 && (event.mod & SDL_KMOD_SHIFT) == 0;
         return numeric ? digits[index] : navigation[index];
     }
+#ifndef _WIN32
+    return MapLayoutKey(event);
+#else
     if (event.raw) {
         const auto key = MapVirtualKeyW(event.raw, MAPVK_VSC_TO_VK_EX);
         return key < 256 ? static_cast<int>(key) : HGEK_NO_KEY;
@@ -236,6 +312,7 @@ int MapKeyboardKey(const SDL_KeyboardEvent& event) {
     if (event.key >= SDLK_A && event.key <= SDLK_Z) return HGEK_A + static_cast<int>(event.key - SDLK_A);
     if (event.key >= SDLK_0 && event.key <= SDLK_9) return HGEK_0 + static_cast<int>(event.key - SDLK_0);
     return HGEK_NO_KEY;
+#endif
 }
 
 int MapMouseButton(const Uint8 button) {
@@ -268,46 +345,6 @@ int GetControlCharacter(const int key, const SDL_Keymod modifiers) {
         return key - HGEK_A + 1;
     }
     return 0;
-}
-
-std::string AnsiToUtf8(const std::string& text) {
-    const int length = static_cast<int>(text.size());
-    std::wstring wide(text.size(), L'\0');
-    wide.resize(static_cast<std::size_t>(
-        MultiByteToWideChar(CP_ACP, 0, text.data(), length, wide.data(), length)));
-    std::string result(wide.size() * 3, '\0');
-    result.resize(static_cast<std::size_t>(
-        WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), result.data(),
-                            static_cast<int>(result.size()), nullptr, nullptr)));
-    return result;
-}
-
-int EncodeTextCharacter(const char32_t character) {
-    if (character > 0x10FFFF || (character >= 0xD800 && character <= 0xDFFF)) {
-        return 0;
-    }
-
-    wchar_t wide[2]{};
-    int wideLength = 1;
-    if (character <= 0xFFFF) {
-        wide[0] = static_cast<wchar_t>(character);
-    } else {
-        const auto codepoint = character - 0x10000;
-        wide[0] = static_cast<wchar_t>(0xD800 + (codepoint >> 10));
-        wide[1] = static_cast<wchar_t>(0xDC00 + (codepoint & 0x3FF));
-        wideLength = 2;
-    }
-
-    char encoded[2]{};
-    BOOL usedDefault{};
-    const auto count = WideCharToMultiByte(CP_ACP, 0, wide, wideLength, encoded,
-                                           static_cast<int>(sizeof(encoded)), nullptr,
-                                           &usedDefault);
-    if (count <= 0) {
-        return 0;
-    }
-    return static_cast<unsigned char>(encoded[0])
-           | (count > 1 ? static_cast<unsigned char>(encoded[1]) << 8 : 0);
 }
 
 hgeCallback GetCallback(const std::map<hgeFuncState, hgeCallback>& callbacks,
@@ -357,11 +394,13 @@ bool HGE::System_Initiate() {
         return failSDL("Could not initialize SDL");
     }
     state.videoInitialized = true;
+#ifdef _WIN32
     // A window accepts a single drop target and win32.cpp registers its own.
     for (const auto type : {SDL_EVENT_DROP_FILE, SDL_EVENT_DROP_TEXT, SDL_EVENT_DROP_BEGIN,
                             SDL_EVENT_DROP_COMPLETE, SDL_EVENT_DROP_POSITION}) {
         SDL_SetEventEnabled(type, false);
     }
+#endif
 
     SDL_GL_ResetAttributes();
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
@@ -369,7 +408,7 @@ bool HGE::System_Initiate() {
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
     const auto titleIt = state.stringStates.find(HGE_TITLE);
-    const auto title = AnsiToUtf8(titleIt == state.stringStates.end() ? "HGE" : titleIt->second);
+    const auto title = titleIt == state.stringStates.end() ? std::string("HGE") : titleIt->second;
     SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN;
     if (!System_GetState(HGE_WINDOWCAPTION)) flags |= SDL_WINDOW_BORDERLESS;
     state.window = SDL_CreateWindow(title.c_str(), width, height, flags);
@@ -387,6 +426,7 @@ bool HGE::System_Initiate() {
     }
     state.graphics.window = state.window;
 
+#ifdef _WIN32
     const auto handle = GetNativeWindow(state.window);
     if (const auto icon = LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(100))) {
         SendMessage(handle, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(icon));
@@ -395,6 +435,11 @@ bool HGE::System_Initiate() {
     if (!InstallWin32WindowFeatures(handle, this, System_GetState(HGE_ACCEPTFILES))) {
         return fail("Could not install Win32 window hooks or file-drop support.");
     }
+#else
+    if (!InstallDesktopWindowFeatures(state.window, this)) {
+        return failSDL("Could not make the window resizable");
+    }
+#endif
 
 #ifdef WAPMAP_ENABLE_IMGUI
     IMGUI_CHECKVERSION();
@@ -450,7 +495,9 @@ void HGE::System_Shutdown() {
         state.glContext = nullptr;
     }
     if (state.window) {
+#ifdef _WIN32
         RemoveWin32WindowFeatures(GetNativeWindow(state.window));
+#endif
         SDL_DestroyWindow(state.window);
         state.window = nullptr;
     }
@@ -485,7 +532,11 @@ std::vector<std::string>& HGE::System_GetDraggedFiles() {
 }
 
 void HGE::System_GetDroppedFilesPosition(int* x, int* y) {
+#ifdef _WIN32
     GetWin32DroppedFilesPosition(x, y);
+#else
+    GetDesktopDroppedFilesPosition(x, y);
+#endif
 }
 
 void HGE::System_DoManualMainLoop() {
@@ -502,7 +553,13 @@ void HGE::System_SetState(const hgeFuncState state, const hgeCallback value) {
     impl_->callbacks[state] = value;
 }
 
+#ifdef _WIN32
 void HGE::System_SetState(hgeHwndState, HWND) {}
+
+HWND HGE::System_GetState(const hgeHwndState state) {
+    return state == HGE_HWND ? GetNativeWindow(impl_->window) : nullptr;
+}
+#endif
 
 void HGE::System_SetState(const hgeIntState state, const int value) {
     const int previous = std::exchange(impl_->intStates[state], value);
@@ -521,7 +578,7 @@ void HGE::System_SetState(const hgeStringState state, const char* value) {
     if (value) {
         impl_->stringStates[state] = value;
         if (state == HGE_TITLE && impl_->window) {
-            SDL_SetWindowTitle(impl_->window, AnsiToUtf8(value).c_str());
+            SDL_SetWindowTitle(impl_->window, value);
         }
     } else {
         impl_->stringStates.erase(state);
@@ -552,10 +609,6 @@ hgeCallback HGE::System_GetState(const hgeFuncState state) {
 
 SDL_Window* HGE::System_GetWindow() {
     return impl_->window;
-}
-
-HWND HGE::System_GetState(const hgeHwndState state) {
-    return state == HGE_HWND ? GetNativeWindow(impl_->window) : nullptr;
 }
 
 int HGE::System_GetState(const hgeIntState state) {
@@ -732,9 +785,10 @@ bool HGE::RunOneFrame() {
         if (state.currentKeys[HGEK_SHIFT]) flags |= HGEINP_SHIFT;
         if (state.currentKeys[HGEK_CTRL]) flags |= HGEINP_CTRL;
         if (state.currentKeys[HGEK_ALT]) flags |= HGEINP_ALT;
-        if (GetKeyState(VK_CAPITAL) & 1) flags |= HGEINP_CAPSLOCK;
-        if (GetKeyState(VK_SCROLL) & 1) flags |= HGEINP_SCROLLLOCK;
-        if (GetKeyState(VK_NUMLOCK) & 1) flags |= HGEINP_NUMLOCK;
+        const auto modifiers = SDL_GetModState();
+        if (modifiers & SDL_KMOD_CAPS) flags |= HGEINP_CAPSLOCK;
+        if (modifiers & SDL_KMOD_SCROLL) flags |= HGEINP_SCROLLLOCK;
+        if (modifiers & SDL_KMOD_NUM) flags |= HGEINP_NUMLOCK;
         state.inputEvents.push_back({type, key, flags, chr, wheel,
                                      static_cast<float>(x), static_cast<float>(y)});
     };
@@ -778,10 +832,12 @@ bool HGE::RunOneFrame() {
     };
 
 #ifdef WAPMAP_ENABLE_IMGUI
-    const auto capturePointer = [&state](POINT position) {
+    const auto capturePointer = [&state](SDL_Point position) {
         const auto mouse = GetPhysicalMouse(nullptr);
         if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
-            ClientToScreen(GetNativeWindow(state.window), &position);
+            const auto origin = GetWindowOrigin(state.window);
+            position.x += origin.x;
+            position.y += origin.y;
         }
         const bool legacyDragging = state.currentKeys[HGEK_LBUTTON] || state.currentKeys[HGEK_RBUTTON] || state.currentKeys[HGEK_MBUTTON];
         bool nativeDragging = false;
@@ -796,7 +852,7 @@ bool HGE::RunOneFrame() {
 #endif
     const auto mainWindowId = SDL_GetWindowID(state.window);
     const auto toPoint = [](const float x, const float y) {
-        return POINT{static_cast<LONG>(x), static_cast<LONG>(y)};
+        return SDL_Point{static_cast<int>(x), static_cast<int>(y)};
     };
     SDL_Event event;
     while (!state.closed && SDL_PollEvent(&event)) {
@@ -859,7 +915,7 @@ bool HGE::RunOneFrame() {
             }
         }
         if (event.type == SDL_EVENT_MOUSE_MOTION || event.type == SDL_EVENT_MOUSE_WHEEL || isMouseButton) {
-            const POINT pointerPosition =
+            const SDL_Point pointerPosition =
                 event.type == SDL_EVENT_MOUSE_MOTION ? toPoint(event.motion.x, event.motion.y)
                 : event.type == SDL_EVENT_MOUSE_WHEEL ? toPoint(event.wheel.mouse_x, event.wheel.mouse_y)
                                                       : toPoint(event.button.x, event.button.y);
@@ -974,9 +1030,8 @@ bool HGE::RunOneFrame() {
         }
         case SDL_EVENT_TEXT_INPUT: {
             const char* text = event.text.text;
-            while (const auto character = SDL_StepUTF8(&text, nullptr)) {
-                state.inputChar = EncodeTextCharacter(character);
-                if (state.inputChar == 0) continue;
+            while (const Uint32 character = SDL_StepUTF8(&text, nullptr)) {
+                state.inputChar = static_cast<int>(character);
                 for (auto it = state.inputEvents.rbegin(); it != state.inputEvents.rend(); ++it) {
                     if (it->type == INPUT_KEYDOWN && it->chr == 0) {
                         it->chr = state.inputChar;
@@ -1037,6 +1092,13 @@ bool HGE::RunOneFrame() {
                 callback();
             }
             break;
+#ifndef _WIN32
+        case SDL_EVENT_DROP_BEGIN:
+        case SDL_EVENT_DROP_FILE:
+        case SDL_EVENT_DROP_COMPLETE:
+            if (System_GetState(HGE_ACCEPTFILES)) HandleDropEvent(event.drop, this);
+            break;
+#endif
         default:
             break;
         }
@@ -1077,7 +1139,7 @@ bool HGE::RunOneFrame() {
     // still enforces modal focus when distributing these events.
     bool mouseOver = applicationFocused && position.x >= 0 && position.y >= 0 &&
                      position.x < windowWidth && position.y < windowHeight &&
-                     WindowFromPoint(mouse.screen) == GetNativeWindow(state.window);
+                     IsTopWindowAt(state.window, mouse.screen);
 #ifdef WAPMAP_ENABLE_IMGUI
     const bool pointerCaptured = capturePointer(position);
     mouseOver = mouseOver && !pointerCaptured;
@@ -1147,7 +1209,9 @@ bool HGE::RunOneFrame() {
         ImGui::UpdatePlatformWindows();
         ImGui::RenderPlatformWindowsDefault();
         SDL_GL_MakeCurrent(state.window, state.glContext);
+#ifdef _WIN32
         RaiseAuxiliaryViewportsAboveDocuments();
+#endif
     }
 #endif
     SDL_GL_SwapWindow(state.window);

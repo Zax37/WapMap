@@ -23,7 +23,7 @@ void ConFlushLua(int argc, char *argv[]);
 
 void ConLuaGetBuf(int argc, char *argv[]);
 
-#if defined(BUILD_DEBUG) || defined(SHOWMEMUSAGE)
+#if defined(_WIN32) && (defined(BUILD_DEBUG) || defined(SHOWMEMUSAGE))
 void ConMemInfo(int argc, char *argv[]);
 #endif
 

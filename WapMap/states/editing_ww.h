@@ -58,6 +58,8 @@
 #include "../windows/goToLocation.h"
 #include "../windows/hotkeys.h"
 #include "../../shared/platformTypes.h"
+#include "../platform/platform.h"
+#include <chrono>
 
 #ifndef byte
 typedef unsigned char byte;
@@ -440,7 +442,7 @@ namespace State {
         EditingWW *m_hOwn;
         bool lastPressedWasAlt;
         bool mTitleBarClickPending;
-        DWORD mTitleBarClickTime;
+        std::chrono::steady_clock::time_point mTitleBarClickTime;
     public:
         explicit EditingWWMainListener(EditingWW *owner);
 
@@ -939,7 +941,7 @@ namespace State {
 
         bool bMaximized, bDragWindow;
         int iWindowDragX, iWindowDragY;
-        RECT windowDragStartRect;
+        Platform::Point windowDragStart;
 
         EditingWWvpCallback *vp;
 

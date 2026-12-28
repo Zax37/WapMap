@@ -1,19 +1,41 @@
 #include "cNativeController.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
-#include <windows.h>
 #include <hge.h>
 #include "globals.h"
 #include "games/editor.h"
 #include "platform/platform.h"
 #include "../shared/commonFunc.h"
+#include "../shared/fileUtils.h"
 #include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <optional>
+#include <string_view>
+#include <utility>
 
 extern HGE *hge;
 
-static std::string GetExecutable(WWD::GAME game, const std::string &path) {
-    return path + '/' + Games::GetInfo(game).executable;
+namespace {
+    std::string GetExecutable(WWD::GAME game, const std::string &path) {
+        return SHR::FindPath(path + '/' + Games::GetInfo(game).executable);
+    }
+
+    // The version that Windows shows in the properties of the file, read from its resources.
+    std::optional<std::array<int, 3>> ReadFileVersion(const std::string &path) {
+        std::ifstream file(path, std::ios::binary);
+        const std::string content{std::istreambuf_iterator<char>(file), {}};
+        constexpr char header[] = "\xBD\x04\xEF\xFE\0\0\1"; // signature and version of VS_FIXEDFILEINFO
+        const size_t position = content.find(std::string_view(header, 8));
+        if (position == std::string::npos || position + 16 > content.size()) return {};
+        const auto word = [&](size_t offset) {
+            return static_cast<unsigned char>(content[position + offset]) |
+                   static_cast<unsigned char>(content[position + offset + 1]) << 8;
+        };
+        return std::array{word(10), word(8), word(14)};
+    }
 }
 
 cNativeController::cNativeController() {
@@ -71,20 +93,11 @@ bool cNativeController::SetPath(WWD::GAME id, const std::string &path) {
     const std::string executable = GetExecutable(id, path);
     if (path.empty() || !std::filesystem::is_regular_file(executable)) return false;
 
-    DWORD handle = 0;
-    const DWORD size = GetFileVersionInfoSize(executable.c_str(), &handle);
-    std::string data(size, '\0');
-    VS_FIXEDFILEINFO *info = nullptr;
-    UINT length = 0;
-    if (!size || !GetFileVersionInfo(executable.c_str(), 0, size, data.data()) ||
-        !VerQueryValue(data.data(), "\\", reinterpret_cast<void **>(&info), &length) || !length ||
-        info->dwSignature != 0xfeef04bd)
-        return false;
-
-    installation.major = HIWORD(info->dwFileVersionMS);
-    installation.minor = LOWORD(info->dwFileVersionMS);
-    installation.version = std::to_string(installation.major) + '.' + std::to_string(installation.minor) + '.' +
-                           std::to_string(HIWORD(info->dwFileVersionLS));
+    const auto version = ReadFileVersion(executable);
+    if (!version) return false;
+    installation.major = (*version)[0];
+    installation.minor = (*version)[1];
+    installation.version = std::to_string((*version)[0]) + '.' + std::to_string((*version)[1]) + '.' + std::to_string((*version)[2]);
     installation.path = path;
     installation.modification = {};
     installation.valid = true;
@@ -106,13 +119,12 @@ WWD::GAME cNativeController::GetChangedGame() {
     fExeCheckTimer = 0;
 
     for (auto &[id, installation] : installations) {
-        WIN32_FILE_ATTRIBUTE_DATA data = {0};
-        if (!installation.valid ||
-            !GetFileAttributesEx(GetExecutable(id, installation.path).c_str(), GetFileExInfoStandard, &data)) continue;
-        const FILETIME previous = installation.modification;
-        installation.modification = data.ftLastWriteTime;
-        const bool unknown = previous.dwHighDateTime == 0 && previous.dwLowDateTime == 0;
-        if (unknown || CompareFileTime(&previous, &installation.modification) == -1) return id;
+        if (!installation.valid) continue;
+        std::error_code error;
+        const auto time = std::filesystem::last_write_time(GetExecutable(id, installation.path), error);
+        if (error) continue;
+        const auto previous = std::exchange(installation.modification, time);
+        if (previous < time || previous == std::filesystem::file_time_type{}) return id;
     }
     return WWD::Game_Unknown;
 }
@@ -154,7 +166,7 @@ void cNativeController::RunGame(std::string strMap, int iPosX, int iPosY) {
         GV->Console->Printf("Command line is: '~y~%s~w~'.", line.c_str());
     }
 
-    Platform::RunGame(std::filesystem::path(GV->gamePaths[game]) / script->GetInfo().executable, params);
+    Platform::RunGame(GetExecutable(game, GV->gamePaths[game]), params);
 }
 
 void cNativeController::SyncDocumentSwitched(WWD::Parser* hParser) {

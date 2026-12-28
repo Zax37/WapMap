@@ -26,8 +26,7 @@ void State::cObjectProp::ThinkImGui() {
 
 void State::cObjectProp::DrawImGui(bool interactive) {
     if ((nativeBusy && interactive) || nativeSuspended || bKill) return;
-    const auto cp = LegacyText::CodePage(GV->Lang->GetCode());
-    const auto title = LegacyText::ToUtf8(window->getCaption(), cp) + (interactive ? "###WapMapObjectProperties" : "###WapMapObjectPropertiesBackdrop");
+    const auto title = std::string(window->getCaption()) + (interactive ? "###WapMapObjectProperties" : "###WapMapObjectPropertiesBackdrop");
     if (interactive && !ImGui::IsPopupOpen(title.c_str())) ImGui::OpenPopup(title.c_str());
     if (interactive && nativePosition) {
         const auto* viewport = ImGui::GetMainViewport();
@@ -68,7 +67,7 @@ void State::cObjectProp::DrawImGui(bool interactive) {
             for (int i = 0; bank && i < bank->getNumberOfElements(); ++i) {
                 auto* set = bank->GetAssetByIterator(i);
                 ImGui::PushID(i);
-                const auto text = LegacyText::ToUtf8(set->GetID(), cp);
+                const std::string text = set->GetID();
                 if (ImGui::Selectable(text.c_str(), nativeSet == set->GetID())) { nativeSet = set->GetID(); nativeFrame = -1; }
                 if (nativeSet == set->GetID()) ImGui::SetItemDefaultFocus();
                 ImGui::PopID();
@@ -152,12 +151,12 @@ void State::cObjectProp::DrawImGui(bool interactive) {
             } else if (auto* dropdown = dynamic_cast<SHR::DropDown*>(widget)) {
                 auto* model = dropdown->getListModel();
                 const int index = dropdown->getSelected();
-                const auto text = model && index >= 0 && index < model->getNumberOfElements() ? LegacyText::ToUtf8(model->getElementAt(index), cp) : std::string{};
+                const auto text = model && index >= 0 && index < model->getNumberOfElements() ? std::string(model->getElementAt(index)) : std::string{};
                 ImGui::SetNextItemWidth(static_cast<float>(widget->getWidth()));
                 if (WapMapImGui::BeginCombo(*hge, GV->hGfxInterface->sprDropDownBarArrow, "##value", text.c_str())) {
                     for (int i = 0; model && i < model->getNumberOfElements(); ++i) {
                         ImGui::PushID(i);
-                        const auto item = LegacyText::ToUtf8(model->getElementAt(i), cp);
+                        const std::string item = model->getElementAt(i);
                         if (ImGui::Selectable(item.c_str(), i == index)) { dropdown->setSelected(i); nativeAction = dropdown; }
                         ImGui::PopID();
                     }
@@ -193,7 +192,7 @@ void State::cObjectProp::DrawImGui(bool interactive) {
                     auto [entry, inserted] = nativeFields.try_emplace(widget);
                     auto& draft = entry->second;
                     if (inserted || draft.legacy != text) {
-                        const auto utf8 = LegacyText::ToUtf8(text, cp);
+                        const std::string utf8 = text;
                         std::snprintf(draft.text.data(), draft.text.size(), "%s", utf8.c_str());
                         draft.legacy = text;
                     }
@@ -201,7 +200,7 @@ void State::cObjectProp::DrawImGui(bool interactive) {
                     if (combo) ImGui::SetNextItemAllowOverlap();
                     if (interactive && nativeFocusTarget == widget) { ImGui::SetKeyboardFocusHere(); nativeFocusTarget = nullptr; }
                     const bool edited = ImGui::InputText("##text", draft.text.data(), draft.text.size(), field && field->IsNumericalOnly() ? ImGuiInputTextFlags_CharsDecimal : ImGuiInputTextFlags_None);
-                    const auto encoded = LegacyText::FromUtf8(draft.text.data(), cp, std::max(size_t(128), text.size()));
+                    const auto encoded = LegacyText::MapText(draft.text.data(), std::max(size_t(128), text.size()));
                     const bool accepted = encoded && (!field || !field->IsNumericalOnly() || CoordinateNavigation::Parse(*encoded).has_value());
                     if (!accepted && widget->isLocallyEnabled()) {
                         valid = false;
@@ -218,7 +217,7 @@ void State::cObjectProp::DrawImGui(bool interactive) {
                             for (int i = 0; model && i < model->getNumberOfElements(); ++i) {
                                 ImGui::PushID(i);
                                 const auto item = model->getElementAt(i);
-                                const auto caption = LegacyText::ToUtf8(item, cp);
+                                const std::string caption = item;
                                 if (ImGui::Selectable(caption.c_str(), item == combo->getText())) { combo->setText(item); nativeFields.erase(widget); nativeAction = combo; }
                                 ImGui::PopID();
                             }

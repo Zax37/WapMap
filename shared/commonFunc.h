@@ -59,7 +59,7 @@ namespace SHR {
     void SetQuad(hgeQuad *q, DWORD col, float x1, float y1, float x2, float y2, float z = 1.0f);
 #endif
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(WAP_MAP)
 
     std::vector<DisplayMode> GetDisplayModes();
 

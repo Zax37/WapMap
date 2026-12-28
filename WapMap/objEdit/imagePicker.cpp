@@ -182,12 +182,11 @@ namespace ObjEdit {
     }
 #ifdef WAPMAP_ENABLE_IMGUI
     bool cImagePicker::DrawImGui(float x, float y) {
-        const int codePage = LegacyText::CodePage(GV->Lang->GetCode());
         const size_t before = tab;
         ImGui::SetCursorPos({x, y});
         if (ImGui::BeginTabBar("groups")) {
             for (size_t i = 0; i < groups.size(); ++i) {
-                const auto caption = LegacyText::ToUtf8(Games::GetText(groups[i].label), codePage) + "###" + std::to_string(i);
+                const auto caption = std::string(Games::GetText(groups[i].label)) + "###" + std::to_string(i);
                 if (ImGui::BeginTabItem(caption.c_str(), nullptr, reveal && before == i ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None)) {
                     if (!reveal) tab = i;
                     ImGui::EndTabItem();
@@ -221,7 +220,7 @@ namespace ObjEdit {
                     auto *image = GetImage(cell);
                     AssetBrowserUi::Preview(*hge, image && image->GetSprite() ? image->GetSprite() : GV->sprSmiley, {p.x + 2, p.y + 2},
                                             CELL - 4, false, true, value == picked, hovered);
-                    if (hovered) ImGui::SetTooltip("%s", LegacyText::ToUtf8(cell.GetName(), codePage).c_str());
+                    if (hovered) ImGui::SetTooltip("%s", std::string(cell.GetName()).c_str());
                     ImGui::PopID();
                 }
                 ImGui::SetCursorPos({start.x, start.y + static_cast<float>((row + 1) * CELL)});

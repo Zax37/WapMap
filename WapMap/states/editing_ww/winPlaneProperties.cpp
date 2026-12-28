@@ -417,8 +417,8 @@ bool State::EditingWW::SavePlaneProperties() {
         for (int i = 0; i < hParser->GetPlanesCount(); i++) {
             if (hParser->GetPlane(i)->GetFlag(WWD::Flag_p_MainPlane)) {
                 if (hParser->GetPlane(i)->GetObjectsCount() > 0) {
-                    char tmp[256];
-                    sprintf(tmp, GETL2S("PlaneProperties", "MainPlaneObjectsDrop"), hParser->GetPlane(i)->GetName(),
+                    char tmp[768];
+                    snprintf(tmp, sizeof(tmp), GETL2S("PlaneProperties", "MainPlaneObjectsDrop"), hParser->GetPlane(i)->GetName(),
                             hParser->GetPlane(i)->GetObjectsCount());
                     bDo = State::MessageBox(PRODUCT_NAME, tmp, ST_DIALOG_ICON_WARNING, ST_DIALOG_BUT_YESNO) == RETURN_YES;
                 }

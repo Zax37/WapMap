@@ -6,7 +6,6 @@
 #include "../databanks/palettes.h"
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../imguiTheme.h"
-#include "../legacyText.h"
 #endif
 
 winPaletteBrowser::winPaletteBrowser() : cWindow(GETL2S("Win_PaletteBrowser", "WinCaption"), 201, 300) {
@@ -85,8 +84,7 @@ void winPaletteBrowser::DrawImGui() {
         positionOnOpen = false;
     }
     ImGui::SetNextWindowSize({260, 380}, ImGuiCond_Always);
-    const auto title = LegacyText::ToUtf8(GETL2S("Win_PaletteBrowser", "WinCaption"),
-        LegacyText::CodePage(GV->Lang->GetCode())) + "###WapMapPalettes";
+    const auto title = std::string(GETL2S("Win_PaletteBrowser", "WinCaption")) + "###WapMapPalettes";
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse)) {
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton,
@@ -115,7 +113,7 @@ void winPaletteBrowser::DrawImGui() {
             for (int i = 0; i < bank->getNumberOfElements(); ++i) {
                 ImGui::PushID(i);
                 const auto name = bank->getElementAt(i);
-                const auto caption = LegacyText::ToUtf8(name, LegacyText::CodePage(GV->Lang->GetCode()));
+                const std::string caption = name;
                 if (ImGui::Selectable(caption.c_str(), selected == i)) pendingPalette = name;
                 ImGui::PopID();
             }
@@ -212,7 +210,7 @@ void winFillColor::DrawImGui() {
         resizePosition = false;
     }
     ImGui::SetNextWindowSize({226, height}, ImGuiCond_Always);
-    const auto title = LegacyText::ToUtf8(GETL(Lang_FillColor), LegacyText::CodePage(GV->Lang->GetCode())) + "###WapMapFillColor";
+    const auto title = std::string(GETL(Lang_FillColor)) + "###WapMapFillColor";
     if (WapMapImGui::BeginFixedWindow(title.c_str(), nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse)) {
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, nullptr, GETL(Lang_FillColor));
         const auto toggle = [&]() {

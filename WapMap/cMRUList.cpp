@@ -5,12 +5,16 @@
 
 #include "globals.h"
 #include "states/editing_ww.h"
-#include <Shlobj.h>
 #include "cAppMenu.h"
+
+#ifdef _WIN32
+#include <Shlobj.h>
 
 inline LPITEMIDLIST PIDLGetNextItem(LPITEMIDLIST pidl) {
     return pidl ? reinterpret_cast<LPITEMIDLIST>(reinterpret_cast<BYTE *>(pidl) + pidl->mkid.cb) : NULL;
 }
+
+#endif
 
 cMruList::cMruList() {
     Reload();
@@ -20,6 +24,7 @@ cMruList::~cMruList() {
 
 }
 
+#ifdef _WIN32
 std::wstring ResolveShortcut(const std::wstring& lnkPath)
 {
     std::wstring result;
@@ -74,6 +79,7 @@ struct entry {
     std::string path;
     std::filesystem::file_time_type time;
 };
+#endif
 
 void cMruList::Reload() {
     bValid = false;
@@ -85,6 +91,9 @@ void cMruList::Reload() {
         return;
     }
 
+#ifndef _WIN32
+    bValid = true;
+#else
     // first run without our own list - import the one from Windows
     if (GV->iOS >= OS_VISTA) {
         GV->Console->Print("~w~Reloading MRU list...");
@@ -127,6 +136,7 @@ void cMruList::Reload() {
         SaveToSettings();
         GV->Console->Printf("~g~WWD list loaded from registry [pidl] (%d positions).", iFilesCount);
     }
+#endif
 }
 
 // Windows keeps recent documents as shortcuts named after the file, so it can't remember files with very long names.
@@ -148,12 +158,7 @@ void cMruList::SaveToSettings() {
     for (int i = 0; i < iFilesCount; i++)
         GV->ini->SetValue("RecentFiles", ("File" + std::to_string(i)).c_str(), sRecentlyUsed[i].c_str());
 
-    // file dialogs change the working directory
-    char exe_name[MAX_PATH + 1];
-    exe_name[MAX_PATH] = '\0';
-    ::GetModuleFileName(NULL, exe_name, MAX_PATH);
-    const std::filesystem::path settings = std::filesystem::path(exe_name).parent_path() / "settings.cfg";
-    GV->ini->SaveFile(settings.string().c_str());
+    GV->SaveSettings();
 }
 
 void cMruList::PushNewFile(const char *path, bool bSaveToRegistry) {
@@ -182,10 +187,12 @@ void cMruList::PushNewFile(const char *path, bool bSaveToRegistry) {
 }
 
 void cMruList::SaveToRegistry(const char *szNew) {
+#ifdef _WIN32
     if (GV->iOS >= OS_VISTA) {
         SHAddToRecentDocs(SHARD_PATHA, szNew);
         GV->Console->Print("~g~WWD list saved to registry.");
     }
+#endif
 }
 
 const char *cMruList::GetRecentlyUsedFile(int i) {

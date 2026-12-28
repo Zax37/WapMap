@@ -13,6 +13,9 @@
 
 #include "hge.h"
 #include "hgesprite.h"
+#include <initializer_list>
+#include <unordered_map>
+#include <utility>
 
 
 #define HGETEXT_LEFT		0
@@ -35,9 +38,9 @@ public:
 	hgeFont(char *data, int datasize, HTEXTURE tex, bool pbDeleteTex, int iOffX, int iOffY);
 	~hgeFont();
 
-	void		Render(float x, float y, int align, const char *string, BOOL pbDisableColors = 0);
-	void		printf(float x, float y, int align, const char *format, BOOL pbDisableColors = 0, ...);
-	void		printfb(float x, float y, float w, float h, int align, BOOL pbDisableColors, const char *format, ...);
+	void		Render(float x, float y, int align, const char *string, int pbDisableColors = 0);
+	void		printf(float x, float y, int align, const char *format, int pbDisableColors = 0, ...);
+	void		printfb(float x, float y, float w, float h, int align, int pbDisableColors, const char *format, ...);
 
 	void		SetColor(DWORD col);
 	void		SetZ(float z);
@@ -57,9 +60,15 @@ public:
 	float		GetTracking() const {return tracking_;}
 	float		GetSpacing() const {return spacing_;}
 
-	hgeSprite*	GetSprite(char chr) const { return letters_[(unsigned char)chr]; }
-	float		GetPreWidth(char chr) const { return pre_[(unsigned char)chr]; }
-	float		GetPostWidth(char chr) const { return post_[(unsigned char)chr]; }
+	// Texts are in UTF-8, fonts have a slot for each byte of a code page. The additional characters take their slots over.
+	void		SetCharacters(unsigned codePage, std::initializer_list<std::pair<const char32_t, unsigned char>> additional = {});
+	const std::unordered_map<char32_t, unsigned char>& GetCharacters() const { return characters_; }
+	// Finds the slot of the first character and moves past it. Gives a question mark for characters the font doesn't have.
+	unsigned char	NextSlot(const char *&string) const;
+
+	hgeSprite*	GetSprite(unsigned char slot) const { return letters_[slot]; }
+	float		GetPreWidth(unsigned char slot) const { return pre_[slot]; }
+	float		GetPostWidth(unsigned char slot) const { return post_[slot]; }
 	float		GetHeight() const { return height_; }
 	float		GetStringWidth(const char *string, bool bMultiline=true, bool bDisableColors=false) const;
 	float		GetStringBlockWidth(int w, const char *string) const;
@@ -73,9 +82,10 @@ private:
 
 	static HGE	*hge_;
 
-	static char	buffer_[1024];
+	static char	buffer_[4096];
 
 	HTEXTURE	texture_;
+	std::unordered_map<char32_t, unsigned char> characters_;
 	hgeSprite*	letters_[256];
 	float       realw_[256];
 	float		pre_[256];

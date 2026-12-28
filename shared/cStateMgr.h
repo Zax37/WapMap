@@ -101,6 +101,8 @@ namespace SHR {
         friend class cStateMgr;
 
     public:
+        virtual ~cState() = default;
+
         virtual bool Opaque() { return false; };
 
         virtual void Init() {};

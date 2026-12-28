@@ -31,9 +31,8 @@ void winPlaneProperties::load(int index) {
     planeCount = document->GetPlanesCount();
     plane = index < planeCount ? document->GetPlane(index) : nullptr;
     const auto targets = inputs(e);
-    const auto cp = LegacyText::CodePage(GV->Lang->GetCode());
     for (int i = 0; i < 10; ++i) {
-        const auto text = i == 0 ? LegacyText::ToUtf8(targets[i]->getText(), cp) : targets[i]->getText();
+        const auto text = i == 0 ? std::string(targets[i]->getText()) : targets[i]->getText();
         std::snprintf(fields[i].data(), fields[i].size(), "%s", text.c_str());
     }
     // Resource banks can be empty when opening a map without its REZ/custom
@@ -91,8 +90,7 @@ void winPlaneProperties::DrawImGui() {
         positionOnOpen = false;
     }
     ImGui::SetNextWindowSize(ImVec2(735.f, 300.f), ImGuiCond_Always);
-    const auto cp = LegacyText::CodePage(GV->Lang->GetCode());
-    const auto title = LegacyText::ToUtf8(GETL2S("PlaneProperties", "Caption"), cp) + "###WapMapPlaneProperties";
+    const auto title = std::string(GETL2S("PlaneProperties", "Caption")) + "###WapMapPlaneProperties";
     bool visible = true;
     bool save = false, remove = false;
     const bool content = WapMapImGui::BeginFixedWindow(title.c_str(), &visible,
@@ -116,7 +114,7 @@ void winPlaneProperties::DrawImGui() {
             for (int i = 0; i <= planeCount; ++i) {
                 ImGui::PushID(i);
                 const char* text = i == planeCount ? GETL2S("PlaneProperties", "NewPlane") : document->GetPlane(i)->GetName();
-                const auto utf8 = LegacyText::ToUtf8(text, cp);
+                const std::string utf8 = text;
                 if (ImGui::Selectable(utf8.c_str(), selected == i)) load(i);
                 ImGui::PopID();
             }
@@ -125,7 +123,7 @@ void winPlaneProperties::DrawImGui() {
         ImGui::EndChild();
         ImGui::PopStyleColor();
         const auto targets = inputs(e);
-        auto name = LegacyText::FromUtf8(fields[0].data(), cp, 63);
+        auto name = LegacyText::MapText(fields[0].data(), 63);
         bool numeric = true;
         std::array<int, 10> numbers{};
         for (int i = 1; i < 10; ++i) {
@@ -154,11 +152,11 @@ void winPlaneProperties::DrawImGui() {
         ImGui::SetNextItemWidth(static_cast<float>(e.ddpmTileSet->getWidth()));
         const int sets = tileSets.getNumberOfElements();
         const bool validSet = tileSet >= 0 && tileSet < sets;
-        const auto preview = validSet ? LegacyText::ToUtf8(tileSets.getElementAt(tileSet), cp) : std::string{};
+        const auto preview = validSet ? std::string(tileSets.getElementAt(tileSet)) : std::string{};
         if (WapMapImGui::BeginCombo(*hge, GV->hGfxInterface->sprDropDownBarArrow, "##tileset", preview.c_str())) {
             for (int i = 0; i < sets; ++i) {
                 ImGui::PushID(i);
-                const auto text = LegacyText::ToUtf8(tileSets.getElementAt(i), cp);
+                const std::string text = tileSets.getElementAt(i);
                 if (ImGui::Selectable(text.c_str(), tileSet == i)) tileSet = i;
                 if (tileSet == i) ImGui::SetItemDefaultFocus();
                 ImGui::PopID();
@@ -167,7 +165,7 @@ void winPlaneProperties::DrawImGui() {
         }
         ImGui::PopStyleColor();
         ImGui::PopStyleVar(3);
-        name = LegacyText::FromUtf8(fields[0].data(), cp, 63);
+        name = LegacyText::MapText(fields[0].data(), 63);
         numeric = true;
         for (int i = 1; i < 10; ++i) {
             const auto number = CoordinateNavigation::Parse(fields[i].data());
@@ -223,7 +221,7 @@ void winPlaneProperties::DrawImGui() {
     if (!visible) { Close(); return; }
     if (save) {
         const auto targets = inputs(e);
-        targets[0]->setText(*LegacyText::FromUtf8(fields[0].data(), cp, 63));
+        targets[0]->setText(*LegacyText::MapText(fields[0].data(), 63));
         for (int i = 1; i < 10; ++i) targets[i]->setText(fields[i].data());
         const auto boxes = checkboxes(e);
         for (int i = 0; i < 5; ++i) boxes[i]->setSelected(flags[i]);

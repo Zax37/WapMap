@@ -46,6 +46,7 @@
  */
 
 #include "guichan/key.hpp"
+#include "../../WapMap/legacyText.h"
 
 namespace gcn {
     Key::Key(int value)
@@ -54,8 +55,14 @@ namespace gcn {
 
     bool Key::isCharacter() const {
         return (mValue >= 32 && mValue <= 126)
-               || (mValue >= 162 && mValue <= 255)
+               || mValue >= UNICODE_CHARACTER + 160
                || (mValue == 9);
+    }
+
+    std::string Key::getText() const {
+        std::string text;
+        LegacyText::Append(text, mValue >= UNICODE_CHARACTER ? mValue - UNICODE_CHARACTER : mValue);
+        return text;
     }
 
     bool Key::isNumber() const {

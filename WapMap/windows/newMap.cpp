@@ -162,11 +162,9 @@ void winNewMap::action(const ActionEvent &actionEvent) {
         const auto game = GetGame(element);
         const auto &info = Games::GetInfo(game);
         int baseLevel = element->GetParent()->GetIndexOf(element) + 1;
-        char name[64], author[64];
         char *fixname = GV->editState->FixLevelName(info.levelsCount, baseLevel, tfName.getText().c_str());
-        strcpy(name, fixname);
+        const std::string name = fixname, author = tfAuthor.getText();
         delete[] fixname;
-        strcpy(author, tfAuthor.getText().c_str());
 
         if (!info.newMap.file.empty()) {
             const auto path = info.directory / Games::InsertNumber(info.newMap.file, baseLevel);
@@ -179,13 +177,13 @@ void winNewMap::action(const ActionEvent &actionEvent) {
                 return;
             }
             GV->StateMgr->Push(
-                    new State::LoadMap(std::move(map), cbAddBonusPlanes.isSelected(), plw, plh, name, author)
+                    new State::LoadMap(std::move(map), cbAddBonusPlanes.isSelected(), plw, plh, name.c_str(), author.c_str())
             );
         } else {
             auto* parser = new WWD::Parser(game, baseLevel, plw, plh);
             parser->SetTilesPath(info.GetTilesPath(baseLevel).c_str());
-            parser->SetName(name);
-            parser->SetAuthor(author);
+            parser->SetName(name.c_str());
+            parser->SetAuthor(author.c_str());
             GV->StateMgr->Push(new State::LoadMap(parser));
         }
         Close();
@@ -235,8 +233,7 @@ void winNewMap::DrawImGui() {
         ImGui::SetNextWindowFocus(); positionOnOpen = false;
     }
     ImGui::SetNextWindowSize({420.f, 550.f}, ImGuiCond_Always);
-    const auto cp = LegacyText::CodePage(GV->Lang->GetCode());
-    const auto title = LegacyText::ToUtf8(GETL2S("NewMap", "NewMap"), cp) + "###WapMapNewMap";
+    const auto title = std::string(GETL2S("NewMap", "NewMap")) + "###WapMapNewMap";
     bool visible = true, create = false;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar, false)) {
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, GETL2S("NewMap", "NewMap"));
@@ -258,10 +255,10 @@ void winNewMap::DrawImGui() {
             ImGui::SetNextItemWidth(static_cast<float>(targets[i]->getWidth()));
             ImGui::InputText("##field", fields[i].data(), i < 2 ? fields[i].size() : 6,
                 i < 2 ? ImGuiInputTextFlags_None : ImGuiInputTextFlags_CharsDecimal);
-            if (i < 2 && !LegacyText::FromUtf8(fields[i].data(), cp, i == 0 ? 58 : 63)) {
+            if (i < 2 && !LegacyText::MapText(fields[i].data(), i == 0 ? 58 : 63)) {
                 draw->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(220, 75, 75, 255));
                 if (ImGui::IsItemHovered()) {
-                    const auto message = LegacyText::ToUtf8(GETL2S("MapProperties", "InvalidText"), cp);
+                    const std::string message = GETL2S("MapProperties", "InvalidText");
                     ImGui::SetTooltip("%s (%d)", message.c_str(), i == 0 ? 58 : 63);
                 }
             }
@@ -323,7 +320,7 @@ void winNewMap::DrawImGui() {
             WapMapImGui::BitmapCheckbox(*hge, *GV->fntMyriad16, *GV->hGfxInterface, cbAddBonusPlanes.getCaption().c_str(), bonus);
             cbAddBonusPlanes.setSelected(bonus);
         }
-        const auto name = LegacyText::FromUtf8(fields[0].data(), cp, 58), author = LegacyText::FromUtf8(fields[1].data(), cp, 63);
+        const auto name = LegacyText::MapText(fields[0].data(), 58), author = LegacyText::MapText(fields[1].data(), 63);
         const auto width = CoordinateNavigation::Parse(fields[2].data()), height = CoordinateNavigation::Parse(fields[3].data());
         const bool valid = name && author && !name->empty() && !author->empty() && targetGameTree.GetSelectedElement() &&
             width && height && *width > 0 && *height > 0 && PlaneArithmeticFits(*width, *height, 64, 64);

@@ -45,6 +45,7 @@
 #define GCN_KEY_HPP
 
 #include "guichan/platform.hpp"
+#include <string>
 
 // windows.h defines DELETE which breaks this file as we have a constant named
 // DELETE, hence we undefine DELETE if it is defined and hope people don't use
@@ -100,6 +101,9 @@ namespace gcn
          * @return the value of the key.
          */
         int getValue() const;
+
+        /** Gets the character in UTF-8. */
+        std::string getText() const;
 
         /**
          * Compares two keys.
@@ -167,7 +171,9 @@ namespace gcn
             LEFT,
             RIGHT,
             UP,
-            DOWN
+            DOWN,
+            // added to the code points of characters from outside of ASCII, which would mix up with the keys above
+            UNICODE_CHARACTER  = 0x1000000
         };
 
     protected:

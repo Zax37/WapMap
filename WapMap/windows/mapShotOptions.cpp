@@ -5,8 +5,8 @@
 #include "../cInterfaceSheet.h"
 #include "../cColorPicker.h"
 #include "../imguiTheme.h"
-#include "../legacyText.h"
 #include "../platform/platform.h"
+#include "../../shared/fileUtils.h"
 #include "../langID.h"
 #include "../states/dialog.h"
 #include <filesystem>
@@ -22,7 +22,7 @@ void winMapShotOptions::Open() {
     document = e.hParser;
     open = positionOnOpen = true;
     browseRequested = saveRequested = false;
-    const auto text = LegacyText::ToUtf8(e.tfmsSaveAs->getText(), CP_ACP);
+    const std::string text = e.tfmsSaveAs->getText();
     std::snprintf(path.data(), path.size(), "%s", text.c_str());
     e.winMapShot->setVisible(false);
 }
@@ -45,23 +45,23 @@ void winMapShotOptions::Think() {
         if (file) {
             const auto utf8 = file->u8string();
             std::snprintf(path.data(), path.size(), "%s", reinterpret_cast<const char*>(utf8.c_str()));
-            if (const auto encoded = LegacyText::FromUtf8(path.data(), CP_ACP, 4096)) e.tfmsSaveAs->setText(*encoded, true);
+            e.tfmsSaveAs->setText(path.data(), true);
         }
     }
     if (saveRequested) {
         saveRequested = false;
-        const auto encoded = LegacyText::FromUtf8(path.data(), CP_ACP, 4096);
+        const std::string output = path.data();
         const int plane = e.ddmsPlane->getSelected();
-        if (!encoded || encoded->empty() || plane < 0 || plane >= e.hParser->GetPlanesCount() || !e.butmsSave->isLocallyEnabled()) return;
+        if (output.empty() || plane < 0 || plane >= e.hParser->GetPlanesCount() || !e.butmsSave->isLocallyEnabled()) return;
         auto* selectedPlane = e.hParser->GetPlane(plane);
-        if (!MapShotValidation::CanSave(*encoded) || !MapShotValidation::Dimensions(selectedPlane->GetPlaneWidthPx(), selectedPlane->GetPlaneHeightPx(), e.slimsScale->getValue())) return;
-        if (GetFileAttributesA(encoded->c_str()) != INVALID_FILE_ATTRIBUTES) {
+        if (!MapShotValidation::CanSave(output) || !MapShotValidation::Dimensions(selectedPlane->GetPlaneWidthPx(), selectedPlane->GetPlaneHeightPx(), e.slimsScale->getValue())) return;
+        if (SHR::PathExists(output)) {
             busy = true;
             const int result = State::MessageBox(GETL(Lang_MapShot), GETL2S("MapshotNative", "Overwrite"), ST_DIALOG_ICON_QUESTION, ST_DIALOG_BUT_YESNO);
             busy = false;
             if (result != RETURN_YES || document != e.hParser) return;
         }
-        e.tfmsSaveAs->setText(*encoded);
+        e.tfmsSaveAs->setText(output);
         // Existing progress/export state remains the owner of rendering and IO.
         e.mainListener->action(gcn::ActionEvent(e.butmsSave, ""));
     }
@@ -125,8 +125,7 @@ void winMapShotOptions::DrawImGui() {
         ImGui::SetNextWindowFocus(); positionOnOpen = false;
     }
     ImGui::SetNextWindowSize({500, 300}, ImGuiCond_Always);
-    const auto cp = LegacyText::CodePage(GV->Lang->GetCode());
-    const auto title = LegacyText::ToUtf8(GETL(Lang_MapShot), cp) + "###WapMapMapshotOptions";
+    const auto title = std::string(GETL(Lang_MapShot)) + "###WapMapMapshotOptions";
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse)) {
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, GETL(Lang_MapShot));
@@ -144,9 +143,7 @@ void winMapShotOptions::DrawImGui() {
         label(GETL(Lang_SaveAs), left + 5, top + 15);
         place(100, 15); ImGui::SetNextItemWidth(348);
         const bool edited = ImGui::InputText("##path", path.data(), path.size());
-        const auto encoded = LegacyText::FromUtf8(path.data(), CP_ACP, 4096);
-        if (!encoded) ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(220, 75, 75, 255));
-        if (edited && encoded) e.tfmsSaveAs->setText(*encoded, true);
+        if (edited) e.tfmsSaveAs->setText(path.data(), true);
         place(458, 9);
         if (WapMapImGui::BitmapButton(*hge, font, skin, "", {32, 32})) browseRequested = true;
         const auto browse = ImGui::GetItemRectMin();
@@ -165,10 +162,10 @@ void winMapShotOptions::DrawImGui() {
         place(100, 72); ImGui::SetNextItemWidth(250);
         auto* model = e.ddmsPlane->getListModel();
         const int index = e.ddmsPlane->getSelected();
-        const auto preview = index >= 0 && index < model->getNumberOfElements() ? LegacyText::ToUtf8(model->getElementAt(index), cp) : std::string{};
+        const auto preview = index >= 0 && index < model->getNumberOfElements() ? std::string(model->getElementAt(index)) : std::string{};
         if (WapMapImGui::BeginCombo(*hge, skin.sprDropDownBarArrow, "##plane", preview.c_str())) {
             for (int i = 0; i < model->getNumberOfElements(); ++i) {
-                const auto text = LegacyText::ToUtf8(model->getElementAt(i), cp);
+                const std::string text = model->getElementAt(i);
                 if (ImGui::Selectable(text.c_str(), i == index)) {
                     e.ddmsPlane->setSelected(i);
                     notify(e.ddmsPlane);
@@ -203,7 +200,7 @@ void winMapShotOptions::DrawImGui() {
         place(390, 245);
         const bool validSize = index >= 0 && index < e.hParser->GetPlanesCount() && MapShotValidation::Dimensions(
             e.hParser->GetPlane(index)->GetPlaneWidthPx(), e.hParser->GetPlane(index)->GetPlaneHeightPx(), scale).has_value();
-        ImGui::BeginDisabled(!encoded || !e.butmsSave->isLocallyEnabled() || !validSize);
+        ImGui::BeginDisabled(!e.butmsSave->isLocallyEnabled() || !validSize);
         if (WapMapImGui::BitmapButton(*hge, *GV->fntMyriad16, *GV->hGfxInterface, GETL(Lang_Save), {100, 33})) saveRequested = true;
         ImGui::EndDisabled();
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape)) visible = false;

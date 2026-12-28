@@ -3,7 +3,7 @@
 
 #include <map>
 #include <string>
-#include <windows.h>
+#include <filesystem>
 #include "../shared/cWWD.h"
 #include "games/game.h"
 
@@ -18,7 +18,7 @@ private:
         std::string path, version;
         bool valid = false;
         int major = -1, minor = -1;
-        FILETIME modification{};
+        std::filesystem::file_time_type modification{};
         std::map<std::string, bool> options; // by the id
         int width = -1, height = -1;
     };

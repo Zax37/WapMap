@@ -8,14 +8,20 @@
 #include "states/dialog.h"
 #include "langID.h"
 #include "cBrush.h"
-#include <direct.h>
 #include "globlua.h"
 #include "resources.h"
 #include <sstream>
 #include "legacyText.h"
 #include "platform/platform.h"
-#include <process.h>
+#include <clocale>
+#include <ctime>
+#include <filesystem>
 #include <string>
+#ifndef _WIN32
+#include <sys/utsname.h>
+#include <thread>
+#include <unistd.h>
+#endif
 
 cGlobals *GV;
 hgeQuad q = {};
@@ -89,11 +95,9 @@ void cGlobals::UpdateMemUsage()
 
 void cGlobals::GetDesktopResolution(int& horizontal, int& vertical)
 {
-    RECT desktop;
-    const HWND hDesktop = GetDesktopWindow();
-    GetWindowRect(hDesktop, &desktop);
-    horizontal = desktop.right;
-    vertical = desktop.bottom;
+    const Platform::Point size = Platform::DesktopSize();
+    horizontal = size.x;
+    vertical = size.y;
 }
 
 cGlobals::cGlobals() {
@@ -105,7 +109,7 @@ cGlobals::cGlobals() {
 #endif
     StateMgr = new SHR::cStateMgr();
     Console = new SHR::cConsole();
-    Console->LogToFile("log.html");
+    Console->LogToFile(Platform::UserFile("log.html").c_str());
     Console->AddCommand("moo", "SACRE MOO!", ConMoo);
     Console->AddCommand("help", "Shows help; help [cmd] - Shows detailed help.", ConHelp);
     Console->AddCommand("vlist", "Shows list of editable variables.", ConVar);
@@ -115,17 +119,17 @@ cGlobals::cGlobals() {
     Console->AddCommand("flushlua", "Reloads the interpreter.", ConFlushLua);
     Console->AddCommand("luabuf", "Prints Lua buffer.", ConLuaGetBuf);
     Console->AddCommand("getcwd", "Prints current working directory.", ConCWD);
-#if defined(BUILD_DEBUG) || defined(SHOWMEMUSAGE)
+#if defined(_WIN32) && (defined(BUILD_DEBUG) || defined(SHOWMEMUSAGE))
     Console->AddCommand("memtest", "Checks memory usage.", ConMemInfo);
 #endif
     Console->AddCommand("reloadsh", "Reloads shader.", ConShader);
 
-    _SYSTEMTIME time;
-    GetSystemTime(&time);
+    const time_t now = time(nullptr);
+    const tm utc = *gmtime(&now);
 
     Console->Print("KSEngine initialized.     _");
-    Console->Printf("It's %02d:%02d of %02d.%02d.%04d. \\`*-.", time.wHour, time.wMinute, time.wDay, time.wMonth,
-                    time.wYear);
+    Console->Printf("It's %02d:%02d of %02d.%02d.%04d. \\`*-.", utc.tm_hour, utc.tm_min, utc.tm_mday, utc.tm_mon + 1,
+                    utc.tm_year + 1900);
 
     Console->Print("                           )  _`-.");
     Console->Print("                          .  : `. .");
@@ -141,14 +145,10 @@ cGlobals::cGlobals() {
     Console->Print("                         .*' /  .*' ; .*`- +'  `*'");
     Console->Print("                         `*-*   `*-*  `*-*'");
 
-    {
-        char tmp[MAX_PATH];
-        _getcwd(tmp, MAX_PATH);
-        Console->Printf("CWD: ~y~%s~w~", tmp);
-    }
+    Console->Printf("CWD: ~y~%s~w~", Platform::NarrowPath(std::filesystem::current_path()).c_str());
 
     ini = new CSimpleIni;
-    ini->LoadFile("settings.cfg");
+    LoadSettings();
 
     const char *lang = ini->GetValue("WapMap", "Language", "English");
     try {
@@ -173,13 +173,8 @@ cGlobals::cGlobals() {
 
     Console->Printf("~g~Loaded language '~y~%s~g~'.", lang);
 
-#ifndef _WIN32
-    LegacyText::ansiCodePage = LegacyText::CodePage(Lang->GetCode());
-#endif
-    if (!strcmp(Lang->GetCode(), "RU")) {
-        Console->Printf("~y~Detected russian, switching to CP1251.");
-        setlocale(LC_ALL, "Russian_Russia.1251");
-    }
+    // maps are written in the code page of the players' language
+    LegacyText::mapCodePage = LegacyText::CodePage(Lang->GetCode());
 
     {
         std::vector<SHR::DisplayMode> disp = SHR::GetDisplayModes();
@@ -194,9 +189,8 @@ cGlobals::cGlobals() {
             if (w != horizontal || h != vertical) {
                 w = horizontal;
                 h = vertical;
-                const UINT codePage = LegacyText::CodePage(Lang->GetCode());
-                Platform::ShowErrorBox(LegacyText::ToUtf8(GETL(Lang_SmallScreenWarning_Title), codePage).c_str(),
-                                       LegacyText::ToUtf8(GETL(Lang_SmallScreenWarning_Message), codePage).c_str());
+                Platform::ShowErrorBox(GETL(Lang_SmallScreenWarning_Title),
+                                       GETL(Lang_SmallScreenWarning_Message));
             }
         } else {
             int smallw = 10000, smallh = 10000;
@@ -240,7 +234,7 @@ cGlobals::cGlobals() {
             ini->SetValue("WapMap", "DisplayWidth", std::to_string(iScreenW).c_str());
             ini->SetValue("WapMap", "DisplayHeight", std::to_string(iScreenH).c_str());
             ini->SetValue("WapMap", "StartMaximized", "1");
-            ini->SaveFile("settings.cfg");
+            SaveSettings();
         }
     }
 }
@@ -290,6 +284,7 @@ int Console_Panic(lua_State *L) {
     return 0;
 }
 
+#ifdef _WIN32
 BOOL IsWindows11OrGreater()
 {
     OSVERSIONINFOEX vi;
@@ -311,6 +306,7 @@ BOOL IsWindows11OrGreater()
             VER_MAJORVERSION | VER_MINORVERSION | VER_BUILDNUMBER,
             conditions) != FALSE;
 }
+#endif
 
 void cGlobals::Init() {
 #ifdef SHOWMEMUSAGE
@@ -318,11 +314,9 @@ void cGlobals::Init() {
 #endif
 
     editState = NULL;
-    char exe_name[MAX_PATH + 1];
-    exe_name[MAX_PATH] = '\0';
-    ::GetModuleFileName(NULL, exe_name, MAX_PATH);
+    char *myDIR = SHR::GetDir(Platform::NarrowPath(Platform::ApplicationDirectory()).c_str());
 
-    char *myDIR = SHR::GetDir(exe_name);
+#ifdef _WIN32
 
     {
         FILE *f = fopen("Patch.exe", "r");
@@ -422,6 +416,15 @@ void cGlobals::Init() {
         fnIsWow64Process(GetCurrentProcess(), &bIsWow64);
     if (bIsWow64)
         Console->Printf("Process emulated on 64-bit environment.");
+#else
+    iOS = OS_UNKNOWN;
+    szSerial = new char[1]{};
+    utsname system{};
+    uname(&system);
+    snprintf(szNameOS, sizeof(szNameOS), "%s", system.sysname);
+    Console->Printf("OS: ~y~%s %s~w~, ~y~%s~w~.", system.sysname, system.release, system.machine);
+    Console->Printf("Logical cores: ~y~%d", int(std::thread::hardware_concurrency()));
+#endif
 
     Console->Print("Loading required editor data...");
 
@@ -433,15 +436,11 @@ void cGlobals::Init() {
         Console->Printf("~w~Loaded the script of ~y~%s~w~.", game->GetInfo().name.c_str());
 
 #if SFS_COMPILER
-    HANDLE hFind = INVALID_HANDLE_VALUE;
-    WIN32_FIND_DATA fdata;
-    hFind = FindFirstFile("res/*", &fdata);
-    if (hFind != INVALID_HANDLE_VALUE) {
+    {
         cSFS_Compiler compiler;
-        do {
-            if (fdata.cFileName[0] == '.') continue;
-            compiler.AddFile((std::string("res/") + fdata.cFileName).c_str(), fdata.cFileName);
-        } while (FindNextFile(hFind, &fdata) != 0);
+        for (const auto &file : SHR::ListDirectory("res"))
+            if (file.strName[0] != '.')
+                compiler.AddFile(("res/" + file.strName).c_str(), file.strName.c_str());
         compiler.CompileTo("data.sfs");
     }
 #endif // SFS_COMPILER
@@ -560,8 +559,11 @@ void cGlobals::Init() {
 
     if (!strcmp(Lang->GetCode(), "RU")) {
         fntMyriad16 = SHR::LoadFontFromSFS(&repo, "16px_r.fnt", "16px_r.png");
+        fntMyriad16->SetCharacters(1251, {{0x42F, 0xDF}, {0x44F, 0xDF}}); // it has no lowercase form of the last letter
     } else {
         fntMyriad16 = SHR::LoadFontFromSFS(&repo, "16px.fnt", "16px.png");
+        // Spanish letters took the places of a few others
+        fntMyriad16->SetCharacters(1250, {{0xF1, 0xF2}, {0x148, 0xF2}, {0xBF, 0xF4}, {0xFA, 0xF5}, {0xA1, 0xF6}});
     }
     fntMyriad20 = SHR::LoadFontFromSFS(&repo, "20px.fnt", "20px.png");
     fntMyriad80 = SHR::LoadFontFromSFS(&repo, "80px.fnt", "80px.png");
@@ -706,9 +708,9 @@ void cGlobals::Init() {
     Console->AddModifiableBool("realsim", &bRealSim);
     Console->AddModifiableBool("winter", &bWinter);
 
-    SYSTEMTIME time;
-    GetLocalTime(&time);
-    if ((time.wMonth == 12 && time.wDay > 15) || (time.wMonth == 1 && time.wDay < 3))
+    const time_t now = time(nullptr);
+    const tm date = *localtime(&now);
+    if ((date.tm_mon == 11 && date.tm_mday > 15) || (date.tm_mon == 0 && date.tm_mday < 3))
         bWinter = true;
 
     conL = NULL;
@@ -731,12 +733,20 @@ void cGlobals::Init() {
 }
 
 void cGlobals::ResetWD() {
-    char exe_name[MAX_PATH + 1];
-    exe_name[MAX_PATH] = '\0';
-    ::GetModuleFileName(NULL, exe_name, MAX_PATH);
-    char *myDIR = SHR::GetDir(exe_name);
-    _chdir(myDIR);
-    delete[] myDIR;
+    std::error_code ec;
+    std::filesystem::current_path(Platform::ApplicationDirectory(), ec);
+}
+
+void cGlobals::LoadSettings() {
+    std::ifstream file(Platform::UserFile("settings.cfg"), std::ios::binary);
+    std::string text{std::istreambuf_iterator<char>(file), {}};
+    if (!LegacyText::IsUtf8(text)) text = Platform::FromAnsi(text);
+    ini->LoadData(text);
+}
+
+void cGlobals::SaveSettings() {
+    ResetWD();
+    ini->SaveFile(Platform::UserFile("settings.cfg").c_str());
 }
 
 void cGlobals::SetLastOpenPath(const char *npath) {
@@ -744,8 +754,7 @@ void cGlobals::SetLastOpenPath(const char *npath) {
     szLastOpenPath = new char[strlen(npath) + 1];
     strcpy(szLastOpenPath, npath);
     ini->SetValue("WapMap", "LastOpenDir", szLastOpenPath);
-    ResetWD();
-    ini->SaveFile("settings.cfg");
+    SaveSettings();
 }
 
 void cGlobals::SetLastSavePath(const char *npath) {
@@ -753,8 +762,7 @@ void cGlobals::SetLastSavePath(const char *npath) {
     szLastSavePath = new char[strlen(npath) + 1];
     strcpy(szLastSavePath, npath);
     ini->SetValue("WapMap", "LastSaveDir", szLastSavePath);
-    ResetWD();
-    ini->SaveFile("settings.cfg");
+    SaveSettings();
 }
 
 void cGlobals::ExecuteLua(const char *script, bool popuponerror) {

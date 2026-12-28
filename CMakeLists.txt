@@ -1,17 +1,21 @@
 cmake_minimum_required(VERSION 3.22)
-project(WapMap)
+project(WapMap C CXX)
 
 ##----------------------------------------
-## The editor itself still needs Windows. The code that reads and writes the game's files (shared/) builds
+## The editor builds on Windows and Linux. The code that reads and writes the game's files (shared/) builds
 ## on any system, on its own: cmake -S . -B build -DWAPMAP_BUILD_APP=OFF
+##
+## On Linux the editor needs the development packages of Lua 5.4, curl, OpenGL and X11, for example on Ubuntu:
+## liblua5.4-dev libcurl4-openssl-dev libgl-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev
+## libxi-dev libxss-dev libxtst-dev, and libasound2-dev or libpulse-dev for the sound.
 ##----------------------------------------
 
-if (WIN32)
+if (WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(WAPMAP_BUILD_APP_DEFAULT ON)
 else ()
     set(WAPMAP_BUILD_APP_DEFAULT OFF)
 endif ()
-option(WAPMAP_BUILD_APP "Build the editor (requires Windows)" ${WAPMAP_BUILD_APP_DEFAULT})
+option(WAPMAP_BUILD_APP "Build the editor (requires Windows or Linux)" ${WAPMAP_BUILD_APP_DEFAULT})
 
 if (NOT WAPMAP_BUILD_APP)
     enable_testing()
@@ -59,24 +63,37 @@ option(WAPMAP_ENABLE_IMGUI "Enable migrated detachable ImGui panels" OFF)
 
 include("${PROJECT_SOURCE_DIR}/cmake/Dependencies.cmake")
 
+if(WIN32)
 SET(LUA_LIB lua.lib)
 SET(CURL_LIB optimized libcurl.lib debug libcurl-d.lib)
 SET(OTHER_LIBS
 	Version.lib Winmm.lib Ws2_32.lib Dwmapi.lib Crypt32.lib Secur32.lib
 	Wldap32.lib Iphlpapi.lib Bcrypt.lib Ole32.lib Shell32.lib opengl32.lib
 )
+else()
+    find_package(Lua 5.4 REQUIRED)
+    find_package(CURL REQUIRED)
+    find_package(Threads REQUIRED)
+    set(LUA_LIB ${LUA_LIBRARIES})
+    set(CURL_LIB CURL::libcurl)
+    set(OTHER_LIBS OpenGL::GL Threads::Threads)
+endif()
 
-add_compile_definitions(NOMINMAX CURL_STATICLIB WAP_MAP WAP_TOOLS)
-add_compile_definitions($<$<CONFIG:Debug>:BUILD_DEBUG> $<$<CONFIG:Debug>:SHOWMEMUSAGE>)
+add_compile_definitions(WAP_MAP WAP_TOOLS $<$<CONFIG:Debug>:BUILD_DEBUG>)
+if(WIN32)
+    add_compile_definitions(NOMINMAX CURL_STATICLIB $<$<CONFIG:Debug>:SHOWMEMUSAGE>)
+endif()
 
 include_directories(
     "${HGE_COMPAT_DIR}/include"
     "${PROJECT_SOURCE_DIR}/incl"
     "${PROJECT_SOURCE_DIR}/shared"
-    "${LUA_DIR}"
-    "${CURL_DIR}/include"
-    "${CURL_BUILD_DIR}/include"
 )
+if(WIN32)
+    include_directories("${LUA_DIR}" "${CURL_DIR}/include" "${CURL_BUILD_DIR}/include")
+else()
+    include_directories(${LUA_INCLUDE_DIR})
+endif()
 
 add_executable(WapMap
 	${HGE_COMPAT_DIR}/src/resources.cpp
@@ -88,7 +105,6 @@ add_executable(WapMap
 	${HGE_COMPAT_DIR}/src/helpers/hgerect.cpp
 	${HGE_COMPAT_DIR}/src/helpers/hgesprite.cpp
 	${HGE_COMPAT_DIR}/src/helpers/hgevector.cpp
-	${HGE_COMPAT_DIR}/src/win32.cpp
 	${PROJECT_SOURCE_DIR}/shared/cANI.cpp
 	${PROJECT_SOURCE_DIR}/shared/cConsole.cpp
 	${PROJECT_SOURCE_DIR}/shared/cInterface.cpp
@@ -279,14 +295,21 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/WapMap/windows/tileBrowser.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/windows/tilePicker.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/wViewport.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/res.rc
-	${PROJECT_SOURCE_DIR}/WapMap/app.manifest
 		WapMap/databanks/meta.cpp
 		WapMap/databanks/meta.h
 		WapMap/databanks/palettes.cpp
 		WapMap/databanks/palettes.h
 		WapMap/windows/paletteBrowser.cpp
 		WapMap/windows/paletteBrowser.h)
+
+if(WIN32)
+    target_sources(WapMap PRIVATE
+        ${HGE_COMPAT_DIR}/src/win32.cpp
+        ${PROJECT_SOURCE_DIR}/WapMap/res.rc
+        ${PROJECT_SOURCE_DIR}/WapMap/app.manifest)
+else()
+    target_sources(WapMap PRIVATE ${HGE_COMPAT_DIR}/src/desktopWindow.cpp)
+endif()
 
 if(WAPMAP_ENABLE_IMGUI)
     target_compile_definitions(WapMap PRIVATE WAPMAP_ENABLE_IMGUI)
@@ -306,13 +329,22 @@ if(WAPMAP_ENABLE_IMGUI)
     target_link_libraries(WapMap wapmap_imgui)
 endif()
 
-target_link_directories(WapMap PRIVATE
-    "${CURL_BUILD_DIR}/lib/$<CONFIG>"
-    "${LUA_LIBRARY_DIR}/$<CONFIG>"
-)
+if(WIN32)
+    target_link_directories(WapMap PRIVATE
+        "${CURL_BUILD_DIR}/lib/$<CONFIG>"
+        "${LUA_LIBRARY_DIR}/$<CONFIG>"
+    )
+endif()
 
 add_custom_command(TARGET WapMap POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${PROJECT_SOURCE_DIR}/res/copy"
         "$<TARGET_FILE_DIR:WapMap>"
 )
+
+if(NOT WIN32)
+    add_custom_command(TARGET WapMap POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${PROJECT_SOURCE_DIR}/res/icon.png" "$<TARGET_FILE_DIR:WapMap>"
+    )
+endif()

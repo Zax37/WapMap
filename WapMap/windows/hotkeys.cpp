@@ -10,7 +10,6 @@
 #ifdef WAPMAP_ENABLE_IMGUI
 #include <imgui.h>
 #include "../imguiTheme.h"
-#include "../legacyText.h"
 #endif
 
 #define WIN_HOTKEYS_CATEGORIES 4
@@ -136,7 +135,7 @@ void winHotkeys::DrawImGui() {
     const float row = static_cast<float>(m_descrSpacing), separator = static_cast<float>(m_separatorX);
     ImGui::SetNextWindowSize({width, height}, ImGuiCond_Always);
     const char *caption = getStr(L"WinCaption");
-    const auto title = LegacyText::ToUtf8(caption, LegacyText::CodePage(GV->Lang->GetCode())) + "###WapMapHotkeys";
+    const auto title = std::string(caption) + "###WapMapHotkeys";
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse)) {
         const auto &font = *GV->fntMyriad16;

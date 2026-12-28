@@ -1073,6 +1073,9 @@
     <ClInclude Include="platform\cursorImages.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="legacyText.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="platform\codePages.h">
       <Filter>Header Files</Filter>
     </ClInclude>

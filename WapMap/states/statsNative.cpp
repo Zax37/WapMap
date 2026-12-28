@@ -4,7 +4,6 @@
 #include "../langID.h"
 #include "../cInterfaceSheet.h"
 #include "../imguiTheme.h"
-#include "../legacyText.h"
 #include "../windows/mapStatistics.h"
 #include "../games/editor.h"
 #include <algorithm>
@@ -58,7 +57,7 @@ void Chart(std::span<const std::int64_t> counts,std::span<const ImU32> colors) {
 }
 void Property(const char* key,const std::string& value) {
     ImGui::TableNextRow(); ImGui::TableNextColumn();
-    ImGui::TextUnformatted(LegacyText::ToUtf8(key,LegacyText::CodePage(GV->Lang->GetCode())).c_str());
+    ImGui::TextUnformatted(key);
     ImGui::TableNextColumn(); ImGui::TextUnformatted(value.c_str());
 }
 void Distribution(std::span<const std::int64_t> counts,std::span<const ImU32> colors,const std::vector<std::string>& labels) {
@@ -92,7 +91,7 @@ void State::MapStats::InitNative() {
     for(const auto& treasure:treasures) {
         treasureNames.push_back(treasure.imageSet);
         data.hasScore|=treasure.value!=0;
-        data.treasureLabels.push_back(LegacyText::ToUtf8(Games::GetText(treasure.label),LegacyText::CodePage(GV->Lang->GetCode())));
+        data.treasureLabels.push_back(Games::GetText(treasure.label));
     }
     static_assert(WWD::Attrib_Clear==0 && WWD::Attrib_Solid==1 && WWD::Attrib_Unknown==5);
     std::unordered_map<int,std::vector<unsigned char>> attributeSummaries;
@@ -121,8 +120,7 @@ void State::MapStats::InitNative() {
 void State::MapStats::DestroyNative() { delete native; native=nullptr; }
 bool State::MapStats::RenderNative() {
     if(bKill || !native) return false;
-    const auto cp=LegacyText::CodePage(GV->Lang->GetCode());
-    const auto utf8=[&](const char* s){return LegacyText::ToUtf8(s,cp);};
+    const auto utf8=[&](const char* s){return std::string(s);};
     const char* caption=GETL2S("Stats","WindowCaption");
     const auto title=utf8(caption)+"###WapMapStats";
     if(!ImGui::IsPopupOpen(title.c_str())) ImGui::OpenPopup(title.c_str());

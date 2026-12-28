@@ -45,6 +45,7 @@
  * For comments regarding functions please see the header file.
  */
 #include <cstdio>
+#include "../../../WapMap/legacyText.h"
 
 #include "guichan/hge/hgeimagefont.hpp"
 
@@ -91,12 +92,14 @@ namespace gcn {
         unsigned int i;
         int size = 0;
 
-        for (i = 0; i < text.size(); ++i) {
-            size += getWidth(text.at(i));
+        for (i = 0; i < text.size();) {
+            const unsigned int next = LegacyText::FollowingCharacter(text, i);
+            size += mHGEFont->GetStringWidth(text.substr(i, next - i).c_str());
 
             if (size > x) {
                 return i;
             }
+            i = next;
         }
 
         return text.size();

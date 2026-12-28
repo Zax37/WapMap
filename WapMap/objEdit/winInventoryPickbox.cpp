@@ -7,7 +7,6 @@
 #include <algorithm>
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "nativeInventoryUi.h"
-#include "../legacyText.h"
 #include <imgui_internal.h>
 #endif
 
@@ -194,7 +193,7 @@ namespace ObjEdit {
 
     void cInvPickbox::DrawImGui(int& selection) {
         if (!native || !nativeVisible) return;
-        const auto title = LegacyText::ToUtf8(win->getCaption(), LegacyText::CodePage(GV->Lang->GetCode())) +
+        const auto title = std::string(win->getCaption()) +
             "###InventoryPicker" + std::to_string(reinterpret_cast<std::uintptr_t>(this));
         if (nativePosition) {
             const auto origin = NativeInventoryUi::MapOrigin();

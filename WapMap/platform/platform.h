@@ -6,8 +6,9 @@
 #include <vector>
 
 // Everything the editor asks the operating system for outside of its own window.
-// Text and URLs are UTF-8. Paths from the rest of the editor still use the system's narrow encoding (the ANSI code page
-// on Windows); std::filesystem::path converts them on the way in and NarrowPath() on the way out.
+// Text, URLs and paths are UTF-8. app.manifest makes it also the narrow encoding of Windows, so that paths can go straight
+// to fopen() and the like. Windows older than 10 1903 ignores that: paths stay in its ANSI code page there and still work,
+// only their letters from outside of ASCII show wrong. NarrowPath() and std::filesystem::path convert either way.
 namespace Platform {
     // Extensions without dots, separated by semicolons: "jpg;jpeg", or "*" for all files.
     struct FileFilter {
@@ -28,6 +29,9 @@ namespace Platform {
 
     std::string NarrowPath(const std::filesystem::path &path);
 
+    // Converts a text written before the editor switched to UTF-8, when it used the ANSI code page of Windows.
+    std::string FromAnsi(const std::string &text);
+
     // For messages shown before the editor can draw its own.
     void ShowErrorBox(const char *title, const char *message);
 
@@ -35,6 +39,36 @@ namespace Platform {
     std::string GetClipboardText();
 
     bool SetClipboardText(const std::string &text);
+
+    struct Point {
+        int x, y;
+    };
+
+    struct Rectangle {
+        int x, y, width, height;
+    };
+
+    // Both are relative to the desktop.
+    Point CursorPosition();
+
+    Point WindowPosition();
+
+    void MoveWindow(Point position);
+
+    void SetWindowBounds(const Rectangle &bounds);
+
+    // The part of the current screen not covered by the task bar.
+    Rectangle WorkArea();
+
+    void MinimizeWindow();
+
+    // The size of the main screen. Works before there is a window.
+    Point DesktopSize();
+
+    // In milliseconds.
+    unsigned DoubleClickTime();
+
+    void Beep();
 
     enum class Cursor {
         Default, Text, Move, Hand, Grab, ZoomIn, ZoomOut, Count
@@ -57,4 +91,8 @@ namespace Platform {
     std::string GamePath(const std::filesystem::path &path);
 
     std::filesystem::path ApplicationDirectory();
+
+    // Where to keep a file that the editor writes for itself, like the settings. On Windows that's next to
+    // the program, so the name is returned as it is. Other systems have a separate directory for each user.
+    std::string UserFile(const std::string &name);
 }

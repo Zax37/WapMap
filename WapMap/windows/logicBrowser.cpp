@@ -4,7 +4,6 @@
 #include "../databanks/logics.h"
 #include "../cInterfaceSheet.h"
 #include "../imguiTheme.h"
-#include "../legacyText.h"
 #include "../../shared/commonFunc.h"
 #include "../langID.h"
 
@@ -69,8 +68,7 @@ void winLogicBrowser::DrawImGui() {
             break;
         }
     }
-    const auto cp = LegacyText::CodePage(GV->Lang->GetCode());
-    const auto title = LegacyText::ToUtf8(GETL2S("Win_LogicBrowser", "WinCaption"), cp) + "###WapMapLogicBrowser";
+    const auto title = std::string(GETL2S("Win_LogicBrowser", "WinCaption")) + "###WapMapLogicBrowser";
     ImGui::SetNextWindowSize({hasSelection ? 800.0f : 300.0f, 400}, ImGuiCond_Always);
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse)) {
@@ -84,7 +82,7 @@ void winLogicBrowser::DrawImGui() {
             for (int i = 0; i < e.hCustomLogics->getNumberOfElements(); ++i) {
                 auto* logic = e.hCustomLogics->GetAssetByIterator(i);
                 ImGui::PushID(i);
-                const auto name = LegacyText::ToUtf8(logic->GetName(), cp);
+                const std::string name = logic->GetName();
                 if (ImGui::Selectable(name.c_str(), selectedName == logic->GetName())) {
                     selectedName = logic->GetName();
                     e.lbbrlLogicList->setSelected(i);
@@ -124,7 +122,7 @@ void winLogicBrowser::DrawImGui() {
                 WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), *hge, *GV->fntMyriad16, ImGui::GetCursorScreenPos(), text.c_str());
                 ImGui::InvisibleButton("##metadata", {484, 20});
                 if (ImGui::IsItemHovered()) {
-                    const auto utf8 = LegacyText::ToUtf8(text, cp);
+                    const std::string utf8 = text;
                     ImGui::SetTooltip("%s", utf8.c_str());
                 }
             };

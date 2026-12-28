@@ -9,7 +9,6 @@
 #include "../langID.h"
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../imguiTheme.h"
-#include "../legacyText.h"
 #endif
 
 extern HGE *hge;
@@ -132,9 +131,8 @@ namespace State {
 #ifdef WAPMAP_ENABLE_IMGUI
     bool ImageDetails::RenderImGui() {
         if (nativeClose) return false;
-        const auto cp = LegacyText::CodePage(GV->Lang->GetCode());
         const char* caption = GETL2S("Win_ImageSetBrowser", "ImageDetails");
-        const auto title = LegacyText::ToUtf8(caption, cp) + "###WapMapImageDetails";
+        const auto title = std::string(caption) + "###WapMapImageDetails";
         if (!ImGui::IsPopupOpen(title.c_str())) ImGui::OpenPopup(title.c_str());
         const auto* viewport = ImGui::GetMainViewport();
         const ImVec2 size{std::min(600.f, viewport->WorkSize.x - 16.f),

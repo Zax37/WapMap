@@ -1,5 +1,6 @@
 #include "fileUtils.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <vector>
@@ -11,6 +12,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <fcntl.h>
+#include <strings.h>
 #include <unistd.h>
 #endif
 
@@ -184,6 +186,72 @@ time_t SHR::GetFileModificationTime(const std::string &strPath) {
     struct stat st {};
     return stat(strPath.c_str(), &st) == 0 ? st.st_mtime : 0;
 #endif
+}
+
+std::vector<SHR::DirectoryEntry> SHR::ListDirectory(const std::string &strPath) {
+    std::vector<DirectoryEntry> entries;
+#ifdef _WIN32
+    WIN32_FIND_DATAA data;
+    const HANDLE hFind = FindFirstFileA((strPath + "/*").c_str(), &data);
+    if (hFind == INVALID_HANDLE_VALUE) return entries;
+    do {
+        const std::string strName = data.cFileName;
+        if (strName != "." && strName != "..")
+            entries.push_back({strName, (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0});
+    } while (FindNextFileA(hFind, &data));
+    FindClose(hFind);
+#else
+    std::error_code ec, ignored;
+    for (std::filesystem::directory_iterator it(FindPath(strPath), ec), end; !ec && it != end; it.increment(ec))
+        entries.push_back({it->path().filename().string(), it->is_directory(ignored)});
+    std::sort(entries.begin(), entries.end(), [](const DirectoryEntry &a, const DirectoryEntry &b) {
+        const int order = strcasecmp(a.strName.c_str(), b.strName.c_str());
+        return order ? order < 0 : a.strName < b.strName;
+    });
+#endif
+    return entries;
+}
+
+std::string SHR::FindPath(const std::string &strPath) {
+#ifdef _WIN32
+    return strPath;
+#else
+    if (strPath.empty() || FileExists(strPath))
+        return strPath;
+
+    std::string strFound = strPath[0] == '/' ? "/" : "";
+    for (size_t uStart = 0; uStart < strPath.size();) {
+        const size_t uEnd = std::min(strPath.find_first_of("/\\", uStart), strPath.size());
+        const std::string strName = strPath.substr(uStart, uEnd - uStart);
+        uStart = uEnd + 1;
+        if (strName.empty()) continue;
+
+        const std::string strDir = strFound;
+        if (!strFound.empty() && strFound.back() != '/') strFound += '/';
+        strFound += strName;
+        if (FileExists(strFound)) continue;
+
+        std::error_code ec;
+        std::string strMatch;
+        for (std::filesystem::directory_iterator it(strDir.empty() ? "." : strDir, ec), end; !ec && it != end; it.increment(ec)) {
+            const std::string strCandidate = it->path().filename().string();
+            if (!strcasecmp(strCandidate.c_str(), strName.c_str()) && (strMatch.empty() || strCandidate < strMatch))
+                strMatch = strCandidate;
+        }
+        if (strMatch.empty()) return strPath;
+        strFound.replace(strFound.size() - strName.size(), strName.size(), strMatch);
+    }
+    return strFound;
+#endif
+}
+
+bool SHR::PathExists(const std::string &strPath) {
+    return FileExists(FindPath(strPath));
+}
+
+bool SHR::MakeDirectory(const std::string &strPath) {
+    std::error_code ec;
+    return std::filesystem::create_directory(FindPath(strPath), ec) || std::filesystem::is_directory(FindPath(strPath), ec);
 }
 
 void SHR::CopyDirR(const char *szSource, const char *szDest) {
