@@ -6,6 +6,7 @@
 #include "../../WapMap/cInterfaceSheet.h"
 #include "../commonFunc.h"
 #include "../../WapMap/states/editing_ww.h"
+#include "../../WapMap/platform/platform.h"
 
 namespace SHR {
     TextDropDown::TextDropDown(std::string defText,
@@ -299,8 +300,9 @@ namespace SHR {
             if (key.getValue() == 'v') { // paste
                 if (bSelection) deleteSelection();
                 int pastepos = mCaretPosition;
-                char *cb = SHR::GetClipboard();
-                if (cb != NULL) {
+                const std::string clipboard = Platform::GetClipboardText();
+                const char *cb = clipboard.c_str();
+                if (!clipboard.empty()) {
                     char *nlfix = new char[strlen(cb) + 1];
                     int offset = 0;
                     for (int i = 0; i <= strlen(cb); i++) {
@@ -314,18 +316,17 @@ namespace SHR {
                     mText.insert(pastepos, nlfix);
                     mCaretPosition += strlen(nlfix);
                     delete[] nlfix;
-                    delete[] cb;
                     setActionEventId("");
                     distributeActionEvent();
                 }
             } else if (key.getValue() == 'c' && bSelection) { // copy
                 int start = (mSelectionPosition < mCaretPosition ? mSelectionPosition : mCaretPosition),
                         end = (mSelectionPosition < mCaretPosition ? mCaretPosition : mSelectionPosition);
-                SHR::SetClipboard(mText.substr(start, end - start).c_str());
+                Platform::SetClipboardText(mText.substr(start, end - start));
             } else if (key.getValue() == 'x' && bSelection) { // cut
                 int start = (mSelectionPosition < mCaretPosition ? mSelectionPosition : mCaretPosition),
                         end = (mSelectionPosition < mCaretPosition ? mCaretPosition : mSelectionPosition);
-                SHR::SetClipboard(mText.substr(start, end - start).c_str());
+                Platform::SetClipboardText(mText.substr(start, end - start));
                 deleteSelection();
                 setActionEventId("");
                 distributeActionEvent();

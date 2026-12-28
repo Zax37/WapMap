@@ -185,6 +185,8 @@ struct HGE::Impl {
     float wheelRemainder{};
     bool mouseOver{};
     bool imguiInitialized{};
+    bool imguiOwnsCursor{};
+    SDL_Cursor* imguiCursor{};
     bool imguiKeyboardCaptureOverride{};
     bool applicationFocused{};
     float delta{};

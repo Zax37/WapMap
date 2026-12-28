@@ -25,7 +25,6 @@ WNDPROC previousWindowProc{};
 bool oleInitialized{};
 POINTL droppedFilesPosition{};
 IDropTarget* registeredDropTarget{};
-bool imguiOwnsCursor{};
 
 void DisableNativeFrame(HWND window) {
     // WS_THICKFRAME is needed for native resizing, but DWM must not draw its
@@ -216,15 +215,6 @@ LRESULT CALLBACK WapProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam
             info->ptMinTrackSize.y = 550;
         }
         return 0;
-    case WM_SETCURSOR:
-        // SDL's procedure applies the cursor chosen by ImGui.
-        if (LOWORD(lparam) == HTCLIENT && !imguiOwnsCursor) {
-            // Legacy widgets only override the cursor for special cases.
-            // Restore the default before dispatching each new mouse movement.
-            SetCursor(LoadCursor(nullptr, IDC_ARROW));
-            return TRUE;
-        }
-        break;
     case WM_SYSCOMMAND:
         if ((wparam & 0xFFF0) == SC_MAXIMIZE && activeHge) {
             if (const auto callback = activeHge->System_GetState(HGE_FULLSCREENTOGGLEFUNC)) {
@@ -359,13 +349,6 @@ void RemoveWin32WindowFeatures(HWND window) {
         previousWindowProc = nullptr;
     }
     activeHge = nullptr;
-}
-
-void SetWin32CursorOwner(const bool imgui) {
-    if (imguiOwnsCursor && !imgui) {
-        SetCursor(LoadCursor(nullptr, IDC_ARROW));
-    }
-    imguiOwnsCursor = imgui;
 }
 
 void GetWin32DroppedFilesPosition(int* x, int* y) {

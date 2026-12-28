@@ -252,6 +252,7 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/WapMap/objEdit/procPickXYLockable.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/objEdit/winInventoryPickbox.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/objQuadTree.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/platform/platform.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/rendering/cRenderableItem.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/editing_ww.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/editing_ww/alActionListener.cpp

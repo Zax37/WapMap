@@ -8,6 +8,7 @@
 
 
 #include "../../include/hgefont.h"
+#include <cstring>
 #include <cstdarg>
 #include <stdio.h>
 

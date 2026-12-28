@@ -1,0 +1,297 @@
+#include "platform.h"
+
+#include "cursorImages.h"
+#include "../legacyText.h"
+#include "hge.h"
+
+#include <SDL3/SDL.h>
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <memory>
+
+#ifdef _WIN32
+#include <Shellapi.h>
+#endif
+
+extern HGE *hge;
+
+namespace {
+    namespace fs = std::filesystem;
+
+    std::string Utf8(const fs::path &path) {
+        const auto text = path.u8string();
+        return {reinterpret_cast<const char *>(text.data()), text.size()};
+    }
+
+    fs::path FromUtf8(const char *text) {
+        return {reinterpret_cast<const char8_t *>(text)};
+    }
+
+    SDL_Window *MainWindow() {
+        return hge ? hge->System_GetWindow() : nullptr;
+    }
+
+    struct DialogResult {
+        std::vector<fs::path> files;
+        std::string error;
+        int filter = -1;
+        std::atomic<bool> done = false;
+    };
+
+    // Called from another thread on some systems.
+    void SDLCALL DialogClosed(void *userdata, const char *const *files, const int filter) {
+        auto &result = *static_cast<DialogResult *>(userdata);
+        if (!files) {
+            result.error = SDL_GetError();
+            if (result.error.empty()) result.error = "Unknown error";
+        } else {
+            // zenity reports a cancelled dialog as a single empty path
+            for (; *files; ++files)
+                if (**files) result.files.push_back(FromUtf8(*files));
+        }
+        result.filter = filter;
+        result.done = true;
+    }
+
+    // SDL reports an error instead of showing the dialog when it can't find the initial directory.
+    std::string DialogLocation(const fs::path &initial) {
+        if (initial.empty()) return {};
+        std::error_code ec;
+        fs::path path = fs::absolute(initial, ec).lexically_normal();
+        if (ec) return {};
+        if (fs::is_directory(path, ec)) path /= "";
+        else if (!fs::is_directory(path.parent_path(), ec)) return Utf8(path.filename());
+        return Utf8(path.make_preferred());
+    }
+
+    void ShowDialog(DialogResult &result, const SDL_FileDialogType type,
+                    const std::vector<Platform::FileFilter> &filters, const std::string &location,
+                    const bool multiple) {
+        std::vector<SDL_DialogFileFilter> sdlFilters;
+        for (const auto &filter : filters)
+            sdlFilters.push_back({filter.name, filter.extensions});
+
+        const auto properties = SDL_CreateProperties();
+        SDL_SetPointerProperty(properties, SDL_PROP_FILE_DIALOG_FILTERS_POINTER, sdlFilters.data());
+        SDL_SetNumberProperty(properties, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, static_cast<Sint64>(sdlFilters.size()));
+        SDL_SetPointerProperty(properties, SDL_PROP_FILE_DIALOG_WINDOW_POINTER, MainWindow());
+        SDL_SetBooleanProperty(properties, SDL_PROP_FILE_DIALOG_MANY_BOOLEAN, multiple);
+        if (!location.empty())
+            SDL_SetStringProperty(properties, SDL_PROP_FILE_DIALOG_LOCATION_STRING, location.c_str());
+
+        SDL_ShowFileDialogWithProperties(type, DialogClosed, &result, properties);
+        while (!result.done) {
+            SDL_PumpEvents(); // some systems deliver the result this way, and the window has to stay responsive
+            SDL_Delay(10);
+        }
+        SDL_DestroyProperties(properties);
+
+        // Not every system blocks the window behind the dialog. What was clicked or typed there shouldn't happen now.
+        for (const auto event : {SDL_EVENT_KEY_DOWN, SDL_EVENT_TEXT_INPUT, SDL_EVENT_MOUSE_BUTTON_DOWN,
+                                 SDL_EVENT_MOUSE_WHEEL})
+            SDL_FlushEvent(event);
+    }
+
+    std::vector<fs::path> RunDialog(const SDL_FileDialogType type, const std::vector<Platform::FileFilter> &filters,
+                                    const fs::path &initial, const bool multiple, int &filter, std::string *error) {
+        const std::string location = DialogLocation(initial);
+        auto result = std::make_unique<DialogResult>();
+        ShowDialog(*result, type, filters, location, multiple);
+        if (!result->error.empty() && !location.empty()) {
+            result = std::make_unique<DialogResult>();
+            ShowDialog(*result, type, filters, {}, multiple);
+        }
+        if (error) *error = result->error;
+        filter = result->filter;
+        return std::move(result->files);
+    }
+
+    std::string FileUrl(const fs::path &path) {
+        static constexpr char hex[] = "0123456789ABCDEF";
+        std::string url = "file://";
+        for (const char c : Utf8(path)) {
+            const auto byte = static_cast<unsigned char>(c);
+            if ((byte < 128 && SDL_isalnum(byte)) || SDL_strchr("/-_.~", c)) url += c;
+            else (url += '%') += {hex[byte >> 4], hex[byte & 15]};
+        }
+        return url;
+    }
+
+    // SDL frees them when it quits.
+    std::array<SDL_Cursor *, static_cast<size_t>(Platform::Cursor::Count)> cursors{};
+
+    SDL_Cursor *CreateCursor(const Platform::Cursor cursor) {
+        const std::uint32_t *image;
+        switch (cursor) {
+            case Platform::Cursor::Text:
+                return SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT);
+            case Platform::Cursor::Move:
+                return SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_MOVE);
+            case Platform::Cursor::Hand:
+                image = CursorImages::hand;
+                break;
+            case Platform::Cursor::Grab:
+                image = CursorImages::grab;
+                break;
+            case Platform::Cursor::ZoomIn:
+                image = CursorImages::zoomIn;
+                break;
+            case Platform::Cursor::ZoomOut:
+                image = CursorImages::zoomOut;
+                break;
+            default:
+                return SDL_GetDefaultCursor();
+        }
+        SDL_Surface *surface = SDL_CreateSurfaceFrom(CursorImages::size, CursorImages::size, SDL_PIXELFORMAT_ARGB8888,
+                                                     const_cast<std::uint32_t *>(image), CursorImages::size * 4);
+        if (!surface) return nullptr;
+        SDL_Cursor *result = SDL_CreateColorCursor(surface, 0, 0);
+        SDL_DestroySurface(surface);
+        return result;
+    }
+}
+
+std::vector<fs::path> Platform::OpenFiles(const std::vector<FileFilter> &filters, const fs::path &initial,
+                                          const bool multiple, std::string *error) {
+    int filter;
+    return RunDialog(SDL_FILEDIALOG_OPENFILE, filters, initial, multiple, filter, error);
+}
+
+std::optional<fs::path> Platform::SaveFile(const std::vector<FileFilter> &filters, const fs::path &initial,
+                                           std::string *error) {
+    int filter;
+    auto files = RunDialog(SDL_FILEDIALOG_SAVEFILE, filters, initial, false, filter, error);
+    if (files.empty()) return std::nullopt;
+    fs::path path = std::move(files.front());
+    if (!path.has_extension() && !filters.empty()) {
+        // not every system tells which filter was chosen, and "all files" has no extension of its own
+        std::string extensions = filters[filter >= 0 && filter < static_cast<int>(filters.size()) ? filter : 0].extensions;
+        if (extensions == "*") extensions = filters.front().extensions;
+        if (extensions != "*") path += "." + extensions.substr(0, extensions.find(';'));
+    }
+    return path;
+}
+
+std::string Platform::NarrowPath(const fs::path &path) {
+#ifdef _WIN32
+    const auto convert = [](const std::wstring &text, BOOL *substituted) {
+        const int length = static_cast<int>(text.size());
+        std::string result(WideCharToMultiByte(CP_ACP, 0, text.data(), length, nullptr, 0, nullptr, nullptr), 0);
+        WideCharToMultiByte(CP_ACP, 0, text.data(), length, result.data(), static_cast<int>(result.size()), nullptr,
+                            GetACP() == CP_UTF8 ? nullptr : substituted);
+        return result;
+    };
+    BOOL substituted = FALSE;
+    std::string result = convert(path.native(), &substituted);
+    if (substituted) {
+        // characters from outside of the code page: the short name of an existing file still works
+        std::array<wchar_t, 1024> shortPath{};
+        const DWORD length = GetShortPathNameW(path.c_str(), shortPath.data(), static_cast<DWORD>(shortPath.size()));
+        if (length && length < shortPath.size()) return convert({shortPath.data(), length}, nullptr);
+    }
+    return result;
+#else
+    return path.string();
+#endif
+}
+
+void Platform::ShowErrorBox(const char *title, const char *message) {
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, message, MainWindow());
+}
+
+std::string Platform::GetClipboardText() {
+    char *text = SDL_GetClipboardText();
+    if (!text) return {};
+    // Characters the text fields can't hold become question marks, as they always did when pasting.
+    std::string result = LegacyText::FromUtf8Lossy(text, CP_ACP);
+    SDL_free(text);
+    return result;
+}
+
+bool Platform::SetClipboardText(const std::string &text) {
+    return SDL_SetClipboardText(LegacyText::ToUtf8(text, CP_ACP).c_str());
+}
+
+void Platform::SetCursor(const Cursor cursor) {
+    auto &entry = cursors[static_cast<size_t>(cursor)];
+    if (!entry) entry = CreateCursor(cursor);
+    if (entry && SDL_GetCursor() != entry) SDL_SetCursor(entry);
+}
+
+bool Platform::OpenUrl(const char *url) {
+    return SDL_OpenURL(url);
+}
+
+bool Platform::OpenPath(const fs::path &path) {
+    std::error_code ec;
+    const fs::path absolute = fs::absolute(path, ec).lexically_normal();
+    if (ec) return false;
+#ifdef _WIN32
+    return reinterpret_cast<INT_PTR>(ShellExecuteW(hge ? hge->System_GetState(HGE_HWND) : nullptr, L"open",
+                                                  absolute.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
+#else
+    return SDL_OpenURL(FileUrl(absolute).c_str());
+#endif
+}
+
+bool Platform::RevealFile(const fs::path &path) {
+#ifdef _WIN32
+    std::error_code ec;
+    const auto arguments = L"/select,\"" + fs::absolute(path, ec).make_preferred().native() + L"\"";
+    return reinterpret_cast<INT_PTR>(ShellExecuteW(hge ? hge->System_GetState(HGE_HWND) : nullptr, L"open",
+                                                  L"explorer.exe", arguments.c_str(), nullptr, SW_SHOWNORMAL)) > 32;
+#else
+    std::error_code ec;
+    return OpenPath(fs::absolute(path, ec).parent_path());
+#endif
+}
+
+bool Platform::RunGame(const fs::path &executable, const std::vector<std::string> &arguments) {
+#ifdef _WIN32
+    // CrazyHook expects quotes only around the values, so the arguments are passed exactly as given.
+    // ShellExecute, unlike CreateProcess, can also run games set to start as administrator.
+    std::string line;
+    for (const auto &argument : arguments)
+        (line += line.empty() ? "" : " ") += argument;
+    return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", executable.c_str(),
+                                                  line.empty() ? nullptr : fs::path(line).c_str(),
+                                                  executable.parent_path().c_str(), SW_SHOWNORMAL)) > 32;
+#else
+    std::vector<std::string> words{"wine", executable.string()};
+    for (std::string argument : arguments) {
+        std::erase(argument, '"'); // there is no command line to split, Wine quotes the arguments itself
+        words.push_back(std::move(argument));
+    }
+    std::vector<const char *> pointers;
+    for (const auto &word : words) pointers.push_back(word.c_str());
+    pointers.push_back(nullptr);
+
+    const auto properties = SDL_CreateProperties();
+    SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, pointers.data());
+    SDL_SetStringProperty(properties, SDL_PROP_PROCESS_CREATE_WORKING_DIRECTORY_STRING,
+                          executable.parent_path().c_str());
+    SDL_SetBooleanProperty(properties, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true);
+    SDL_Process *process = SDL_CreateProcessWithProperties(properties);
+    SDL_DestroyProperties(properties);
+    SDL_DestroyProcess(process); // the game keeps running
+    return process != nullptr;
+#endif
+}
+
+std::string Platform::GamePath(const fs::path &path) {
+#ifdef _WIN32
+    return NarrowPath(path);
+#else
+    std::error_code ec;
+    std::string result = "Z:" + fs::absolute(path, ec).lexically_normal().string();
+    std::replace(result.begin(), result.end(), '/', '\\');
+    return result;
+#endif
+}
+
+fs::path Platform::ApplicationDirectory() {
+    const char *path = SDL_GetBasePath();
+    return path ? FromUtf8(path) : fs::path();
+}

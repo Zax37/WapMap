@@ -550,6 +550,10 @@ hgeCallback HGE::System_GetState(const hgeFuncState state) {
     return GetCallback(impl_->callbacks, state);
 }
 
+SDL_Window* HGE::System_GetWindow() {
+    return impl_->window;
+}
+
 HWND HGE::System_GetState(const hgeHwndState state) {
     return state == HGE_HWND ? GetNativeWindow(impl_->window) : nullptr;
 }
@@ -803,6 +807,12 @@ bool HGE::RunOneFrame() {
         // Everything below serves the legacy UI, which lives in the main window.
         if (!eventWindow || eventWindow != state.window) {
             continue;
+        }
+        // Legacy widgets only override the cursor for special cases.
+        // Restore the default before dispatching each new mouse movement.
+        if (event.type == SDL_EVENT_MOUSE_MOTION && !state.imguiOwnsCursor &&
+            SDL_GetCursor() != SDL_GetDefaultCursor()) {
+            SDL_SetCursor(SDL_GetDefaultCursor());
         }
         const bool isMouseButton = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
                                    event.type == SDL_EVENT_MOUSE_BUTTON_UP;
@@ -1107,7 +1117,12 @@ bool HGE::RunOneFrame() {
             }
         }
         const bool imguiCursor = capturePointer(currentMouse.client);
-        SetWin32CursorOwner(imguiCursor);
+        // ImGui sets its cursor only when it changes, so bring it back after a legacy one.
+        if (imguiCursor != state.imguiOwnsCursor) {
+            state.imguiOwnsCursor = imguiCursor;
+            if (!imguiCursor) state.imguiCursor = SDL_GetCursor();
+            SDL_SetCursor(imguiCursor && state.imguiCursor ? state.imguiCursor : SDL_GetDefaultCursor());
+        }
         const auto savedFlags = io.ConfigFlags;
         if (!imguiCursor) io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
         ImGui_ImplOpenGL3_NewFrame();

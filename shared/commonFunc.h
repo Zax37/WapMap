@@ -48,14 +48,6 @@ namespace SHR {
 
     int RoundTo2Power(int i);
 
-#ifdef _WIN32
-
-    char *GetClipboard();
-
-    int SetClipboard(const char *str);
-
-#endif
-
     // like strcmp, but ignores the case of ASCII letters
     int CompareNoCase(const char *str1, const char *str2);
 

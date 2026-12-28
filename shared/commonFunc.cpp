@@ -177,54 +177,6 @@ char *SHR::GetFileWithoutExt(const char *file) {
     return ret;
 }
 
-#ifdef _WIN32
-
-char *SHR::GetClipboard() {
-#ifdef WAP_MAP
-    if (!OpenClipboard(hge->System_GetState(HGE_HWND))) {
-#else
-    if (!OpenClipboard(NULL)) {
-#endif
-        return 0;
-    }
-
-    HANDLE text = GetClipboardData(CF_TEXT);
-    if (text == NULL) return NULL;
-
-    char *buffer = (char *) GlobalLock(text);
-    char *ret = new char[strlen(buffer) + 1];
-    strcpy(ret, buffer);
-    GlobalUnlock(text);
-    CloseClipboard();
-    return ret;
-}
-
-int SHR::SetClipboard(const char *str) {
-#ifdef WAP_MAP
-    if (!OpenClipboard(hge->System_GetState(HGE_HWND))) {
-#else
-    if (!OpenClipboard(NULL)) {
-#endif
-        return 0;
-    }
-    if (!EmptyClipboard()) {
-        return 0;
-    }
-
-    HGLOBAL hGlob = GlobalAlloc(GMEM_FIXED, strlen(str) + 1);
-    strcpy((char *) hGlob, str);
-
-    if (::SetClipboardData(CF_TEXT, hGlob) == NULL) {
-        CloseClipboard();
-        GlobalFree(hGlob);
-        return -1;
-    }
-    CloseClipboard();
-    return 1;
-}
-
-#endif
-
 int SHR::CompareNoCase(const char *str1, const char *str2) {
 #ifdef _WIN32
     return _stricmp(str1, str2);

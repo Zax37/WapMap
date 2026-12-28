@@ -1,9 +1,18 @@
 #include "../../WapMap/cooperativeTask.h"
 #include <cassert>
 #include <iostream>
+#include <thread>
+
+static bool IsFiber() {
+#ifdef _WIN32
+    return IsThreadAFiber();
+#else
+    return false;
+#endif
+}
 
 int main() {
-    const auto thread = GetCurrentThreadId();
+    const auto thread = std::this_thread::get_id();
     int steps = 0;
     bool unwound = false;
     struct Scope { bool& done; ~Scope() { done = true; } };
@@ -11,13 +20,13 @@ int main() {
         CooperativeTask task([&](CooperativeTask& task) {
             Scope scope{unwound};
             for (int i = 0; i < 3; ++i) {
-                assert(GetCurrentThreadId() == thread);
+                assert(std::this_thread::get_id() == thread);
                 ++steps;
                 task.Checkpoint();
             }
         });
         assert(!task.Resume(std::chrono::milliseconds(0)) && steps == 1);
-        assert(!IsThreadAFiber());
+        assert(!IsFiber());
         assert(!task.Resume(std::chrono::milliseconds(0)) && steps == 2);
         assert(!unwound);
     }
@@ -36,6 +45,6 @@ int main() {
     assert(!first.Resume(std::chrono::milliseconds(0)));
     assert(!second.Resume(std::chrono::milliseconds(0)));
     assert(first.Resume() && second.Resume() && completed == 2);
-    assert(!IsThreadAFiber());
+    assert(!IsFiber());
     std::cout << "Cooperative asset task regression checks passed\n";
 }

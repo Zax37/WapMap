@@ -3,6 +3,7 @@
 #include "../../../shared/commonFunc.h"
 #include "../../langID.h"
 #include "../../windows/options.h"
+#include "../../platform/platform.h"
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../../imguiTheme.h"
 #include "../../legacyText.h"
@@ -129,6 +130,6 @@ void State::EditingWW::FirstRun_Action(bool but) {
         GV->editState->hwinOptions->Open(WWD::Game_Claw);
         GV->editState->hwinOptions->PickAndSetGameLocation(WWD::Game_Claw);
     } else {
-        ShellExecute(hge->System_GetState(HGE_HWND), "open", "http://discord.gg/tDRsAqg", NULL, NULL, SW_SHOWNORMAL);
+        Platform::OpenUrl("http://discord.gg/tDRsAqg");
     }
 }

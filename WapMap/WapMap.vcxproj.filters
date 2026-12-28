@@ -681,6 +681,9 @@
     <ClCompile Include="hgecompat\src\win32.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="platform\platform.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="hgecompat\src\helpers\hgecolor.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1230,6 +1233,15 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="hgecompat\src\win32.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="platform\platform.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="platform\cursorImages.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="platform\codePages.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="hgecompat\include\rgbaImage.h">
