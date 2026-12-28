@@ -13,6 +13,10 @@
 #define MDI_CONTEXT_PREVIOUSLYCLOSED  3
 #define MDI_CONTEXT_RELOAD            4
 
+#define TILE_INVENTORY_SLOTS 8
+
+#define MENU_FILENAME_MAX_WIDTH 400
+
 namespace State {
     struct PlaneData;
     class Viewport;
@@ -94,6 +98,9 @@ struct DocumentData {
     State::Viewport *hViewport = nullptr;
     int iViewportWidth = 0;
     int iViewportHeight = 0;
+    // place of the map on the desktop
+    float fViewportX = 0.0f;
+    float fViewportY = 0.0f;
 #ifdef WAPMAP_ENABLE_IMGUI
     ImGuiID iImGuiViewportId = 0;
 #endif
@@ -113,6 +120,9 @@ struct DocumentData {
     std::vector<WWD::Object *> vObjectsPicked;
     float fZoom;
     int iTileSelectX1, iTileSelectY1, iTileSelectX2, iTileSelectY2;
+    int iTilePicked[TILE_INVENTORY_SLOTS] = {-3, -3, -3, -3, -3, -3, -3, -3};
+    int iTileSlot = 0;
+    int iBrushPicked = -1;
 
     //meta
     std::vector<stGuideLine> vGuides;
@@ -197,6 +207,13 @@ public:
 
     void SaveCurrent();
 
+    void ReportSaveError(const WWD::Exception &exc, const char *pszPath);
+
+    static void UpdateWindowTitle(const char *pszFileName, bool bSaved);
+
+    // longest beginning of the name that fits in maxWidth pixels together with "..." and the unsaved mark
+    static std::string ShortenFileName(const std::string &name, int maxWidth, bool bSaved = true);
+
     bool CanBeClosed(int i);
 
     bool CloseDocByIt(int i);
@@ -239,6 +256,8 @@ public:
     void CloseAllDocs() { hContext->EmulateClickID(MDI_CONTEXT_CLOSEALL); };
 
     void UnlockMapReload() { bReloadingMap = 0; };
+
+    void ReloadActiveDoc();
 
     void UpdateMaxTabSize();
 

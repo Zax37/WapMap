@@ -745,7 +745,7 @@ namespace WWD {
         CustomMetaSerializer *hMetaSerializer;
         std::vector<TileAttrib *> m_hTileAttribs;
         std::vector<Plane *> m_hPlanes;
-        char m_szFile[MAX_PATH];
+        std::string m_strFile;
         WWDHeader m_Header;
         Plane *mainPlane = NULL;
         int m_iBaseLevel;
@@ -823,7 +823,7 @@ namespace WWD {
 
         void SetImageSetPrefix(int id, const char *npref);
 
-        const char *GetFilePath() { return (const char *) m_szFile; };
+        const char *GetFilePath() { return m_strFile.c_str(); };
 
         void SetFilePath(const char *nPath);
 
@@ -854,7 +854,8 @@ namespace WWD {
 
         void CompileToStream(std::iostream *psDestination);
 
-        void CompileToFile(const char *pszFilename, bool pbWithActualDate = 1);
+        // piBackups is how many previous versions of the file to keep next to it (.bak is the newest, then .bak2, .bak3...)
+        void CompileToFile(const char *pszFilename, bool pbWithActualDate = 1, int piBackups = 0);
 
         TileAttrib *GetTileAttribs(int piTile) {
             if (piTile < 0 || piTile >= int(m_hTileAttribs.size())) return NULL;

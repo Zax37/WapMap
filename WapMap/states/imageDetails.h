@@ -33,6 +33,11 @@ namespace State {
 
         virtual void GainFocus(const ReturnCode& code, bool bFlipped);
 
+        bool PromptExit() override {
+            _popMe({});
+            return false;
+        };
+
         void action(const gcn::ActionEvent &actionEvent);
 
         virtual void Draw(int piCode);

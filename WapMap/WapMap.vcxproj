@@ -552,10 +552,12 @@
     <ClCompile Include="windows\objectSearchWindow.cpp" />
     <ClCompile Include="windows\logicBrowser.cpp" />
     <ClCompile Include="windows\mapShotOptions.cpp" />
-    <ClCompile Include="windows\tilePicker.cpp" />
+    <ClCompile Include="windows\tilePickerImGui.cpp" />
     <ClCompile Include="windows\mapShotImageWriter.cpp" />
     <ClCompile Include="windows\mediaBrowser.cpp" />
     <ClCompile Include="windows\goToLocation.cpp" />
+    <ClCompile Include="windows\hotkeys.cpp" />
+    <ClCompile Include="windows\tilePicker.cpp" />
     <ClCompile Include="windows\imgsetBrowser.cpp" />
     <ClCompile Include="windows\newMap.cpp" />
     <ClCompile Include="windows\options.cpp" />
@@ -714,7 +716,6 @@
     <ClInclude Include="states\imageDetails.h" />
     <ClInclude Include="states\imageImport.h" />
     <ClInclude Include="states\loadmap.h" />
-    <ClInclude Include="states\mapshot.h" />
     <ClInclude Include="states\objedit.h" />
     <ClInclude Include="states\objprop.h" />
     <ClInclude Include="states\stats.h" />
@@ -730,7 +731,6 @@
     <ClInclude Include="windows\objectSearchWindow.h" />
     <ClInclude Include="windows\logicBrowser.h" />
     <ClInclude Include="windows\mapShotOptions.h" />
-    <ClInclude Include="windows\tilePicker.h" />
     <ClInclude Include="hgecompat\include\rgbaImage.h" />
     <ClInclude Include="hgecompat\src\hge_internal.h" />
     <ClInclude Include="hgecompat\src\win32.h" />
@@ -746,6 +746,8 @@
     <ClInclude Include="windows\assetBrowserUi.h" />
     <ClInclude Include="windows\tilePropertyGeometry.h" />
     <ClInclude Include="windows\goToLocation.h" />
+    <ClInclude Include="windows\hotkeys.h" />
+    <ClInclude Include="windows\tilePicker.h" />
     <ClInclude Include="windows\imgsetBrowser.h" />
     <ClInclude Include="windows\options.h" />
     <ClInclude Include="windows\paletteBrowser.h" />

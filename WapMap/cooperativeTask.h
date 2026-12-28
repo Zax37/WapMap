@@ -56,7 +56,7 @@ public:
         }
     }
 
-    bool Resume(std::chrono::milliseconds budget = std::chrono::milliseconds(3)) {
+    bool Resume(std::chrono::milliseconds budget = std::chrono::milliseconds(12)) {
         if (finished) return true;
         const bool converted = !IsThreadAFiber();
         caller = converted ? ConvertThreadToFiberEx(nullptr, FIBER_FLAG_FLOAT_SWITCH) : GetCurrentFiber();

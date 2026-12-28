@@ -146,9 +146,7 @@ void State::LoadMap::Init() {
     labDesc->adjustSize();
     winLoad->add(labDesc, 5, 140);
 
-    char tmpDesc[256];
-    sprintf(tmpDesc, "%s: ~y~%s~l~", GETL(Lang_LoadingMapFile), szFilename);
-    labDesc->setCaption(tmpDesc);
+    labDesc->setCaption(std::string(GETL(Lang_LoadingMapFile)) + ": ~y~" + szFilename + "~l~");
     labDesc->adjustSize();
 
     if (!mapLoading.valid()) {

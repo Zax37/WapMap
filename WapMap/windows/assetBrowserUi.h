@@ -2,6 +2,8 @@
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../imguiTheme.h"
 #include "../cInterfaceSheet.h"
+#include "../databanks/tiles.h"
+#include "../states/editing_ww.h"
 #include "../../shared/gcnWidgets/wButton.h"
 #include "../../shared/gcnWidgets/wLabel.h"
 
@@ -19,7 +21,14 @@ inline void Label(HGE& renderer, const hgeFont& font, ImVec2 origin, const gcn::
     if (label->isLocallyVisible()) WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), renderer, font,
         {origin.x + area.x + label->getX(), origin.y + area.y + label->getY()}, label->getCaption().c_str());
 }
-inline void Preview(HGE& renderer, hgeSprite* sprite, ImVec2 p, float size, bool stretch, bool checker, bool selected = false, bool hovered = false) {
+// Images of all tiles are as large as the largest tile of the map, so smaller
+// tiles have to be enlarged to fill their preview.
+inline ImVec2 TileScale(int width, int height) {
+    auto* bank = GV->editState->hTileset;
+    if (width <= 0 || height <= 0) return {1, 1};
+    return {static_cast<float>(bank->GetMaxTileWidth()) / width, static_cast<float>(bank->GetMaxTileHeight()) / height};
+}
+inline void Preview(HGE& renderer, hgeSprite* sprite, ImVec2 p, float size, bool stretch, bool checker, bool selected = false, bool hovered = false, ImVec2 stretchScale = {1, 1}) {
     auto* draw = ImGui::GetWindowDrawList();
     draw->AddRect({p.x - 2, p.y - 2}, {p.x + size + 2, p.y + size + 2}, IM_COL32(19, 19, 19, 255));
     draw->AddRect({p.x - 1, p.y - 1}, {p.x + size + 1, p.y + size + 1}, selected ? IM_COL32(23, 150, 255, 255) : hovered ? IM_COL32(225, 225, 225, 255) : IM_COL32(86, 86, 86, 255));
@@ -27,9 +36,9 @@ inline void Preview(HGE& renderer, hgeSprite* sprite, ImVec2 p, float size, bool
     if (checker) WapMapImGui::Sprite(draw, renderer, GV->sprCheckboard, p);
     if (sprite && sprite->GetWidth() > 0 && sprite->GetHeight() > 0) {
         const float scale = stretch ? 1.f : std::min(1.f, std::min(size / sprite->GetWidth(), size / sprite->GetHeight()));
-        const float width = stretch ? size : sprite->GetWidth() * scale;
-        const float height = stretch ? size : sprite->GetHeight() * scale;
-        const ImVec2 start{p.x + (size - width) / 2, p.y + (size - height) / 2};
+        const float width = stretch ? size * stretchScale.x : sprite->GetWidth() * scale;
+        const float height = stretch ? size * stretchScale.y : sprite->GetHeight() * scale;
+        const ImVec2 start = stretch ? p : ImVec2{p.x + (size - width) / 2, p.y + (size - height) / 2};
         WapMapImGui::StretchSprite(draw, renderer, sprite, start, {start.x + width, start.y + height}, IM_COL32_WHITE);
     }
     draw->PopClipRect();
@@ -52,7 +61,7 @@ inline bool Button(HGE& renderer, const hgeFont& font, const cInterfaceSheet& sk
     ImGui::EndDisabled(); ImGui::PopID(); return hit;
 }
 template <typename Asset>
-Asset* Grid(HGE& renderer, const hgeFont& font, const std::vector<Asset*>& assets, Asset* selected, bool images) {
+Asset* Grid(HGE& renderer, const hgeFont& font, const std::vector<Asset*>& assets, Asset* selected, bool images, ImVec2 stretchScale = {1, 1}) {
     const float cellWidth = images ? 100.f : 60.f, cellHeight = images ? 120.f : 80.f, size = images ? 90.f : 48.f;
     const int columns = std::max(1, static_cast<int>(ImGui::GetContentRegionAvail().x / cellWidth));
     const auto start = ImGui::GetCursorPos();
@@ -68,7 +77,7 @@ Asset* Grid(HGE& renderer, const hgeFont& font, const std::vector<Asset*>& asset
             const auto p = ImGui::GetCursorScreenPos();
             if (ImGui::InvisibleButton("##asset", {cellWidth, cellHeight}, ImGuiButtonFlags_EnableNav)) clicked = asset;
             Preview(renderer, asset->GetImage() ? asset->GetImage() : GV->sprSmiley,
-                {p.x + 5, p.y + 5}, size, !images, true, selected == asset, ImGui::IsItemHovered() || ImGui::IsItemFocused());
+                {p.x + 5, p.y + 5}, size, !images, true, selected == asset, ImGui::IsItemHovered() || ImGui::IsItemFocused(), stretchScale);
             const auto id = std::to_string(asset->GetID());
             WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), renderer, font,
                 {p.x + 5 + (size - font.GetStringWidth(id.c_str())) / 2, p.y + size + 10}, id.c_str());

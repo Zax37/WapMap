@@ -167,6 +167,8 @@ namespace State {
 
         void Save();
 
+        void Dismiss();
+
         std::string getElementAt(int i) override;
 
         int getNumberOfElements() override;
@@ -180,6 +182,11 @@ namespace State {
         ObjProp(EditingWW *main, WWD::Object *obj, bool bMove = 0);
 
         bool Opaque() override { return false; };
+
+        bool PromptExit() override {
+            hProp->Dismiss();
+            return false;
+        };
 
         void Init() override;
 

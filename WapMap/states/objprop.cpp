@@ -390,6 +390,28 @@ namespace State {
 
         valtmp = atoi(tfadvID->getText().c_str());
 
+        auto *mainPlane = GV->editState->hParser->GetMainPlane();
+        int sameIDObjectsCount = 0;
+        for (int i = 0; i < mainPlane->GetObjectsCount(); i++) {
+            if (mainPlane->GetObjectByIterator(i)->GetParam(WWD::Param_ID) == valtmp)
+                sameIDObjectsCount++;
+        }
+        
+        if (sameIDObjectsCount > 1 || sameIDObjectsCount == 1 && valtmp != hObj->GetParam(WWD::Param_ID)) {
+            int r = State::MessageBox(PRODUCT_NAME, GETL2S("ObjectProperties", "IDDuplicate"),
+                                            ST_DIALOG_ICON_WARNING, ST_DIALOG_BUT_YESNO);
+            if (r == RETURN_YES) {
+                int uniqueID = 1;
+                while (1) {
+                    if (!mainPlane->GetObjectByObjectID(uniqueID)) 
+                        break;
+                    else
+                        uniqueID++;
+                }
+                valtmp = uniqueID;
+            }
+        }
+
         if (valtmp != hObj->GetParam(WWD::Param_ID)) {
             hObj->SetParam(WWD::Param_ID, valtmp);
             change = 1;
@@ -1680,20 +1702,24 @@ int State::cObjectProp::getNumberOfElements() {
     return GV->vstrClawLogics.size();
 }
 
+void State::cObjectProp::Dismiss() {
+    if (window->isVisible())
+        butCancel->simulatePress();
+    else {
+        window->setVisible(true);
+        winisPick->setVisible(false);
+        window->setPosition(hge->System_GetState(HGE_SCREENWIDTH) / 2 - window->getWidth() / 2,
+                                    hge->System_GetState(HGE_SCREENHEIGHT) / 2 - window->getHeight() / 2);
+        window->getParent()->requestFocus();
+    }
+}
+
 void State::cObjectProp::keyPressed(KeyEvent &keyEvent) {
     if (keyEvent.isConsumed()) return;
     Key key = keyEvent.getKey();
 
     if (key.getValue() == Key::ESCAPE) {
-        if (window->isVisible())
-            butCancel->simulatePress();
-        else {
-            window->setVisible(true);
-            winisPick->setVisible(false);
-            window->setPosition(hge->System_GetState(HGE_SCREENWIDTH) / 2 - window->getWidth() / 2,
-                                        hge->System_GetState(HGE_SCREENHEIGHT) / 2 - window->getHeight() / 2);
-            window->getParent()->requestFocus();
-        }
+        Dismiss();
     }
     // else if (key.getValue() == Key::ENTER) {
     //     butSave->simulatePress();

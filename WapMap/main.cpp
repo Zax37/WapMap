@@ -20,8 +20,34 @@
 
 HGE *hge = 0;
 
+static int frameDepth = 0; // above 1 when a dialog runs its own loop
+static bool exitRequested = false;
+
+static bool ProcessExitRequest() {
+    auto *stateMgr = GV->StateMgr;
+    if (!exitRequested || GV->bPromptingExit || frameDepth > 1 || stateMgr->IsChangePending())
+        return false;
+
+    if (stateMgr->GetStatesCount() > 1) {
+        if (stateMgr->GetState() == GV->editState) {
+            // area selection for the object properties, go back to them first
+            GV->editState->_flipMe({ ReturnCodeType::ObjPropSelectedValues, 0 });
+            GV->editState->SetTool(EWW_TOOL_NONE);
+        } else {
+            stateMgr->ExitFunc();
+        }
+        return false;
+    }
+
+    exitRequested = false;
+    return stateMgr->ExitFunc();
+}
+
 bool FrameFunc() {
-    if (GV->StateMgr->Think())
+    ++frameDepth;
+    const bool exit = GV->StateMgr->Think() || ProcessExitRequest();
+    --frameDepth;
+    if (exit)
         return true;
 
     if (GV->editState->hAU) {
@@ -34,6 +60,7 @@ bool FrameFunc() {
     // One job per frame keeps the total asset budget independent of tab count.
     static size_t nextAssetDocument = 0;
     auto* mdi = GV->editState->MDI;
+    bool loadingAssets = false;
     if (mdi && mdi->GetDocsCount()) {
         const size_t count = mdi->GetDocsCount();
         for (size_t i = 0; i < count; ++i) {
@@ -41,10 +68,13 @@ bool FrameFunc() {
             auto* document = mdi->GetDocByIt(static_cast<int>(nextAssetDocument++));
             if (document->assetLoading) {
                 AdvanceDocumentAssetLoading(document);
+                loadingAssets = true;
                 break;
             }
         }
     }
+    // Loading fills most of each frame; waiting for the display would only slow it down.
+    hge->System_SetState(HGE_FPS, loadingAssets ? HGEFPS_UNLIMITED : HGEFPS_VSYNC);
     if (GV->anyMapLoaded && GV->editState->hDataCtrl &&
         !mdi->GetActiveDoc()->assetLoading) {
         GV->editState->hDataCtrl->Think();
@@ -74,8 +104,26 @@ bool RenderFunc() {
     return shouldClose;
 }
 
+// Closing the application also closes the windows shown over the editor and only then asks about unsaved
+// documents. Those windows may be waiting for an answer somewhere up the call stack, still using the document,
+// so the request is finished in the main loop once they're all gone.
 bool ExitFunc() {
-    return GV->StateMgr->ExitFunc();
+    auto *stateMgr = GV->StateMgr;
+    if (stateMgr->GetStatesCount() == 0)
+        return true;
+
+    if (GV->bPromptingExit) { // already asking
+        MessageBeep(MB_ICONWARNING);
+        return false;
+    }
+
+    const bool dismissed = stateMgr->GetState() == GV->editState || !stateMgr->ExitFunc();
+    if (!dismissed && frameDepth == 0 && !GV->editState->MDI->IsAnyDocUnsaved())
+        return true;
+
+    gcn::Gui::invalidateInput(); // finishes dragging, which may still change the document
+    exitRequested = true;
+    return false;
 }
 
 bool GfxRestoreFunc() {
@@ -104,6 +152,7 @@ bool AppFocusOnFunc() {
 }
 
 bool AppFocusOffFunc() {
+    gcn::Gui::invalidateInput();
     GV->StateMgr->AppFocus(false);
     return false;
 }

@@ -16,6 +16,7 @@
 #include "../windows/imgsetBrowser.h"
 #include "../windows/options.h"
 #include "../windows/about.h"
+#include "../windows/tilePicker.h"
 #include <direct.h>
 #include "../databanks/logics.h"
 #include "../databanks/tiles.h"
@@ -23,6 +24,29 @@
 #include "../cBrush.h"
 #include <cstdint>
 #include <filesystem>
+
+// cuts the beginning of the path, so that the file name and extension stay visible
+static std::string ShortenPath(std::string path, int maxWidth) {
+    if (GV->fntMyriad16->GetStringWidth(path.c_str()) <= maxWidth) return path;
+
+    const std::string prefix = "(...)";
+    do {
+        path.erase(0, 1);
+    } while (!path.empty() && GV->fntMyriad16->GetStringWidth((prefix + path).c_str()) > maxWidth);
+    return prefix + path;
+}
+
+// list boxes send action events only for clicks, this one passes selection made with the keyboard as well
+class SelectionActionForwarder : public gcn::SelectionListener {
+private:
+    gcn::ActionListener *hTarget;
+public:
+    explicit SelectionActionForwarder(gcn::ActionListener *target) : hTarget(target) {}
+
+    void valueChanged(const gcn::SelectionEvent &event) override {
+        hTarget->action(gcn::ActionEvent(event.getSource(), "CLICK"));
+    }
+};
 
 extern HGE *hge;
 
@@ -138,8 +162,6 @@ void State::EditingWW::Init() {
     iTilePreviewX = iTilePreviewY = -1;
 
     fCamLastX = fCamLastY = 0;
-
-    iTilePicked = EWW_TILE_NONE;
 
     FirstRun_data = 0;
 
@@ -317,14 +339,17 @@ void State::EditingWW::Init() {
 
     hwinNewMap = new winNewMap();
     hwinOptions = new winOptions();
+    hwinHotkeys = new winHotkeys();
     hwinTileBrowser = new winTileBrowser();
     hwinImageSetBrowser = new winImageSetBrowser();
     hwinAbout = new winAbout();
     hwinPaletteBrowser = new winPaletteBrowser();
     hwinGoToCoords = new winGoToCoords();
     hwinLocationsBrowser = new winLocationsBrowser();
+    hwinTilePicker = new winTilePicker();
     hWindows.push_back(hwinNewMap);
     hWindows.push_back(hwinOptions);
+    hWindows.push_back(hwinHotkeys);
     hWindows.push_back(hwinTileBrowser);
     hWindows.push_back(hwinImageSetBrowser);
     hWindows.push_back(hwinAbout);
@@ -335,6 +360,7 @@ void State::EditingWW::Init() {
 #endif
     hWindows.push_back(hwinGoToCoords);
     hWindows.push_back(hwinLocationsBrowser);
+    hWindows.push_back(hwinTilePicker);
 #ifdef WAPMAP_ENABLE_IMGUI
     hwinMapProperties = new winMapProperties();
     hWindows.push_back(hwinMapProperties);
@@ -358,8 +384,6 @@ void State::EditingWW::Init() {
     hWindows.push_back(hwinLogicBrowser);
     hwinMapShotOptions = new winMapShotOptions();
     hWindows.push_back(hwinMapShotOptions);
-    hwinNativeTilePicker = new ::winTilePicker();
-    hWindows.push_back(hwinNativeTilePicker);
     hwinAnimationBrowser = new winMediaBrowser(false);
     hwinSoundBrowser = new winMediaBrowser(true);
     hWindows.push_back(hwinAnimationBrowser);
@@ -374,126 +398,12 @@ void State::EditingWW::Init() {
         }
     }
 
-    winTilePicker = new SHR::Win(&GV->gcnParts, GETL2S("TilePicker", "WinCaption"));
-    winTilePicker->setDimension(gcn::Rectangle(0, 0, 250, vPort->GetHeight()));
-    winTilePicker->setClose(1);
-    winTilePicker->addActionListener(mainListener);
-    winTilePicker->setVisible(0);
-    conMain->add(winTilePicker, vPort->GetX(), vPort->GetY());
-    btpiFixedPos = 0;
-
-    vptpi = new WIDG::Viewport(vp, VP_TILEPICKER);
-    winTilePicker->add(vptpi, 0, 0);
-
-    buttpiModePencil = MakeButton(5, 15, Icon_Pencil, winTilePicker);
-    labtpiModePencil = new SHR::Lab(GETL2S("TilePicker", "ModePencil"));
-    labtpiModePencil->adjustSize();
-    winTilePicker->add(labtpiModePencil, 5 + 35, 15 + 6);
-    buttpiModeBrush = MakeButton(115, 15, Icon_Brush, winTilePicker);
-    labtpiModeBrush = new SHR::Lab(GETL2S("TilePicker", "ModeBrush"));
-    labtpiModeBrush->adjustSize();
-    winTilePicker->add(labtpiModeBrush, 115 + 35, 15 + 6);
-
-    buttpiPoint = MakeButton(5, 15 + 40, Icon_Point, winTilePicker);
-    buttpiLine = MakeButton(5 + 32, 15 + 40, Icon_Line, winTilePicker);
-    buttpiRect = MakeButton(5, 15 + 40 + 32, Icon_Rect, winTilePicker);
-    buttpiEllipse = MakeButton(5 + 32, 15 + 40 + 32, Icon_Ellipse, winTilePicker);
-    buttpiFlood = MakeButton(5, 15 + 40 + 32 * 2, Icon_Fill, winTilePicker);
-    buttpiSpray = MakeButton(5 + 32, 15 + 40 + 32 * 2, Icon_Spray, winTilePicker);
-
-    labtpiToolOptions = new SHR::Lab(GETL2S("TilePicker", "ToolOptions"));
-    labtpiToolOptions->adjustSize();
-    winTilePicker->add(labtpiToolOptions, 10 + 64, 55);
-
-    char labtmp[128];
-    sprintf(labtmp, "%s: 1", GETL2S("TilePicker", "Pointsize"));
-    labtpiPointSize = new SHR::Lab(labtmp);
-    labtpiPointSize->adjustSize();
-    winTilePicker->add(labtpiPointSize, 15 + 64, 45 + 30);
-
-    slitpiPointSize = new SHR::Slider(1, 20);
-    slitpiPointSize->setOrientation(SHR::Slider::HORIZONTAL);
-    slitpiPointSize->setStyle(SHR::Slider::POINTER);
-    slitpiPointSize->setDimension(gcn::Rectangle(0, 0, 150, 14));
-    slitpiPointSize->addActionListener(mainListener);
-    winTilePicker->add(slitpiPointSize, 15 + 64, 45 + 50);
-
-    sprintf(labtmp, "%s: 1", GETL2S("TilePicker", "LineThickness"));
-    labtpiLineThickness = new SHR::Lab(labtmp);
-    labtpiLineThickness->adjustSize();
-    winTilePicker->add(labtpiLineThickness, 15 + 64, 45 + 30);
-
-    slitpiLineThickness = new SHR::Slider(1, 20);
-    slitpiLineThickness->setOrientation(SHR::Slider::HORIZONTAL);
-    slitpiLineThickness->setStyle(SHR::Slider::POINTER);
-    slitpiLineThickness->setDimension(gcn::Rectangle(0, 0, 150, 14));
-    slitpiLineThickness->addActionListener(mainListener);
-    winTilePicker->add(slitpiLineThickness, 15 + 64, 45 + 50);
-
-    cbtpiRectFilled = new SHR::CBox(GV->hGfxInterface, GETL2S("TilePicker", "Filled"));
-    cbtpiRectFilled->setSelected(1);
-    cbtpiRectFilled->adjustSize();
-    winTilePicker->add(cbtpiRectFilled, 15 + 64, 45 + 30);
-
-    cbtpiEllipseFilled = new SHR::CBox(GV->hGfxInterface, GETL2S("TilePicker", "Filled"));
-    cbtpiEllipseFilled->setSelected(1);
-    cbtpiEllipseFilled->adjustSize();
-    winTilePicker->add(cbtpiEllipseFilled, 15 + 64, 45 + 30);
-
-    sprintf(labtmp, "%s: 2", GETL2S("TilePicker", "SpraySize"));
-    labtpiSpraySize = new SHR::Lab(labtmp);
-    labtpiSpraySize->adjustSize();
-    winTilePicker->add(labtpiSpraySize, 15 + 64, 45 + 30);
-
-    slitpiSpraySize = new SHR::Slider(2, 20);
-    slitpiSpraySize->setOrientation(SHR::Slider::HORIZONTAL);
-    slitpiSpraySize->setStyle(SHR::Slider::POINTER);
-    slitpiSpraySize->addActionListener(mainListener);
-    slitpiSpraySize->setDimension(gcn::Rectangle(0, 0, 150, 14));
-    winTilePicker->add(slitpiSpraySize, 15 + 64, 45 + 50);
-
-    sprintf(labtmp, "%s: 50%%", GETL2S("TilePicker", "SprayDensity"));
-    labtpiSprayDensity = new SHR::Lab(labtmp);
-    labtpiSprayDensity->adjustSize();
-    winTilePicker->add(labtpiSprayDensity, 15 + 64, 45 + 70);
-
-    slitpiSprayDensity = new SHR::Slider(10, 100);
-    slitpiSprayDensity->setOrientation(SHR::Slider::HORIZONTAL);
-    slitpiSprayDensity->setStyle(SHR::Slider::POINTER);
-    slitpiSprayDensity->addActionListener(mainListener);
-    slitpiSprayDensity->setValue(50);
-    slitpiSprayDensity->setDimension(gcn::Rectangle(0, 0, 150, 14));
-    winTilePicker->add(slitpiSprayDensity, 15 + 64, 45 + 90);
-
-
-    buttpiReloadBrush = MakeButton(5, 10, Icon_Reload, winTilePicker);
-    labtpiReloadBrush = new SHR::Lab(GETL2S("TilePicker", "ReloadBrushes"));
-    labtpiReloadBrush->adjustSize();
-    winTilePicker->add(labtpiReloadBrush, 5 + 35, 10);
-
-    //cbtpiShowTileID = new SHR::CBox()
-    cbtpiShowTileID = new SHR::CBox(GV->hGfxInterface, GETL2S("TilePicker", "ShowTileID"));
-    cbtpiShowTileID->adjustSize();
-    cbtpiShowTileID->addActionListener(mainListener);
-    winTilePicker->add(cbtpiShowTileID, 5, 10);
-
-    cbtpiShowProperties = new SHR::CBox(GV->hGfxInterface, GETL2S("TilePicker", "ShowTileProp"));
-    cbtpiShowProperties->adjustSize();
-    cbtpiShowProperties->addActionListener(mainListener);
-    winTilePicker->add(cbtpiShowProperties, 5, 10);
-
-    slitpiPicker = new SHR::Slider(0);
-    slitpiPicker->setOrientation(SHR::Slider::VERTICAL);
-    slitpiPicker->setDimension(gcn::Rectangle(0, 0, 15, 100));
-    slitpiPicker->setMarkerLength(40);
-    winTilePicker->add(slitpiPicker, 230, 100);
-
     wintpFillColor = new SHR::Win(&GV->gcnParts, GETL(Lang_FillColor));
     wintpFillColor->setDimension(gcn::Rectangle(0, 0, 194, 61));
     wintpFillColor->setMovable(1);
     wintpFillColor->setVisible(0);
     wintpFillColor->setClose(0);
-    conMain->add(wintpFillColor, 250, hge->System_GetState(HGE_SCREENHEIGHT) - 97);
+    conMain->add(wintpFillColor, 350, vPort->GetY() + 291);
 
     vptpfcPalette = new WIDG::Viewport(vp, VP_FILLCOLOR);
     vptpfcPalette->setVisible(0);
@@ -1006,7 +916,7 @@ void State::EditingWW::Init() {
     //database - animations
     dbAssetsAni = new SHR::ListBox(new EditingWWlModel(this, LMODEL_ANIMATIONS));
     dbAssetsAni->setDimension(gcn::Rectangle(0, 0, 450, 200));
-    dbAssetsAni->addActionListener(mainListener);
+    dbAssetsAni->addSelectionListener(new SelectionActionForwarder(mainListener));
 
     sadbAssetsAni = new SHR::ScrollArea(dbAssetsAni, SHR::ScrollArea::SHOW_NEVER, SHR::ScrollArea::SHOW_ALWAYS);
     sadbAssetsAni->setDimension(gcn::Rectangle(0, 0, 450, 135));
@@ -1633,12 +1543,7 @@ void State::EditingWW::Init() {
                         } else if (base > 0 && base < 9 && iCrashRetrieveIcon[linesCount] == WWD::Game_Gruntz) {
                             iCrashRetrieveIcon[linesCount] = 150 + base;
                         }
-                        if (GV->fntMyriad16->GetStringWidth(temp.c_str()) > 460) {
-                            do {
-                                temp.erase(0, 5);
-                            } while (GV->fntMyriad16->GetStringWidth(temp.c_str()) > 450);
-                            temp.insert(0, "(...)");
-                        }
+                        temp = ShortenPath(temp, 460 - 22); // container width without the icon
                         szCrashRetrieve[linesCount] = new char[strlen(temp.c_str()) + 1];
                         strcpy(szCrashRetrieve[linesCount], temp.c_str());
                     }
@@ -2102,10 +2007,11 @@ bool State::EditingWW::Think() {
     }
 
     if (!vstrMapsToLoad.empty()) {
-        if (!MDI->IsDocAlreadyOpen(vstrMapsToLoad[0])) {
-            GV->StateMgr->Push(new State::LoadMap(vstrMapsToLoad[0].c_str()));
-        }
+        const std::string path = vstrMapsToLoad[0];
         vstrMapsToLoad.erase(vstrMapsToLoad.begin());
+        if (!MDI->IsDocAlreadyOpen(path)) {
+            GV->StateMgr->Push(new State::LoadMap(path.c_str()));
+        }
         return false;
     }
 
@@ -2306,6 +2212,10 @@ bool State::EditingWW::Think() {
         bMouseConsumed = ObjectThink(bMouseConsumed);
     } else if (iMode == EWW_MODE_TILE) {
         bMouseConsumed = TileThink(bMouseConsumed);
+        if (!hwinTilePicker->isOpened() && 
+                (iActiveTool == EWW_TOOL_BRUSH || iActiveTool == EWW_TOOL_PENCIL || iActiveTool == EWW_TOOL_FILL || iActiveTool == EWW_TOOL_PIPETTE)) {
+            SetTool(EWW_TOOL_NONE);
+        }
     }
 
     if (iActiveTool == EWW_TOOL_MEASURE && !bMouseConsumed) {
@@ -2467,7 +2377,11 @@ void State::EditingWW::GainFocus(const ReturnCode& code, bool bFlipped) {
     switch (code.type) {
         case ReturnCodeType::LoadMap:
             if (code.value != 0) {
-                DocumentData *dd = reinterpret_cast<DocumentData *>(code.value);
+                DocumentData *dd = (DocumentData *) code.value;
+                // must run while hParser & co. still point to the previous document
+                if (MDI->GetActiveDoc() != NULL) {
+                    PrepareForDocumentSwitch();
+                }
                 hParser = dd->hParser;
                 SprBank = dd->hSprBank;
                 hTileset = dd->hTilesBank;
@@ -2477,9 +2391,6 @@ void State::EditingWW::GainFocus(const ReturnCode& code, bool bFlipped) {
                 hCustomLogics = dd->hCustomLogicBank;
                 hPalettesBank = dd->hPalettesBank;
                 //delete md;
-                if (MDI->GetActiveDoc() != NULL) {
-                    PrepareForDocumentSwitch();
-                }
                 hAppMenu->SyncDocumentOpened();
                 MDI->SetActiveDoc(MDI->AddDocument(dd));
                 SynchronizeWithParser();
@@ -2576,7 +2487,7 @@ void State::EditingWW::SetTool(int iNewTool) {
 }
 
 void State::EditingWW::OpenTool(int iNewTool) {
-    if (iNewTool == EWW_TOOL_PENCIL || iNewTool == EWW_TOOL_FILL) {
+    if (iNewTool == EWW_TOOL_PENCIL || iNewTool == EWW_TOOL_FILL || iNewTool == EWW_TOOL_PIPETTE) {
         if (iNewTool == EWW_TOOL_FILL) {
             hmbTile->butIconFill->setHighlight(true);
         } else {
@@ -2586,12 +2497,9 @@ void State::EditingWW::OpenTool(int iNewTool) {
             iTileDrawMode = EWW_DRAW_POINT;
         }
         iActiveTool = iNewTool;
-        RebuildTilePicker(true);
-#ifdef WAPMAP_ENABLE_IMGUI
-        hwinNativeTilePicker->Open();
-#else
-        winTilePicker->setVisible(true);
-#endif
+        hwinTilePicker->Rebuild(1);
+        if (!hwinTilePicker->isOpened())
+            hwinTilePicker->Open();
     } else if (iNewTool == EWW_TOOL_WRITEID) {
         hmbTile->butIconWriteID->setHighlight(true);
         iTileWriteIDx = iTileWriteIDy = -1;
@@ -2606,13 +2514,9 @@ void State::EditingWW::OpenTool(int iNewTool) {
         hmbTile->butIconBrush->setHighlight(true);
         iActiveTool = iNewTool;
         iTileDrawMode = EWW_DRAW_POINT;
-        RebuildTilePicker(true);
-#ifdef WAPMAP_ENABLE_IMGUI
-        hwinNativeTilePicker->Open();
-#else
-        if (!winTilePicker->isVisible())
-            winTilePicker->setVisible(true);
-#endif
+        hwinTilePicker->Rebuild(1);
+        if (!hwinTilePicker->isOpened())
+            hwinTilePicker->Open();
         iLastBrushPlacedX = iLastBrushPlacedY = -1;
     } else if (iNewTool == EWW_TOOL_BRUSHOBJECT) {
 #ifdef WAPMAP_ENABLE_IMGUI
@@ -2658,7 +2562,6 @@ void State::EditingWW::OpenTool(int iNewTool) {
         ShowAndUpdateDuplicateMenu();
     } else if (iNewTool == EWW_TOOL_NONE) {
         hmbTile->butIconSelect->setHighlight(true);
-        iTilePicked = EWW_TILE_NONE;
         GV->SetCursor(DEFAULT);
     } else if (iNewTool == EWW_TOOL_ZOOM) {
         hmbTile->butZoom->setHighlight(true);
@@ -2668,16 +2571,12 @@ void State::EditingWW::OpenTool(int iNewTool) {
 }
 
 void State::EditingWW::CloseTool(int iNewTool) {
-    if (iActiveTool == EWW_TOOL_PENCIL || iActiveTool == EWW_TOOL_FILL) {
+    if (iActiveTool == EWW_TOOL_PENCIL || iActiveTool == EWW_TOOL_FILL || iActiveTool == EWW_TOOL_PIPETTE) {
         hmbTile->butIconPencil->setHighlight(false);
         hmbTile->butIconFill->setHighlight(false);
-        if (iNewTool != EWW_TOOL_PENCIL && iNewTool != EWW_TOOL_FILL) {
-            iTilePicked = EWW_TILE_NONE;
-            if (iNewTool != EWW_TOOL_BRUSH) {
-                winTilePicker->setVisible(false);
-            }
-        }
-        wintpFillColor->setVisible(false);
+        if (iNewTool != EWW_TOOL_BRUSH && iNewTool != EWW_TOOL_PENCIL && iNewTool != EWW_TOOL_FILL && iNewTool != EWW_TOOL_PIPETTE)
+            hwinTilePicker->Close();
+        wintpFillColor->setVisible(0);
         vTileGhosting.clear();
         vPort->MarkToRedraw();
     } else if (iActiveTool == EWW_TOOL_WRITEID) {
@@ -2691,16 +2590,10 @@ void State::EditingWW::CloseTool(int iNewTool) {
         winSpacing->setVisible(false);
     } else if (iActiveTool == EWW_TOOL_BRUSH) {
         hmbTile->butIconBrush->setHighlight(false);
-        if (iNewTool != EWW_TOOL_PENCIL && iNewTool != EWW_TOOL_FILL) {
-            winTilePicker->setVisible(false);
-        }
-
-        if (iTilePicked >= 0 && MDI->GetActiveDoc() != NULL) {
-            auto* set = hTileset->GetSet(GetActivePlane()->GetImageSet(0));
-            if (set && iTilePicked < set->GetBrushesCount()) set->GetBrushByIterator(iTilePicked)->RemoveSettingsFromContainer(winTilePicker);
-        }
+        hwinTilePicker->CloseBrush();
         vTileGhosting.clear();
-        iTilePicked = EWW_TILE_NONE;
+        if (iNewTool != EWW_TOOL_PENCIL && iNewTool != EWW_TOOL_FILL && iNewTool != EWW_TOOL_PIPETTE)
+            hwinTilePicker->Close();
     } else if (iActiveTool == EWW_TOOL_DUPLICATE) {
 #ifdef WAPMAP_ENABLE_IMGUI
         hwinDuplicate->Close();
@@ -2775,11 +2668,9 @@ void State::EditingWW::FreeResources() {
 void State::EditingWW::MarkUnsaved(WWD::Parser* context) {
     auto* activeTab = MDI->GetActiveDoc();
     if (activeTab && (!context || activeTab->hParser == context) && activeTab->bSaved) {
-        char tmp[128];
         char *filename = SHR::GetFile(hParser->GetFilePath());
-        sprintf(tmp, "%s* - %s", filename, WA_TITLEBAR);
+        cMDI::UpdateWindowTitle(filename, false);
         delete[] filename;
-        hge->System_SetState(HGE_TITLE, tmp);
         MDI->GetActiveDoc()->bSaved = 0;
     } else if (context) {
         MDI->MarkAsAutoFixed(context);
@@ -2828,13 +2719,16 @@ void State::EditingWW::SwitchPlane() {
         SetTool(EWW_TOOL_NONE);
         SetMode(EWW_MODE_TILE);
     }
-    if (iActiveTool == EWW_TOOL_BRUSH || iActiveTool == EWW_TOOL_FILL || iActiveTool == EWW_TOOL_PENCIL) {
-        iTilePicked = EWW_TILE_NONE;
-        RefreshTilePickerSlider();
+    if (hwinTilePicker->isOpened() || iActiveTool == EWW_TOOL_BRUSH ||
+    iActiveTool == EWW_TOOL_FILL || iActiveTool == EWW_TOOL_PENCIL || iActiveTool == EWW_TOOL_PIPETTE) {
+        hwinTilePicker->HandleBrushSwitch(MDI->GetActiveDoc()->iBrushPicked, EWW_TILE_NONE);
+        MDI->GetActiveDoc()->iBrushPicked = EWW_TILE_NONE;
+        hwinTilePicker->RefreshSlider();
     }
     if (iActiveTool == EWW_TOOL_BRUSH)
         vTileGhosting.clear();
     hAppMenu->SyncPlaneSwitched();
+    MDI->GetActiveDoc()->iSelectedPlane = GetActivePlaneID();
 }
 
 bool State::EditingWW::OpenDocuments() {
@@ -2887,20 +2781,18 @@ void State::EditingWW::SaveAs() {
     ofn.lpstrDefExt = "wwd";
     ofn.lpstrInitialDir = GV->szLastSavePath;
     if (GetSaveFileName(&ofn)) {
+        const std::string strPrevPath = hParser->GetFilePath();
         hParser->SetFilePath((const char *) szFileopen);
         bool ok = false;
         try {
             MDI->PrepareDocToSave(MDI->GetActiveDocIt());
-            hParser->CompileToFile(szFileopen, true);
+            hParser->CompileToFile(szFileopen, true, GV->iKeepBackups);
             hDataCtrl->RelocateDocument(szFileopen);
             ok = true;
         }
         catch (WWD::Exception &exc) {
-#ifdef BUILD_DEBUG
-            GV->Console->Printf("~r~WWD exception: ~y~%d ~w~(~y~%s~w~:~y~%d~w~)", exc.iErrorCode, exc.szFile, exc.iLine);
-#else
-            GV->Console->Printf("~r~WWD exception ~y~%d", exc.iErrorCode);
-#endif
+            hParser->SetFilePath(strPrevPath.c_str());
+            MDI->ReportSaveError(exc, szFileopen);
         }
         if (ok) {
             char *fl = SHR::GetFile(hParser->GetFilePath());
@@ -3058,13 +2950,14 @@ void State::EditingWW::FixInterfacePositions() {
 }
 
 bool State::EditingWW::PromptExit() {
+    bool canExit = true;
+    GV->bPromptingExit = true;
     if (MDI->IsAnyDocUnsaved()) {
-        for (int i = 0; i < MDI->GetDocsCount(); i++) {
-            if (!MDI->CloseDocByIt(i)) return 0;
-            i--;
-        }
+        while (canExit && MDI->GetDocsCount() > 0)
+            canExit = MDI->CloseDocByIt(0);
     }
-    return 1;
+    GV->bPromptingExit = false;
+    return canExit;
 }
 
 int State::EditingWW::Scr2WrdX(WWD::Plane *pl, int px) {
@@ -3169,13 +3062,13 @@ void State::EditingWW::SyncAttribMenuWithTile() {
             }
             rbtpOut[outside >= WWD::Attrib_Unknown ? 0 : outside]->setSelected(true);
             auto mask = ((WWD::DoubleTileAttrib *) attrib)->getMask();
-            sprintf(tmp, "%d", mask.x1);
+            sprintf(tmp, "%d", std::abs(mask.x1));
             tftpX1->setText(tmp);
-            sprintf(tmp, "%d", mask.y1);
+            sprintf(tmp, "%d", std::abs(mask.y1));
             tftpY1->setText(tmp);
-            sprintf(tmp, "%d", mask.x2);
+            sprintf(tmp, "%d", std::abs(mask.x2));
             tftpX2->setText(tmp);
-            sprintf(tmp, "%d", mask.y2);
+            sprintf(tmp, "%d", std::abs(mask.y2));
             tftpY2->setText(tmp);
             winTileProp->setDimension(gcn::Rectangle(dx, dy, 300, 350));
             break;
@@ -3234,6 +3127,12 @@ void State::EditingWW::GfxRestore() {
 }
 
 void State::EditingWW::PrepareForDocumentSwitch() {
+    if (hParser == NULL) return;
+    StoreDocumentState();
+    SwitchPlane();
+}
+
+void State::EditingWW::StoreDocumentState() {
     if (hParser == NULL) return;
     MDI->GetActiveDoc()->fCamX = fCamX;
     MDI->GetActiveDoc()->fCamY = fCamY;
@@ -3311,6 +3210,19 @@ void State::EditingWW::DocumentSwitched() {
     }
 #endif
     vObjectsHL.clear();
+
+    // selections in the assets window are indices (and a sound pointer) into the banks of the previous document
+    dbAssetsImg->setSelected(-1, false);
+    dbFramesImg->setSelected(-1, false);
+    sadbFramesImg->setVisible(false);
+    dbAssetsAni->setSelected(-1, false);
+    dbFramesAni->setSelected(-1, false);
+    sadbFramesAni->setVisible(false);
+    tfdbAniImageSet->setText("");
+    fdbAniTimer = 0;
+    dbAssetsSnd->setSelected(-1, false);
+    spdbSounds->SetAsset(NULL);
+
     sliVer->setVisible(MDI->GetActiveDoc() != NULL);
     sliHor->setVisible(MDI->GetActiveDoc() != NULL);
 #ifdef WAPMAP_ENABLE_IMGUI
@@ -3359,12 +3271,6 @@ void State::EditingWW::DocumentSwitched() {
     iTileSelectY2 = MDI->GetActiveDoc()->iTileSelectY2;
 
     cbutActiveMode->setVisible(true);
-
-    if (iActiveTool == EWW_TOOL_BRUSH || iActiveTool == EWW_TOOL_FILL || iActiveTool == EWW_TOOL_PENCIL) {
-        if (iActiveTool == EWW_TOOL_BRUSH && MDI->GetActiveDoc() != NULL && iTilePicked != EWW_TILE_NONE)
-            HandleBrushSwitch(iTilePicked, EWW_TILE_NONE);
-        iTilePicked = EWW_TILE_NONE;
-    }
 
     hParser = MDI->GetActiveDoc()->hParser;
     SprBank = MDI->GetActiveDoc()->hSprBank;
@@ -3432,11 +3338,7 @@ void State::EditingWW::DocumentSwitched() {
         filename = new char[strlen(str) + 1];
         strcpy(filename, str);
     }
-    if (MDI->GetActiveDoc()->bSaved)
-        sprintf(tmp, "%s - %s", filename, WA_TITLEBAR);
-    else
-        sprintf(tmp, "%s* - %s*", filename, WA_TITLEBAR);
-    hge->System_SetState(HGE_TITLE, tmp);
+    cMDI::UpdateWindowTitle(filename, MDI->GetActiveDoc()->bSaved);
 
     itpSelectedTile = -1;
     auto tileSet = hTileset->GetSet(hParser->GetMainPlane()->GetImageSet(0));
@@ -3458,15 +3360,18 @@ void State::EditingWW::DocumentSwitched() {
         path = SHR::GetDir(exe_name);
     }
     filewithoutex = SHR::GetFileWithoutExt(filename);
-    char pathtemp[512];
-    sprintf(pathtemp, "%s\\%s.jpg", path, filewithoutex);
+    const std::string pathtemp = std::string(path) + "\\" + filewithoutex + ".jpg";
     delete[] path;
     delete[] filename;
     delete[] filewithoutex;
     tfmsSaveAs->setText(pathtemp, true);
 
     hInvCtrl->MapSwitch();
-    SwitchPlane();
+    // object mode is only valid on the main plane
+    if (iMode == EWW_MODE_OBJECT && !(GetActivePlane()->GetFlags() & WWD::Flag_p_MainPlane)) {
+        SetTool(EWW_TOOL_NONE);
+        SetMode(EWW_MODE_TILE);
+    }
     hAppMenu->SyncDocumentSwitched();
     hNativeController->SyncDocumentSwitched(hParser);
 
@@ -3479,8 +3384,6 @@ void State::EditingWW::DocumentSwitched() {
         //SwitchActiveModeMenuBar(cbutActiveMode->getSelectedEntryID() ? (cModeMenuBar*)hmbObject : (cModeMenuBar*)hmbTile);
     }
     FixInterfacePositions();
-
-    slitpiPicker->setValue(0);
 }
 
 void State::EditingWW::SetZoom(float fZ) {
@@ -3710,13 +3613,7 @@ void State::EditingWW::MruListUpdated() {
 
     if (hMruList->IsValid()) {
         for (int i = 0; i < hMruList->GetFilesCount(); i++) {
-            std::string tmp(hMruList->GetRecentlyUsedFile(i));
-            if (GV->fntMyriad16->GetStringWidth(tmp.c_str()) > 400) {
-                do {
-                    tmp.erase(0, 5);
-                } while (GV->fntMyriad16->GetStringWidth(tmp.c_str()) > 390);
-                tmp.insert(0, "(...)");
-            }
+            const std::string tmp = ShortenPath(hMruList->GetRecentlyUsedFile(i), 400);
 
             WWD::GAME gt;
             int base = 0;
@@ -3742,6 +3639,12 @@ void State::EditingWW::MruListUpdated() {
             lnkLastOpened[i]->setEnabled(gt != WWD::Game_Unknown);
             lnkLastOpened[i]->addActionListener(mainListener);
             conRecentFiles->add(lnkLastOpened[i], 0, 25 + i * 25);
+        }
+
+        // the list could have grown since it was added to the welcome screen, which would clip it
+        if (conRecentFiles->getParent() == winWelcome) {
+            winWelcome->setSize(std::max(winWelcome->getWidth(), conRecentFiles->getX() + conRecentFiles->getWidth()),
+                                std::max(winWelcome->getHeight(), conRecentFiles->getY() + conRecentFiles->getHeight()));
         }
     }
     GV->Console->Printf("Reloading main context...");

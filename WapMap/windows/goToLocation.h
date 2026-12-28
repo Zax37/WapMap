@@ -69,6 +69,8 @@ class winLocationsBrowser : public cWindow {
         int pendingTab{};
 #endif
 
+        const char* getStr(const wchar_t* str);
+        
         void RefreshLists();
 
     public:

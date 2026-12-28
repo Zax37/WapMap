@@ -152,7 +152,7 @@ struct HGE::Impl {
         {HGE_FXVOLUME, 100},
         {HGE_MUSVOLUME, 100},
         {HGE_STREAMVOLUME, 100},
-        {HGE_FPS, HGEFPS_UNLIMITED},
+        {HGE_FPS, HGEFPS_VSYNC},
         {HGE_BORDER_WIDTH, 5}
     };
     std::map<hgeStringState, std::string> stringStates;

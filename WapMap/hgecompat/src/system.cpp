@@ -22,6 +22,7 @@
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
+#include <utility>
 
 namespace {
 
@@ -379,7 +380,7 @@ bool HGE::System_Initiate() {
     if (!state.glContext) {
         return failSDL("OpenGL 3.0 is required, but could not be initialized");
     }
-    SDL_GL_SetSwapInterval(1);
+    SDL_GL_SetSwapInterval(System_GetState(HGE_FPS) == HGEFPS_VSYNC ? 1 : 0);
     std::string graphicsError;
     if (!CreateGraphicsDevice(graphicsError)) {
         return fail(graphicsError);
@@ -504,7 +505,10 @@ void HGE::System_SetState(const hgeFuncState state, const hgeCallback value) {
 void HGE::System_SetState(hgeHwndState, HWND) {}
 
 void HGE::System_SetState(const hgeIntState state, const int value) {
-    impl_->intStates[state] = value;
+    const int previous = std::exchange(impl_->intStates[state], value);
+    if (state == HGE_FPS && value != previous && impl_->glContext) {
+        SDL_GL_SetSwapInterval(value == HGEFPS_VSYNC ? 1 : 0);
+    }
     if (state == HGE_FXVOLUME) {
         SetMasterVolume(impl_->audio, value);
     }

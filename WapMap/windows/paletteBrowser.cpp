@@ -153,9 +153,11 @@ void winPaletteBrowser::action(const ActionEvent &actionEvent) {
 winFillColor::winFillColor() : cWindow(GETL(Lang_FillColor)) {}
 bool winFillColor::Eligible() const {
     const auto& e = *GV->editState;
-    return e.hParser && e.hDataCtrl && e.iTilePicked == EWW_TILE_FILL &&
+    const auto* doc = e.MDI->GetActiveDoc();
+    return e.hParser && e.hDataCtrl && doc && doc->iTilePicked[doc->iTileSlot] == EWW_TILE_FILL &&
         (e.iActiveTool == EWW_TOOL_PENCIL || e.iActiveTool == EWW_TOOL_FILL ||
-         e.iActiveTool == EWW_TOOL_BRUSH || e.iActiveTool == EWW_TOOL_WRITEID);
+         e.iActiveTool == EWW_TOOL_BRUSH || e.iActiveTool == EWW_TOOL_WRITEID ||
+         e.iActiveTool == EWW_TOOL_PIPETTE);
 }
 void winFillColor::Open() {
     if (!Eligible()) return;
@@ -198,9 +200,8 @@ void winFillColor::DrawImGui() {
     if (!e._isOnTop()) return;
     const float height = expanded ? 324.f : 70.f;
     if (positionOnOpen) {
-        const auto* viewport = ImGui::GetMainViewport();
-        ImGui::SetNextWindowPos({viewport->Pos.x + e.vPort->GetX() + 10.f,
-            viewport->Pos.y + e.vPort->GetY() + e.vPort->GetHeight() - height - 10.f}, ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowPos({e.MDI->GetActiveDoc()->fViewportX + 10.f,
+            e.MDI->GetActiveDoc()->fViewportY + e.vPort->GetHeight() - height - 10.f}, ImGuiCond_FirstUseEver);
         positionOnOpen = false;
     } else if (resizePosition) {
         ImGui::SetNextWindowPos({nextX, nextY}, ImGuiCond_Always);

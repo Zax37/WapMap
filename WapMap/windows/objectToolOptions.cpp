@@ -147,9 +147,8 @@ void winObjectBrushOptions::DrawImGui() {
     if (document != e.hParser || !e.hParser) { Close(); return; }
     if (!e._isOnTop()) return;
     if (positionOnOpen) {
-        const auto* viewport = ImGui::GetMainViewport();
-        ImGui::SetNextWindowPos({viewport->Pos.x + e.vPort->GetX(),
-            viewport->Pos.y + e.vPort->GetY() + e.vPort->GetHeight() - 185.f}, ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowPos({e.MDI->GetActiveDoc()->fViewportX,
+            e.MDI->GetActiveDoc()->fViewportY + e.vPort->GetHeight() - 185.f}, ImGuiCond_FirstUseEver);
         positionOnOpen = false;
     }
     ImGui::SetNextWindowSize({330, 185}, ImGuiCond_Always);
@@ -238,9 +237,8 @@ void winObjectAreaOptions::DrawImGui() {
     if (document != e.hParser || !e.hParser) { Close(); return; }
     if (!e._isOnTop()) return;
     if (positionOnOpen) {
-        const auto* viewport = ImGui::GetMainViewport();
-        ImGui::SetNextWindowPos({viewport->Pos.x + e.vPort->GetX() + e.vPort->GetWidth() - 460.f,
-            viewport->Pos.y + e.vPort->GetY() + e.vPort->GetHeight() - 200.f}, ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowPos({e.MDI->GetActiveDoc()->fViewportX + e.vPort->GetWidth() - 460.f,
+            e.MDI->GetActiveDoc()->fViewportY + e.vPort->GetHeight() - 200.f}, ImGuiCond_FirstUseEver);
         positionOnOpen = false;
     }
     ImGui::SetNextWindowSize({450, 190}, ImGuiCond_Always);

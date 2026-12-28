@@ -1,217 +1,539 @@
 #include "tilePicker.h"
-#ifdef WAPMAP_ENABLE_IMGUI
+#include "../langID.h"
 #include "../states/editing_ww.h"
+#include "../../shared/commonFunc.h"
+#include "../states/imageImport.h"
 #include "../databanks/tiles.h"
 #include "../cBrush.h"
-#include "../imguiTheme.h"
-#include "../legacyText.h"
-#include "../langID.h"
-#include "assetBrowserUi.h"
-#include "coordinateNavigation.h"
-#include "tilePropertyGeometry.h"
-#include <cstdio>
 
-namespace {
-void Attributes(WWD::TileAttrib* attribute, ImVec2 p, float size) {
-    if (!attribute || !TilePropertyGeometry::ValidSize(attribute->getWidth(), attribute->getHeight(), attribute->getType() == WWD::AttribType_Mask)) return;
-    const int w = attribute->getWidth(), h = attribute->getHeight();
-    const float sx = size / w, sy = size / h;
-    auto* draw = ImGui::GetWindowDrawList();
-    draw->PushClipRect(p, {p.x + size, p.y + size}, true);
-    const auto paint = [&](int x1, int y1, int x2, int y2, WWD::TILE_ATTRIB value) {
-        x1 = std::clamp(x1, 0, w); x2 = std::clamp(x2, 0, w);
-        y1 = std::clamp(y1, 0, h); y2 = std::clamp(y2, 0, h);
-        if (value == WWD::Attrib_Clear || x2 <= x1 || y2 <= y1) return;
-        const ImU32 color = value == WWD::Attrib_Solid ? IM_COL32(0, 0, 255, 119) :
-            value == WWD::Attrib_Ground ? IM_COL32(0, 255, 0, 119) :
-            value == WWD::Attrib_Climb ? IM_COL32(255, 255, 0, 119) :
-            value == WWD::Attrib_Death ? IM_COL32(255, 0, 0, 119) : IM_COL32(255, 255, 255, 119);
-        draw->AddRectFilled({p.x + x1 * sx, p.y + y1 * sy}, {p.x + x2 * sx, p.y + y2 * sy}, color);
-    };
-    if (attribute->getType() == WWD::AttribType_Single) paint(0, 0, w, h, static_cast<WWD::SingleTileAttrib*>(attribute)->getAttrib());
-    else if (attribute->getType() == WWD::AttribType_Double) {
-        auto* a = static_cast<WWD::DoubleTileAttrib*>(attribute); const auto r = a->getMask();
-        const int x1 = std::clamp(r.x1, 0, w), y1 = std::clamp(r.y1, 0, h);
-        const int x2 = static_cast<int>(std::clamp(std::int64_t(r.x2) + 1, std::int64_t(0), std::int64_t(w)));
-        const int y2 = static_cast<int>(std::clamp(std::int64_t(r.y2) + 1, std::int64_t(0), std::int64_t(h)));
-        paint(x1, y1, x2, y2, a->getInsideAttrib());
-        paint(0, 0, w, y1, a->getOutsideAttrib()); paint(0, y2, w, h, a->getOutsideAttrib());
-        paint(0, y1, x1, y2, a->getOutsideAttrib()); paint(x2, y1, w, y2, a->getOutsideAttrib());
-    } else {
-        const auto* data = static_cast<WWD::MaskTileAttrib*>(attribute)->getData();
-        for (int y = 0; data && y < h; ++y) for (int x = 0; x < w;) {
-            const int start = x; const auto value = data[y * w + x++];
-            while (x < w && data[y * w + x] == value) ++x;
-            paint(start, y, x, y + 1, value);
-        }
-    }
-    draw->PopClipRect();
+#define TILE_PICKER_WIDTH 348
+
+winTilePicker::winTilePicker() : cWindow(GETL2S("TilePicker", "WinCaption"), TILE_PICKER_WIDTH, 300) {
+    vp = new WIDG::Viewport(this, 0);
+    myWin.add(vp, 0, 0);
+
+    int x = 3 + iInventorySeparator,
+        y = 15,
+        offx = 35;
+
+    butPoint    = MakeButton(x + offx * 0, y, Icon_Point);
+    butLine     = MakeButton(x + offx * 1, y, Icon_Line);
+    butRect     = MakeButton(x + offx * 2, y, Icon_Rect);
+    butEllipse  = MakeButton(x + offx * 3, y, Icon_Ellipse);
+    butSpray    = MakeButton(x + offx * 4, y, Icon_Spray);
+    butFlood    = MakeButton(x + offx * 5, y, Icon_Fill);
+    butPipette  = MakeButton(x + offx * 6, y, Icon_Pipette);
+    butBrush    = MakeButton(x + offx * 7, y, Icon_Brush);
+
+    x += 2;
+    y = 55;
+
+    char labtmp[128];
+    sprintf(labtmp, "%s: 1", GETL2S("TilePicker", "Pointsize"));
+    labPointSize = new SHR::Lab(labtmp);
+    labPointSize->adjustSize();
+    myWin.add(labPointSize, x, y);
+
+    sliPointSize = new SHR::Slider(1, 20);
+    sliPointSize->setOrientation(SHR::Slider::HORIZONTAL);
+    sliPointSize->setStyle(SHR::Slider::POINTER);
+    sliPointSize->setDimension(gcn::Rectangle(0, 0, 270, 14));
+    sliPointSize->addActionListener(this);
+    myWin.add(sliPointSize, x, y + 20);
+
+    sprintf(labtmp, "%s: 1", GETL2S("TilePicker", "LineThickness"));
+    labLineThickness = new SHR::Lab(labtmp);
+    labLineThickness->adjustSize();
+    myWin.add(labLineThickness, x, y);
+
+    sliLineThickness = new SHR::Slider(1, 20);
+    sliLineThickness->setOrientation(SHR::Slider::HORIZONTAL);
+    sliLineThickness->setStyle(SHR::Slider::POINTER);
+    sliLineThickness->setDimension(gcn::Rectangle(0, 0, 270, 14));
+    sliLineThickness->addActionListener(this);
+    myWin.add(sliLineThickness, x, y + 20);
+
+    cbRectFilled = new SHR::CBox(GV->hGfxInterface, GETL2S("TilePicker", "Filled"));
+    cbRectFilled->setSelected(1);
+    cbRectFilled->adjustSize();
+    myWin.add(cbRectFilled, x, y);
+
+    cbEllipseFilled = new SHR::CBox(GV->hGfxInterface, GETL2S("TilePicker", "Filled"));
+    cbEllipseFilled->setSelected(1);
+    cbEllipseFilled->adjustSize();
+    myWin.add(cbEllipseFilled, x, y);
+
+    sprintf(labtmp, "%s: 2", GETL2S("TilePicker", "SpraySize"));
+    labSpraySize = new SHR::Lab(labtmp);
+    labSpraySize->adjustSize();
+    myWin.add(labSpraySize, x, y);
+
+    sliSpraySize = new SHR::Slider(2, 20);
+    sliSpraySize->setOrientation(SHR::Slider::HORIZONTAL);
+    sliSpraySize->setStyle(SHR::Slider::POINTER);
+    sliSpraySize->addActionListener(this);
+    sliSpraySize->setDimension(gcn::Rectangle(0, 0, 125, 14));
+    myWin.add(sliSpraySize, x, y + 20);
+
+    sprintf(labtmp, "%s: 50%%", GETL2S("TilePicker", "SprayDensity"));
+    labSprayDensity = new SHR::Lab(labtmp);
+    labSprayDensity->adjustSize();
+    myWin.add(labSprayDensity, x + 135, y);
+
+    sliSprayDensity = new SHR::Slider(10, 100);
+    sliSprayDensity->setOrientation(SHR::Slider::HORIZONTAL);
+    sliSprayDensity->setStyle(SHR::Slider::POINTER);
+    sliSprayDensity->addActionListener(this);
+    sliSprayDensity->setValue(50);
+    sliSprayDensity->setDimension(gcn::Rectangle(0, 0, 125, 14));
+    myWin.add(sliSprayDensity, x + 135, y + 20);
+
+    butReloadBrush = MakeButton(x, 10, Icon_Reload);
+    labReloadBrush = new SHR::Lab(GETL2S("TilePicker", "ReloadBrushes"));
+    labReloadBrush->adjustSize();
+    myWin.add(labReloadBrush, x + 35, 10);
+
+    cbShowTileID = new SHR::CBox(GV->hGfxInterface, GETL2S("TilePicker", "ShowTileID"));
+    cbShowTileID->adjustSize();
+    cbShowTileID->addActionListener(this);
+    myWin.add(cbShowTileID, x, 10);
+
+    cbShowProperties = new SHR::CBox(GV->hGfxInterface, GETL2S("TilePicker", "ShowTileProp"));
+    cbShowProperties->adjustSize();
+    cbShowProperties->addActionListener(this);
+    myWin.add(cbShowProperties, x, 10);
+
+    sliPicker = new SHR::Slider(0);
+    sliPicker->setOrientation(SHR::Slider::VERTICAL);
+    sliPicker->setDimension(gcn::Rectangle(0, 0, 15, 100));
+    sliPicker->setMarkerLength(40);
+    myWin.add(sliPicker, TILE_PICKER_WIDTH - 20, 100);
 }
+
+SHR::But *winTilePicker::MakeButton(int x, int y, Gfx32Icons icon) {
+    SHR::But *but = new SHR::But(GV->hGfxInterface, GV->sprIcons[icon]);
+    but->setDimension(gcn::Rectangle(0, 0, 32, 32));
+    but->addActionListener(this);
+    myWin.add(but, x, y);
+    return but;
 }
-winTilePicker::winTilePicker() : cWindow(GETL2S("TilePicker", "WinCaption")) {}
-bool winTilePicker::Eligible() const {
-    auto& e = *GV->editState;
-    return e.hParser && (e.iActiveTool == EWW_TOOL_PENCIL || e.iActiveTool == EWW_TOOL_FILL || e.iActiveTool == EWW_TOOL_BRUSH);
-}
+
+#ifndef WAPMAP_ENABLE_IMGUI
 void winTilePicker::Open() {
-    if (!Eligible()) return;
-    if (!open || document != GV->editState->hParser) positionOnOpen = true;
-    open = true; document = GV->editState->hParser;
-    stopRequested = pickRequested = false; pendingAction = nullptr;
-    previousHeight = GV->editState->vPort->GetHeight();
-    GV->editState->winTilePicker->setVisible(false);
-}
-void winTilePicker::Close() {
-    open = stopRequested = pickRequested = false; pendingAction = nullptr;
-    document = nullptr; pendingPlane = nullptr; pendingSet = nullptr; pendingBrush = nullptr;
-    drafts.clear(); cWindow::Close();
-}
-void winTilePicker::Think() {
-    if (!Eligible()) { Close(); return; }
-    if (!open) Open();
-    auto& e = *GV->editState;
-    if (document != e.hParser) { Close(); return; }
-    if (!e._isOnTop()) return;
-    if (stopRequested) { e.SetTool(EWW_TOOL_NONE); Close(); return; }
-    if (pendingAction) {
-        auto* action = pendingAction; pendingAction = nullptr;
-        drafts.clear();
-        e.mainListener->action(gcn::ActionEvent(action, ""));
-        e.winTilePicker->setVisible(false);
-    }
-    if (!Eligible()) { Close(); return; }
-    auto* set = e.hTileset ? e.hTileset->GetSet(e.GetActivePlane()->GetImageSet(0)) : nullptr;
-    if (e.iActiveTool == EWW_TOOL_BRUSH && (!set || e.iTilePicked < EWW_TILE_NONE || e.iTilePicked >= set->GetBrushesCount())) {
-        e.iTilePicked = EWW_TILE_NONE; e.RebuildTilePicker(); drafts.clear();
-    } else if (e.iActiveTool != EWW_TOOL_BRUSH && e.iTilePicked >= 0 && (!set || e.iTilePicked >= set->GetTilesCount())) {
-        e.iTilePicked = EWW_TILE_NONE; e.RebuildTilePicker();
-    }
-    if (pickRequested) {
-        pickRequested = false;
-        if (set && set == pendingSet && e.GetActivePlane() == pendingPlane && brushPick == (e.iActiveTool == EWW_TOOL_BRUSH)) {
-            int picked = EWW_TILE_NONE;
-            if (brushPick) {
-                for (int i = 0; i < set->GetBrushesCount(); ++i) if (set->GetBrushByIterator(i) == pendingBrush) picked = i;
-            } else if (pendingTile < 0) picked = pendingTile;
-            else for (int i = 0; i < set->GetTilesCount(); ++i) if (set->GetTileByIterator(i)->GetID() == pendingTile) { picked = i; break; }
-            if (picked != EWW_TILE_NONE) {
-                const int old = e.iTilePicked; e.iTilePicked = picked;
-                if (brushPick) e.HandleBrushSwitch(old, picked);
-                else e.RebuildTilePicker();
-                e.vTileGhosting.clear(); e.vPort->MarkToRedraw(); drafts.clear();
-            }
-        }
-    }
-    if (previousHeight != e.vPort->GetHeight()) {
-        previousHeight = e.vPort->GetHeight(); e.RebuildTilePicker();
-        if (e.iActiveTool == EWW_TOOL_BRUSH && set && e.iTilePicked >= 0 && e.iTilePicked < set->GetBrushesCount()) e.HandleBrushSwitch(e.iTilePicked, e.iTilePicked);
-    }
-}
-void winTilePicker::DrawImGui() {
-    if (!Eligible()) { Close(); return; }
-    if (!open) Open();
-    auto& e = *GV->editState;
-    if (document != e.hParser || !e._isOnTop()) return;
-    const auto cp = LegacyText::CodePage(GV->Lang->GetCode());
-    const auto title = LegacyText::ToUtf8(GETL2S("TilePicker", "WinCaption"), cp) + "###WapMapTilePicker";
-    if (positionOnOpen) {
-        const auto* viewport = ImGui::GetMainViewport();
-        ImGui::SetNextWindowPos({viewport->Pos.x + e.vPort->GetX(), viewport->Pos.y + e.vPort->GetY()}, ImGuiCond_FirstUseEver);
-        positionOnOpen = false;
-    }
-    const float height = static_cast<float>(e.winTilePicker->getHeight());
-    ImGui::SetNextWindowSize({250, height}, ImGuiCond_Always);
-    bool visible = true;
-    if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse)) {
-        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, GETL2S("TilePicker", "WinCaption"));
-        const auto area = e.winTilePicker->getChildrenArea();
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {4, 1});
-        for (auto* widget : e.winTilePicker->getChildren()) {
-            if (!widget->isLocallyVisible() || widget == e.vptpi || widget == e.slitpiPicker) continue;
-            ImGui::PushID(widget);
-            ImGui::SetCursorPos({static_cast<float>(area.x + widget->getX()), static_cast<float>(area.y + widget->getY())});
-            if (widget == e.cbtpiShowTileID) ImGui::SetCursorPos({8, height - 54});
-            if (widget == e.cbtpiShowProperties) ImGui::SetCursorPos({8, height - 28});
-            if (widget == e.buttpiReloadBrush) ImGui::SetCursorPos({5, height - 40});
-            if (widget == e.labtpiReloadBrush) ImGui::SetCursorPos({40, height - 34});
-            ImGui::BeginDisabled(!widget->isLocallyEnabled() || pendingAction != nullptr);
-            if (auto* label = dynamic_cast<SHR::Lab*>(widget)) WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), *hge, *GV->fntMyriad16, ImGui::GetCursorScreenPos(), label->getCaption().c_str());
-            else if (auto* button = dynamic_cast<SHR::But*>(widget)) {
-                if (WapMapImGui::BitmapButton(*hge, *GV->fntMyriad16, *GV->hGfxInterface, button->getCaption().c_str(), {static_cast<float>(button->getWidth()), static_cast<float>(button->getHeight())})) pendingAction = button;
-                const auto p = ImGui::GetItemRectMin();
-                if (const auto* icon = button->getIcon()) WapMapImGui::Sprite(ImGui::GetWindowDrawList(), *hge, icon, {p.x + (button->getWidth() - icon->GetWidth()) / 2, p.y + (button->getHeight() - icon->GetHeight()) / 2});
-                if (button->isHighlighted()) ImGui::GetWindowDrawList()->AddRect(p, ImGui::GetItemRectMax(), IM_COL32(23, 150, 255, 255));
-            } else if (auto* box = dynamic_cast<SHR::CBox*>(widget)) {
-                bool value = box->isSelected();
-                if (WapMapImGui::BitmapCheckbox(*hge, *GV->fntMyriad16, *GV->hGfxInterface, box->getCaption().c_str(), value)) box->setSelected(value);
-            } else if (auto* slider = dynamic_cast<SHR::Slider*>(widget)) {
-                int value = static_cast<int>(std::lround(slider->getValue())); ImGui::SetNextItemWidth(static_cast<float>(slider->getWidth()));
-                if (ImGui::SliderInt("##value", &value, static_cast<int>(slider->getScaleStart()), static_cast<int>(slider->getScaleEnd()))) { slider->setValue(value); pendingAction = slider; }
-            } else if (auto* field = dynamic_cast<SHR::TextField*>(widget)) {
-                auto [entry, added] = drafts.try_emplace(widget); auto& draft = entry->second;
-                if (added || draft.legacy != field->getText()) { const auto text = LegacyText::ToUtf8(field->getText(), cp); std::snprintf(draft.text.data(), draft.text.size(), "%s", text.c_str()); draft.legacy = field->getText(); }
-                ImGui::SetNextItemWidth(static_cast<float>(field->getWidth()));
-                const bool changed = ImGui::InputText("##text", draft.text.data(), draft.text.size(), field->IsNumericalOnly() ? ImGuiInputTextFlags_CharsDecimal : ImGuiInputTextFlags_None);
-                const auto encoded = LegacyText::FromUtf8(draft.text.data(), cp, 128);
-                const bool valid = encoded && (!field->IsNumericalOnly() || CoordinateNavigation::Parse(*encoded).has_value());
-                if (!valid) ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(220, 75, 75, 255));
-                if (changed && valid) { field->setText(*encoded); draft.legacy = *encoded; }
-            } else if (auto* dropdown = dynamic_cast<SHR::DropDown*>(widget)) {
-                auto* model = dropdown->getListModel(); const int selected = dropdown->getSelected();
-                const auto text = model && selected >= 0 && selected < model->getNumberOfElements() ? LegacyText::ToUtf8(model->getElementAt(selected), cp) : std::string{};
-                ImGui::SetNextItemWidth(static_cast<float>(dropdown->getWidth()));
-                if (ImGui::BeginCombo("##choice", text.c_str())) {
-                    for (int i = 0; model && i < model->getNumberOfElements(); ++i) { ImGui::PushID(i); const auto label = LegacyText::ToUtf8(model->getElementAt(i), cp); if (ImGui::Selectable(label.c_str(), i == selected)) dropdown->setSelected(i); ImGui::PopID(); }
-                    ImGui::EndCombo();
-                }
-            }
-            ImGui::EndDisabled(); ImGui::PopID();
-        }
-        ImGui::PopStyleVar();
-        const bool brushes = e.iActiveTool == EWW_TOOL_BRUSH;
-        auto* set = e.hTileset ? e.hTileset->GetSet(e.GetActivePlane()->GetImageSet(0)) : nullptr;
-        ImGui::SetCursorPos({5, static_cast<float>(e.iTilePickerOffUp + 16)});
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {4, 4}); ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0, 0});
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, WapMapImGui::Grey(0x13));
-        if (ImGui::BeginChild("tiles", {240, static_cast<float>(std::max(40, e.slitpiPicker->getHeight()))}, ImGuiChildFlags_NavFlattened)) {
-            const int count = set ? (brushes ? set->GetBrushesCount() : set->GetTilesCount() + 3) : 0;
-            const int columns = brushes ? 1 : 4;
-            const float rowHeight = brushes ? 60.f : e.cbtpiShowTileID->isSelected() ? 74.f : 56.f;
-            const auto start = ImGui::GetCursorPos(); ImGuiListClipper clipper; clipper.Begin((count + columns - 1) / columns, rowHeight);
-            while (clipper.Step()) for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row) {
-                for (int column = 0; column < columns; ++column) {
-                    const int item = row * columns + column; if (item >= count) break;
-                    ImGui::PushID(item); ImGui::SetCursorPos({start.x + column * 54.f, start.y + row * rowHeight});
-                    const auto p = ImGui::GetCursorScreenPos();
-                    const int index = brushes ? item : item - 3;
-                    auto* brush = brushes ? set->GetBrushByIterator(index) : nullptr;
-                    auto* tile = !brushes && index >= 0 ? set->GetTileByIterator(index) : nullptr;
-                    const bool selected = e.iTilePicked == (brushes || index >= 0 ? index : index - 1);
-                    if (ImGui::InvisibleButton("##asset", {brushes ? ImGui::GetContentRegionAvail().x : 52.f, rowHeight - 4}, ImGuiButtonFlags_EnableNav)) {
-                        pendingSet = set; pendingPlane = e.GetActivePlane(); pickRequested = true; brushPick = brushes;
-                        if (brushes) pendingBrush = brush; else pendingTile = tile ? tile->GetID() : index - 1;
-                    }
-                    const bool hovered = ImGui::IsItemHovered() || WapMapImGui::IsKeyboardFocused();
-                    hgeSprite* sprite = tile ? tile->GetImage() : nullptr;
-                    if (brush) { auto* icon = set->GetTile(brush->GetIcon()); sprite = icon ? icon->GetImage() : GV->gcnParts.sprIconError; }
-                    AssetBrowserUi::Preview(*hge, sprite, {p.x + 2, p.y + 2}, 48, true, false, selected, hovered);
-                    if (!brushes && index < 0) {
-                        if (index == -1 && e.hDataCtrl->GetPalette()) {
-                            const DWORD color = e.hDataCtrl->GetPalette()->GetColor(std::clamp(e.GetActivePlane()->GetFillColor(), 0, 255));
-                            ImGui::GetWindowDrawList()->AddRectFilled({p.x + 3, p.y + 3}, {p.x + 49, p.y + 49}, IM_COL32(GETR(color), GETG(color), GETB(color), 255));
-                        } else WapMapImGui::Sprite(ImGui::GetWindowDrawList(), *hge, GV->sprIcons[index == -3 ? Icon_Pipette : Icon_Erase], {p.x + 10, p.y + 10});
-                    }
-                    if (tile && e.cbtpiShowProperties->isSelected() && tile->GetID() >= 0 && tile->GetID() < document->GetTileAttribsCount()) Attributes(document->GetTileAttribs(tile->GetID()), {p.x + 2, p.y + 2}, 48);
-                    if (tile && e.cbtpiShowTileID->isSelected()) { const auto id = std::to_string(tile->GetID()); WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), *hge, *GV->fntMyriad16, {p.x + 2, p.y + 53}, id.c_str()); }
-                    if (brush) { WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), *hge, *GV->fntMyriad16, {p.x + 58, p.y + 15}, brush->GetName()); if (hovered) { const auto text = LegacyText::ToUtf8(brush->GetName(), cp); ImGui::SetTooltip("%s", text.c_str()); } }
-                    ImGui::PopID();
-                }
-                ImGui::SetCursorPos({start.x, start.y + (row + 1) * rowHeight}); ImGui::Dummy({1, 0});
-            }
-        }
-        ImGui::EndChild(); ImGui::PopStyleColor(); ImGui::PopStyleVar(2);
-        if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape)) stopRequested = true;
-    }
-    ImGui::End(); if (!visible) stopRequested = true;
+    myWin.setPosition(GV->editState->vPort->GetX(), GV->editState->vPort->GetY());
+    myWin.setHeight(GV->editState->vPort->GetHeight());
+    myWin.setVisible(1);
+    myWin.getParent()->moveToTop(&myWin);
 }
 #endif
+
+void winTilePicker::OnDocumentChange() {
+    sliPicker->setValue(0);
+    RefreshSlider();
+}
+
+void winTilePicker::action(const ActionEvent &actionEvent) {
+    auto *es = GV->editState;
+    if (actionEvent.getSource() == butPoint) {
+        es->iTileDrawMode = EWW_DRAW_POINT;
+        if (es->iActiveTool != EWW_TOOL_PENCIL)
+            es->SetTool(EWW_TOOL_PENCIL);
+        Rebuild();
+    } else if (actionEvent.getSource() == butLine) {
+        if (es->iActiveTool != EWW_TOOL_PENCIL)
+            es->SetTool(EWW_TOOL_PENCIL);
+        es->iTileDrawMode = EWW_DRAW_LINE;
+        Rebuild();
+    } else if (actionEvent.getSource() == butRect) {
+        if (es->iActiveTool != EWW_TOOL_PENCIL)
+            es->SetTool(EWW_TOOL_PENCIL);
+        es->iTileDrawMode = EWW_DRAW_RECT;
+        Rebuild();
+    } else if (actionEvent.getSource() == butEllipse) {
+        if (es->iActiveTool != EWW_TOOL_PENCIL)
+            es->SetTool(EWW_TOOL_PENCIL);
+        es->iTileDrawMode = EWW_DRAW_ELLIPSE;
+        Rebuild();
+    } else if (actionEvent.getSource() == butSpray) {
+        if (es->iActiveTool != EWW_TOOL_PENCIL)
+            es->SetTool(EWW_TOOL_PENCIL);
+        es->iTileDrawMode = EWW_DRAW_SPRAY;
+        Rebuild();
+    } else if (actionEvent.getSource() == butFlood) {
+        if (es->iActiveTool != EWW_TOOL_FILL)
+            es->SetTool(EWW_TOOL_FILL);
+    } else if (actionEvent.getSource() == butPipette) {
+        if (es->iActiveTool != EWW_TOOL_PIPETTE)
+            es->SetTool(EWW_TOOL_PIPETTE);
+    } else if (actionEvent.getSource() == butBrush) {
+        if (es->iActiveTool != EWW_TOOL_BRUSH)
+            es->SetTool(EWW_TOOL_BRUSH);
+    } else if (actionEvent.getSource() == sliPointSize) {
+        char tmp[128];
+        sprintf(tmp, "%s: %d", GETL2S("TilePicker", "PointSize"), int(sliPointSize->getValue()));
+        labPointSize->setCaption(tmp);
+        labPointSize->adjustSize();
+    } else if (actionEvent.getSource() == sliLineThickness) {
+        char tmp[128];
+        sprintf(tmp, "%s: %d", GETL2S("TilePicker", "LineThickness"), int(sliLineThickness->getValue()));
+        labLineThickness->setCaption(tmp);
+        labLineThickness->adjustSize();
+    } else if (actionEvent.getSource() == sliSpraySize) {
+        char tmp[128];
+        sprintf(tmp, "%s: %d", GETL2S("TilePicker", "SpraySize"), int(sliSpraySize->getValue()));
+        labSpraySize->setCaption(tmp);
+        labSpraySize->adjustSize();
+    } else if (actionEvent.getSource() == sliSprayDensity) {
+        char tmp[128];
+        sprintf(tmp, "%s: %d%%", GETL2S("TilePicker", "SprayDensity"), int(sliSprayDensity->getValue()));
+        labSprayDensity->setCaption(tmp);
+        labSprayDensity->adjustSize();
+    } else if (actionEvent.getSource() == butReloadBrush) {
+        HandleBrushSwitch(es->MDI->GetActiveDoc()->iBrushPicked, EWW_TILE_NONE);
+        es->MDI->GetActiveDoc()->iBrushPicked = EWW_TILE_NONE;
+        es->hTileset->ReloadBrushes();
+        Rebuild();
+        es->gui->focusNone();
+    }
+}
+
+#ifndef WAPMAP_ENABLE_IMGUI
+void winTilePicker::Think() {
+    if (!myWin.isVisible())
+        return;
+    auto *vport = GV->editState->vPort;
+    if (myWin.getHeight() != vport->GetHeight())
+        Rebuild();
+    if (myWin.getY() != vport->GetY())
+        myWin.setY(vport->GetY());
+    if (GV->editState->MDI->GetActiveDoc() == NULL)
+        myWin.setVisible(false);
+}
+#endif
+
+void winTilePicker::Draw(int piCode) {
+    auto *es = GV->editState;
+    auto *ad = es->MDI->GetActiveDoc();
+    float mx, my;
+    hge->Input_GetMousePos(&mx, &my);
+    bool hasMouse = es->conMain->getWidgetAt(mx, my) == &myWin;
+    int dx, dy;
+    myWin.getAbsolutePosition(dx, dy);
+    int dx2 = dx + myWin.getWidth() - 1,
+        dy2 = dy + myWin.getHeight() - 1;
+
+    // vertical inventory separator
+    hge->Gfx_RenderLine(dx + iInventorySeparator - 1, dy + 25, dx + iInventorySeparator - 1, dy2, GV->colLineDark);
+    hge->Gfx_RenderLine(dx + iInventorySeparator, dy + 25, dx + iInventorySeparator, dy2, GV->colLineBright);
+
+    // horizontal tools/tiles
+    hge->Gfx_RenderLine(dx + iInventorySeparator, dy + iTilePickerOffUp + 13, dx2, dy + iTilePickerOffUp + 13, GV->colLineDark);
+    hge->Gfx_RenderLine(dx + iInventorySeparator, dy + iTilePickerOffUp + 14, dx2, dy + iTilePickerOffUp + 14, GV->colLineBright);
+
+    // horizontal tiles settings separator
+    hge->Gfx_RenderLine(dx + iInventorySeparator, dy2 - iTilePickerOffDown + 20, dx2, dy2 - iTilePickerOffDown + 20, GV->colLineDark);
+    hge->Gfx_RenderLine(dx + iInventorySeparator, dy2 - iTilePickerOffDown + 21, dx2, dy2 - iTilePickerOffDown + 21, GV->colLineBright);
+
+    for (int i = 0; i < TILE_INVENTORY_SLOTS; i++) {
+        int tilePv = 48,
+            offY = tilePv + 3;
+        int drx = dx + 3,
+            dry = dy + 25 + i*offY;
+        DWORD colBorder = GV->colLineBright;
+        if (i == ad->iTileSlot && 
+                (es->iActiveTool == EWW_TOOL_PENCIL || es->iActiveTool == EWW_TOOL_FILL || es->iActiveTool == EWW_TOOL_PIPETTE)) {
+            colBorder = TILE_PICK_COLOR;
+        } else if (hasMouse && mx >= drx && my >= dry && mx <= drx + tilePv && my <= dry + tilePv) {
+            colBorder = TILE_HIGHLIGHT_COLOR;
+            if (hge->Input_KeyDown(HGEK_LBUTTON)) {
+                ad->iTileSlot = i;
+                if (es->iActiveTool == EWW_TOOL_BRUSH)
+                    es->SetTool(EWW_TOOL_PENCIL);
+            }
+                
+        }
+        RenderSingleTile(ad->iTilePicked[i], drx, dry, tilePv, colBorder, 0);
+
+        GV->fntMyriad16->SetColor(0xFF000000);
+        GV->fntMyriad16->printf(drx + 7, dry + 3, HGETEXT_CENTER, "%d", 0, i+1);
+        GV->fntMyriad16->SetColor(0xFFFFFFFF);
+        GV->fntMyriad16->printf(drx + 6, dry + 2, HGETEXT_CENTER, "%d", 0, i+1);
+    }
+
+    cTileImageSet *set = es->hTileset->GetSet(es->GetActivePlane()->GetImageSet(0));
+    if (!set)
+        return;
+
+    int itpx = dx + 2 + iInventorySeparator,
+        itpy = dy + iTilePickerOffUp + 16;
+    int clipx = myWin.getWidth() - 20;
+    hge->Gfx_SetClipping(itpx, itpy, clipx, sliPicker->getHeight());
+
+    if (sliPicker->isEnabled() && mx > itpx && mx < dx + clipx && my > itpy && my < itpy + sliPicker->getHeight()) {
+        sliPicker->setValue(sliPicker->getValue() - 100 * hge->Input_GetMouseWheel());
+    }
+
+    if (es->iActiveTool == EWW_TOOL_BRUSH && set->GetBrushesCount() == 0) {
+        GV->fntMyriad16->SetColor(0xFFe1e1e1);
+        GV->fntMyriad16->printf(itpx + (myWin.getWidth() - iInventorySeparator - 20) / 2, itpy + sliPicker->getHeight() / 2,
+                HGETEXT_CENTER, GETL(Lang_NoBrushes), 0);
+        return;
+    }
+
+    int scroll = sliPicker->getValue();
+    if (es->iActiveTool == EWW_TOOL_BRUSH) {
+        int ioldsel = ad->iBrushPicked;
+        int loopst = scroll / (iTileDim + 3),
+            loopen = sliPicker->getHeight() / (iTileDim + 3) + 2;
+        for (int i = 0; i < set->GetBrushesCount() && i < (loopst + loopen); i++) {
+            int drx = itpx + 2 + 4,
+                dry = itpy + 4 + i * (iTileDim + 4) - scroll;
+            cBrush *brush = set->GetBrushByIterator(i);
+            DWORD colBorder = GV->colLineBright;
+            if (hasMouse && (mx > dx && my > dry - 1 && mx < dx + clipx && my < dry + iTileDim + 1)
+                    && my > itpy && my < itpy + sliPicker->getHeight()) {
+                colBorder = TILE_HIGHLIGHT_COLOR;
+                if (hge->Input_KeyDown(HGEK_LBUTTON))
+                    ad->iBrushPicked = i;
+            } else if (i == ad->iBrushPicked) {
+                colBorder = TILE_PICK_COLOR;
+            }
+            RenderSingleTile(brush->GetIcon(), drx, dry, iTileDim, colBorder, 0, 1);
+            GV->fntMyriad16->SetColor(colBorder == GV->colLineBright ? 0xFFe1e1e1 : colBorder);
+            GV->fntMyriad16->Render(drx + iTileDim + 8, dry + iTileDim/2 - 10, HGETEXT_LEFT, brush->GetName(), 0);
+        }
+        if (ioldsel != ad->iBrushPicked)
+            HandleBrushSwitch(ioldsel, ad->iBrushPicked);
+        
+        hge->Gfx_RenderLine(dx + iInventorySeparator, dy2 - 40, dx2, dy2 - 40, GV->colLineDark);
+        hge->Gfx_RenderLine(dx + iInventorySeparator, dy2 - 39, dx2, dy2 - 39, GV->colLineBright);
+    } 
+    else {
+        int tilesCount = set->GetTilesCount();
+        int loopst = scroll / (iTileDim + 4)  * 4,
+            loopen = sliPicker->getHeight() / (iTileDim + 4) * 4 + 8;
+        if (loopst < 0) loopst = 0;
+        for (int i = -2 + loopst; i < tilesCount && i < (-1 + loopst + loopen); i++) {
+            int idx = (i + 2) % 4,
+                idy = (i + 2) / 4;
+            int drx = itpx + 2 + idx * (iTileDim + 4),
+                dry = itpy + 2 + idy * (iTileDim + 4) - scroll;
+            int tileI = i;
+            if (i == -2)
+                tileI = EWW_TILE_ERASE;
+            else if (i == -1)
+                tileI = EWW_TILE_FILL;
+
+            DWORD colBorder = GV->colLineBright;
+            if (es->iActiveTool == EWW_TOOL_PIPETTE && es->iPipetteTileHL != EWW_TILE_NONE) {
+                if (es->iPipetteTileHL == EWW_TILE_ERASE && tileI == EWW_TILE_ERASE)
+                    colBorder = TILE_HIGHLIGHT_COLOR;
+                else if (es->iPipetteTileHL == EWW_TILE_FILL && tileI == EWW_TILE_FILL)
+                    colBorder = TILE_HIGHLIGHT_COLOR;
+                else if (es->iPipetteTileHL == tileI)
+                    colBorder = TILE_HIGHLIGHT_COLOR;
+            }
+            if (mx > drx && my > dry && mx < drx + iTileDim && my < dry + iTileDim && hasMouse && my > itpy &&
+                my < itpy + sliPicker->getHeight()) {
+                colBorder = TILE_HIGHLIGHT_COLOR;
+                if (hge->Input_KeyDown(HGEK_LBUTTON)) {
+                    ad->iTilePicked[ad->iTileSlot] = tileI; 
+                    if (tileI == EWW_TILE_FILL)
+                        es->wintpFillColor->setVisible(1);
+                }
+            } else if (tileI == ad->iTilePicked[ad->iTileSlot]) {
+                colBorder = TILE_PICK_COLOR;
+            }
+            RenderSingleTile(tileI, drx, dry, iTileDim, colBorder, 1);
+        }
+    }
+}
+
+void winTilePicker::RenderSingleTile(int i, int x, int y, int d, DWORD borderColor, bool drawInfo, bool byTileID) {
+    auto *es = GV->editState;
+    auto *ad = es->MDI->GetActiveDoc();
+    if (i == EWW_TILE_ERASE) {
+        int iconD = 32;
+        GV->sprIcons[Icon_Erase]->Render(x + d/2 - iconD/2, y + d/2 - iconD/2);
+    } else if (i == EWW_TILE_FILL) {
+        int qColor = es->hDataCtrl->GetPalette()->GetColor(es->GetActivePlane()->GetFillColor());
+        SHR::SetQuad(&q, qColor, x, y, x + d, y + d);
+        hge->Gfx_RenderQuad(&q); 
+    } else if (i == EWW_TILE_NONE) {
+        GV->gcnParts.sprIconError->RenderStretch(x, y, x + d, y + d);
+    } else if (i >= 0) {
+        cTileImageSet *set = es->hTileset->GetSet(es->GetActivePlane()->GetImageSet(0));
+        if (!set) return;
+        cTile *tile = byTileID ? set->GetTile(i) : set->GetTileByIterator(i);
+        if (!tile) {
+            hgeSprite *spr = GV->sprUnknownTile;
+            spr->SetFlip(0, 0);
+            spr->SetHotSpot(0, 0);
+            spr->SetColor(0xFFFFFFFF);
+            spr->RenderStretch(x, y, x + d, y + d);
+        } else {
+            hgeSprite *spr = tile ? tile->GetImage() : GV->sprUnknownTile;
+            spr->SetFlip(0, 0);
+            spr->SetHotSpot(0, 0);
+            spr->SetColor(0xFFFFFFFF);
+            int tileW = GV->editState->GetActivePlane()->GetTileWidth(),
+                tileH = GV->editState->GetActivePlane()->GetTileHeight(),
+                maxTileW =  GV->editState->hTileset->GetMaxTileWidth(),
+                maxTileH = GV->editState->hTileset->GetMaxTileHeight();
+            spr->RenderStretch(x, y, x + (d*maxTileW/tileW), y + (d*maxTileH/tileH));
+            if (tile && drawInfo) {
+                if (cbShowProperties->isSelected() && es->GetActivePlane()->GetFlag(WWD::PLANE_FLAGS::Flag_p_MainPlane)) {
+                    float scaleX = (float)d / tileW,
+                        scaleY = (float)d / tileH;
+                    es->DrawTileAttributes(tile->GetID(), x, y, scaleX, scaleY);
+                }
+                if (cbShowTileID->isSelected()) {
+                    GV->fntMyriad16->SetColor(0xFF000000);
+                    GV->fntMyriad16->printf(x + d/2 + 1, y + 1 + 0.75f*d, HGETEXT_CENTER, "%d", 0, tile->GetID());
+                    GV->fntMyriad16->SetColor(0xFFFFFFFF);
+                    GV->fntMyriad16->printf(x + d/2, y + 0.75f*d, HGETEXT_CENTER, "%d", 0, tile->GetID());
+                }
+            }
+        }
+    }
+    hge->Gfx_RenderLine(x - 1, y, x + d + 1, y, borderColor); //top
+    hge->Gfx_RenderLine(x, y + d + 1, x + d + 1, y + d + 1, borderColor); //bottom
+    hge->Gfx_RenderLine(x, y, x, y + d + 1, borderColor); //left
+    hge->Gfx_RenderLine(x + d + 1, y, x + d + 1, y + d + 1, borderColor); //right
+
+    hge->Gfx_RenderLine(x - 2, y - 1, x + d + 2, y - 1, GV->colLineDark);
+    hge->Gfx_RenderLine(x - 1, y + d + 2, x + d + 2, y + d + 2, GV->colLineDark);
+    hge->Gfx_RenderLine(x - 1, y - 1, x - 1, y + d + 2, GV->colLineDark);
+    hge->Gfx_RenderLine(x + d + 2, y - 1, x + d + 2, y + d + 2, GV->colLineDark);
+}
+
+void winTilePicker::Rebuild(bool forceSliderRefresh) {
+    auto *es = GV->editState;
+    int at = es->iActiveTool,
+        tp = es->MDI->GetActiveDoc()->iTilePicked[es->MDI->GetActiveDoc()->iTileSlot],
+        bp = es->MDI->GetActiveDoc()->iBrushPicked,
+        dm = es->iTileDrawMode;
+    bool isBrush = at == EWW_TOOL_BRUSH,
+        isFill = at == EWW_TOOL_FILL,
+        isPencil = at == EWW_TOOL_PENCIL,
+        isPipette = at == EWW_TOOL_PIPETTE;
+
+    myWin.setY(es->vPort->GetY());
+    myWin.setHeight(es->vPort->GetHeight());
+    butReloadBrush->setY(myWin.getHeight() - 50);
+    labReloadBrush->setY(myWin.getHeight() - 50 + 6);
+    cbShowTileID->setY(myWin.getHeight() - 60);
+    cbShowProperties->setY(myWin.getHeight() - 40);
+    
+    butPoint->setHighlight(!isFill && !isBrush && !isPipette && dm == EWW_DRAW_POINT);
+    butPipette->setHighlight(!isFill && !isBrush && isPipette);
+    butLine->setHighlight(!isFill && !isBrush && !isPipette && dm == EWW_DRAW_LINE);
+    butRect->setHighlight(!isFill && !isBrush && !isPipette && dm == EWW_DRAW_RECT);
+    butEllipse->setHighlight(!isFill && !isBrush && !isPipette && dm == EWW_DRAW_ELLIPSE);
+    butFlood->setHighlight(isFill && !isPipette);
+    butSpray->setHighlight(!isFill && !isBrush && !isPipette && dm == EWW_DRAW_SPRAY);
+    butBrush->setHighlight(isBrush);
+
+    butReloadBrush->setVisible(isBrush);
+    labReloadBrush->setVisible(isBrush);
+
+    labPointSize->setVisible(isPencil && dm == EWW_DRAW_POINT);
+    sliPointSize->setVisible(isPencil && dm == EWW_DRAW_POINT);
+    labLineThickness->setVisible(isPencil && dm == EWW_DRAW_LINE);
+    sliLineThickness->setVisible(isPencil && dm == EWW_DRAW_LINE);
+    cbRectFilled->setVisible(isPencil && dm == EWW_DRAW_RECT);
+    cbEllipseFilled->setVisible(isPencil && dm == EWW_DRAW_ELLIPSE);
+    labSpraySize->setVisible(isPencil && dm == EWW_DRAW_SPRAY);
+    labSprayDensity->setVisible(isPencil && dm == EWW_DRAW_SPRAY);
+    sliSpraySize->setVisible(isPencil && dm == EWW_DRAW_SPRAY);
+    sliSprayDensity->setVisible(isPencil && dm == EWW_DRAW_SPRAY);
+
+    iTilePickerOffUp = 65;
+    iTilePickerOffDown = 60;
+    if (at == EWW_TOOL_BRUSH) {
+        auto *set = es->hTileset->GetSet(es->GetActivePlane()->GetImageSet(0));
+        if (set && bp < set->GetBrushesCount() && bp >= 0) {
+            cBrush *br = set->GetBrushByIterator(bp);
+            if (br && br->HasSettings())
+                iTilePickerOffDown += 10 + br->GetSettingsHeight();
+        }
+    } else {
+        if (at == EWW_TOOL_PENCIL)
+            iTilePickerOffUp += 45;
+        iTilePickerOffDown += 10;
+    }
+
+    cbShowTileID->setVisible(!isBrush);
+    cbShowProperties->setVisible(!isBrush);
+    sliPicker->setY(iTilePickerOffUp);
+    sliPicker->setHeight(myWin.getHeight() - iTilePickerOffUp - iTilePickerOffDown);
+    RefreshSlider(forceSliderRefresh);
+}
+
+void winTilePicker::RefreshSlider(bool forceSliderRefresh) {
+    auto *es = GV->editState;
+    cTileImageSet *set = es->hTileset->GetSet(es->GetActivePlane()->GetImageSet(0));
+    int scale = 0;
+    if (!set)
+        scale = 0;
+    else if (es->iActiveTool == EWW_TOOL_BRUSH)
+        scale = set->GetBrushesCount() * (iTileDim + 4) - sliPicker->getHeight();
+    else
+        scale = int((set->GetTilesCount() + 2) / 4 + 1) * (iTileDim + 4) - sliPicker->getHeight() + 10;
+
+    sliPicker->setEnabled(scale > 0);
+    if (scale > 0)
+        sliPicker->setScaleEnd(scale);
+    else
+        sliPicker->setValue(0);
+
+    if (!myWin.isVisible() || forceSliderRefresh) {
+        sliPicker->setValue(0);
+    }
+}
+
+void winTilePicker::HandleBrushSwitch(int itOld, int itNew) {
+    int off = 0;
+    auto *plane = GV->editState->hParser->GetPlane(GV->editState->MDI->GetActiveDoc()->iSelectedPlane);
+    if (!plane) return;
+    cTileImageSet *set = GV->editState->hTileset->GetSet(plane->GetImageSet(0));
+    if (!set) return;
+    if (itOld >= 0 && itOld < set->GetBrushesCount()) {
+        auto *br = set->GetBrushByIterator(itOld);
+        if (br && br->HasSettings()) {
+            off = br->GetSettingsHeight() + 10;
+            br->RemoveSettingsFromContainer(&myWin);
+            if (sliPicker->isEnabled())
+                sliPicker->setValue(sliPicker->getValue() + off);
+            Rebuild();
+        }
+    }
+    if (itNew >= 0 && itOld < set->GetBrushesCount()) {
+        auto *br = set->GetBrushByIterator(itNew);
+        if (br && br->HasSettings()) {
+            off = br->GetSettingsHeight() + 10;
+            br->AddSettingsToContainer(&myWin, 5 + iInventorySeparator, myWin.getHeight() - 60 - br->GetSettingsHeight());
+            if (sliPicker->isEnabled())
+                sliPicker->setValue(sliPicker->getValue() - off);
+            Rebuild();
+        }
+    }
+}
+
+void winTilePicker::CloseBrush() {
+    auto *es = GV->editState;
+    if (!es->MDI->GetActiveDoc())
+        return;
+    int brushPicked = es->MDI->GetActiveDoc()->iBrushPicked;
+    if (brushPicked >= 0) {
+        auto set = es->hTileset->GetSet(es->GetActivePlane()->GetImageSet(0));
+        if (!set || set->GetBrushesCount() == 0 || brushPicked >= set->GetBrushesCount()) {
+            es->MDI->GetActiveDoc()->iBrushPicked = EWW_TILE_NONE;
+            return;
+        }
+        auto *br = set->GetBrushByIterator(brushPicked);
+        if (br && br->HasSettings())
+            br->RemoveSettingsFromContainer(&myWin);
+        es->MDI->GetActiveDoc()->iBrushPicked = EWW_TILE_NONE;
+    }
+}

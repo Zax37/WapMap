@@ -279,6 +279,12 @@
     <ClCompile Include="windows\about.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="windows\hotkeys.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="windows\tilePickerImGui.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="windows\imgsetBrowser.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -938,9 +944,6 @@
     <ClInclude Include="states\loadmap.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="states\mapshot.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="states\objedit.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1205,9 +1208,6 @@
     <ClInclude Include="windows\mapShotOptions.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="windows\tilePicker.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="hgecompat\src\imguiPointerCapture.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1253,6 +1253,13 @@
     <ClInclude Include="objEdit\editLavaHand.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="windows\hotkeys.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="windows\tilePicker.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="res.rc">

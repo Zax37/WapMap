@@ -4,11 +4,14 @@
 
 WapMap is a WAP32 file editor, originally developed by kijanek6 in 2010–2013. It is primarily known as a Claw level editor and also supports Gruntz and Get Medieval maps to some extent.
 
+After something close to another decade, I've managed to deliver only a couple new releases, but now,
+with LLMs becoming more and more capable and cheap, I'm hoping to finally bring this project into the 21st century.
+
 The renderer and platform layer use SDL3 and OpenGL 3 through the in-tree HGE compatibility facade; building WapMap no longer requires the HGE library or the DirectX SDK. The ImGui-enabled build also provides migrated editor windows, application menus, toolbar, status strip, context menus and dockable/detachable map documents. The guichan UI remains available when ImGui is disabled. See HGE_MIGRATION_PLAN.md for the state of the migration.
 
 ## Building on Windows
 
-The default build target is x86. An optional x64 target is also available when all dependencies are built for x64. Install Visual Studio 2019 or newer with the C++ desktop workload and CMake 3.22 or newer.
+The default build target is x86. An optional x64 target is also available when all dependencies are built for x64. Install Visual Studio 2026 (v145 toolset) with the C++ desktop workload and CMake 3.22 or newer.
 
 ### Dependencies
 

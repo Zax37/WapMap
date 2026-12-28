@@ -5,6 +5,7 @@
 #include "../../langID.h"
 #include "../../cObjectUserData.h"
 #include "../../databanks/tiles.h"
+#include "../../windows/tilePicker.h"
 #include "../../version.h"
 
 extern HGE *hge;
@@ -323,6 +324,7 @@ bool State::EditingWW::SavePlaneProperties() {
         pd->hRB = NULL;
         hPlaneData.push_back(pd);
         MDI->GetActiveDoc()->hPlaneData.push_back(pd);
+        hAppMenu->SyncPlanes();
     } else {
         if (strcmp(tfpmName->getText().c_str(), pl->GetName()) != 0) {
             bChange = 1;
@@ -476,6 +478,7 @@ bool State::EditingWW::SavePlaneProperties() {
         for (int i = 0; i < hParser->GetPlanesCount(); i++) {
             if (!strcmp(hParser->GetPlane(i)->GetName(), strSelectedPl.c_str())) {
                 hmbTile->ddActivePlane->setSelected(i);
+                MDI->GetActiveDoc()->iSelectedPlane = i;
             }
 
             if (!strcmp(hParser->GetPlane(i)->GetName(), strNewPl.c_str())) {
@@ -502,6 +505,12 @@ void State::EditingWW::DeletePlaneProperties() {
         return;
     }
     int is = lbpmPlanes->getSelected();
+    bool bActiveDeleted = is == GetActivePlaneID();
+    if (bActiveDeleted) {
+        // brush settings have to be closed while the plane and its tile set are still available
+        hwinTilePicker->HandleBrushSwitch(MDI->GetActiveDoc()->iBrushPicked, EWW_TILE_NONE);
+        MDI->GetActiveDoc()->iBrushPicked = EWW_TILE_NONE;
+    }
     if (is <= hmbTile->ddActivePlane->getSelected()) {
         if (hmbTile->ddActivePlane->getSelected() > 0)
             hmbTile->ddActivePlane->setSelected(hmbTile->ddActivePlane->getSelected() - 1);
@@ -518,9 +527,13 @@ void State::EditingWW::DeletePlaneProperties() {
     hPlaneData.erase(hPlaneData.begin() + is);
     MDI->GetActiveDoc()->hPlaneData.erase(MDI->GetActiveDoc()->hPlaneData.begin() + is);
     hParser->DeletePlane(is);
+    MDI->GetActiveDoc()->iSelectedPlane = GetActivePlaneID();
+    if (bActiveDeleted && GetActivePlane())
+        SwitchPlane();
     MarkUnsaved();
     vPort->MarkToRedraw();
     SyncPlaneProperties();
+    hAppMenu->SyncPlanes();
 }
 
 void State::EditingWW::SetAnchorPlaneProperties(int anchor) {

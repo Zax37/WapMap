@@ -33,9 +33,8 @@ void winMeasureOptions::DrawImGui() {
     if (document != e.hParser || e.iActiveTool != EWW_TOOL_MEASURE) { Close(); return; }
     if (!e._isOnTop()) return;
     if (positionOnOpen) {
-        const auto* viewport = ImGui::GetMainViewport();
-        ImGui::SetNextWindowPos({viewport->Pos.x + e.vPort->GetX() + e.vPort->GetWidth() - 310.f,
-            viewport->Pos.y + e.vPort->GetY() + e.vPort->GetHeight() - 110.f}, ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowPos({e.MDI->GetActiveDoc()->fViewportX + e.vPort->GetWidth() - 310.f,
+            e.MDI->GetActiveDoc()->fViewportY + e.vPort->GetHeight() - 110.f}, ImGuiCond_FirstUseEver);
         positionOnOpen = false;
     }
     ImGui::SetNextWindowSize({300, 100}, ImGuiCond_Always);

@@ -227,7 +227,7 @@ void State::EditingWW::DrawNativeChrome() {
         for(auto* button:{butMicroTileCB,butMicroObjectCB}) if(DrawToolButton(button,statusY,interactive && !n.action)) queue(button);
         if(hParser) {
             int wx=-1,wy=-1,tx=-1,ty=-1; float mx,my; hge->Input_GetMousePos(&mx,&my);
-            if(interactive && hge->Input_IsMouseOver() && !ImGui::GetIO().WantCaptureMouse && conMain->getWidgetAt(mx,my)==vPort->GetWidget()) {
+            if(interactive && hge->Input_IsMouseOver() && conMain->getWidgetAt(mx,my)==vPort->GetWidget()) {
                 auto* plane=GetActivePlane();
                 wx=Scr2WrdX(plane,mx); wy=Scr2WrdY(plane,my);
                 if(plane->GetTileWidth()>0 && plane->GetPlaneWidth()>0) tx=(wx/plane->GetTileWidth())%plane->GetPlaneWidth();

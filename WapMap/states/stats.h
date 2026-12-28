@@ -36,6 +36,11 @@ namespace State {
     public:
         MapStats(WWD::Parser *hp);
 
+        bool PromptExit() override {
+            bKill = true;
+            return false;
+        };
+
         virtual bool Opaque() { return 0; };
 
         virtual void Init();

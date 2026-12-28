@@ -22,13 +22,13 @@ static const char* const usedLibsCreditLines[] {
         "hashlib++ 0.3.2 - Copyright (c) 2007-2011 Benjamin Grudelbach.",
         "Lua 5.1.4 - Copyright (c) 1994-2012 Lua.org, PUC-Rio.",
         "SDL 3.4.18 - Copyright (c) 1997-2026 Sam Lantinga.",
-        "zlib 1.2.5 - Copyright (c) 1995-2012 Jean-loup Gailly and Mark Adler.",
+        "zlib 1.3.1 - Copyright (c) 1995-2024 Jean-loup Gailly and Mark Adler.",
         "ziplib - Copyright (c) 2013 Petr Benes.",
         "JSON for Modern C++ - Copyright (c) 2013-2019 Niels Lohmann <http://nlohmann.me>."
 };
 
 winAbout::winAbout() : cWindow(GETL(Lang_About)) {
-    int h = GV->sprLogoBig->GetHeight() + 105 + 22 * 4;
+    int h = GV->sprLogoBig->GetHeight() + 105 + 22 * 5;
     for (auto line : usedLibsCreditLines) {
         h += GV->fntMyriad16->GetStringBlockHeight(usedLibsCreditsBlockWidth, line) + usedLibsCreditsBlockLineSpacing;
     }
@@ -87,12 +87,13 @@ void winAbout::DrawImGui() {
         y += 16.f;
         const std::string authors[] = {
             std::string(GETL2S("WinAuthors", "Func_1")) + " kijanek6 & Zax37.",
+            std::string(GETL2S("WinAuthors", "AdditionalProgramming")) + " TSXD.",
             std::string(GETL2S("WinAuthors", "Func_2")) + " Tomalla.",
             std::string(GETL2S("WinAuthors", "Func_3")) + "."
         };
-        for (int i = 0; i < 3; ++i) {
+        for (int i = 0; i < 4; ++i) {
             WapMapImGui::BitmapText(draw, *hge, *font, ImVec2(origin.x, y), authors[i].c_str());
-            y += i == 2 ? 32.f : 22.f;
+            y += i == 3 ? 32.f : 22.f;
         }
         separator();
         ImGui::SetCursorScreenPos(ImVec2(origin.x, y + 16.f));
@@ -133,6 +134,9 @@ void winAbout::Draw(int piCode) {
 
     GV->fntMyriad16->printf(dx, dy, HGETEXT_LEFT, "%s kijanek6 & Zax37.",
                             0, GETL2S("WinAuthors", "Func_1"));
+    dy += 22;
+    GV->fntMyriad16->printf(dx, dy, HGETEXT_LEFT, "%s TSXD.",
+                            0, GETL2S("WinAuthors", "AdditionalProgramming"));
     dy += 22;
     GV->fntMyriad16->printf(dx, dy, HGETEXT_LEFT, "%s Tomalla.",
                             0, GETL2S("WinAuthors", "Func_2"));

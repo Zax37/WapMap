@@ -1,6 +1,7 @@
 #include "imageSets.h"
 #include "tiles.h"
 #include "../../shared/commonFunc.h"
+#include "../../shared/cProgressInfo.h"
 #include "../cObjectUserData.h"
 #include "../states/editing_ww.h"
 #include "../../shared/HashLib/hashlibpp.h"

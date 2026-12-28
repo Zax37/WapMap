@@ -12,6 +12,7 @@
 #include "../states/dialog.h"
 #include "../version.h"
 #include "../windows/tileBrowser.h"
+#include "../windows/tilePicker.h"
 
 extern structProgressInfo _ghProgressInfo;
 extern HGE *hge;
@@ -60,27 +61,20 @@ void cBankTile::BatchProcessStart() {
 void cBankTile::BatchProcessEnd() {
     for (auto & m_vhSet : m_vAssets) {
         m_vhSet->Sort();
-        if (m_vhSet->isActionTileset) {
-            int tileAttribsCount = hDC->GetTileAttribsCount();
-            if (tileAttribsCount <= m_vhSet->m_iTileMaxID) {
-                std::vector<int> tilesWithoutAttribs = {};
-                for (auto b = m_vhSet->m_vTiles.rbegin(); b != m_vhSet->m_vTiles.rend(); b++) {
-                    if ((*b)->GetID() < tileAttribsCount) break;
-                    tilesWithoutAttribs.push_back((*b)->GetID());
-                }
-
-                hDC->FixTileProperties(tilesWithoutAttribs);
-            }
-        }
+        if (!m_vhSet->isActionTileset) 
+            continue;
+        int tileAttribsCount = hDC->GetTileAttribsCount();
+        if (tileAttribsCount <= m_vhSet->m_iTileMaxID)
+            hDC->FixTileProperties(m_vhSet->m_iTileMaxID);
     }
     if (bReloadBrushes) {
         if (GV->editState->hDataCtrl == hDC && GV->editState->iActiveTool == EWW_TOOL_BRUSH) {
-            GV->editState->HandleBrushSwitch(GV->editState->iTilePicked, EWW_TILE_NONE);
-            GV->editState->iTilePicked = EWW_TILE_NONE;
+            GV->editState->hwinTilePicker->HandleBrushSwitch(GV->editState->MDI->GetActiveDoc()->iBrushPicked, EWW_TILE_NONE);
+            GV->editState->MDI->GetActiveDoc()->iBrushPicked = EWW_TILE_NONE;
         }
         ReloadBrushes();
         if (GV->editState->hDataCtrl == hDC && GV->editState->iActiveTool == EWW_TOOL_BRUSH) {
-            GV->editState->RebuildTilePicker();
+            GV->editState->hwinTilePicker->Rebuild();
         }
     }
 
@@ -103,12 +97,22 @@ void cBankTile::BatchProcessEnd() {
     }
 
     GV->Console->Printf("~g~Found %d tiles in %d tile sets.", toloadc, sets);
+    if (!m_vAssets.empty()) {
+        m_iMaxTileWidth = m_vAssets[0]->tileWidth;
+        m_iMaxTileHeight = m_vAssets[0]->tileHeight;
+        for (auto & m_vhSet : m_vAssets) {
+            m_iMaxTileWidth = std::max(m_vhSet->tileWidth, m_iMaxTileWidth);
+            m_iMaxTileHeight = std::max(m_vhSet->tileHeight, m_iMaxTileHeight);
+        }
+    } else {
+        m_iMaxTileWidth = 64;
+        m_iMaxTileHeight = 64;
+    }
     int texidx = 0;
     if (vTexes.empty() && toloadc) {
         int txw, txh;
-        cTilesetTexture::CalculateDimension(toloadc, m_vAssets[0]->tileWidth, m_vAssets[0]->tileHeight, txw, txh);
-        auto ntex = new cTilesetTexture(txw / m_vAssets[0]->tileWidth, txh / m_vAssets[0]->tileHeight,
-                m_vAssets[0]->tileWidth, m_vAssets[0]->tileHeight);
+        cTilesetTexture::CalculateDimension(toloadc, m_iMaxTileWidth, m_iMaxTileHeight, txw, txh);
+        auto ntex = new cTilesetTexture(txw / m_iMaxTileWidth, txh / m_iMaxTileHeight, m_iMaxTileWidth, m_iMaxTileHeight);
         vTexes.push_back(ntex);
         GV->Console->Printf("~w~Registered %dx%d tile texture to store %d tiles.", txw, txh, toloadc);
     }

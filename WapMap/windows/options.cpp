@@ -149,6 +149,18 @@ winOptions::winOptions() : cWindow(GETL(Lang_Options)) {
         cboptStartMaximized = new SHR::CBox(GV->hGfxInterface, GETL(Lang_StartMaximized));
         cboptStartMaximized->adjustSize();
         conWapMap->add(cboptStartMaximized, xOffset, yOffset);
+
+        yOffset += 25;
+
+        labKeepBackups = new SHR::Lab(GETL2S("Options", "KeepBackups"));
+        labKeepBackups->adjustSize();
+        conWapMap->add(labKeepBackups, xOffset, yOffset);
+
+        tfKeepBackups = new SHR::TextField("");
+        tfKeepBackups->SetNumerical(true, false);
+        tfKeepBackups->setMaxLength(2);
+        tfKeepBackups->setDimension(gcn::Rectangle(0, 0, 40, 20));
+        conWapMap->add(tfKeepBackups, xOffset + labKeepBackups->getWidth() + 8, yOffset - 2);
     }
     optionsForCategory.push_back(conWapMap);
     myWin.add(conWapMap, scrollAreaCategories->getWidth(), 8);
@@ -254,6 +266,8 @@ winOptions::~winOptions() {
     delete cboptAutoUpdate;
     delete cboptSmoothZooming;
     delete cboptStartMaximized;
+    delete labKeepBackups;
+    delete tfKeepBackups;
 
     for (auto widget : widgetsToDelete) {
         delete widget;
@@ -337,6 +351,7 @@ void winOptions::Open(WWD::GAME game) {
     cboptSmoothZooming->setSelected(GV->bSmoothZoom);
     cboptAutoUpdate->setSelected(GV->bAutoUpdate);
     cboptStartMaximized->setSelected(GV->bStartMaximized);
+    tfKeepBackups->setText(std::to_string(GV->iKeepBackups));
 
     for (WWD::GAME i = WWD::Games_First; i <= WWD::Games_Last; ++i) {
         pathTextFields[i - WWD::Games_First]->setText(GV->gamePaths[i]);
@@ -472,6 +487,9 @@ void winOptions::action(const ActionEvent &actionEvent) {
         sprintf(tmp, "%d", cboptStartMaximized->isSelected());
         GV->ini->SetValue("WapMap", "StartMaximized", tmp);
         GV->bStartMaximized = cboptStartMaximized->isSelected();
+
+        GV->iKeepBackups = atoi(tfKeepBackups->getText().c_str());
+        GV->ini->SetValue("WapMap", "KeepBackups", std::to_string(GV->iKeepBackups).c_str());
 
         int w, h;
         if (ddoptGameRes->getSelected() == 0) {
@@ -618,7 +636,7 @@ void winOptions::DrawImGui() {
             const bool disabled = lab == labGameRes && !ddoptGameRes->isLocallyEnabled();
             WapMapImGui::BitmapText(draw, *hge, *GV->fntMyriad16, p, lab->getCaption().c_str(), IM_COL32(225, 225, 225, disabled ? 119 : 255));
         };
-        for (auto* lab : {labLang, labChangesLang, labVersion, labCrazyHookSettings, labGameRes}) label(lab);
+        for (auto* lab : {labLang, labChangesLang, labVersion, labCrazyHookSettings, labGameRes, labKeepBackups}) label(lab);
         for (auto* widget : widgetsToDelete) if (auto* lab = dynamic_cast<SHR::Lab*>(widget)) label(lab);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {5.f, std::max(0.f, (20.f - GV->fntMyriad16->GetHeight()) / 2)});
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.f);
@@ -657,6 +675,16 @@ void winOptions::DrawImGui() {
             if (encoded && (entered || ImGui::IsItemDeactivatedAfterEdit())) {
                 field->setText(*encoded);
                 if (selected == WWD::Game_Claw) pendingProbe = true;
+            }
+        }
+        if (tfKeepBackups->getParent() == category) {
+            std::array<char, 3> text{};
+            std::snprintf(text.data(), text.size(), "%s", tfKeepBackups->getText().c_str());
+            position(tfKeepBackups); ImGui::SetNextItemWidth(static_cast<float>(tfKeepBackups->getWidth()));
+            if (ImGui::InputText("##keepBackups", text.data(), text.size(), ImGuiInputTextFlags_CharsDecimal)) {
+                std::string digits = text.data();
+                std::erase_if(digits, [](char c) { return c < '0' || c > '9'; });
+                tfKeepBackups->setText(digits);
             }
         }
         ImGui::PopStyleColor(); ImGui::PopStyleVar(3);
