@@ -587,7 +587,8 @@ char *cSFS_Repository::GetFileAsRawData(const char *pszFilename, int *oDataSize)
     }
     cSFS_File *file = (cSFS_File *) GetMember(pszFilename);
     isSource->seekg(file->iOffset + 70);
-    char *data = new char[file->iSize];
+    char *data = new char[file->iSize + 1]; // text files are parsed as strings
+    data[file->iSize] = '\0';
     //printf("reading. seek'd to %d, reading %d bytes.\n", file->iOffset, file->iSize);
     isSource->read((char *) data, file->iSize);
     if (oDataSize != NULL)
