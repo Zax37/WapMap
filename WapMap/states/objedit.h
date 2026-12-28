@@ -123,6 +123,8 @@ namespace ObjEdit {
 
         virtual void RenderObjectOverlay() {};
 
+        virtual bool HasOverlay() const { return false; } // instead of the usual one of the object
+
         virtual void Think(bool bMouseConsumed);
 
         virtual void Action(const gcn::ActionEvent &actionEvent) {};

@@ -40,7 +40,6 @@
 #ifdef WITH_MAPSHOT // temporarily disabled, requires SFML and mapshot.cpp added back to the project
 #include "../states/mapshot.h"
 #endif
-#include "../LogicInfo.h"
 #include "../cRulers.h"
 #include "../cAppMenu.h"
 #include "../windows/newMap.h"
@@ -637,7 +636,6 @@ namespace State {
 
         void FoldLogicBrowser();
 
-        LogicInfo GetLogicInfo(const char* logic) { return {logic}; }
 
         float fdbAniTimer;
 
@@ -1034,6 +1032,12 @@ namespace State {
         const Games::ObjectType *GetObjectType(WWD::Object *obj); // null for objects the game script doesn't describe
 
         Games::Context GetScriptContext(int x, int y);
+
+        std::vector<Games::DrawCommand> GetScriptOverlay(WWD::Object *obj);
+
+        void RenderScriptOverlay(WWD::Object *obj, const std::vector<Games::DrawCommand> &commands);
+
+        void RenderContents(WWD::Object *obj, float left, float top); // items inside the object
 
         bool IsEditableObject(WWD::Object *obj, ObjEdit::cObjEdit **hEdit = 0); //whether 'easy edit' is available
         void OpenObjectEdit(WWD::Object *obj);

@@ -244,6 +244,7 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/WapMap/states/editing_ww/nativeChrome.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/editing_ww/procHotkeysHandle.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/editing_ww/rendering.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/states/editing_ww/scriptDrawing.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/editing_ww/vpCallback.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/editing_ww/vPort.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/editing_ww/winDatabase.cpp

@@ -97,6 +97,18 @@ namespace Games {
         return result;
     }
 
+    Object ToScriptAsDrawn(WWD::Object &object) {
+        auto result = ToScript(object);
+        result.params[ParamX] = object.GetX();
+        result.params[ParamY] = object.GetY();
+        result.params[ParamZ] = object.GetZ();
+        result.params[ParamI] = object.GetI();
+        const auto setFlag = [&](int flag, bool set) { result.drawFlags = set ? result.drawFlags | flag : result.drawFlags & ~flag; };
+        setFlag(WWD::Flag_dr_Mirror, object.GetFlipX());
+        setFlag(WWD::Flag_dr_Invert, object.GetFlipY());
+        return result;
+    }
+
     void FromScript(const Object &source, WWD::Object &object) {
         object.SetName(source.name.c_str());
         object.SetLogic(source.logic.c_str());

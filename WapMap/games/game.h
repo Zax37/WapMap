@@ -28,6 +28,8 @@ namespace Games {
         int planeWidth = 0, planeHeight = 0;
         int movedX = 0, movedY = 0; // how far the object has just been dragged
         Rect bounds; // of the drawn object, on the map
+        double hotX = 0, hotY = 0; // the hot spot of the object's own image, from the center of the image
+        bool editing = false; // whether the object's editor is open; it may show the same things as the overlay
         std::string firstSound; // of the loaded ones, for objects that must have some
         std::function<bool(const std::string &)> hasImageSet, hasSound;
     };
@@ -84,20 +86,40 @@ namespace Games {
     };
 
     struct Sprite {
+        struct Part {
+            std::string imageSet;
+            int frame = -1; // id of the image in the set, -1 for the first one
+            int x = 0, y = 0; // from the object
+        };
+
         std::string imageSet;
         int frame = 0;
         int copies = 1, stepX = 0, stepY = 0; // the sprite repeated in a row
+        int x = 0, y = 0; // moves the sprite
+        std::vector<Part> behind; // drawn before the sprite
+        Rect margin; // how much further than the sprite the drawing reaches, x1 and y1 are negative then
+    };
+
+    struct Contents {
+        std::vector<int> items;
+        std::vector<int> unusable; // items that do nothing here
+        std::string imageSet; // drawn behind the first "count" items
+        int count = 0;
     };
 
     struct DrawCommand {
         enum Kind { Area, Arrow, Image, Text } kind = Area;
         Rect rect; // on the map; an area's edge at 0 is unbounded, images and texts only use x1, y1
         bool fill = true;
-        std::uint32_t color = 0xFFFFFFFF; // ARGB
+        std::optional<std::uint32_t> color; // ARGB
         std::string text; // an area can have one too
         std::vector<int> values; // shown after the text
-        std::string imageSet;
-        int frame = 0; // id of the image in the set
+        std::string imageSet; // of an image, the object itself is drawn when there is none
+        int frame = -1; // id of the image in the set, -1 for the first one
+        bool twoHeaded = false;
+        bool centered = false, large = false; // a text
+        bool nextToImage = false; // a text to the right of the last image, whose center is at x1, y1
+        int offsetX = 0, offsetY = 0; // of a text, in pixels regardless of zoom
     };
 
     using Value = std::variant<std::monostate, bool, int, std::string, std::vector<int>>;
@@ -195,8 +217,11 @@ namespace Games {
         std::vector<Item> GetItems(int level);
 
         // What to draw for the object when it isn't simply its own image set and frame.
-        std::optional<Sprite> GetSprite(const Object &object);
-        std::vector<int> GetContents(const Object &object);
+        bool HasSprite(const std::string &logic, const std::string &imageSet) const;
+        std::optional<Sprite> GetSprite(const Object &object, const Context &context = {});
+        bool HasContents(const Object &object) const;
+        Contents GetContents(const Object &object);
+        bool HasOverlay(const Object &object) const;
         std::vector<DrawCommand> GetOverlay(const Object &object, const Context &context);
 
         bool HasEditor(const Object &object) const;

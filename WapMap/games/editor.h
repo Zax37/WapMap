@@ -9,6 +9,7 @@ class hgeSprite;
 // Translates between game scripts and the editor.
 namespace Games {
     Object ToScript(WWD::Object &object);
+    Object ToScriptAsDrawn(WWD::Object &object); // with the position, image and flip shown on the map right now
     void FromScript(const Object &source, WWD::Object &object); // leaves the user data and metadata alone
 
     const ObjectType *GetType(const Game *game, WWD::Object &object); // null without a script too

@@ -165,6 +165,10 @@ namespace Games {
             return -1;
         }
 
+        Rect GetRect(lua_State *L, int table) {
+            return {GetInt(L, table, "x1"), GetInt(L, table, "y1"), GetInt(L, table, "x2"), GetInt(L, table, "y2")};
+        }
+
         // Calls f with every element of a list on top of the stack, in order. Skips nil and false, so scripts can
         // write "condition and {...}" for optional elements.
         template <typename F>
@@ -186,6 +190,14 @@ namespace Games {
             std::vector<std::string> result;
             GetRaw(L, table, key);
             ForEach(L, -1, [&] { result.push_back(ToString(L, -1)); });
+            lua_pop(L, 1);
+            return result;
+        }
+
+        std::vector<int> GetInts(lua_State *L, int table, const char *key) {
+            std::vector<int> result;
+            GetRaw(L, table, key);
+            ForEach(L, -1, [&] { result.push_back(ToInt(lua_tonumber(L, -1))); });
             lua_pop(L, 1);
             return result;
         }
@@ -381,7 +393,7 @@ namespace Games {
         }
 
         void PushContext(const Context &c) {
-            lua_createtable(L, 0, 11);
+            lua_createtable(L, 0, 14);
             const std::pair<const char *, int> numbers[] = {
                 {"level", c.level}, {"x", c.x}, {"y", c.y}, {"planeWidth", c.planeWidth}, {"planeHeight", c.planeHeight},
                 {"movedX", c.movedX}, {"movedY", c.movedY}
@@ -390,6 +402,12 @@ namespace Games {
                 lua_pushinteger(L, value);
                 lua_setfield(L, -2, name);
             }
+            lua_pushnumber(L, c.hotX);
+            lua_setfield(L, -2, "hotX");
+            lua_pushnumber(L, c.hotY);
+            lua_setfield(L, -2, "hotY");
+            lua_pushboolean(L, c.editing);
+            lua_setfield(L, -2, "editing");
             PushRect(L, c.bounds);
             lua_setfield(L, -2, "bounds");
             lua_pushlightuserdata(L, this);
@@ -450,6 +468,48 @@ namespace Games {
                 if (std::none_of(known.begin(), known.end(), [&](const char *k) { return key == k; }))
                     Error(where + ": unknown field '" + key + "'");
             }
+        }
+
+        // Reads the list of things to draw left by a function and clears the stack.
+        std::vector<DrawCommand> PopDrawing(const std::string &where) {
+            std::vector<DrawCommand> result;
+            ForEach(L, -1, [&] {
+                if (!lua_istable(L, -1)) return;
+                DrawCommand c;
+                const auto kind = GetString(L, -1, "kind");
+                if (kind == "area") c.kind = DrawCommand::Area;
+                else if (kind == "arrow") c.kind = DrawCommand::Arrow;
+                else if (kind == "image") c.kind = DrawCommand::Image;
+                else if (kind == "text") c.kind = DrawCommand::Text;
+                else {
+                    Error(where + ": can't draw '" + kind + "'");
+                    return;
+                }
+                CheckKeys(where + ": overlay", {
+                    "kind", "x1", "y1", "x2", "y2", "fill", "color", "text", "values", "imageSet", "frame", "twoHeaded",
+                    "centered", "large", "nextToImage", "offsetX", "offsetY"
+                });
+                c.rect = GetRect(L, -1);
+                c.fill = GetBool(L, -1, "fill", true);
+                if (GetRaw(L, -1, "color") == LUA_TNUMBER) { // above INT_MAX when opaque
+                    const lua_Number color = lua_tonumber(L, -1);
+                    if (color >= 0 && color <= 0xFFFFFFFFu) c.color = static_cast<std::uint32_t>(color);
+                }
+                lua_pop(L, 1);
+                c.text = GetString(L, -1, "text");
+                c.values = GetInts(L, -1, "values");
+                c.imageSet = GetString(L, -1, "imageSet");
+                c.frame = GetInt(L, -1, "frame", -1);
+                c.twoHeaded = GetBool(L, -1, "twoHeaded", false);
+                c.centered = GetBool(L, -1, "centered", false);
+                c.large = GetBool(L, -1, "large", false);
+                c.nextToImage = GetBool(L, -1, "nextToImage", false);
+                c.offsetX = GetInt(L, -1, "offsetX");
+                c.offsetY = GetInt(L, -1, "offsetY");
+                result.push_back(std::move(c));
+            });
+            lua_settop(L, 0);
+            return result;
         }
 
         // Replaces a function on top of the stack with its result for the level.
@@ -661,35 +721,65 @@ namespace Games {
         return result;
     }
 
-    std::optional<Sprite> Game::GetSprite(const Object &object) {
+    bool Game::HasSprite(const std::string &logic, const std::string &imageSet) const {
+        const ObjectType *type = GetType(logic, imageSet);
+        return type && type->sprite >= 0;
+    }
+
+    bool Game::HasContents(const Object &object) const {
+        const ObjectType *type = GetType(object);
+        return type && type->contents >= 0;
+    }
+
+    bool Game::HasOverlay(const Object &object) const {
+        const ObjectType *type = GetType(object);
+        return type && type->overlay >= 0;
+    }
+
+    std::optional<Sprite> Game::GetSprite(const Object &object, const Context &context) {
         const ObjectType *type = GetType(object);
         if (!type || type->sprite < 0) return {};
         lua_State *L = host->L;
         Object copy = object;
-        if (!host->CallWithObject(type->sprite, copy, false, {}, 1)) return {};
+        if (!host->CallWithObject(type->sprite, copy, false, context, 1)) return {};
         std::optional<Sprite> result;
         if (lua_istable(L, -1)) {
+            const int table = lua_gettop(L);
             Sprite s;
-            s.imageSet = GetString(L, -1, "imageSet");
+            s.imageSet = GetString(L, table, "imageSet");
             if (s.imageSet.empty()) s.imageSet = object.imageSet;
-            s.frame = GetInt(L, -1, "frame", object.params[ParamI]);
-            s.copies = std::clamp(GetInt(L, -1, "copies", 1), 1, 1000);
-            s.stepX = GetInt(L, -1, "stepX");
-            s.stepY = GetInt(L, -1, "stepY");
+            s.frame = GetInt(L, table, "frame", object.params[ParamI]);
+            s.copies = std::clamp(GetInt(L, table, "copies", 1), 1, 1000);
+            s.stepX = GetInt(L, table, "stepX");
+            s.stepY = GetInt(L, table, "stepY");
+            s.x = GetInt(L, table, "x");
+            s.y = GetInt(L, table, "y");
+            GetRaw(L, table, "behind");
+            ForEach(L, -1, [&] {
+                if (lua_istable(L, -1))
+                    s.behind.push_back({GetString(L, -1, "imageSet"), GetInt(L, -1, "frame", -1), GetInt(L, -1, "x"), GetInt(L, -1, "y")});
+            });
+            if (GetRaw(L, table, "margin") == LUA_TTABLE) s.margin = GetRect(L, -1);
             result = std::move(s);
         }
         lua_settop(L, 0);
         return result;
     }
 
-    std::vector<int> Game::GetContents(const Object &object) {
+    Contents Game::GetContents(const Object &object) {
         const ObjectType *type = GetType(object);
         if (!type || type->contents < 0) return {};
         lua_State *L = host->L;
         Object copy = object;
         if (!host->CallWithObject(type->contents, copy, false, {}, 1)) return {};
-        std::vector<int> result;
-        ForEach(L, -1, [&] { result.push_back(ToInt(lua_tonumber(L, -1))); });
+        Contents result;
+        if (lua_istable(L, -1)) {
+            const int table = lua_gettop(L);
+            ForEach(L, table, [&] { result.items.push_back(ToInt(lua_tonumber(L, -1))); });
+            result.unusable = GetInts(L, table, "unusable");
+            result.imageSet = GetString(L, table, "imageSet");
+            result.count = std::clamp(GetInt(L, table, "count"), 0, 1000);
+        }
         lua_settop(L, 0);
         return result;
     }
@@ -697,39 +787,9 @@ namespace Games {
     std::vector<DrawCommand> Game::GetOverlay(const Object &object, const Context &context) {
         const ObjectType *type = GetType(object);
         if (!type || type->overlay < 0) return {};
-        lua_State *L = host->L;
         Object copy = object;
         if (!host->CallWithObject(type->overlay, copy, false, context, 1)) return {};
-        std::vector<DrawCommand> result;
-        ForEach(L, -1, [&] {
-            if (!lua_istable(L, -1)) return;
-            DrawCommand c;
-            const auto kind = GetString(L, -1, "kind");
-            if (kind == "area") c.kind = DrawCommand::Area;
-            else if (kind == "arrow") c.kind = DrawCommand::Arrow;
-            else if (kind == "image") c.kind = DrawCommand::Image;
-            else if (kind == "text") c.kind = DrawCommand::Text;
-            else {
-                host->Error("type '" + type->id + "': can't draw '" + kind + "'");
-                return;
-            }
-            c.rect = {GetInt(L, -1, "x1"), GetInt(L, -1, "y1"), GetInt(L, -1, "x2"), GetInt(L, -1, "y2")};
-            c.fill = GetBool(L, -1, "fill", true);
-            if (GetRaw(L, -1, "color") == LUA_TNUMBER) { // above INT_MAX when opaque
-                const lua_Number color = lua_tonumber(L, -1);
-                if (color >= 0 && color <= 0xFFFFFFFFu) c.color = static_cast<std::uint32_t>(color);
-            }
-            lua_pop(L, 1);
-            c.text = GetString(L, -1, "text");
-            GetRaw(L, -1, "values");
-            ForEach(L, -1, [&] { c.values.push_back(ToInt(lua_tonumber(L, -1))); });
-            lua_pop(L, 1);
-            c.imageSet = GetString(L, -1, "imageSet");
-            c.frame = GetInt(L, -1, "frame");
-            result.push_back(std::move(c));
-        });
-        lua_settop(L, 0);
-        return result;
+        return host->PopDrawing("type '" + type->id + "'");
     }
 
     std::string Game::GetLaunchArguments(const std::string &map, const std::map<std::string, Value> &options) {

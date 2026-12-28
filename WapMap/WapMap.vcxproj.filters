@@ -207,6 +207,9 @@
     <ClCompile Include="states\editing_ww\rendering.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="states\editing_ww\scriptDrawing.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="states\editing_ww\vpCallback.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

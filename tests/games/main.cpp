@@ -148,7 +148,7 @@ namespace {
                     o.userRects[i] = {std::stoi(r[i * 4]), std::stoi(r[i * 4 + 1]), std::stoi(r[i * 4 + 2]), std::stoi(r[i * 4 + 3])};
                 o.userValues[0] = std::stoi(p[4]);
                 std::string actual;
-                for (int id : claw.GetContents(o)) actual += (actual.empty() ? "" : " ") + std::to_string(id);
+                for (int id : claw.GetContents(o).items) actual += (actual.empty() ? "" : " ") + std::to_string(id);
                 Equal(actual, Join(p, 5), line);
             } else if (p[0] == "SPRITE") {
                 Object o;
@@ -352,7 +352,7 @@ namespace {
         for (int i = 0; i < 200; ++i) {
             form->Set("special", i % 2 == 0);
             Check(form->Set("randomize", {}), "randomize");
-            const auto contents = claw.GetContents(object());
+            const auto contents = claw.GetContents(object()).items;
             Check(!contents.empty() && contents.size() <= 9 && std::count(contents.begin(), contents.end(), 31) == 0, "random contents");
         }
         form = claw.OpenEditor(o, OnLevel(11));
@@ -550,7 +550,7 @@ namespace {
         o.logic = "ClawDialogWideSoundTrigger";
         auto commands = claw.GetOverlay(o, context);
         Check(commands.size() == 1 && commands[0].kind == DrawCommand::Area && commands[0].rect == Rect{400, 968, 600, 1032} &&
-              commands[0].color == 0xFFFFFFFF, "area of a wide sound trigger");
+              !commands[0].color, "area of a wide sound trigger");
         o.logic = "SpotAmbientSound";
         commands = claw.GetOverlay(o, context);
         Check(commands.size() == 1 && commands[0].rect == Rect{0, 360, 1140, 1640}, "area of a spot sound");
@@ -585,6 +585,55 @@ namespace {
         crates = {};
         crates.logic = "FrontStackedCrates";
         Check(claw.GetSprite(crates)->copies == 1, "an empty stack still shows a crate");
+
+        Object rat;
+        rat.logic = "PunkRat";
+        Context image;
+        image.hotX = 5;
+        sprite = claw.GetSprite(rat, image);
+        Check(sprite && sprite->x == 0 && sprite->behind.size() == 1 && sprite->behind[0].x == -3 && sprite->behind[0].y == 15 &&
+              sprite->margin == Rect{-34, 0, 15, 46}, "rat with a cannon");
+        rat.drawFlags = 2;
+        sprite = claw.GetSprite(rat, image);
+        Check(sprite && sprite->x == -120 && sprite->behind[0].x == 12, "mirrored rat with a cannon");
+
+        Object boss;
+        boss.logic = "Raux";
+        boss.params[ParamSpeedX] = 700;
+        boss.params[ParamSpeedY] = 300;
+        context.level = 2;
+        commands = claw.GetOverlay(boss, context);
+        Check(commands.size() == 2 && commands[0].imageSet == "LEVEL_GEM" && commands[1].nextToImage, "gem of a boss");
+        boss.params[ParamPowerup] = 32;
+        commands = claw.GetOverlay(boss, context);
+        Check(commands.size() == 4 && commands[0].imageSet == "CLAW" && commands[0].frame == 401 && commands[3].offsetY == 15,
+              "warp and gem of a boss");
+        context.editing = true;
+        Check(claw.GetOverlay(boss, context).empty(), "the window of a boss shows both");
+        context.editing = false;
+
+        Object crate;
+        crate.logic = "FrontCrate";
+        crate.params[ParamPowerup] = 32;
+        Check(claw.GetContents(crate).unusable == std::vector<int>{32}, "warps don't work in crates");
+        crate.logic = "CrabNest";
+        Check(claw.GetContents(crate).count == 3 && claw.GetContents(crate).unusable.empty(), "crabs in a nest");
+
+        Object elevator;
+        elevator.logic = "Elevator";
+        elevator.params[ParamX] = 200;
+        elevator.params[ParamY] = 50;
+        elevator.params[ParamMinX] = 100;
+        elevator.params[ParamMaxX] = 300;
+        context.movedX = 10;
+        commands = claw.GetOverlay(elevator, context);
+        Check(commands.size() == 4 && commands[0].rect == Rect{110, 0, 310, 0} && commands[3].twoHeaded &&
+              commands[3].rect == Rect{110, 50, 310, 50}, "dragged elevator");
+        elevator.logic = "PathElevator";
+        elevator.params[ParamMinX] = elevator.params[ParamMaxX] = 0;
+        elevator.params[ParamPowerup] = 1;
+        commands = claw.GetOverlay(elevator, context);
+        Check(!commands.empty() && commands[0].kind == DrawCommand::Arrow && commands[0].rect == Rect{212, 50, 288, 50}, "path of an elevator");
     }
 
     // Broken scripts mustn't take the editor down with them.
@@ -652,9 +701,9 @@ namespace {
         Check(!game->GetSprite(object("A")), "unknown object field"); reported("no field 'nothing'");
         Check(!game->GetSprite(object("B")), "read-only object"); reported("read-only");
         game->GetSprite(object("C"));
-        Check(game->GetContents(object("C")).empty(), "object kept for later"); reported("during the call");
+        Check(game->GetContents(object("C")).items.empty(), "object kept for later"); reported("during the call");
         Check(game->GetSprite(object("D")).has_value(), "metatables aren't used");
-        Check(game->GetContents(object("E")).empty(), "endless loop"); reported("too long");
+        Check(game->GetContents(object("E")).items.empty(), "endless loop"); reported("too long");
         Check(game->GetSprite(object("E"))->copies == 1000, "numbers out of range");
         Check(game->GetToolbar(1).empty(), "missing toolbar item"); reported("no item 'missing'");
         Check(!game->CreateObject("broken", {}), "object can't be created"); reported("number expected");
