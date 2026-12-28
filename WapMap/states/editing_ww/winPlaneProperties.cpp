@@ -1,4 +1,5 @@
 #include "../editing_ww.h"
+#include "../../games/editor.h"
 #include "../../globals.h"
 #include "../dialog.h"
 #include "../../../shared/commonFunc.h"
@@ -448,21 +449,7 @@ bool State::EditingWW::SavePlaneProperties() {
                 State::MessageBox(PRODUCT_NAME, tmp, ST_DIALOG_ICON_INFO);
             }
             //delete hStartingPosObj;
-            hStartingPosObj = new WWD::Object();
-            hStartingPosObj->SetLogic("_WM_STARTPOS");
-            if (hParser->GetGame() == WWD::Game_Gruntz)
-                hStartingPosObj->SetImageSet("GAME_GRUNTSELECTEDSPRITE");
-            else if (hParser->GetGame() == WWD::Game_Claw) {
-                hStartingPosObj->SetImageSet("CLAW");
-                hStartingPosObj->SetParam(WWD::Param_LocationI, 13);
-                hStartingPosObj->SetParam(WWD::Param_LocationZ, 4000);
-            } else {
-                hStartingPosObj->SetImageSet("GAME_CONFIGCONTROLS");
-                hStartingPosObj->SetParam(WWD::Param_LocationI, 3);
-            }
-            hStartingPosObj->SetParam(WWD::Param_LocationX, hParser->GetStartX());
-            hStartingPosObj->SetParam(WWD::Param_LocationY, hParser->GetStartY());
-            hStartingPosObj->SetUserData(new cObjUserData(hStartingPosObj));
+            hStartingPosObj = Games::MakeStartMarker(hParser);
             hPlaneData[lbpmPlanes->getSelected()]->ObjectData.hQuadTree->UpdateObject(hStartingPosObj);
         }
     }

@@ -5,6 +5,7 @@
 #include "../../shared/gcnWidgets/wScrollArea.h"
 #include "../shared/cWWD.h"
 #include "window.h"
+#include "../games/game.h"
 #ifdef WAPMAP_ENABLE_IMGUI
 #include <array>
 #endif
@@ -38,15 +39,25 @@ public:
 
 class winOptions : public cWindow, SHR::IconListModel {
 private:
+    // The settings of one of the games. What's below the path is only there for games with launch options.
+    struct GamePage {
+        WWD::GAME game = WWD::Game_Unknown;
+        const Games::Info *info = nullptr;
+        SHR::TextField *path = nullptr;
+        SHR::But *pickPath = nullptr;
+        SHR::Lab *version = nullptr, *title = nullptr, *resolutionLabel = nullptr;
+        SHR::DropDown *resolution = nullptr;
+        std::vector<std::pair<std::string, SHR::CBox *>> checkboxes; // by the id of the option
+    };
+
+    std::vector<GamePage> gamePages; // the category of each is one further, after WapMap's own
     std::vector<gcn::Widget*> widgetsToDelete;
     std::vector<SHR::Container*> optionsForCategory;
-    std::vector<SHR::TextField*> pathTextFields;
-    SHR::Lab *labChangesLang, *labLang, *labGameRes, *labCrazyHookSettings, *labVersion, *labKeepBackups;
+    SHR::Lab *labChangesLang, *labLang, *labKeepBackups;
     SHR::TextField *tfKeepBackups;
-    SHR::But *butPath[WWD::Games_Count]{}, *butSave;
-    SHR::DropDown *ddoptLang, *ddoptGameRes;
-    SHR::CBox *cbOptionsAlfaHigherPlanes, *cboptCrazyHookGodMode, *cboptCrazyHookArmor, *cboptCrazyHookDebugInfo,
-            *cboptAutoUpdate, *cboptSmoothZooming, *cboptStartMaximized;
+    SHR::But *butSave;
+    SHR::DropDown *ddoptLang;
+    SHR::CBox *cbOptionsAlfaHigherPlanes, *cboptAutoUpdate, *cboptSmoothZooming, *cboptStartMaximized;
     WIDG::Viewport *vp;
     cDynamicListModel *lmLang;
     SHR::ScrollArea *scrollAreaCategories;
@@ -76,9 +87,9 @@ public:
 
     void action(const ActionEvent &actionEvent) override;
 
-    void SyncWithExe();
+    void SyncWithExe(WWD::GAME game);
 
-    void UpdatedClawExePath(bool forceDetect = false);
+    void UpdatedExePath(const GamePage &page, bool forceDetect = false);
 
     void PickAndSetGameLocation(WWD::GAME);
 
@@ -86,7 +97,7 @@ public:
 
     hgeSprite* getIcon(int i) override;
 
-    int getNumberOfElements() override { return WWD::Games_Count; } // TODO: revert to + 1
+    int getNumberOfElements() override { return static_cast<int>(gamePages.size()) + 1; }
 };
 
 #endif // H_WIN_TILEBROWSER

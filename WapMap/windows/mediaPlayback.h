@@ -24,9 +24,9 @@ void Advance(int count, int& frame, double& elapsed, bool& playing, bool loop, d
 }
 
 template <typename Exists>
-std::string ImageSet(std::string name, std::string declared, bool gruntz, Exists exists) {
+std::string ImageSet(std::string name, std::string declared, const std::string& folder, const std::string& direction, Exists exists) {
     std::string value = declared.empty() ? name : declared;
-    const std::string prefix = gruntz ? "IMAGEZ_" : "IMAGES_";
+    const std::string prefix = folder + "_";
     for (size_t p = value.find(prefix); p != std::string::npos; p = value.find(prefix)) value.erase(p, prefix.size());
     if (!declared.empty() && value.compare(0, 5, "LEVEL") == 0) {
         size_t end = 5;
@@ -36,8 +36,8 @@ std::string ImageSet(std::string name, std::string declared, bool gruntz, Exists
     if (exists(value)) return value;
     auto split = value.rfind('_');
     if (split != std::string::npos && exists(value.substr(0, split))) return value.substr(0, split);
-    if (gruntz && split != std::string::npos) {
-        value.insert(split, "_SOUTH");
+    if (!direction.empty() && split != std::string::npos) {
+        value.insert(split, "_" + direction);
         if (!exists(value) && !value.empty() && exists(value.substr(0, value.size() - 1))) value.pop_back();
     }
     return value;

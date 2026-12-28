@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -16,17 +17,14 @@ inline void AddTile(Counts& counts, bool invisible, bool filled, std::span<const
     for (auto attribute : attributes) seen[attribute < 5 ? attribute : 5] = true;
     for (size_t i = 0; i < seen.size(); ++i) if (seen[i]) ++counts[i];
 }
-inline constexpr std::array<std::int64_t, 10> Values{100,500,1500,2500,2500,5000,7500,10000,15000,25000};
-inline std::optional<size_t> Treasure(std::string_view imageSet) {
-    std::string name(imageSet);
-    for (auto& c : name) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
-    constexpr std::array<std::string_view, 10> names{"coins","goldbars","rings","chalices","necklace","crosses","scepters","geckos","crowns","jeweledskull"};
-    for (size_t i = 0; i < names.size(); ++i) if (name.find(names[i]) != name.npos) return i;
+// Which of the parts of names is in the name of the image set, regardless of the size of letters.
+inline std::optional<size_t> Find(std::string_view imageSet, std::span<const std::string> parts) {
+    const auto same = [](char a, char b) {
+        const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 'a' - 'A') : c; };
+        return lower(a) == lower(b);
+    };
+    for (size_t i = 0; i < parts.size(); ++i)
+        if (std::search(imageSet.begin(), imageSet.end(), parts[i].begin(), parts[i].end(), same) != imageSet.end()) return i;
     return std::nullopt;
-}
-inline std::int64_t Score(const std::array<std::int64_t, 10>& treasures) {
-    std::int64_t result = 0;
-    for (size_t i = 0; i < treasures.size(); ++i) result += treasures[i] * Values[i];
-    return result;
 }
 }

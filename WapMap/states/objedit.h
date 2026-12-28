@@ -30,37 +30,6 @@ class cBankImageSet;
 namespace SHR { class InvTab; }
 
 namespace ObjEdit {
-    enum enType {
-        enCurse = 0,
-        enPathElevator,
-        enCheckpoint,
-        enWarp,
-        enWallCannon,
-        enCrumblingPeg,
-        enStatue,
-        enBreakPlank,
-        enCrate,
-        enTreasure,
-        enRope,
-        enHealth,
-        enSpecialPowerup,
-        enTogglePeg,
-        enCandy,
-        enSpringboard,
-        enDialog,
-        enProjectile,
-        enElevator,
-        enCrabNest,
-        enShake,
-        enStalactite,
-        enLaser,
-        enAmbient,
-        enEnemy,
-        enText,
-        enFloorSpike,
-        enLavaHand
-    };
-
     class EditingWW;
 
     class cObjEdit;
@@ -96,6 +65,7 @@ namespace ObjEdit {
         bool nativeWindow = false, nativePosition = true, nativeInputFocused = false, nativeBusy = false;
         bool nativeOnScreen = false;
         bool nativeValid = true;
+        bool nativeTextFields = false; // fields that aren't numerical hold any text
         float nativeHeightLimit = 0, nativeFooterY = -1;
         struct NativeInteger { std::array<char, 64> text{}; std::string legacy; };
         std::map<SHR::TextField*, NativeInteger> nativeIntegers;
@@ -106,9 +76,6 @@ namespace ObjEdit {
         int nativeInventoryItem = -1, nativeInventorySelection = -1;
         bool BeginNativeWindow();
         void DrawNativeControls(SHR::Container* container = nullptr, int offsetX = 0, int offsetY = 0);
-        void DrawNativeInventory(const int* items, SHR::RadBut* const* choices, int count, float effectY);
-        void DrawNativeSeries(SHR::Win* panel, SHR::TextField* delay, SHR::TextField* increment);
-        void DrawNativeImageChoices(const std::vector<std::string>& sets, SHR::RadBut* const* choices, int frame);
         void EndNativeWindow();
 #endif
         DWORD dwHighlightColor;
@@ -134,9 +101,11 @@ namespace ObjEdit {
         bool ChangesMade();
 
         virtual void _Think(bool bMouseConsumed) {};
-    public:
-        enType iType;
 
+        virtual WWD::Rect GetDragArea(); // where the mouse has to be pressed to move the object
+
+        virtual std::string GetTooltip(const gcn::Widget *widget) const { return ""; }
+    public:
         virtual ~cObjEdit();
 
         cObjEdit(WWD::Object *obj, State::EditingWW *st);
@@ -147,6 +116,8 @@ namespace ObjEdit {
 #endif
 
         virtual void RenderObjectOverlay() {};
+
+        virtual bool HasOverlay() const { return false; } // instead of the usual one of the object
 
         virtual void Think(bool bMouseConsumed);
 
@@ -163,6 +134,9 @@ namespace ObjEdit {
         WWD::Object *GetOrigObj() { return hOrigObj; };
 
         WWD::Object *GetTempObj() { return hTempObj; };
+
+        // The ones made besides the edited one, if they were saved.
+        virtual std::vector<WWD::Object *> GetOtherObjects() const { return {}; }
 
         bool IsAddingNext() { return _bAddNext; };
 

@@ -1,0 +1,1735 @@
+TYPE 1 , -
+TYPE 1 AmbientPosSound, Ambient
+TYPE 1 AmbientSound, Ambient
+TYPE 1 AmmoPowerup, Health
+TYPE 1 AmuletGemLogic, -
+TYPE 1 AniCycle, Candy
+TYPE 1 AniCycleNormal, Candy
+TYPE 1 AniRope, Rope
+TYPE 1 Aquatis, Enemy boss enemy treasure
+TYPE 1 AquatisCrack, -
+TYPE 1 AquatisDynamite, -
+TYPE 1 AquatisStalactite, -
+TYPE 1 BackStackedCrates, Crate treasure container
+TYPE 1 BackgroundLogic, -
+TYPE 1 BearSailor, Enemy enemy treasure
+TYPE 1 BehindAniCandy, Candy
+TYPE 1 BehindCandy, Candy
+TYPE 1 BehindCrate, Crate treasure container
+TYPE 1 BehindStatue, Statue treasure container
+TYPE 1 BigSoundTrigger, SoundTrigger soundTrigger
+TYPE 1 BlinkingEyes, -
+TYPE 1 BossHealthMeter, -
+TYPE 1 BossStager, Checkpoint levelEnd
+TYPE 1 BossStagerAttack, -
+TYPE 1 BossWarp, - warp
+TYPE 1 BossWarp,GAME_BOSSWARP Warp warp
+TYPE 1 BouncingGoodie, -
+TYPE 1 BreakPlank, BreakPlank
+TYPE 1 Bullet, -
+TYPE 1 CannonBall, -
+TYPE 1 CannonButton, -
+TYPE 1 CannonSwitch, -
+TYPE 1 CaptainClaw, -
+TYPE 1 CaptainClawHit, -
+TYPE 1 CaptainClawRemoteRacer, -
+TYPE 1 CaptainClawScreenPosition, -
+TYPE 1 Chameleon, Enemy enemy treasure
+TYPE 1 Checkpoint, Checkpoint checkpoint
+TYPE 1 CheckpointAttack, - checkpoint
+TYPE 1 CheckpointTimer, - checkpoint
+TYPE 1 ChildChar, -
+TYPE 1 ChildLight, -
+TYPE 1 ChildRibbon, -
+TYPE 1 ChildScoreNum, -
+TYPE 1 ClawDialogBigSoundTrigger, SoundTrigger soundTrigger
+TYPE 1 ClawDialogHugeSoundTrigger, SoundTrigger soundTrigger
+TYPE 1 ClawDialogSmallSoundTrigger, SoundTrigger soundTrigger
+TYPE 1 ClawDialogSound, -
+TYPE 1 ClawDialogSoundTrigger, SoundTrigger soundTrigger
+TYPE 1 ClawDialogTallSoundTrigger, SoundTrigger soundTrigger
+TYPE 1 ClawDialogTinySoundTrigger, SoundTrigger soundTrigger
+TYPE 1 ClawDialogWideSoundTrigger, SoundTrigger soundTrigger
+TYPE 1 ClawMultiRacer, -
+TYPE 1 CoinPowerup, -
+TYPE 1 ConveyorBelt, -
+TYPE 1 CrabBomb, -
+TYPE 1 CrabNest, CrabNest treasure
+TYPE 1 Crate, -
+TYPE 1 CrateHit, -
+TYPE 1 CratePowerup, -
+TYPE 1 CrazyHook, Enemy enemy treasure
+TYPE 1 CrumblingPeg, CrumblingPeg
+TYPE 1 CrumblingPegNoRespawn, CrumblingPeg
+TYPE 1 CursePowerup, Curse
+TYPE 1 CustomLogic, -
+TYPE 1 CutThroat, Enemy enemy treasure
+TYPE 1 DoNothing, Candy
+TYPE 1 DoNothing,LEVEL_ROPE Rope
+TYPE 1 DoNothingNormal, Candy
+TYPE 1 Dynamite, -
+TYPE 1 Elevator, Elevator
+TYPE 1 EndLevelGem, -
+TYPE 1 EndOfLevelPowerup, - levelEnd
+TYPE 1 EnemyDialogSound, -
+TYPE 1 FallingDebris, -
+TYPE 1 FireBullet, -
+TYPE 1 FirstSuperCheckpoint, Checkpoint checkpoint
+TYPE 1 Fish, Enemy enemy
+TYPE 1 Flare, -
+TYPE 1 FloorSpike, FloorSpike
+TYPE 1 FloorSpike2, FloorSpike
+TYPE 1 FloorSpike3, FloorSpike
+TYPE 1 FloorSpike4, FloorSpike
+TYPE 1 FrontAniCandy, Candy
+TYPE 1 FrontCandy, Candy
+TYPE 1 FrontCrate, Crate treasure container
+TYPE 1 FrontStackedCrates, Crate treasure container
+TYPE 1 FrontStatue, Statue treasure container
+TYPE 1 Gabriel, Enemy boss enemy treasure
+TYPE 1 GabrielBomb, -
+TYPE 1 GabrielCannon, -
+TYPE 1 GlitterBaby, -
+TYPE 1 GlitterMother, -
+TYPE 1 GlitterlessPowerup, Treasure
+TYPE 1 GlobalAmbientSound, Ambient
+TYPE 1 GoldPowerup, -
+TYPE 1 GooBubble, -
+TYPE 1 GooCoverup, -
+TYPE 1 GooVent, -
+TYPE 1 GroundBlower, Springboard
+TYPE 1 GroundCannon, -
+TYPE 1 HealthFrame, -
+TYPE 1 HealthPowerup, Health
+TYPE 1 HealthPowerup,GAME_CATNIPS_NIP1 SpecialPowerup
+TYPE 1 HealthPowerup,GAME_CATNIPS_NIP2 SpecialPowerup
+TYPE 1 HermitCrab, Enemy enemy treasure
+TYPE 1 HitBurst, -
+TYPE 1 HugeSoundTrigger, SoundTrigger soundTrigger
+TYPE 1 IceBullet, -
+TYPE 1 JumpSwitch, -
+TYPE 1 Katherine, Enemy boss enemy treasure
+TYPE 1 Laser, Laser
+TYPE 1 LavaGeyser, -
+TYPE 1 LavaHand, LavaHand
+TYPE 1 LavaHandProjectile, -
+TYPE 1 LavaMouth, -
+TYPE 1 LightningBullet, -
+TYPE 1 LivesFrame, -
+TYPE 1 LogicAttack, -
+TYPE 1 LogicHit, -
+TYPE 1 MagicBullet, -
+TYPE 1 MagicPowerup, Health
+TYPE 1 MapPieceLogic, -
+TYPE 1 MapProgressLogic, -
+TYPE 1 Marrow, Enemy boss enemy treasure
+TYPE 1 MarrowFloor, -
+TYPE 1 MenuClaw, -
+TYPE 1 MenuSparkle, -
+TYPE 1 Mercat, Enemy enemy treasure
+TYPE 1 Message, -
+TYPE 1 MultiStats, -
+TYPE 1 Nonexistent, -
+TYPE 1 Officer, Enemy enemy treasure
+TYPE 1 Omar, Enemy boss enemy treasure
+TYPE 1 OmarBullet, -
+TYPE 1 OmarShield, -
+TYPE 1 OneTimeStartSteppingStone, -
+TYPE 1 OneWayStartElevator, Elevator
+TYPE 1 OneWayTriggerElevator, Elevator
+TYPE 1 Parrot, -
+TYPE 1 PathElevator, ElevPath
+TYPE 1 PegLeg, Enemy enemy treasure
+TYPE 1 PistolBullet, -
+TYPE 1 PointsIcon, -
+TYPE 1 PowderKeg, -
+TYPE 1 PowerupGlitter, -
+TYPE 1 PunkRat, Enemy enemy
+TYPE 1 Rat, Enemy enemy
+TYPE 1 RatBomb, -
+TYPE 1 Raux, Enemy boss enemy treasure
+TYPE 1 RedTail, Enemy boss enemy treasure
+TYPE 1 RedTailBullet, -
+TYPE 1 RedTailKnife, -
+TYPE 1 RedTailPirate, Enemy enemy treasure
+TYPE 1 RedTailSpikes, -
+TYPE 1 RedTailWind, -
+TYPE 1 RobberThief, Enemy enemy treasure
+TYPE 1 SawBlade, FloorSpike
+TYPE 1 SawBlade2, FloorSpike
+TYPE 1 SawBlade3, FloorSpike
+TYPE 1 SawBlade4, FloorSpike
+TYPE 1 ScoreFrame, -
+TYPE 1 ScoreRibbon, -
+TYPE 1 Seagull, Enemy enemy treasure
+TYPE 1 SecondSuperCheckpoint, Checkpoint checkpoint
+TYPE 1 Shake, Shake
+TYPE 1 SimpleAnimation, Candy
+TYPE 1 SingleFrameMessage, -
+TYPE 1 SinglePlank, -
+TYPE 1 Siren, Enemy enemy treasure
+TYPE 1 SirenBullet, -
+TYPE 1 SkullCannon, WallCannon
+TYPE 1 SlidingElevator, TogglePeg
+TYPE 1 SmallSoundTrigger, SoundTrigger soundTrigger
+TYPE 1 Soldier, Enemy enemy treasure
+TYPE 1 SoundTrigger, SoundTrigger soundTrigger
+TYPE 1 SpecialPowerup, SpecialPowerup
+TYPE 1 SpecialPowerup,GAME_WARP Warp warp
+TYPE 1 SpecialPowerup,GAME_VERTWARP Warp warp
+TYPE 1 SpecialPowerup,GAME_DYNAMITE Health
+TYPE 1 SpecialPowerup,GAME_MAPPIECE SpecialPowerup levelEnd
+TYPE 1 SpecialPowerup,LEVEL_GEM SpecialPowerup levelEnd
+TYPE 1 Splash, -
+TYPE 1 SpotAmbientSound, Ambient
+TYPE 1 SpringBoard, Springboard
+TYPE 1 Stalactite, Stalactite
+TYPE 1 StandardElevator, Elevator
+TYPE 1 StartElevator, Elevator
+TYPE 1 StartSteppingStone, -
+TYPE 1 StationaryLight, -
+TYPE 1 StatusNumberDigit, -
+TYPE 1 SteppingStone, -
+TYPE 1 SteppingStone2, -
+TYPE 1 SteppingStone3, -
+TYPE 1 SteppingStone4, -
+TYPE 1 StopElevator, Elevator
+TYPE 1 SuperCheckpointAttack, - checkpoint
+TYPE 1 SuperPowerup, -
+TYPE 1 TProjectile, Projectile
+TYPE 1 TallSoundTrigger, SoundTrigger soundTrigger
+TYPE 1 Tentacle, -
+TYPE 1 TigerGuard, Enemy enemy treasure
+TYPE 1 TimerFrame, -
+TYPE 1 TinySoundTrigger, SoundTrigger soundTrigger
+TYPE 1 TogglePeg, TogglePeg
+TYPE 1 TogglePeg2, TogglePeg
+TYPE 1 TogglePeg3, TogglePeg
+TYPE 1 TogglePeg4, TogglePeg
+TYPE 1 TowerCannonLeft, WallCannon
+TYPE 1 TowerCannonRight, WallCannon
+TYPE 1 TownGuard1, Enemy enemy treasure
+TYPE 1 TownGuard2, Enemy enemy treasure
+TYPE 1 TreasureCounter, -
+TYPE 1 TreasureLogic, -
+TYPE 1 TreasurePowerup, Treasure
+TYPE 1 TridentBullet, -
+TYPE 1 TriggerElevator, Elevator
+TYPE 1 WaterRock, Springboard
+TYPE 1 WeaponFrame, -
+TYPE 1 WideSoundTrigger, SoundTrigger soundTrigger
+TYPE 1 WindDebris, -
+TYPE 1 Wolvington, Enemy boss enemy treasure
+TYPE 1 WolvingtonBullet, -
+TYPE 1 WolvingtonLFX, -
+TYPE 1 _WM_STARTPOS, -
+TYPE 1 _WM_TEXT, Text
+TYPE 2 , -
+TYPE 2 AmbientPosSound, -
+TYPE 2 AmbientSound, -
+TYPE 2 AmmoPowerup, -
+TYPE 2 AmuletGemLogic, -
+TYPE 2 AniCycle, -
+TYPE 2 AniCycleNormal, -
+TYPE 2 AniRope, -
+TYPE 2 Aquatis, -
+TYPE 2 AquatisCrack, -
+TYPE 2 AquatisDynamite, -
+TYPE 2 AquatisStalactite, -
+TYPE 2 BackStackedCrates, -
+TYPE 2 BackgroundLogic, -
+TYPE 2 BearSailor, -
+TYPE 2 BehindAniCandy, -
+TYPE 2 BehindCandy, -
+TYPE 2 BehindCrate, -
+TYPE 2 BehindStatue, -
+TYPE 2 BigSoundTrigger, -
+TYPE 2 BlinkingEyes, -
+TYPE 2 BossHealthMeter, -
+TYPE 2 BossStager, -
+TYPE 2 BossStagerAttack, -
+TYPE 2 BossWarp, -
+TYPE 2 BouncingGoodie, -
+TYPE 2 BreakPlank, -
+TYPE 2 Bullet, -
+TYPE 2 CannonBall, -
+TYPE 2 CannonButton, -
+TYPE 2 CannonSwitch, -
+TYPE 2 CaptainClaw, -
+TYPE 2 CaptainClawHit, -
+TYPE 2 CaptainClawRemoteRacer, -
+TYPE 2 CaptainClawScreenPosition, -
+TYPE 2 Chameleon, -
+TYPE 2 Checkpoint, -
+TYPE 2 CheckpointAttack, -
+TYPE 2 CheckpointTimer, -
+TYPE 2 ChildChar, -
+TYPE 2 ChildLight, -
+TYPE 2 ChildRibbon, -
+TYPE 2 ChildScoreNum, -
+TYPE 2 ClawDialogBigSoundTrigger, -
+TYPE 2 ClawDialogHugeSoundTrigger, -
+TYPE 2 ClawDialogSmallSoundTrigger, -
+TYPE 2 ClawDialogSound, -
+TYPE 2 ClawDialogSoundTrigger, -
+TYPE 2 ClawDialogTallSoundTrigger, -
+TYPE 2 ClawDialogTinySoundTrigger, -
+TYPE 2 ClawDialogWideSoundTrigger, -
+TYPE 2 ClawMultiRacer, -
+TYPE 2 CoinPowerup, -
+TYPE 2 ConveyorBelt, -
+TYPE 2 CrabBomb, -
+TYPE 2 CrabNest, -
+TYPE 2 Crate, -
+TYPE 2 CrateHit, -
+TYPE 2 CratePowerup, -
+TYPE 2 CrazyHook, -
+TYPE 2 CrumblingPeg, -
+TYPE 2 CrumblingPegNoRespawn, -
+TYPE 2 CursePowerup, -
+TYPE 2 CustomLogic, -
+TYPE 2 CutThroat, -
+TYPE 2 DoNothing, -
+TYPE 2 DoNothingNormal, -
+TYPE 2 Dynamite, -
+TYPE 2 Elevator, -
+TYPE 2 EndLevelGem, -
+TYPE 2 EndOfLevelPowerup, -
+TYPE 2 EnemyDialogSound, -
+TYPE 2 FallingDebris, -
+TYPE 2 FireBullet, -
+TYPE 2 FirstSuperCheckpoint, -
+TYPE 2 Fish, -
+TYPE 2 Flare, -
+TYPE 2 FloorSpike, -
+TYPE 2 FloorSpike2, -
+TYPE 2 FloorSpike3, -
+TYPE 2 FloorSpike4, -
+TYPE 2 FrontAniCandy, -
+TYPE 2 FrontCandy, -
+TYPE 2 FrontCrate, -
+TYPE 2 FrontStackedCrates, -
+TYPE 2 FrontStatue, -
+TYPE 2 Gabriel, -
+TYPE 2 GabrielBomb, -
+TYPE 2 GabrielCannon, -
+TYPE 2 GlitterBaby, -
+TYPE 2 GlitterMother, -
+TYPE 2 GlitterlessPowerup, -
+TYPE 2 GlobalAmbientSound, -
+TYPE 2 GoldPowerup, -
+TYPE 2 GooBubble, -
+TYPE 2 GooCoverup, -
+TYPE 2 GooVent, -
+TYPE 2 GroundBlower, -
+TYPE 2 GroundCannon, -
+TYPE 2 HealthFrame, -
+TYPE 2 HealthPowerup, -
+TYPE 2 HermitCrab, -
+TYPE 2 HitBurst, -
+TYPE 2 HugeSoundTrigger, -
+TYPE 2 IceBullet, -
+TYPE 2 JumpSwitch, -
+TYPE 2 Katherine, -
+TYPE 2 Laser, -
+TYPE 2 LavaGeyser, -
+TYPE 2 LavaHand, -
+TYPE 2 LavaHandProjectile, -
+TYPE 2 LavaMouth, -
+TYPE 2 LightningBullet, -
+TYPE 2 LivesFrame, -
+TYPE 2 LogicAttack, -
+TYPE 2 LogicHit, -
+TYPE 2 MagicBullet, -
+TYPE 2 MagicPowerup, -
+TYPE 2 MapPieceLogic, -
+TYPE 2 MapProgressLogic, -
+TYPE 2 Marrow, -
+TYPE 2 MarrowFloor, -
+TYPE 2 MenuClaw, -
+TYPE 2 MenuSparkle, -
+TYPE 2 Mercat, -
+TYPE 2 Message, -
+TYPE 2 MultiStats, -
+TYPE 2 Nonexistent, -
+TYPE 2 Officer, -
+TYPE 2 Omar, -
+TYPE 2 OmarBullet, -
+TYPE 2 OmarShield, -
+TYPE 2 OneTimeStartSteppingStone, -
+TYPE 2 OneWayStartElevator, -
+TYPE 2 OneWayTriggerElevator, -
+TYPE 2 Parrot, -
+TYPE 2 PathElevator, -
+TYPE 2 PegLeg, -
+TYPE 2 PistolBullet, -
+TYPE 2 PointsIcon, -
+TYPE 2 PowderKeg, -
+TYPE 2 PowerupGlitter, -
+TYPE 2 PunkRat, -
+TYPE 2 Rat, -
+TYPE 2 RatBomb, -
+TYPE 2 Raux, -
+TYPE 2 RedTail, -
+TYPE 2 RedTailBullet, -
+TYPE 2 RedTailKnife, -
+TYPE 2 RedTailPirate, -
+TYPE 2 RedTailSpikes, -
+TYPE 2 RedTailWind, -
+TYPE 2 RobberThief, -
+TYPE 2 SawBlade, -
+TYPE 2 SawBlade2, -
+TYPE 2 SawBlade3, -
+TYPE 2 SawBlade4, -
+TYPE 2 ScoreFrame, -
+TYPE 2 ScoreRibbon, -
+TYPE 2 Seagull, -
+TYPE 2 SecondSuperCheckpoint, -
+TYPE 2 Shake, -
+TYPE 2 SimpleAnimation, -
+TYPE 2 SingleFrameMessage, -
+TYPE 2 SinglePlank, -
+TYPE 2 Siren, -
+TYPE 2 SirenBullet, -
+TYPE 2 SkullCannon, -
+TYPE 2 SlidingElevator, -
+TYPE 2 SmallSoundTrigger, -
+TYPE 2 Soldier, -
+TYPE 2 SoundTrigger, -
+TYPE 2 SpecialPowerup, -
+TYPE 2 Splash, -
+TYPE 2 SpotAmbientSound, -
+TYPE 2 SpringBoard, -
+TYPE 2 Stalactite, -
+TYPE 2 StandardElevator, -
+TYPE 2 StartElevator, -
+TYPE 2 StartSteppingStone, -
+TYPE 2 StationaryLight, -
+TYPE 2 StatusNumberDigit, -
+TYPE 2 SteppingStone, -
+TYPE 2 SteppingStone2, -
+TYPE 2 SteppingStone3, -
+TYPE 2 SteppingStone4, -
+TYPE 2 StopElevator, -
+TYPE 2 SuperCheckpointAttack, -
+TYPE 2 SuperPowerup, -
+TYPE 2 TProjectile, -
+TYPE 2 TallSoundTrigger, -
+TYPE 2 Tentacle, -
+TYPE 2 TigerGuard, -
+TYPE 2 TimerFrame, -
+TYPE 2 TinySoundTrigger, -
+TYPE 2 TogglePeg, -
+TYPE 2 TogglePeg2, -
+TYPE 2 TogglePeg3, -
+TYPE 2 TogglePeg4, -
+TYPE 2 TowerCannonLeft, -
+TYPE 2 TowerCannonRight, -
+TYPE 2 TownGuard1, -
+TYPE 2 TownGuard2, -
+TYPE 2 TreasureCounter, -
+TYPE 2 TreasureLogic, -
+TYPE 2 TreasurePowerup, -
+TYPE 2 TridentBullet, -
+TYPE 2 TriggerElevator, -
+TYPE 2 WaterRock, -
+TYPE 2 WeaponFrame, -
+TYPE 2 WideSoundTrigger, -
+TYPE 2 WindDebris, -
+TYPE 2 Wolvington, -
+TYPE 2 WolvingtonBullet, -
+TYPE 2 WolvingtonLFX, -
+TYPE 2 _WM_STARTPOS, -
+TYPE 2 _WM_TEXT, -
+TYPE 3 , -
+TYPE 3 AmbientPosSound, -
+TYPE 3 AmbientSound, -
+TYPE 3 AmmoPowerup, -
+TYPE 3 AmuletGemLogic, -
+TYPE 3 AniCycle, -
+TYPE 3 AniCycleNormal, -
+TYPE 3 AniRope, -
+TYPE 3 Aquatis, -
+TYPE 3 AquatisCrack, -
+TYPE 3 AquatisDynamite, -
+TYPE 3 AquatisStalactite, -
+TYPE 3 BackStackedCrates, -
+TYPE 3 BackgroundLogic, -
+TYPE 3 BearSailor, -
+TYPE 3 BehindAniCandy, -
+TYPE 3 BehindCandy, -
+TYPE 3 BehindCrate, -
+TYPE 3 BehindStatue, -
+TYPE 3 BigSoundTrigger, -
+TYPE 3 BlinkingEyes, -
+TYPE 3 BossHealthMeter, -
+TYPE 3 BossStager, -
+TYPE 3 BossStagerAttack, -
+TYPE 3 BossWarp, -
+TYPE 3 BouncingGoodie, -
+TYPE 3 BreakPlank, -
+TYPE 3 Bullet, -
+TYPE 3 CannonBall, -
+TYPE 3 CannonButton, -
+TYPE 3 CannonSwitch, -
+TYPE 3 CaptainClaw, -
+TYPE 3 CaptainClawHit, -
+TYPE 3 CaptainClawRemoteRacer, -
+TYPE 3 CaptainClawScreenPosition, -
+TYPE 3 Chameleon, -
+TYPE 3 Checkpoint, -
+TYPE 3 CheckpointAttack, -
+TYPE 3 CheckpointTimer, -
+TYPE 3 ChildChar, -
+TYPE 3 ChildLight, -
+TYPE 3 ChildRibbon, -
+TYPE 3 ChildScoreNum, -
+TYPE 3 ClawDialogBigSoundTrigger, -
+TYPE 3 ClawDialogHugeSoundTrigger, -
+TYPE 3 ClawDialogSmallSoundTrigger, -
+TYPE 3 ClawDialogSound, -
+TYPE 3 ClawDialogSoundTrigger, -
+TYPE 3 ClawDialogTallSoundTrigger, -
+TYPE 3 ClawDialogTinySoundTrigger, -
+TYPE 3 ClawDialogWideSoundTrigger, -
+TYPE 3 ClawMultiRacer, -
+TYPE 3 CoinPowerup, -
+TYPE 3 ConveyorBelt, -
+TYPE 3 CrabBomb, -
+TYPE 3 CrabNest, -
+TYPE 3 Crate, -
+TYPE 3 CrateHit, -
+TYPE 3 CratePowerup, -
+TYPE 3 CrazyHook, -
+TYPE 3 CrumblingPeg, -
+TYPE 3 CrumblingPegNoRespawn, -
+TYPE 3 CursePowerup, -
+TYPE 3 CustomLogic, -
+TYPE 3 CutThroat, -
+TYPE 3 DoNothing, -
+TYPE 3 DoNothingNormal, -
+TYPE 3 Dynamite, -
+TYPE 3 Elevator, -
+TYPE 3 EndLevelGem, -
+TYPE 3 EndOfLevelPowerup, -
+TYPE 3 EnemyDialogSound, -
+TYPE 3 FallingDebris, -
+TYPE 3 FireBullet, -
+TYPE 3 FirstSuperCheckpoint, -
+TYPE 3 Fish, -
+TYPE 3 Flare, -
+TYPE 3 FloorSpike, -
+TYPE 3 FloorSpike2, -
+TYPE 3 FloorSpike3, -
+TYPE 3 FloorSpike4, -
+TYPE 3 FrontAniCandy, -
+TYPE 3 FrontCandy, -
+TYPE 3 FrontCrate, -
+TYPE 3 FrontStackedCrates, -
+TYPE 3 FrontStatue, -
+TYPE 3 Gabriel, -
+TYPE 3 GabrielBomb, -
+TYPE 3 GabrielCannon, -
+TYPE 3 GlitterBaby, -
+TYPE 3 GlitterMother, -
+TYPE 3 GlitterlessPowerup, -
+TYPE 3 GlobalAmbientSound, -
+TYPE 3 GoldPowerup, -
+TYPE 3 GooBubble, -
+TYPE 3 GooCoverup, -
+TYPE 3 GooVent, -
+TYPE 3 GroundBlower, -
+TYPE 3 GroundCannon, -
+TYPE 3 HealthFrame, -
+TYPE 3 HealthPowerup, -
+TYPE 3 HermitCrab, -
+TYPE 3 HitBurst, -
+TYPE 3 HugeSoundTrigger, -
+TYPE 3 IceBullet, -
+TYPE 3 JumpSwitch, -
+TYPE 3 Katherine, -
+TYPE 3 Laser, -
+TYPE 3 LavaGeyser, -
+TYPE 3 LavaHand, -
+TYPE 3 LavaHandProjectile, -
+TYPE 3 LavaMouth, -
+TYPE 3 LightningBullet, -
+TYPE 3 LivesFrame, -
+TYPE 3 LogicAttack, -
+TYPE 3 LogicHit, -
+TYPE 3 MagicBullet, -
+TYPE 3 MagicPowerup, -
+TYPE 3 MapPieceLogic, -
+TYPE 3 MapProgressLogic, -
+TYPE 3 Marrow, -
+TYPE 3 MarrowFloor, -
+TYPE 3 MenuClaw, -
+TYPE 3 MenuSparkle, -
+TYPE 3 Mercat, -
+TYPE 3 Message, -
+TYPE 3 MultiStats, -
+TYPE 3 Nonexistent, -
+TYPE 3 Officer, -
+TYPE 3 Omar, -
+TYPE 3 OmarBullet, -
+TYPE 3 OmarShield, -
+TYPE 3 OneTimeStartSteppingStone, -
+TYPE 3 OneWayStartElevator, -
+TYPE 3 OneWayTriggerElevator, -
+TYPE 3 Parrot, -
+TYPE 3 PathElevator, -
+TYPE 3 PegLeg, -
+TYPE 3 PistolBullet, -
+TYPE 3 PointsIcon, -
+TYPE 3 PowderKeg, -
+TYPE 3 PowerupGlitter, -
+TYPE 3 PunkRat, -
+TYPE 3 Rat, -
+TYPE 3 RatBomb, -
+TYPE 3 Raux, -
+TYPE 3 RedTail, -
+TYPE 3 RedTailBullet, -
+TYPE 3 RedTailKnife, -
+TYPE 3 RedTailPirate, -
+TYPE 3 RedTailSpikes, -
+TYPE 3 RedTailWind, -
+TYPE 3 RobberThief, -
+TYPE 3 SawBlade, -
+TYPE 3 SawBlade2, -
+TYPE 3 SawBlade3, -
+TYPE 3 SawBlade4, -
+TYPE 3 ScoreFrame, -
+TYPE 3 ScoreRibbon, -
+TYPE 3 Seagull, -
+TYPE 3 SecondSuperCheckpoint, -
+TYPE 3 Shake, -
+TYPE 3 SimpleAnimation, -
+TYPE 3 SingleFrameMessage, -
+TYPE 3 SinglePlank, -
+TYPE 3 Siren, -
+TYPE 3 SirenBullet, -
+TYPE 3 SkullCannon, -
+TYPE 3 SlidingElevator, -
+TYPE 3 SmallSoundTrigger, -
+TYPE 3 Soldier, -
+TYPE 3 SoundTrigger, -
+TYPE 3 SpecialPowerup, -
+TYPE 3 Splash, -
+TYPE 3 SpotAmbientSound, -
+TYPE 3 SpringBoard, -
+TYPE 3 Stalactite, -
+TYPE 3 StandardElevator, -
+TYPE 3 StartElevator, -
+TYPE 3 StartSteppingStone, -
+TYPE 3 StationaryLight, -
+TYPE 3 StatusNumberDigit, -
+TYPE 3 SteppingStone, -
+TYPE 3 SteppingStone2, -
+TYPE 3 SteppingStone3, -
+TYPE 3 SteppingStone4, -
+TYPE 3 StopElevator, -
+TYPE 3 SuperCheckpointAttack, -
+TYPE 3 SuperPowerup, -
+TYPE 3 TProjectile, -
+TYPE 3 TallSoundTrigger, -
+TYPE 3 Tentacle, -
+TYPE 3 TigerGuard, -
+TYPE 3 TimerFrame, -
+TYPE 3 TinySoundTrigger, -
+TYPE 3 TogglePeg, -
+TYPE 3 TogglePeg2, -
+TYPE 3 TogglePeg3, -
+TYPE 3 TogglePeg4, -
+TYPE 3 TowerCannonLeft, -
+TYPE 3 TowerCannonRight, -
+TYPE 3 TownGuard1, -
+TYPE 3 TownGuard2, -
+TYPE 3 TreasureCounter, -
+TYPE 3 TreasureLogic, -
+TYPE 3 TreasurePowerup, -
+TYPE 3 TridentBullet, -
+TYPE 3 TriggerElevator, -
+TYPE 3 WaterRock, -
+TYPE 3 WeaponFrame, -
+TYPE 3 WideSoundTrigger, -
+TYPE 3 WindDebris, -
+TYPE 3 Wolvington, -
+TYPE 3 WolvingtonBullet, -
+TYPE 3 WolvingtonLFX, -
+TYPE 3 _WM_STARTPOS, -
+TYPE 3 _WM_TEXT, -
+TYPE 4 , -
+TYPE 4 AmbientPosSound, Ambient
+TYPE 4 AmbientSound, Ambient
+TYPE 4 AmmoPowerup, Health
+TYPE 4 AmuletGemLogic, -
+TYPE 4 AniCycle, Candy
+TYPE 4 AniCycleNormal, Candy
+TYPE 4 AniRope, Rope
+TYPE 4 Aquatis, Enemy boss enemy treasure
+TYPE 4 AquatisCrack, -
+TYPE 4 AquatisDynamite, -
+TYPE 4 AquatisStalactite, -
+TYPE 4 BackStackedCrates, Crate treasure container
+TYPE 4 BackgroundLogic, -
+TYPE 4 BearSailor, Enemy enemy treasure
+TYPE 4 BehindAniCandy, Candy
+TYPE 4 BehindCandy, Candy
+TYPE 4 BehindCrate, Crate treasure container
+TYPE 4 BehindStatue, Statue treasure container
+TYPE 4 BigSoundTrigger, SoundTrigger soundTrigger
+TYPE 4 BlinkingEyes, -
+TYPE 4 BossHealthMeter, -
+TYPE 4 BossStager, Checkpoint levelEnd
+TYPE 4 BossStagerAttack, -
+TYPE 4 BossWarp, - warp
+TYPE 4 BossWarp,GAME_BOSSWARP Warp warp
+TYPE 4 BouncingGoodie, -
+TYPE 4 BreakPlank, BreakPlank
+TYPE 4 Bullet, -
+TYPE 4 CannonBall, -
+TYPE 4 CannonButton, -
+TYPE 4 CannonSwitch, -
+TYPE 4 CaptainClaw, -
+TYPE 4 CaptainClawHit, -
+TYPE 4 CaptainClawRemoteRacer, -
+TYPE 4 CaptainClawScreenPosition, -
+TYPE 4 Chameleon, Enemy enemy treasure
+TYPE 4 Checkpoint, Checkpoint checkpoint
+TYPE 4 CheckpointAttack, - checkpoint
+TYPE 4 CheckpointTimer, - checkpoint
+TYPE 4 ChildChar, -
+TYPE 4 ChildLight, -
+TYPE 4 ChildRibbon, -
+TYPE 4 ChildScoreNum, -
+TYPE 4 ClawDialogBigSoundTrigger, SoundTrigger soundTrigger
+TYPE 4 ClawDialogHugeSoundTrigger, SoundTrigger soundTrigger
+TYPE 4 ClawDialogSmallSoundTrigger, SoundTrigger soundTrigger
+TYPE 4 ClawDialogSound, -
+TYPE 4 ClawDialogSoundTrigger, SoundTrigger soundTrigger
+TYPE 4 ClawDialogTallSoundTrigger, SoundTrigger soundTrigger
+TYPE 4 ClawDialogTinySoundTrigger, SoundTrigger soundTrigger
+TYPE 4 ClawDialogWideSoundTrigger, SoundTrigger soundTrigger
+TYPE 4 ClawMultiRacer, -
+TYPE 4 CoinPowerup, -
+TYPE 4 ConveyorBelt, -
+TYPE 4 CrabBomb, -
+TYPE 4 CrabNest, CrabNest treasure
+TYPE 4 Crate, -
+TYPE 4 CrateHit, -
+TYPE 4 CratePowerup, -
+TYPE 4 CrazyHook, Enemy enemy treasure
+TYPE 4 CrumblingPeg, CrumblingPeg
+TYPE 4 CrumblingPegNoRespawn, CrumblingPeg
+TYPE 4 CursePowerup, Curse
+TYPE 4 CustomLogic, -
+TYPE 4 CutThroat, Enemy enemy treasure
+TYPE 4 DoNothing, Candy
+TYPE 4 DoNothing,LEVEL_ROPE Rope
+TYPE 4 DoNothingNormal, Candy
+TYPE 4 Dynamite, -
+TYPE 4 Elevator, Elevator
+TYPE 4 EndLevelGem, -
+TYPE 4 EndOfLevelPowerup, - levelEnd
+TYPE 4 EnemyDialogSound, -
+TYPE 4 FallingDebris, -
+TYPE 4 FireBullet, -
+TYPE 4 FirstSuperCheckpoint, Checkpoint checkpoint
+TYPE 4 Fish, Enemy enemy
+TYPE 4 Flare, -
+TYPE 4 FloorSpike, FloorSpike
+TYPE 4 FloorSpike2, FloorSpike
+TYPE 4 FloorSpike3, FloorSpike
+TYPE 4 FloorSpike4, FloorSpike
+TYPE 4 FrontAniCandy, Candy
+TYPE 4 FrontCandy, Candy
+TYPE 4 FrontCrate, Crate treasure container
+TYPE 4 FrontStackedCrates, Crate treasure container
+TYPE 4 FrontStatue, Statue treasure container
+TYPE 4 Gabriel, Enemy boss enemy treasure
+TYPE 4 GabrielBomb, -
+TYPE 4 GabrielCannon, -
+TYPE 4 GlitterBaby, -
+TYPE 4 GlitterMother, -
+TYPE 4 GlitterlessPowerup, Treasure
+TYPE 4 GlobalAmbientSound, Ambient
+TYPE 4 GoldPowerup, -
+TYPE 4 GooBubble, -
+TYPE 4 GooCoverup, -
+TYPE 4 GooVent, -
+TYPE 4 GroundBlower, Springboard
+TYPE 4 GroundCannon, -
+TYPE 4 HealthFrame, -
+TYPE 4 HealthPowerup, Health
+TYPE 4 HealthPowerup,GAME_CATNIPS_NIP1 SpecialPowerup
+TYPE 4 HealthPowerup,GAME_CATNIPS_NIP2 SpecialPowerup
+TYPE 4 HermitCrab, Enemy enemy treasure
+TYPE 4 HitBurst, -
+TYPE 4 HugeSoundTrigger, SoundTrigger soundTrigger
+TYPE 4 IceBullet, -
+TYPE 4 JumpSwitch, -
+TYPE 4 Katherine, Enemy boss enemy treasure
+TYPE 4 Laser, Laser
+TYPE 4 LavaGeyser, -
+TYPE 4 LavaHand, LavaHand
+TYPE 4 LavaHandProjectile, -
+TYPE 4 LavaMouth, -
+TYPE 4 LightningBullet, -
+TYPE 4 LivesFrame, -
+TYPE 4 LogicAttack, -
+TYPE 4 LogicHit, -
+TYPE 4 MagicBullet, -
+TYPE 4 MagicPowerup, Health
+TYPE 4 MapPieceLogic, -
+TYPE 4 MapProgressLogic, -
+TYPE 4 Marrow, Enemy boss enemy treasure
+TYPE 4 MarrowFloor, -
+TYPE 4 MenuClaw, -
+TYPE 4 MenuSparkle, -
+TYPE 4 Mercat, Enemy enemy treasure
+TYPE 4 Message, -
+TYPE 4 MultiStats, -
+TYPE 4 Nonexistent, -
+TYPE 4 Officer, Enemy enemy treasure
+TYPE 4 Omar, Enemy boss enemy treasure
+TYPE 4 OmarBullet, -
+TYPE 4 OmarShield, -
+TYPE 4 OneTimeStartSteppingStone, -
+TYPE 4 OneWayStartElevator, Elevator
+TYPE 4 OneWayTriggerElevator, Elevator
+TYPE 4 Parrot, -
+TYPE 4 PathElevator, ElevPath
+TYPE 4 PegLeg, Enemy enemy treasure
+TYPE 4 PistolBullet, -
+TYPE 4 PointsIcon, -
+TYPE 4 PowderKeg, -
+TYPE 4 PowerupGlitter, -
+TYPE 4 PunkRat, Enemy enemy
+TYPE 4 Rat, Enemy enemy
+TYPE 4 RatBomb, -
+TYPE 4 Raux, Enemy boss enemy treasure
+TYPE 4 RedTail, Enemy boss enemy treasure
+TYPE 4 RedTailBullet, -
+TYPE 4 RedTailKnife, -
+TYPE 4 RedTailPirate, Enemy enemy treasure
+TYPE 4 RedTailSpikes, -
+TYPE 4 RedTailWind, -
+TYPE 4 RobberThief, Enemy enemy treasure
+TYPE 4 SawBlade, FloorSpike
+TYPE 4 SawBlade2, FloorSpike
+TYPE 4 SawBlade3, FloorSpike
+TYPE 4 SawBlade4, FloorSpike
+TYPE 4 ScoreFrame, -
+TYPE 4 ScoreRibbon, -
+TYPE 4 Seagull, Enemy enemy treasure
+TYPE 4 SecondSuperCheckpoint, Checkpoint checkpoint
+TYPE 4 Shake, Shake
+TYPE 4 SimpleAnimation, Candy
+TYPE 4 SingleFrameMessage, -
+TYPE 4 SinglePlank, -
+TYPE 4 Siren, Enemy enemy treasure
+TYPE 4 SirenBullet, -
+TYPE 4 SkullCannon, WallCannon
+TYPE 4 SlidingElevator, TogglePeg
+TYPE 4 SmallSoundTrigger, SoundTrigger soundTrigger
+TYPE 4 Soldier, Enemy enemy treasure
+TYPE 4 SoundTrigger, SoundTrigger soundTrigger
+TYPE 4 SpecialPowerup, SpecialPowerup
+TYPE 4 SpecialPowerup,GAME_WARP Warp warp
+TYPE 4 SpecialPowerup,GAME_VERTWARP Warp warp
+TYPE 4 SpecialPowerup,GAME_DYNAMITE Health
+TYPE 4 SpecialPowerup,GAME_MAPPIECE SpecialPowerup levelEnd
+TYPE 4 SpecialPowerup,LEVEL_GEM SpecialPowerup levelEnd
+TYPE 4 Splash, -
+TYPE 4 SpotAmbientSound, Ambient
+TYPE 4 SpringBoard, Springboard
+TYPE 4 Stalactite, Stalactite
+TYPE 4 StandardElevator, Elevator
+TYPE 4 StartElevator, Elevator
+TYPE 4 StartSteppingStone, -
+TYPE 4 StationaryLight, -
+TYPE 4 StatusNumberDigit, -
+TYPE 4 SteppingStone, -
+TYPE 4 SteppingStone2, -
+TYPE 4 SteppingStone3, -
+TYPE 4 SteppingStone4, -
+TYPE 4 StopElevator, Elevator
+TYPE 4 SuperCheckpointAttack, - checkpoint
+TYPE 4 SuperPowerup, -
+TYPE 4 TProjectile, Projectile
+TYPE 4 TallSoundTrigger, SoundTrigger soundTrigger
+TYPE 4 Tentacle, -
+TYPE 4 TigerGuard, Enemy enemy treasure
+TYPE 4 TimerFrame, -
+TYPE 4 TinySoundTrigger, SoundTrigger soundTrigger
+TYPE 4 TogglePeg, TogglePeg
+TYPE 4 TogglePeg2, TogglePeg
+TYPE 4 TogglePeg3, TogglePeg
+TYPE 4 TogglePeg4, TogglePeg
+TYPE 4 TowerCannonLeft, WallCannon
+TYPE 4 TowerCannonRight, WallCannon
+TYPE 4 TownGuard1, Enemy enemy treasure
+TYPE 4 TownGuard2, Enemy enemy treasure
+TYPE 4 TreasureCounter, -
+TYPE 4 TreasureLogic, -
+TYPE 4 TreasurePowerup, Treasure
+TYPE 4 TridentBullet, -
+TYPE 4 TriggerElevator, Elevator
+TYPE 4 WaterRock, Springboard
+TYPE 4 WeaponFrame, -
+TYPE 4 WideSoundTrigger, SoundTrigger soundTrigger
+TYPE 4 WindDebris, -
+TYPE 4 Wolvington, Enemy boss enemy treasure
+TYPE 4 WolvingtonBullet, -
+TYPE 4 WolvingtonLFX, -
+TYPE 4 _WM_STARTPOS, -
+TYPE 4 _WM_TEXT, Text
+TOOLBAR 1 1 SearchObject | NewObjEmpty | CrumblinPeg TogglePeg Elevator PathElevator | Treasure Health Catnip Curse Crate | Enemy PowderKeg | EyeCandy Text Shake Checkpoint Warp Dialog Sound MapPiece
+TOOLBAR 1 2 SearchObject | NewObjEmpty | TogglePeg Elevator PathElevator | Treasure Health Catnip Curse Crate | Enemy PowderKeg Cannon | EyeCandy Text Shake Checkpoint Warp Dialog Sound
+TOOLBAR 1 3 SearchObject | NewObjEmpty | CrumblinPeg Elevator PathElevator Rope | Treasure Health Catnip Curse Crate | Enemy PowderKeg Spikes | EyeCandy Text Shake Checkpoint Warp Dialog Sound MapPiece
+TOOLBAR 1 4 SearchObject | NewObjEmpty | CrumblinPeg Elevator PathElevator SpringBoard | Treasure Health Catnip Curse Crate | Enemy PowderKeg Spikes | EyeCandy Text Shake Checkpoint Warp Dialog Sound
+TOOLBAR 1 5 SearchObject | NewObjEmpty | BreakPlank TogglePeg Elevator PathElevator | Treasure Health Catnip Curse Crate Statue | Enemy | EyeCandy Text Shake Checkpoint Warp Dialog Sound MapPiece
+TOOLBAR 1 6 SearchObject | NewObjEmpty | CrumblinPeg Elevator PathElevator SpringBoard Rope | Treasure Health Catnip Curse Crate | Enemy PowderKeg | EyeCandy Text Shake Checkpoint Warp Dialog Sound
+TOOLBAR 1 7 SearchObject | NewObjEmpty | CrumblinPeg Elevator PathElevator SpringBoard | Treasure Health Catnip Curse Crate | Enemy CrabNest | EyeCandy Text Shake Checkpoint Warp Dialog Sound MapPiece
+TOOLBAR 1 8 SearchObject | NewObjEmpty | TogglePeg Elevator PathElevator Rope | Treasure Health Catnip Curse Crate | Enemy PowderKeg | EyeCandy Text Shake Checkpoint Warp Dialog Sound
+TOOLBAR 1 9 SearchObject | NewObjEmpty | Elevator PathElevator SpringBoard Rope | Treasure Health Catnip Curse Crate | Enemy PowderKeg Cannon Spikes Projectile | EyeCandy Text Shake Checkpoint Warp Dialog Sound MapPiece
+TOOLBAR 1 10 SearchObject | NewObjEmpty | CrumblinPeg TogglePeg Elevator PathElevator Rope | Treasure Health Catnip Curse Crate | Enemy Spikes Projectile | EyeCandy Text Shake Checkpoint Warp Dialog Sound
+TOOLBAR 1 11 SearchObject | NewObjEmpty | BreakPlank TogglePeg Elevator PathElevator | Treasure Health Catnip Curse Crate | Enemy Laser | EyeCandy Text Shake Checkpoint Warp Dialog Sound MapPiece
+TOOLBAR 1 12 SearchObject | NewObjEmpty | CrumblinPeg TogglePeg Elevator PathElevator SpringBoard | Treasure Health Catnip Curse | Enemy Spikes Stalactite | EyeCandy Text Shake Checkpoint Warp Dialog Sound
+TOOLBAR 1 13 SearchObject | NewObjEmpty | CrumblinPeg TogglePeg Elevator PathElevator SpringBoard Rope | Treasure Health Catnip Curse Crate | Enemy PowderKeg Spikes Projectile | EyeCandy Text Shake Checkpoint Warp Dialog Sound
+TOOLBAR 1 14 SearchObject | NewObjEmpty | CrumblinPeg TogglePeg Elevator PathElevator Rope | Treasure Health Catnip Curse Crate | Enemy Spikes Projectile LavaHand | EyeCandy Text Shake Checkpoint Warp Dialog Sound
+TOOLBAR 2 1 SearchObject | NewObjEmpty
+TOOLBAR 2 2 SearchObject | NewObjEmpty
+TOOLBAR 2 3 SearchObject | NewObjEmpty
+TOOLBAR 2 4 SearchObject | NewObjEmpty
+TOOLBAR 2 5 SearchObject | NewObjEmpty
+TOOLBAR 2 6 SearchObject | NewObjEmpty
+TOOLBAR 2 7 SearchObject | NewObjEmpty
+TOOLBAR 2 8 SearchObject | NewObjEmpty
+TOOLBAR 2 9 SearchObject | NewObjEmpty
+TOOLBAR 2 10 SearchObject | NewObjEmpty
+TOOLBAR 2 11 SearchObject | NewObjEmpty
+TOOLBAR 2 12 SearchObject | NewObjEmpty
+TOOLBAR 2 13 SearchObject | NewObjEmpty
+TOOLBAR 2 14 SearchObject | NewObjEmpty
+TOOLBAR 3 1 SearchObject | NewObjEmpty
+TOOLBAR 3 2 SearchObject | NewObjEmpty
+TOOLBAR 3 3 SearchObject | NewObjEmpty
+TOOLBAR 3 4 SearchObject | NewObjEmpty
+TOOLBAR 3 5 SearchObject | NewObjEmpty
+TOOLBAR 3 6 SearchObject | NewObjEmpty
+TOOLBAR 3 7 SearchObject | NewObjEmpty
+TOOLBAR 3 8 SearchObject | NewObjEmpty
+TOOLBAR 3 9 SearchObject | NewObjEmpty
+TOOLBAR 3 10 SearchObject | NewObjEmpty
+TOOLBAR 3 11 SearchObject | NewObjEmpty
+TOOLBAR 3 12 SearchObject | NewObjEmpty
+TOOLBAR 3 13 SearchObject | NewObjEmpty
+TOOLBAR 3 14 SearchObject | NewObjEmpty
+TOOLBAR 4 1 SearchObject | NewObjEmpty
+TOOLBAR 4 2 SearchObject | NewObjEmpty
+TOOLBAR 4 3 SearchObject | NewObjEmpty
+TOOLBAR 4 4 SearchObject | NewObjEmpty
+TOOLBAR 4 5 SearchObject | NewObjEmpty
+TOOLBAR 4 6 SearchObject | NewObjEmpty
+TOOLBAR 4 7 SearchObject | NewObjEmpty
+TOOLBAR 4 8 SearchObject | NewObjEmpty
+TOOLBAR 4 9 SearchObject | NewObjEmpty
+TOOLBAR 4 10 SearchObject | NewObjEmpty
+TOOLBAR 4 11 SearchObject | NewObjEmpty
+TOOLBAR 4 12 SearchObject | NewObjEmpty
+TOOLBAR 4 13 SearchObject | NewObjEmpty
+TOOLBAR 4 14 SearchObject | NewObjEmpty
+ITEM CrumblinPeg CrumblinPeg CrumblingPeg ContextNewObj.CrumblingPeg Tooltip.45
+ITEM BreakPlank BreakPlank BreakPlank ContextNewObj.BreakPlank Tooltip.46
+ITEM TogglePeg TogglePeg TogglePeg ContextNewObj.TogglePeg Tooltip.47
+ITEM Elevator Elevator Elevator ContextNewObj.Elevator Tooltip.48
+ITEM PathElevator ElevatorPath ElevatorPath ContextNewObj.PathElevator Tooltip.49
+ITEM SpringBoard SpringBoard SpringBoard ContextNewObj.SpringBoard Tooltip.50
+ITEM Rope Rope Rope ContextNewObj.Rope Tooltip.51
+ITEM Treasure Treasure Treasure ContextNewObj.Treasure Tooltip.52
+ITEM Health Health Health ContextNewObj.Health Tooltip.53
+ITEM Catnip PowerUp PowerUp ContextNewObj.Catnip Tooltip.54
+ITEM Curse Curse Curse ContextNewObj.Curse Tooltip.55
+ITEM Crate Crate Crate ContextNewObj.Crate Tooltip.56
+ITEM Statue Statue Statue ContextNewObj.Statue Tooltip.57
+ITEM Enemy Enemy Enemy ContextNewObj.Enemy Tooltip.58
+ITEM PowderKeg PowderKeg PowderKeg ContextNewObj.PowderKeg Tooltip.59
+ITEM Cannon CannonWall CannonWall ContextNewObj.Cannon Tooltip.60
+ITEM Spikes Spikes Spikes ContextNewObj.Spikes Tooltip.61
+ITEM Projectile Projectile Projectile ContextNewObj.Projectile Tooltip.62
+ITEM CrabNest CrabNest CrabNest ContextNewObj.CrabNest Tooltip.63
+ITEM Stalactite Stalactite Stalactite ContextNewObj.Stalactite Tooltip.65
+ITEM Laser Laser Laser ContextNewObj.Laser Tooltip.64
+ITEM LavaHand LavaHand LavaHand ContextNewObj.LavaHand Tooltip.75
+ITEM EyeCandy Decoration Decoration ContextNewObj.EyeCandy Tooltip.66
+ITEM Text Text Text ContextNewObj.Text Tooltip.67
+ITEM Shake Shake Shake ContextNewObj.Shake Tooltip.68
+ITEM Checkpoint Flag Flag ContextNewObj.Checkpoint Tooltip.69
+ITEM Warp Warp Warp ContextNewObj.Warp Tooltip.70
+ITEM Dialog Exclamation Exclamation ContextNewObj.Dialog Tooltip.71
+ITEM Sound Music Music ContextNewObj.Sound Tooltip.72
+ITEM MapPiece Map Map ContextNewObj.EndOfLevel Tooltip.73
+CREATE 1 CrumblinPeg 50,1000 CrumblingPeg,LEVEL_CRUMBLINGPEG, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 BreakPlank 50,1000 BreakPlank,LEVEL_BREAKPLANK, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 TogglePeg 50,1000 TogglePeg,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 Elevator 50,1000 Elevator,LEVEL_ELEVATORS, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 50 0 200 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 Elevator 6350,3150 Elevator,LEVEL_ELEVATORS, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 6350 0 6500 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 PathElevator 50,1000 PathElevator,LEVEL_ELEVATORS, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 2 100 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 SpringBoard 50,1000 SpringBoard,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 Rope 50,1000 AniRope,LEVEL_ROPE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 Treasure 50,1000 GlitterlessPowerup,GAME_TREASURE_COINS, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 Health 50,1000 HealthPowerup,LEVEL_HEALTH, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 Catnip 50,1000 SpecialPowerup,GAME_POWERUPS_EXTRALIFE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 Curse 50,1000 CursePowerup,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 Crate 50,1000 FrontCrate,LEVEL_CRATES, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 Statue 50,1000 BehindStatue,LEVEL_STATUE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 Enemy 50,1000 Rat,LEVEL_RAT, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 PowderKeg 50,1000 PowderKeg,LEVEL_POWDERKEG, d0 e0 p 0 50 1000 4020 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 Cannon 50,1000 TowerCannonRight,LEVEL_TOWERCANNONRIGHT, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 Spikes 50,1000 FloorSpike,LEVEL_FLOORSPIKES, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 Projectile 50,1000 TProjectile,LEVEL_SHOOTERS_PUFFDARTRIGHT,LEVEL_SHOOTERS_PUFFDARTRIGHT d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 6 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 1
+CREATE 1 CrabNest 50,1000 CrabNest,LEVEL_SANDHOLE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 Stalactite 50,1000 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 1 1100 150 1300 u0 0
+CREATE 1 Stalactite 6350,3150 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 6250 3199 6399 3199 u0 0
+CREATE 1 Laser 50,1000 Laser,LEVEL_LASER, d0 e1 p 0 50 1000 0 -1 0 0 0 10 0 0 0 0 0 0 0 0 0 0 1500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 LavaHand 50,1000 LavaHand,LEVEL_LAVAHAND, d0 e1 p 0 50 1000 0 -1 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 2000 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 EyeCandy 50,1000 DoNothing,, d0 e1 p 0 50 1000 990 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 Text 50,1000 _WM_TEXT,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 Shake 50,1000 Shake,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 1 900 150 1100 user 0 0 0 0 u0 0
+CREATE 1 Shake 6350,3150 Shake,GAME_SOUNDICON, d1 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 6250 3050 6399 3199 user 0 0 0 0 u0 0
+CREATE 1 Checkpoint 50,1000 Checkpoint,GAME_CHECKPOINTFLAG, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 Warp 50,1000 SpecialPowerup,GAME_WARP, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 Dialog 50,1000 SoundTrigger,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 Sound 50,1000 GlobalAmbientSound,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 1 MapPiece 50,1000 EndOfLevelPowerup,GAME_MAPPIECE, d0 e0 p 0 50 1000 1000 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 CrumblinPeg 50,1000 CrumblingPeg,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 BreakPlank 50,1000 BreakPlank,LEVEL_BREAKPLANK, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 TogglePeg 50,1000 TogglePeg,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 Elevator 50,1000 Elevator,LEVEL_ELEVATOR, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 50 0 200 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 Elevator 6350,3150 Elevator,LEVEL_ELEVATOR, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 6350 0 6500 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 PathElevator 50,1000 PathElevator,LEVEL_ELEVATOR, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 2 100 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 SpringBoard 50,1000 SpringBoard,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 Rope 50,1000 AniRope,LEVEL_ROPE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 Treasure 50,1000 GlitterlessPowerup,GAME_TREASURE_COINS, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 Health 50,1000 HealthPowerup,LEVEL_HEALTH, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 Catnip 50,1000 SpecialPowerup,GAME_POWERUPS_EXTRALIFE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 Curse 50,1000 CursePowerup,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 Crate 50,1000 FrontCrate,LEVEL_CRATES, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 Statue 50,1000 BehindStatue,LEVEL_STATUE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 Enemy 50,1000 PunkRat,LEVEL_PUNKRAT, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 PowderKeg 50,1000 PowderKeg,LEVEL_POWDERKEG, d0 e0 p 0 50 1000 4020 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 Cannon 50,1000 TowerCannonRight,LEVEL_TOWERCANNONRIGHT, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 Spikes 50,1000 FloorSpike,LEVEL_FLOORSPIKES, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 Projectile 50,1000 TProjectile,LEVEL_SHOOTERS_PUFFDARTRIGHT,LEVEL_SHOOTERS_PUFFDARTRIGHT d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 6 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 1
+CREATE 2 CrabNest 50,1000 CrabNest,LEVEL_SANDHOLE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 Stalactite 50,1000 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 1 1100 150 1300 u0 0
+CREATE 2 Stalactite 6350,3150 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 6250 3199 6399 3199 u0 0
+CREATE 2 Laser 50,1000 Laser,LEVEL_LASER, d0 e1 p 0 50 1000 0 -1 0 0 0 10 0 0 0 0 0 0 0 0 0 0 1500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 LavaHand 50,1000 LavaHand,LEVEL_LAVAHAND, d0 e1 p 0 50 1000 0 -1 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 2000 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 EyeCandy 50,1000 DoNothing,, d0 e1 p 0 50 1000 990 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 Text 50,1000 _WM_TEXT,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 Shake 50,1000 Shake,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 1 900 150 1100 user 0 0 0 0 u0 0
+CREATE 2 Shake 6350,3150 Shake,GAME_SOUNDICON, d1 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 6250 3050 6399 3199 user 0 0 0 0 u0 0
+CREATE 2 Checkpoint 50,1000 Checkpoint,GAME_CHECKPOINTFLAG, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 Warp 50,1000 SpecialPowerup,GAME_WARP, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 Dialog 50,1000 SoundTrigger,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 Sound 50,1000 GlobalAmbientSound,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 2 MapPiece 50,1000 EndOfLevelPowerup,GAME_MAPPIECE, d0 e0 p 0 50 1000 1000 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 CrumblinPeg 50,1000 CrumblingPeg,LEVEL_CRUMBLINPEG1, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 BreakPlank 50,1000 BreakPlank,LEVEL_BREAKPLANK, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 TogglePeg 50,1000 TogglePeg,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 Elevator 50,1000 Elevator,LEVEL_ELEVATOR1, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 50 0 200 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 Elevator 6350,3150 Elevator,LEVEL_ELEVATOR1, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 6350 0 6500 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 PathElevator 50,1000 PathElevator,LEVEL_ELEVATOR1, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 2 100 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 SpringBoard 50,1000 SpringBoard,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 Rope 50,1000 AniRope,LEVEL_ROPE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 Treasure 50,1000 GlitterlessPowerup,GAME_TREASURE_COINS, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 Health 50,1000 HealthPowerup,LEVEL_HEALTH, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 Catnip 50,1000 SpecialPowerup,GAME_POWERUPS_EXTRALIFE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 Curse 50,1000 CursePowerup,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 Crate 50,1000 FrontCrate,LEVEL_CRATES, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 Statue 50,1000 BehindStatue,LEVEL_STATUE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 Enemy 50,1000 Rat,LEVEL_RAT, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 PowderKeg 50,1000 PowderKeg,LEVEL_POWDERKEG, d0 e0 p 0 50 1000 4020 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 Cannon 50,1000 TowerCannonRight,LEVEL_TOWERCANNONRIGHT, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 Spikes 50,1000 FloorSpike,LEVEL_FLOORSPIKES1, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 Projectile 50,1000 TProjectile,LEVEL_SHOOTERS_PUFFDARTRIGHT,LEVEL_SHOOTERS_PUFFDARTRIGHT d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 6 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 1
+CREATE 3 CrabNest 50,1000 CrabNest,LEVEL_SANDHOLE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 Stalactite 50,1000 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 1 1100 150 1300 u0 0
+CREATE 3 Stalactite 6350,3150 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 6250 3199 6399 3199 u0 0
+CREATE 3 Laser 50,1000 Laser,LEVEL_LASER, d0 e1 p 0 50 1000 0 -1 0 0 0 10 0 0 0 0 0 0 0 0 0 0 1500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 LavaHand 50,1000 LavaHand,LEVEL_LAVAHAND, d0 e1 p 0 50 1000 0 -1 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 2000 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 EyeCandy 50,1000 DoNothing,, d0 e1 p 0 50 1000 990 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 Text 50,1000 _WM_TEXT,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 Shake 50,1000 Shake,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 1 900 150 1100 user 0 0 0 0 u0 0
+CREATE 3 Shake 6350,3150 Shake,GAME_SOUNDICON, d1 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 6250 3050 6399 3199 user 0 0 0 0 u0 0
+CREATE 3 Checkpoint 50,1000 Checkpoint,GAME_CHECKPOINTFLAG, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 Warp 50,1000 SpecialPowerup,GAME_WARP, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 Dialog 50,1000 SoundTrigger,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 Sound 50,1000 GlobalAmbientSound,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 3 MapPiece 50,1000 EndOfLevelPowerup,GAME_MAPPIECE, d0 e0 p 0 50 1000 1000 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 CrumblinPeg 50,1000 CrumblingPeg,LEVEL_CRUMBLINGBUSH, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 BreakPlank 50,1000 BreakPlank,LEVEL_BREAKPLANK, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 TogglePeg 50,1000 TogglePeg,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 Elevator 50,1000 Elevator,LEVEL_ELEVATOR, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 50 0 200 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 Elevator 6350,3150 Elevator,LEVEL_ELEVATOR, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 6350 0 6500 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 PathElevator 50,1000 PathElevator,LEVEL_ELEVATOR, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 2 100 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 SpringBoard 50,1000 SpringBoard,LEVEL_SPRINGYFERN, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 Rope 50,1000 AniRope,LEVEL_ROPE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 Treasure 50,1000 GlitterlessPowerup,GAME_TREASURE_COINS, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 Health 50,1000 HealthPowerup,LEVEL_HEALTH, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 Catnip 50,1000 SpecialPowerup,GAME_POWERUPS_EXTRALIFE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 Curse 50,1000 CursePowerup,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 Crate 50,1000 FrontCrate,LEVEL_CRATES, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 Statue 50,1000 BehindStatue,LEVEL_STATUE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 Enemy 50,1000 Rat,LEVEL_RAT, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 PowderKeg 50,1000 PowderKeg,LEVEL_POWDERKEG, d0 e0 p 0 50 1000 4020 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 Cannon 50,1000 TowerCannonRight,LEVEL_TOWERCANNONRIGHT, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 Spikes 50,1000 FloorSpike,LEVEL_FLOORSPIKES, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 Projectile 50,1000 TProjectile,LEVEL_SHOOTERS_PUFFDARTRIGHT,LEVEL_SHOOTERS_PUFFDARTRIGHT d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 6 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 1
+CREATE 4 CrabNest 50,1000 CrabNest,LEVEL_SANDHOLE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 Stalactite 50,1000 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 1 1100 150 1300 u0 0
+CREATE 4 Stalactite 6350,3150 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 6250 3199 6399 3199 u0 0
+CREATE 4 Laser 50,1000 Laser,LEVEL_LASER, d0 e1 p 0 50 1000 0 -1 0 0 0 10 0 0 0 0 0 0 0 0 0 0 1500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 LavaHand 50,1000 LavaHand,LEVEL_LAVAHAND, d0 e1 p 0 50 1000 0 -1 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 2000 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 EyeCandy 50,1000 DoNothing,, d0 e1 p 0 50 1000 990 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 Text 50,1000 _WM_TEXT,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 Shake 50,1000 Shake,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 1 900 150 1100 user 0 0 0 0 u0 0
+CREATE 4 Shake 6350,3150 Shake,GAME_SOUNDICON, d1 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 6250 3050 6399 3199 user 0 0 0 0 u0 0
+CREATE 4 Checkpoint 50,1000 Checkpoint,GAME_CHECKPOINTFLAG, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 Warp 50,1000 SpecialPowerup,GAME_WARP, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 Dialog 50,1000 SoundTrigger,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 Sound 50,1000 GlobalAmbientSound,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 4 MapPiece 50,1000 EndOfLevelPowerup,GAME_MAPPIECE, d0 e0 p 0 50 1000 1000 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 CrumblinPeg 50,1000 CrumblingPeg,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 BreakPlank 50,1000 BreakPlank,LEVEL_BREAKPLANK, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 TogglePeg 50,1000 TogglePeg,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 Elevator 50,1000 Elevator,LEVEL_ELEVATOR, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 50 0 200 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 Elevator 6350,3150 Elevator,LEVEL_ELEVATOR, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 6350 0 6500 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 PathElevator 50,1000 PathElevator,LEVEL_ELEVATOR, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 2 100 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 SpringBoard 50,1000 SpringBoard,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 Rope 50,1000 AniRope,LEVEL_ROPE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 Treasure 50,1000 GlitterlessPowerup,GAME_TREASURE_COINS, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 Health 50,1000 HealthPowerup,LEVEL_HEALTH, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 Catnip 50,1000 SpecialPowerup,GAME_POWERUPS_EXTRALIFE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 Curse 50,1000 CursePowerup,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 Crate 50,1000 FrontCrate,LEVEL_CRATES, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 Statue 50,1000 BehindStatue,LEVEL_STATUE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 Enemy 50,1000 Seagull,LEVEL_SEAGULL, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 PowderKeg 50,1000 PowderKeg,LEVEL_POWDERKEG, d0 e0 p 0 50 1000 4020 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 Cannon 50,1000 TowerCannonRight,LEVEL_TOWERCANNONRIGHT, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 Spikes 50,1000 FloorSpike,LEVEL_FLOORSPIKES, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 Projectile 50,1000 TProjectile,LEVEL_SHOOTERS_PUFFDARTRIGHT,LEVEL_SHOOTERS_PUFFDARTRIGHT d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 6 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 1
+CREATE 5 CrabNest 50,1000 CrabNest,LEVEL_SANDHOLE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 Stalactite 50,1000 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 1 1100 150 1300 u0 0
+CREATE 5 Stalactite 6350,3150 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 6250 3199 6399 3199 u0 0
+CREATE 5 Laser 50,1000 Laser,LEVEL_LASER, d0 e1 p 0 50 1000 0 -1 0 0 0 10 0 0 0 0 0 0 0 0 0 0 1500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 LavaHand 50,1000 LavaHand,LEVEL_LAVAHAND, d0 e1 p 0 50 1000 0 -1 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 2000 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 EyeCandy 50,1000 DoNothing,, d0 e1 p 0 50 1000 990 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 Text 50,1000 _WM_TEXT,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 Shake 50,1000 Shake,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 1 900 150 1100 user 0 0 0 0 u0 0
+CREATE 5 Shake 6350,3150 Shake,GAME_SOUNDICON, d1 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 6250 3050 6399 3199 user 0 0 0 0 u0 0
+CREATE 5 Checkpoint 50,1000 Checkpoint,GAME_CHECKPOINTFLAG, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 Warp 50,1000 SpecialPowerup,GAME_WARP, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 Dialog 50,1000 SoundTrigger,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 Sound 50,1000 GlobalAmbientSound,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 5 MapPiece 50,1000 EndOfLevelPowerup,GAME_MAPPIECE, d0 e0 p 0 50 1000 1000 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 CrumblinPeg 50,1000 CrumblingPeg,LEVEL_BREAKINGLEDGE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 BreakPlank 50,1000 BreakPlank,LEVEL_BREAKPLANK, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 TogglePeg 50,1000 TogglePeg,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 Elevator 50,1000 Elevator,LEVEL_GRILLELEVATOR, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 50 0 200 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 Elevator 6350,3150 Elevator,LEVEL_GRILLELEVATOR, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 6350 0 6500 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 PathElevator 50,1000 PathElevator,LEVEL_GRILLELEVATOR, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 2 100 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 SpringBoard 50,1000 GroundBlower,LEVEL_BLOWING1, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 Rope 50,1000 AniRope,LEVEL_ROPE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 Treasure 50,1000 GlitterlessPowerup,GAME_TREASURE_COINS, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 Health 50,1000 HealthPowerup,LEVEL_HEALTH, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 Catnip 50,1000 SpecialPowerup,GAME_POWERUPS_EXTRALIFE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 Curse 50,1000 CursePowerup,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 Crate 50,1000 FrontCrate,LEVEL_CRATES, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 Statue 50,1000 BehindStatue,LEVEL_STATUE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 Enemy 50,1000 Rat,LEVEL_RAT, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 PowderKeg 50,1000 PowderKeg,LEVEL_POWDERKEG, d0 e0 p 0 50 1000 4020 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 Cannon 50,1000 TowerCannonRight,LEVEL_TOWERCANNONRIGHT, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 Spikes 50,1000 FloorSpike,LEVEL_FLOORSPIKES, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 Projectile 50,1000 TProjectile,LEVEL_SHOOTERS_PUFFDARTRIGHT,LEVEL_SHOOTERS_PUFFDARTRIGHT d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 6 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 1
+CREATE 6 CrabNest 50,1000 CrabNest,LEVEL_SANDHOLE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 Stalactite 50,1000 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 1 1100 150 1300 u0 0
+CREATE 6 Stalactite 6350,3150 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 6250 3199 6399 3199 u0 0
+CREATE 6 Laser 50,1000 Laser,LEVEL_LASER, d0 e1 p 0 50 1000 0 -1 0 0 0 10 0 0 0 0 0 0 0 0 0 0 1500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 LavaHand 50,1000 LavaHand,LEVEL_LAVAHAND, d0 e1 p 0 50 1000 0 -1 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 2000 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 EyeCandy 50,1000 DoNothing,, d0 e1 p 0 50 1000 990 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 Text 50,1000 _WM_TEXT,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 Shake 50,1000 Shake,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 1 900 150 1100 user 0 0 0 0 u0 0
+CREATE 6 Shake 6350,3150 Shake,GAME_SOUNDICON, d1 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 6250 3050 6399 3199 user 0 0 0 0 u0 0
+CREATE 6 Checkpoint 50,1000 Checkpoint,GAME_CHECKPOINTFLAG, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 Warp 50,1000 SpecialPowerup,GAME_WARP, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 Dialog 50,1000 SoundTrigger,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 Sound 50,1000 GlobalAmbientSound,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 6 MapPiece 50,1000 EndOfLevelPowerup,GAME_MAPPIECE, d0 e0 p 0 50 1000 1000 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 CrumblinPeg 50,1000 CrumblingPeg,LEVEL_CRUMBLINPEG, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 BreakPlank 50,1000 BreakPlank,LEVEL_BREAKPLANK, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 TogglePeg 50,1000 TogglePeg,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 Elevator 50,1000 Elevator,LEVEL_AIRCART, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 50 0 200 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 Elevator 6350,3150 Elevator,LEVEL_AIRCART, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 6350 0 6500 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 PathElevator 50,1000 PathElevator,LEVEL_AIRCART, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 2 100 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 SpringBoard 50,1000 SpringBoard,LEVEL_WATERROCK, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 Rope 50,1000 AniRope,LEVEL_ROPE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 Treasure 50,1000 GlitterlessPowerup,GAME_TREASURE_COINS, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 Health 50,1000 HealthPowerup,LEVEL_HEALTH, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 Catnip 50,1000 SpecialPowerup,GAME_POWERUPS_EXTRALIFE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 Curse 50,1000 CursePowerup,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 Crate 50,1000 FrontCrate,LEVEL_CRATES, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 Statue 50,1000 BehindStatue,LEVEL_STATUE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 Enemy 50,1000 HermitCrab,LEVEL_HERMITCRAB, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 PowderKeg 50,1000 PowderKeg,LEVEL_POWDERKEG, d0 e0 p 0 50 1000 4020 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 Cannon 50,1000 TowerCannonRight,LEVEL_TOWERCANNONRIGHT, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 Spikes 50,1000 FloorSpike,LEVEL_FLOORSPIKES, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 Projectile 50,1000 TProjectile,LEVEL_SHOOTERS_PUFFDARTRIGHT,LEVEL_SHOOTERS_PUFFDARTRIGHT d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 6 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 1
+CREATE 7 CrabNest 50,1000 CrabNest,LEVEL_SANDHOLE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 Stalactite 50,1000 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 1 1100 150 1300 u0 0
+CREATE 7 Stalactite 6350,3150 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 6250 3199 6399 3199 u0 0
+CREATE 7 Laser 50,1000 Laser,LEVEL_LASER, d0 e1 p 0 50 1000 0 -1 0 0 0 10 0 0 0 0 0 0 0 0 0 0 1500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 LavaHand 50,1000 LavaHand,LEVEL_LAVAHAND, d0 e1 p 0 50 1000 0 -1 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 2000 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 EyeCandy 50,1000 DoNothing,, d0 e1 p 0 50 1000 990 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 Text 50,1000 _WM_TEXT,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 Shake 50,1000 Shake,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 1 900 150 1100 user 0 0 0 0 u0 0
+CREATE 7 Shake 6350,3150 Shake,GAME_SOUNDICON, d1 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 6250 3050 6399 3199 user 0 0 0 0 u0 0
+CREATE 7 Checkpoint 50,1000 Checkpoint,GAME_CHECKPOINTFLAG, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 Warp 50,1000 SpecialPowerup,GAME_WARP, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 Dialog 50,1000 SoundTrigger,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 Sound 50,1000 GlobalAmbientSound,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 7 MapPiece 50,1000 EndOfLevelPowerup,GAME_MAPPIECE, d0 e0 p 0 50 1000 1000 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 CrumblinPeg 50,1000 CrumblingPeg,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 BreakPlank 50,1000 BreakPlank,LEVEL_BREAKPLANK, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 TogglePeg 50,1000 TogglePeg,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 Elevator 50,1000 Elevator,LEVEL_ELEVATOR, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 50 0 200 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 Elevator 6350,3150 Elevator,LEVEL_ELEVATOR, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 6350 0 6500 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 PathElevator 50,1000 PathElevator,LEVEL_ELEVATOR, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 2 100 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 SpringBoard 50,1000 SpringBoard,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 Rope 50,1000 AniRope,LEVEL_ROPE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 Treasure 50,1000 GlitterlessPowerup,GAME_TREASURE_COINS, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 Health 50,1000 HealthPowerup,LEVEL_HEALTH, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 Catnip 50,1000 SpecialPowerup,GAME_POWERUPS_EXTRALIFE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 Curse 50,1000 CursePowerup,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 Crate 50,1000 FrontCrate,LEVEL_CRATES, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 Statue 50,1000 BehindStatue,LEVEL_STATUE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 Enemy 50,1000 PunkRat,LEVEL_PUNKRAT, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 PowderKeg 50,1000 PowderKeg,LEVEL_POWDERKEG, d0 e0 p 0 50 1000 4020 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 Cannon 50,1000 TowerCannonRight,LEVEL_TOWERCANNONRIGHT, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 Spikes 50,1000 FloorSpike,LEVEL_FLOORSPIKES, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 Projectile 50,1000 TProjectile,LEVEL_SHOOTERS_PUFFDARTRIGHT,LEVEL_SHOOTERS_PUFFDARTRIGHT d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 6 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 1
+CREATE 8 CrabNest 50,1000 CrabNest,LEVEL_SANDHOLE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 Stalactite 50,1000 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 1 1100 150 1300 u0 0
+CREATE 8 Stalactite 6350,3150 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 6250 3199 6399 3199 u0 0
+CREATE 8 Laser 50,1000 Laser,LEVEL_LASER, d0 e1 p 0 50 1000 0 -1 0 0 0 10 0 0 0 0 0 0 0 0 0 0 1500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 LavaHand 50,1000 LavaHand,LEVEL_LAVAHAND, d0 e1 p 0 50 1000 0 -1 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 2000 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 EyeCandy 50,1000 DoNothing,, d0 e1 p 0 50 1000 990 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 Text 50,1000 _WM_TEXT,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 Shake 50,1000 Shake,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 1 900 150 1100 user 0 0 0 0 u0 0
+CREATE 8 Shake 6350,3150 Shake,GAME_SOUNDICON, d1 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 6250 3050 6399 3199 user 0 0 0 0 u0 0
+CREATE 8 Checkpoint 50,1000 Checkpoint,GAME_CHECKPOINTFLAG, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 Warp 50,1000 SpecialPowerup,GAME_WARP, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 Dialog 50,1000 SoundTrigger,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 Sound 50,1000 GlobalAmbientSound,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 8 MapPiece 50,1000 EndOfLevelPowerup,GAME_MAPPIECE, d0 e0 p 0 50 1000 1000 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 CrumblinPeg 50,1000 CrumblingPeg,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 BreakPlank 50,1000 BreakPlank,LEVEL_BREAKPLANK, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 TogglePeg 50,1000 TogglePeg,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 Elevator 50,1000 Elevator,LEVEL_ELEVATOR, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 50 0 200 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 Elevator 6350,3150 Elevator,LEVEL_ELEVATOR, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 6350 0 6500 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 PathElevator 50,1000 PathElevator,LEVEL_ELEVATOR, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 2 100 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 SpringBoard 50,1000 SpringBoard,LEVEL_SPRINGBOX1, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 Rope 50,1000 AniRope,LEVEL_ROPE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 Treasure 50,1000 GlitterlessPowerup,GAME_TREASURE_COINS, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 Health 50,1000 HealthPowerup,LEVEL_HEALTH, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 Catnip 50,1000 SpecialPowerup,GAME_POWERUPS_EXTRALIFE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 Curse 50,1000 CursePowerup,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 Crate 50,1000 FrontCrate,LEVEL_CRATES, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 Statue 50,1000 BehindStatue,LEVEL_STATUE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 Enemy 50,1000 Seagull,LEVEL_SEAGULL, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 PowderKeg 50,1000 PowderKeg,LEVEL_POWDERKEG, d0 e0 p 0 50 1000 4020 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 Cannon 50,1000 SkullCannon,LEVEL_SKULLCANNON, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 Spikes 50,1000 SawBlade,LEVEL_FLOORSAW, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 Projectile 50,1000 TProjectile,LEVEL_SHOOTERS_PUFFDARTRIGHT,LEVEL_SHOOTERS_PUFFDARTRIGHT d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 6 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 1
+CREATE 9 CrabNest 50,1000 CrabNest,LEVEL_SANDHOLE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 Stalactite 50,1000 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 1 1100 150 1300 u0 0
+CREATE 9 Stalactite 6350,3150 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 6250 3199 6399 3199 u0 0
+CREATE 9 Laser 50,1000 Laser,LEVEL_LASER, d0 e1 p 0 50 1000 0 -1 0 0 0 10 0 0 0 0 0 0 0 0 0 0 1500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 LavaHand 50,1000 LavaHand,LEVEL_LAVAHAND, d0 e1 p 0 50 1000 0 -1 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 2000 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 EyeCandy 50,1000 DoNothing,, d0 e1 p 0 50 1000 990 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 Text 50,1000 _WM_TEXT,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 Shake 50,1000 Shake,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 1 900 150 1100 user 0 0 0 0 u0 0
+CREATE 9 Shake 6350,3150 Shake,GAME_SOUNDICON, d1 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 6250 3050 6399 3199 user 0 0 0 0 u0 0
+CREATE 9 Checkpoint 50,1000 Checkpoint,GAME_CHECKPOINTFLAG, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 Warp 50,1000 SpecialPowerup,GAME_WARP, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 Dialog 50,1000 SoundTrigger,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 Sound 50,1000 GlobalAmbientSound,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 9 MapPiece 50,1000 EndOfLevelPowerup,GAME_MAPPIECE, d0 e0 p 0 50 1000 1000 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 CrumblinPeg 50,1000 CrumblingPeg,LEVEL_CRUMBLEPEG, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 BreakPlank 50,1000 BreakPlank,LEVEL_BREAKPLANK, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 TogglePeg 50,1000 TogglePeg,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 Elevator 50,1000 Elevator,LEVEL_TRAPELEVATOR, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 50 0 200 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 Elevator 6350,3150 Elevator,LEVEL_TRAPELEVATOR, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 6350 0 6500 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 PathElevator 50,1000 PathElevator,LEVEL_TRAPELEVATOR, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 2 100 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 SpringBoard 50,1000 SpringBoard,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 Rope 50,1000 AniRope,LEVEL_ROPE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 Treasure 50,1000 GlitterlessPowerup,GAME_TREASURE_COINS, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 Health 50,1000 HealthPowerup,LEVEL_HEALTH, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 Catnip 50,1000 SpecialPowerup,GAME_POWERUPS_EXTRALIFE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 Curse 50,1000 CursePowerup,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 Crate 50,1000 FrontCrate,LEVEL_CRATES, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 Statue 50,1000 BehindStatue,LEVEL_STATUE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 Enemy 50,1000 Seagull,LEVEL_SEAGULL, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 PowderKeg 50,1000 PowderKeg,LEVEL_POWDERKEG, d0 e0 p 0 50 1000 4020 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 Cannon 50,1000 TowerCannonRight,LEVEL_TOWERCANNONRIGHT, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 Spikes 50,1000 FloorSpike,LEVEL_FLOORSPIKES1, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 Projectile 50,1000 TProjectile,LEVEL_SHOOTERS_PUFFDARTRIGHT,LEVEL_SHOOTERS_PUFFDARTRIGHT d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 6 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 1
+CREATE 10 CrabNest 50,1000 CrabNest,LEVEL_SANDHOLE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 Stalactite 50,1000 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 1 1100 150 1300 u0 0
+CREATE 10 Stalactite 6350,3150 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 6250 3199 6399 3199 u0 0
+CREATE 10 Laser 50,1000 Laser,LEVEL_LASER, d0 e1 p 0 50 1000 0 -1 0 0 0 10 0 0 0 0 0 0 0 0 0 0 1500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 LavaHand 50,1000 LavaHand,LEVEL_LAVAHAND, d0 e1 p 0 50 1000 0 -1 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 2000 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 EyeCandy 50,1000 DoNothing,, d0 e1 p 0 50 1000 990 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 Text 50,1000 _WM_TEXT,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 Shake 50,1000 Shake,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 1 900 150 1100 user 0 0 0 0 u0 0
+CREATE 10 Shake 6350,3150 Shake,GAME_SOUNDICON, d1 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 6250 3050 6399 3199 user 0 0 0 0 u0 0
+CREATE 10 Checkpoint 50,1000 Checkpoint,GAME_CHECKPOINTFLAG, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 Warp 50,1000 SpecialPowerup,GAME_WARP, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 Dialog 50,1000 SoundTrigger,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 Sound 50,1000 GlobalAmbientSound,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 10 MapPiece 50,1000 EndOfLevelPowerup,GAME_MAPPIECE, d0 e0 p 0 50 1000 1000 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 CrumblinPeg 50,1000 CrumblingPeg,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 BreakPlank 50,1000 BreakPlank,LEVEL_BREAKPLANK, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 TogglePeg 50,1000 TogglePeg,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 Elevator 50,1000 Elevator,LEVEL_ELEVATOR, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 50 0 200 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 Elevator 6350,3150 Elevator,LEVEL_ELEVATOR, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 6350 0 6500 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 PathElevator 50,1000 PathElevator,LEVEL_ELEVATOR, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 2 100 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 SpringBoard 50,1000 SpringBoard,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 Rope 50,1000 AniRope,LEVEL_ROPE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 Treasure 50,1000 GlitterlessPowerup,GAME_TREASURE_COINS, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 Health 50,1000 HealthPowerup,LEVEL_HEALTH, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 Catnip 50,1000 SpecialPowerup,GAME_POWERUPS_EXTRALIFE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 Curse 50,1000 CursePowerup,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 Crate 50,1000 FrontCrate,LEVEL_BREAKJEM, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 Statue 50,1000 BehindStatue,LEVEL_STATUE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 Enemy 50,1000 Fish,LEVEL_FISH, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 PowderKeg 50,1000 PowderKeg,LEVEL_POWDERKEG, d0 e0 p 0 50 1000 4020 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 Cannon 50,1000 TowerCannonRight,LEVEL_TOWERCANNONRIGHT, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 Spikes 50,1000 FloorSpike,LEVEL_FLOORSPIKES, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 Projectile 50,1000 TProjectile,LEVEL_SHOOTERS_PUFFDARTRIGHT,LEVEL_SHOOTERS_PUFFDARTRIGHT d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 6 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 1
+CREATE 11 CrabNest 50,1000 CrabNest,LEVEL_SANDHOLE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 Stalactite 50,1000 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 1 1100 150 1300 u0 0
+CREATE 11 Stalactite 6350,3150 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 6250 3199 6399 3199 u0 0
+CREATE 11 Laser 50,1000 Laser,LEVEL_LASER, d0 e1 p 0 50 1000 0 -1 0 0 0 10 0 0 0 0 0 0 0 0 0 0 1500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 LavaHand 50,1000 LavaHand,LEVEL_LAVAHAND, d0 e1 p 0 50 1000 0 -1 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 2000 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 EyeCandy 50,1000 DoNothing,, d0 e1 p 0 50 1000 990 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 Text 50,1000 _WM_TEXT,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 Shake 50,1000 Shake,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 1 900 150 1100 user 0 0 0 0 u0 0
+CREATE 11 Shake 6350,3150 Shake,GAME_SOUNDICON, d1 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 6250 3050 6399 3199 user 0 0 0 0 u0 0
+CREATE 11 Checkpoint 50,1000 Checkpoint,GAME_CHECKPOINTFLAG, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 Warp 50,1000 SpecialPowerup,GAME_WARP, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 Dialog 50,1000 SoundTrigger,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 Sound 50,1000 GlobalAmbientSound,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 11 MapPiece 50,1000 EndOfLevelPowerup,GAME_MAPPIECE, d0 e0 p 0 50 1000 1000 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 CrumblinPeg 50,1000 CrumblingPeg,LEVEL_CRUMBLINPEG, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 BreakPlank 50,1000 BreakPlank,LEVEL_BREAKPLANK, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 TogglePeg 50,1000 TogglePeg,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 Elevator 50,1000 Elevator,LEVEL_ELEVATOR, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 50 0 200 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 Elevator 6350,3150 Elevator,LEVEL_ELEVATOR, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 6350 0 6500 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 PathElevator 50,1000 PathElevator,LEVEL_ELEVATOR, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 2 100 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 SpringBoard 50,1000 SpringBoard,LEVEL_WATERROCK, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 Rope 50,1000 AniRope,LEVEL_ROPE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 Treasure 50,1000 GlitterlessPowerup,GAME_TREASURE_COINS, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 Health 50,1000 HealthPowerup,LEVEL_HEALTH, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 Catnip 50,1000 SpecialPowerup,GAME_POWERUPS_EXTRALIFE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 Curse 50,1000 CursePowerup,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 Crate 50,1000 FrontCrate,LEVEL_CRATES, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 Statue 50,1000 BehindStatue,LEVEL_STATUE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 Enemy 50,1000 Fish,LEVEL_FISH, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 PowderKeg 50,1000 PowderKeg,LEVEL_POWDERKEG, d0 e0 p 0 50 1000 4020 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 Cannon 50,1000 TowerCannonRight,LEVEL_TOWERCANNONRIGHT, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 Spikes 50,1000 FloorSpike,LEVEL_FLOORSPIKES, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 Projectile 50,1000 TProjectile,LEVEL_SHOOTERS_PUFFDARTRIGHT,LEVEL_SHOOTERS_PUFFDARTRIGHT d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 6 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 1
+CREATE 12 CrabNest 50,1000 CrabNest,LEVEL_SANDHOLE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 Stalactite 50,1000 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 1 1100 150 1300 u0 0
+CREATE 12 Stalactite 6350,3150 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 6250 3199 6399 3199 u0 0
+CREATE 12 Laser 50,1000 Laser,LEVEL_LASER, d0 e1 p 0 50 1000 0 -1 0 0 0 10 0 0 0 0 0 0 0 0 0 0 1500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 LavaHand 50,1000 LavaHand,LEVEL_LAVAHAND, d0 e1 p 0 50 1000 0 -1 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 2000 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 EyeCandy 50,1000 DoNothing,, d0 e1 p 0 50 1000 990 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 Text 50,1000 _WM_TEXT,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 Shake 50,1000 Shake,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 1 900 150 1100 user 0 0 0 0 u0 0
+CREATE 12 Shake 6350,3150 Shake,GAME_SOUNDICON, d1 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 6250 3050 6399 3199 user 0 0 0 0 u0 0
+CREATE 12 Checkpoint 50,1000 Checkpoint,GAME_CHECKPOINTFLAG, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 Warp 50,1000 SpecialPowerup,GAME_WARP, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 Dialog 50,1000 SoundTrigger,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 Sound 50,1000 GlobalAmbientSound,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 12 MapPiece 50,1000 EndOfLevelPowerup,GAME_MAPPIECE, d0 e0 p 0 50 1000 1000 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 CrumblinPeg 50,1000 CrumblingPeg,LEVEL_CRUMBLINGBUSH, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 BreakPlank 50,1000 BreakPlank,LEVEL_BREAKPLANK, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 TogglePeg 50,1000 TogglePeg,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 Elevator 50,1000 Elevator,LEVEL_ELEVATOR1, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 50 0 200 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 Elevator 6350,3150 Elevator,LEVEL_ELEVATOR1, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 6350 0 6500 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 PathElevator 50,1000 PathElevator,LEVEL_ELEVATOR1, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 2 100 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 SpringBoard 50,1000 SpringBoard,LEVEL_SPRINGYFERN, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 Rope 50,1000 AniRope,LEVEL_ROPE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 Treasure 50,1000 GlitterlessPowerup,GAME_TREASURE_COINS, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 Health 50,1000 HealthPowerup,LEVEL_HEALTH, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 Catnip 50,1000 SpecialPowerup,GAME_POWERUPS_EXTRALIFE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 Curse 50,1000 CursePowerup,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 Crate 50,1000 FrontCrate,LEVEL_CRATES, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 Statue 50,1000 BehindStatue,LEVEL_STATUE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 Enemy 50,1000 Chameleon,LEVEL_CHAMELEON, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 PowderKeg 50,1000 PowderKeg,LEVEL_POWDERKEG, d0 e0 p 0 50 1000 4020 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 Cannon 50,1000 TowerCannonRight,LEVEL_TOWERCANNONRIGHT, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 Spikes 50,1000 FloorSpike,LEVEL_FLOORSPIKES1, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 Projectile 50,1000 TProjectile,LEVEL_SHOOTERS_PUFFDARTRIGHT,LEVEL_SHOOTERS_PUFFDARTRIGHT d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 6 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 1
+CREATE 13 CrabNest 50,1000 CrabNest,LEVEL_SANDHOLE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 Stalactite 50,1000 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 1 1100 150 1300 u0 0
+CREATE 13 Stalactite 6350,3150 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 6250 3199 6399 3199 u0 0
+CREATE 13 Laser 50,1000 Laser,LEVEL_LASER, d0 e1 p 0 50 1000 0 -1 0 0 0 10 0 0 0 0 0 0 0 0 0 0 1500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 LavaHand 50,1000 LavaHand,LEVEL_LAVAHAND, d0 e1 p 0 50 1000 0 -1 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 2000 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 EyeCandy 50,1000 DoNothing,, d0 e1 p 0 50 1000 990 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 Text 50,1000 _WM_TEXT,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 Shake 50,1000 Shake,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 1 900 150 1100 user 0 0 0 0 u0 0
+CREATE 13 Shake 6350,3150 Shake,GAME_SOUNDICON, d1 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 6250 3050 6399 3199 user 0 0 0 0 u0 0
+CREATE 13 Checkpoint 50,1000 Checkpoint,GAME_CHECKPOINTFLAG, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 Warp 50,1000 SpecialPowerup,GAME_WARP, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 Dialog 50,1000 SoundTrigger,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 Sound 50,1000 GlobalAmbientSound,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 13 MapPiece 50,1000 EndOfLevelPowerup,GAME_MAPPIECE, d0 e0 p 0 50 1000 1000 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 CrumblinPeg 50,1000 CrumblingPeg,LEVEL_CRUMBLINPEG2, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 BreakPlank 50,1000 BreakPlank,LEVEL_BREAKPLANK, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 TogglePeg 50,1000 TogglePeg,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 Elevator 50,1000 Elevator,LEVEL_ELEVATOR, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 50 0 200 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 Elevator 6350,3150 Elevator,LEVEL_ELEVATOR, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 6350 0 6500 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 PathElevator 50,1000 PathElevator,LEVEL_ELEVATOR, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 2 100 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 SpringBoard 50,1000 SpringBoard,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 Rope 50,1000 AniRope,LEVEL_ROPE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 Treasure 50,1000 GlitterlessPowerup,GAME_TREASURE_COINS, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 Health 50,1000 HealthPowerup,LEVEL_HEALTH, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 Catnip 50,1000 SpecialPowerup,GAME_POWERUPS_EXTRALIFE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 Curse 50,1000 CursePowerup,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 Crate 50,1000 FrontCrate,LEVEL_STATUE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 Statue 50,1000 BehindStatue,LEVEL_STATUE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 Enemy 50,1000 Chameleon,LEVEL_CHAMELEON, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 PowderKeg 50,1000 PowderKeg,LEVEL_POWDERKEG, d0 e0 p 0 50 1000 4020 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 Cannon 50,1000 TowerCannonRight,LEVEL_TOWERCANNONRIGHT, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 Spikes 50,1000 FloorSpike,LEVEL_FLOORSPIKES, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 Projectile 50,1000 TProjectile,LEVEL_SHOOTERS_LAUNCHLEFT,LEVEL_SHOOTERS_LAUNCHLEFT d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500 0 0 6 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 1
+CREATE 14 CrabNest 50,1000 CrabNest,LEVEL_SANDHOLE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 Stalactite 50,1000 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 1 1100 150 1300 u0 0
+CREATE 14 Stalactite 6350,3150 Stalactite,LEVEL_PROJECTILES_STALACTITE, d0 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 6250 3199 6399 3199 u0 0
+CREATE 14 Laser 50,1000 Laser,LEVEL_LASER, d0 e1 p 0 50 1000 0 -1 0 0 0 10 0 0 0 0 0 0 0 0 0 0 1500 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 LavaHand 50,1000 LavaHand,LEVEL_LAVAHAND, d0 e1 p 0 50 1000 0 -1 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 2000 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 EyeCandy 50,1000 DoNothing,, d0 e1 p 0 50 1000 990 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 Text 50,1000 _WM_TEXT,, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 Shake 50,1000 Shake,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 1 900 150 1100 user 0 0 0 0 u0 0
+CREATE 14 Shake 6350,3150 Shake,GAME_SOUNDICON, d1 e1 p 0 6350 3150 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 6250 3050 6399 3199 user 0 0 0 0 u0 0
+CREATE 14 Checkpoint 50,1000 Checkpoint,GAME_CHECKPOINTFLAG, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 Warp 50,1000 SpecialPowerup,GAME_WARP, d0 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 Dialog 50,1000 SoundTrigger,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 Sound 50,1000 GlobalAmbientSound,GAME_SOUNDICON, d1 e1 p 0 50 1000 0 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+CREATE 14 MapPiece 50,1000 EndOfLevelPowerup,GAME_MAPPIECE, d0 e0 p 0 50 1000 1000 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 move 0 0 0 0 attack 0 0 0 0 user 0 0 0 0 u0 0
+ENEMIES 1 Rat,LEVEL_RAT Officer,LEVEL_OFFICER Soldier,LEVEL_SOLDIER
+ENEMIES 2 PunkRat,LEVEL_PUNKRAT Officer,LEVEL_OFFICER Soldier,LEVEL_SOLDIER Raux,LEVEL_RAUX
+ENEMIES 3 Rat,LEVEL_RAT RobberThief,LEVEL_ROBBERTHIEF CutThroat,LEVEL_CUTTHROAT
+ENEMIES 4 Rat,LEVEL_RAT RobberThief,LEVEL_ROBBERTHIEF CutThroat,LEVEL_CUTTHROAT Katherine,LEVEL_KATHERINE
+ENEMIES 5 Seagull,LEVEL_SEAGULL TownGuard1,LEVEL_TOWNGUARD1 TownGuard2,LEVEL_TOWNGUARD2
+ENEMIES 6 Rat,LEVEL_RAT Seagull,LEVEL_SEAGULL TownGuard1,LEVEL_TOWNGUARD1 TownGuard2,LEVEL_TOWNGUARD2 Wolvington,LEVEL_WOLVINGTON
+ENEMIES 7 HermitCrab,LEVEL_HERMITCRAB HermitCrab,LEVEL_BOMBERCRAB Seagull,LEVEL_SEAGULL RedTailPirate,LEVEL_REDTAILPIRATE BearSailor,LEVEL_BEARSAILOR
+ENEMIES 8 PunkRat,LEVEL_PUNKRAT Seagull,LEVEL_SEAGULL RedTailPirate,LEVEL_REDTAILPIRATE BearSailor,LEVEL_BEARSAILOR Gabriel,LEVEL_GABRIEL
+ENEMIES 9 Seagull,LEVEL_SEAGULL PegLeg,LEVEL_PEGLEG CrazyHook,LEVEL_CRAZYHOOK
+ENEMIES 10 Seagull,LEVEL_SEAGULL PegLeg,LEVEL_PEGLEG CrazyHook,LEVEL_CRAZYHOOK Marrow,LEVEL_MARROW
+ENEMIES 11 Fish,LEVEL_FISH Mercat,LEVEL_MERCAT Siren,LEVEL_SIREN
+ENEMIES 12 Fish,LEVEL_FISH Mercat,LEVEL_MERCAT Siren,LEVEL_SIREN Aquatis,LEVEL_KINGAQUATIS
+ENEMIES 13 Chameleon,LEVEL_CHAMELEON RedTailPirate,LEVEL_REDTAILPIRATE BearSailor,LEVEL_BEARSAILOR RedTail,LEVEL_REDTAIL
+ENEMIES 14 Chameleon,LEVEL_CHAMELEON TigerGuard,LEVEL_TIGER TigerGuard,LEVEL_TIGERWHITE Omar,LEVEL_OMAR
+ELEVATOR 1 LEVEL_ELEVATORS
+ELEVATOR 2 LEVEL_ELEVATOR
+ELEVATOR 3 LEVEL_ELEVATOR1
+ELEVATOR 4 LEVEL_ELEVATOR
+ELEVATOR 5 LEVEL_ELEVATOR
+ELEVATOR 6 LEVEL_GRILLELEVATOR
+ELEVATOR 7 LEVEL_AIRCART
+ELEVATOR 8 LEVEL_ELEVATOR
+ELEVATOR 9 LEVEL_ELEVATOR
+ELEVATOR 10 LEVEL_TRAPELEVATOR
+ELEVATOR 11 LEVEL_ELEVATOR
+ELEVATOR 12 LEVEL_ELEVATOR
+ELEVATOR 13 LEVEL_ELEVATOR1
+ELEVATOR 14 LEVEL_ELEVATOR
+INVENTORY 1 33,GAME_TREASURE_COINS 1,GAME_TREASURE_GOLDBARS 6,GAME_TREASURE_NECKLACE 31,GAME_MAPPIECE 2,GAME_TREASURE_RINGS_RED 3,GAME_TREASURE_RINGS_GREEN 4,GAME_TREASURE_RINGS_BLUE 5,GAME_TREASURE_RINGS_PURPLE 41,GAME_TREASURE_CHALICES_RED 42,GAME_TREASURE_CHALICES_GREEN 43,GAME_TREASURE_CHALICES_BLUE 44,GAME_TREASURE_CHALICES_PURPLE 7,GAME_TREASURE_CROSSES_RED 8,GAME_TREASURE_CROSSES_GREEN 9,GAME_TREASURE_CROSSES_BLUE 10,GAME_TREASURE_CROSSES_PURPLE 11,GAME_TREASURE_SCEPTERS_RED 12,GAME_TREASURE_SCEPTERS_GREEN 13,GAME_TREASURE_SCEPTERS_BLUE 14,GAME_TREASURE_SCEPTERS_PURPLE 15,GAME_TREASURE_GECKOS_RED 16,GAME_TREASURE_GECKOS_GREEN 17,GAME_TREASURE_GECKOS_BLUE 18,GAME_TREASURE_GECKOS_PURPLE 45,GAME_TREASURE_CROWNS_RED 46,GAME_TREASURE_CROWNS_GREEN 47,GAME_TREASURE_CROWNS_BLUE 48,GAME_TREASURE_CROWNS_PURPLE 49,GAME_TREASURE_JEWELEDSKULL_RED 50,GAME_TREASURE_JEWELEDSKULL_GREEN 51,GAME_TREASURE_JEWELEDSKULL_BLUE 52,GAME_TREASURE_JEWELEDSKULL_PURPLE 20,GAME_AMMO_SHOT 21,GAME_AMMO_SHOTBAG 19,GAME_AMMO_DEATHBAG 22,GAME_CATNIPS_NIP1 28,GAME_MAGIC_GLOW 29,GAME_MAGIC_STARGLOW 30,GAME_MAGICCLAW 23,GAME_CATNIPS_NIP2 24,LEVEL_HEALTH 26,GAME_HEALTH_POTION1 27,GAME_HEALTH_POTION2 25,GAME_HEALTH_POTION3 34,GAME_DYNAMITE 53,GAME_POWERUPS_GHOST 54,GAME_POWERUPS_INVULNERABLE 55,GAME_POWERUPS_EXTRALIFE 56,GAME_POWERUPS_FIRESWORD 57,GAME_POWERUPS_LIGHTNINGSWORD 58,GAME_POWERUPS_ICESWORD 35,GAME_CURSES_AMMO 36,GAME_CURSES_MAGIC 37,GAME_CURSES_HEALTH 38,GAME_CURSES_LIFE 39,GAME_CURSES_TREASURE 40,GAME_CURSES_FREEZE 32,GAME_WARP
+INVENTORY 2 33,GAME_TREASURE_COINS 1,GAME_TREASURE_GOLDBARS 6,GAME_TREASURE_NECKLACE 31,LEVEL_GEM 2,GAME_TREASURE_RINGS_RED 3,GAME_TREASURE_RINGS_GREEN 4,GAME_TREASURE_RINGS_BLUE 5,GAME_TREASURE_RINGS_PURPLE 41,GAME_TREASURE_CHALICES_RED 42,GAME_TREASURE_CHALICES_GREEN 43,GAME_TREASURE_CHALICES_BLUE 44,GAME_TREASURE_CHALICES_PURPLE 7,GAME_TREASURE_CROSSES_RED 8,GAME_TREASURE_CROSSES_GREEN 9,GAME_TREASURE_CROSSES_BLUE 10,GAME_TREASURE_CROSSES_PURPLE 11,GAME_TREASURE_SCEPTERS_RED 12,GAME_TREASURE_SCEPTERS_GREEN 13,GAME_TREASURE_SCEPTERS_BLUE 14,GAME_TREASURE_SCEPTERS_PURPLE 15,GAME_TREASURE_GECKOS_RED 16,GAME_TREASURE_GECKOS_GREEN 17,GAME_TREASURE_GECKOS_BLUE 18,GAME_TREASURE_GECKOS_PURPLE 45,GAME_TREASURE_CROWNS_RED 46,GAME_TREASURE_CROWNS_GREEN 47,GAME_TREASURE_CROWNS_BLUE 48,GAME_TREASURE_CROWNS_PURPLE 49,GAME_TREASURE_JEWELEDSKULL_RED 50,GAME_TREASURE_JEWELEDSKULL_GREEN 51,GAME_TREASURE_JEWELEDSKULL_BLUE 52,GAME_TREASURE_JEWELEDSKULL_PURPLE 20,GAME_AMMO_SHOT 21,GAME_AMMO_SHOTBAG 19,GAME_AMMO_DEATHBAG 22,GAME_CATNIPS_NIP1 28,GAME_MAGIC_GLOW 29,GAME_MAGIC_STARGLOW 30,GAME_MAGICCLAW 23,GAME_CATNIPS_NIP2 24,LEVEL_HEALTH 26,GAME_HEALTH_POTION1 27,GAME_HEALTH_POTION2 25,GAME_HEALTH_POTION3 34,GAME_DYNAMITE 53,GAME_POWERUPS_GHOST 54,GAME_POWERUPS_INVULNERABLE 55,GAME_POWERUPS_EXTRALIFE 56,GAME_POWERUPS_FIRESWORD 57,GAME_POWERUPS_LIGHTNINGSWORD 58,GAME_POWERUPS_ICESWORD 35,GAME_CURSES_AMMO 36,GAME_CURSES_MAGIC 37,GAME_CURSES_HEALTH 38,GAME_CURSES_LIFE 39,GAME_CURSES_TREASURE 40,GAME_CURSES_FREEZE 32,GAME_WARP
+CONTENTS FrontCrate 0 0,0,0,0,0,0,0,0 0: 33
+CONTENTS FrontCrate 0 0,0,0,0,0,0,0,0 2: 33
+CONTENTS FrontCrate 0 1,2,3,4,5,6,7,8 0: 33
+CONTENTS FrontCrate 0 1,2,3,4,5,6,7,8 2: 33
+CONTENTS FrontCrate 0 1,0,3,0,0,6,0,0 0: 33
+CONTENTS FrontCrate 0 1,0,3,0,0,6,0,0 2: 33
+CONTENTS FrontCrate 0 0,61,999,33,0,0,0,24 0: 33
+CONTENTS FrontCrate 0 0,61,999,33,0,0,0,24 2: 33
+CONTENTS FrontCrate 32 0,0,0,0,0,0,0,0 0: 32
+CONTENTS FrontCrate 32 0,0,0,0,0,0,0,0 2: 32
+CONTENTS FrontCrate 32 1,2,3,4,5,6,7,8 0: 32
+CONTENTS FrontCrate 32 1,2,3,4,5,6,7,8 2: 32
+CONTENTS FrontCrate 32 1,0,3,0,0,6,0,0 0: 32
+CONTENTS FrontCrate 32 1,0,3,0,0,6,0,0 2: 32
+CONTENTS FrontCrate 32 0,61,999,33,0,0,0,24 0: 32
+CONTENTS FrontCrate 32 0,61,999,33,0,0,0,24 2: 32
+CONTENTS FrontCrate 999 0,0,0,0,0,0,0,0 0:
+CONTENTS FrontCrate 999 0,0,0,0,0,0,0,0 2:
+CONTENTS FrontCrate 999 1,2,3,4,5,6,7,8 0:
+CONTENTS FrontCrate 999 1,2,3,4,5,6,7,8 2:
+CONTENTS FrontCrate 999 1,0,3,0,0,6,0,0 0:
+CONTENTS FrontCrate 999 1,0,3,0,0,6,0,0 2:
+CONTENTS FrontCrate 999 0,61,999,33,0,0,0,24 0:
+CONTENTS FrontCrate 999 0,61,999,33,0,0,0,24 2:
+CONTENTS BehindCrate 0 0,0,0,0,0,0,0,0 0: 33
+CONTENTS BehindCrate 0 0,0,0,0,0,0,0,0 2: 33
+CONTENTS BehindCrate 0 1,2,3,4,5,6,7,8 0: 33
+CONTENTS BehindCrate 0 1,2,3,4,5,6,7,8 2: 33
+CONTENTS BehindCrate 0 1,0,3,0,0,6,0,0 0: 33
+CONTENTS BehindCrate 0 1,0,3,0,0,6,0,0 2: 33
+CONTENTS BehindCrate 0 0,61,999,33,0,0,0,24 0: 33
+CONTENTS BehindCrate 0 0,61,999,33,0,0,0,24 2: 33
+CONTENTS BehindCrate 32 0,0,0,0,0,0,0,0 0: 32
+CONTENTS BehindCrate 32 0,0,0,0,0,0,0,0 2: 32
+CONTENTS BehindCrate 32 1,2,3,4,5,6,7,8 0: 32
+CONTENTS BehindCrate 32 1,2,3,4,5,6,7,8 2: 32
+CONTENTS BehindCrate 32 1,0,3,0,0,6,0,0 0: 32
+CONTENTS BehindCrate 32 1,0,3,0,0,6,0,0 2: 32
+CONTENTS BehindCrate 32 0,61,999,33,0,0,0,24 0: 32
+CONTENTS BehindCrate 32 0,61,999,33,0,0,0,24 2: 32
+CONTENTS BehindCrate 999 0,0,0,0,0,0,0,0 0:
+CONTENTS BehindCrate 999 0,0,0,0,0,0,0,0 2:
+CONTENTS BehindCrate 999 1,2,3,4,5,6,7,8 0:
+CONTENTS BehindCrate 999 1,2,3,4,5,6,7,8 2:
+CONTENTS BehindCrate 999 1,0,3,0,0,6,0,0 0:
+CONTENTS BehindCrate 999 1,0,3,0,0,6,0,0 2:
+CONTENTS BehindCrate 999 0,61,999,33,0,0,0,24 0:
+CONTENTS BehindCrate 999 0,61,999,33,0,0,0,24 2:
+CONTENTS FrontStackedCrates 0 0,0,0,0,0,0,0,0 0:
+CONTENTS FrontStackedCrates 0 0,0,0,0,0,0,0,0 2:
+CONTENTS FrontStackedCrates 0 1,2,3,4,5,6,7,8 0: 1 2 3 4 5 6 7 8
+CONTENTS FrontStackedCrates 0 1,2,3,4,5,6,7,8 2: 1 2 3 4 5 6 7 8
+CONTENTS FrontStackedCrates 0 1,0,3,0,0,6,0,0 0: 1 3 6
+CONTENTS FrontStackedCrates 0 1,0,3,0,0,6,0,0 2: 1 3 6
+CONTENTS FrontStackedCrates 0 0,61,999,33,0,0,0,24 0: 24 33 24
+CONTENTS FrontStackedCrates 0 0,61,999,33,0,0,0,24 2: 24 33 24
+CONTENTS FrontStackedCrates 32 0,0,0,0,0,0,0,0 0: 32
+CONTENTS FrontStackedCrates 32 0,0,0,0,0,0,0,0 2: 32
+CONTENTS FrontStackedCrates 32 1,2,3,4,5,6,7,8 0: 32 1 2 3 4 5 6 7 8
+CONTENTS FrontStackedCrates 32 1,2,3,4,5,6,7,8 2: 32 1 2 3 4 5 6 7 8
+CONTENTS FrontStackedCrates 32 1,0,3,0,0,6,0,0 0: 32 1 3 6
+CONTENTS FrontStackedCrates 32 1,0,3,0,0,6,0,0 2: 32 1 3 6
+CONTENTS FrontStackedCrates 32 0,61,999,33,0,0,0,24 0: 32 24 33 24
+CONTENTS FrontStackedCrates 32 0,61,999,33,0,0,0,24 2: 32 24 33 24
+CONTENTS FrontStackedCrates 999 0,0,0,0,0,0,0,0 0:
+CONTENTS FrontStackedCrates 999 0,0,0,0,0,0,0,0 2:
+CONTENTS FrontStackedCrates 999 1,2,3,4,5,6,7,8 0: 1 2 3 4 5 6 7 8
+CONTENTS FrontStackedCrates 999 1,2,3,4,5,6,7,8 2: 1 2 3 4 5 6 7 8
+CONTENTS FrontStackedCrates 999 1,0,3,0,0,6,0,0 0: 1 3 6
+CONTENTS FrontStackedCrates 999 1,0,3,0,0,6,0,0 2: 1 3 6
+CONTENTS FrontStackedCrates 999 0,61,999,33,0,0,0,24 0: 24 33 24
+CONTENTS FrontStackedCrates 999 0,61,999,33,0,0,0,24 2: 24 33 24
+CONTENTS BackStackedCrates 0 0,0,0,0,0,0,0,0 0:
+CONTENTS BackStackedCrates 0 0,0,0,0,0,0,0,0 2:
+CONTENTS BackStackedCrates 0 1,2,3,4,5,6,7,8 0: 1 2 3 4 5 6 7 8
+CONTENTS BackStackedCrates 0 1,2,3,4,5,6,7,8 2: 1 2 3 4 5 6 7 8
+CONTENTS BackStackedCrates 0 1,0,3,0,0,6,0,0 0: 1 3 6
+CONTENTS BackStackedCrates 0 1,0,3,0,0,6,0,0 2: 1 3 6
+CONTENTS BackStackedCrates 0 0,61,999,33,0,0,0,24 0: 24 33 24
+CONTENTS BackStackedCrates 0 0,61,999,33,0,0,0,24 2: 24 33 24
+CONTENTS BackStackedCrates 32 0,0,0,0,0,0,0,0 0: 32
+CONTENTS BackStackedCrates 32 0,0,0,0,0,0,0,0 2: 32
+CONTENTS BackStackedCrates 32 1,2,3,4,5,6,7,8 0: 32 1 2 3 4 5 6 7 8
+CONTENTS BackStackedCrates 32 1,2,3,4,5,6,7,8 2: 32 1 2 3 4 5 6 7 8
+CONTENTS BackStackedCrates 32 1,0,3,0,0,6,0,0 0: 32 1 3 6
+CONTENTS BackStackedCrates 32 1,0,3,0,0,6,0,0 2: 32 1 3 6
+CONTENTS BackStackedCrates 32 0,61,999,33,0,0,0,24 0: 32 24 33 24
+CONTENTS BackStackedCrates 32 0,61,999,33,0,0,0,24 2: 32 24 33 24
+CONTENTS BackStackedCrates 999 0,0,0,0,0,0,0,0 0:
+CONTENTS BackStackedCrates 999 0,0,0,0,0,0,0,0 2:
+CONTENTS BackStackedCrates 999 1,2,3,4,5,6,7,8 0: 1 2 3 4 5 6 7 8
+CONTENTS BackStackedCrates 999 1,2,3,4,5,6,7,8 2: 1 2 3 4 5 6 7 8
+CONTENTS BackStackedCrates 999 1,0,3,0,0,6,0,0 0: 1 3 6
+CONTENTS BackStackedCrates 999 1,0,3,0,0,6,0,0 2: 1 3 6
+CONTENTS BackStackedCrates 999 0,61,999,33,0,0,0,24 0: 24 33 24
+CONTENTS BackStackedCrates 999 0,61,999,33,0,0,0,24 2: 24 33 24
+CONTENTS FrontStatue 0 0,0,0,0,0,0,0,0 0:
+CONTENTS FrontStatue 0 0,0,0,0,0,0,0,0 2:
+CONTENTS FrontStatue 0 1,2,3,4,5,6,7,8 0: 1 2 3 4 5 6 7 8
+CONTENTS FrontStatue 0 1,2,3,4,5,6,7,8 2: 1 2 3 4 5 6 7 8
+CONTENTS FrontStatue 0 1,0,3,0,0,6,0,0 0: 1 3 6
+CONTENTS FrontStatue 0 1,0,3,0,0,6,0,0 2: 1 3 6
+CONTENTS FrontStatue 0 0,61,999,33,0,0,0,24 0: 24 33 24
+CONTENTS FrontStatue 0 0,61,999,33,0,0,0,24 2: 24 33 24
+CONTENTS FrontStatue 32 0,0,0,0,0,0,0,0 0: 32
+CONTENTS FrontStatue 32 0,0,0,0,0,0,0,0 2: 32
+CONTENTS FrontStatue 32 1,2,3,4,5,6,7,8 0: 32 1 2 3 4 5 6 7 8
+CONTENTS FrontStatue 32 1,2,3,4,5,6,7,8 2: 32 1 2 3 4 5 6 7 8
+CONTENTS FrontStatue 32 1,0,3,0,0,6,0,0 0: 32 1 3 6
+CONTENTS FrontStatue 32 1,0,3,0,0,6,0,0 2: 32 1 3 6
+CONTENTS FrontStatue 32 0,61,999,33,0,0,0,24 0: 32 24 33 24
+CONTENTS FrontStatue 32 0,61,999,33,0,0,0,24 2: 32 24 33 24
+CONTENTS FrontStatue 999 0,0,0,0,0,0,0,0 0:
+CONTENTS FrontStatue 999 0,0,0,0,0,0,0,0 2:
+CONTENTS FrontStatue 999 1,2,3,4,5,6,7,8 0: 1 2 3 4 5 6 7 8
+CONTENTS FrontStatue 999 1,2,3,4,5,6,7,8 2: 1 2 3 4 5 6 7 8
+CONTENTS FrontStatue 999 1,0,3,0,0,6,0,0 0: 1 3 6
+CONTENTS FrontStatue 999 1,0,3,0,0,6,0,0 2: 1 3 6
+CONTENTS FrontStatue 999 0,61,999,33,0,0,0,24 0: 24 33 24
+CONTENTS FrontStatue 999 0,61,999,33,0,0,0,24 2: 24 33 24
+CONTENTS BehindStatue 0 0,0,0,0,0,0,0,0 0:
+CONTENTS BehindStatue 0 0,0,0,0,0,0,0,0 2:
+CONTENTS BehindStatue 0 1,2,3,4,5,6,7,8 0: 1 2 3 4 5 6 7 8
+CONTENTS BehindStatue 0 1,2,3,4,5,6,7,8 2: 1 2 3 4 5 6 7 8
+CONTENTS BehindStatue 0 1,0,3,0,0,6,0,0 0: 1 3 6
+CONTENTS BehindStatue 0 1,0,3,0,0,6,0,0 2: 1 3 6
+CONTENTS BehindStatue 0 0,61,999,33,0,0,0,24 0: 24 33 24
+CONTENTS BehindStatue 0 0,61,999,33,0,0,0,24 2: 24 33 24
+CONTENTS BehindStatue 32 0,0,0,0,0,0,0,0 0: 32
+CONTENTS BehindStatue 32 0,0,0,0,0,0,0,0 2: 32
+CONTENTS BehindStatue 32 1,2,3,4,5,6,7,8 0: 32 1 2 3 4 5 6 7 8
+CONTENTS BehindStatue 32 1,2,3,4,5,6,7,8 2: 32 1 2 3 4 5 6 7 8
+CONTENTS BehindStatue 32 1,0,3,0,0,6,0,0 0: 32 1 3 6
+CONTENTS BehindStatue 32 1,0,3,0,0,6,0,0 2: 32 1 3 6
+CONTENTS BehindStatue 32 0,61,999,33,0,0,0,24 0: 32 24 33 24
+CONTENTS BehindStatue 32 0,61,999,33,0,0,0,24 2: 32 24 33 24
+CONTENTS BehindStatue 999 0,0,0,0,0,0,0,0 0:
+CONTENTS BehindStatue 999 0,0,0,0,0,0,0,0 2:
+CONTENTS BehindStatue 999 1,2,3,4,5,6,7,8 0: 1 2 3 4 5 6 7 8
+CONTENTS BehindStatue 999 1,2,3,4,5,6,7,8 2: 1 2 3 4 5 6 7 8
+CONTENTS BehindStatue 999 1,0,3,0,0,6,0,0 0: 1 3 6
+CONTENTS BehindStatue 999 1,0,3,0,0,6,0,0 2: 1 3 6
+CONTENTS BehindStatue 999 0,61,999,33,0,0,0,24 0: 24 33 24
+CONTENTS BehindStatue 999 0,61,999,33,0,0,0,24 2: 24 33 24
+CONTENTS Officer 0 0,0,0,0,0,0,0,0 0:
+CONTENTS Officer 0 0,0,0,0,0,0,0,0 2:
+CONTENTS Officer 0 1,2,3,4,5,6,7,8 0: 1 2 3 4 5 6 7 8
+CONTENTS Officer 0 1,2,3,4,5,6,7,8 2: 1 2 3 4 5 6 7 8
+CONTENTS Officer 0 1,0,3,0,0,6,0,0 0: 1 3 6
+CONTENTS Officer 0 1,0,3,0,0,6,0,0 2: 1 3 6
+CONTENTS Officer 0 0,61,999,33,0,0,0,24 0: 24 33 24
+CONTENTS Officer 0 0,61,999,33,0,0,0,24 2: 24 33 24
+CONTENTS Officer 32 0,0,0,0,0,0,0,0 0: 32
+CONTENTS Officer 32 0,0,0,0,0,0,0,0 2: 32
+CONTENTS Officer 32 1,2,3,4,5,6,7,8 0: 32 1 2 3 4 5 6 7 8
+CONTENTS Officer 32 1,2,3,4,5,6,7,8 2: 32 1 2 3 4 5 6 7 8
+CONTENTS Officer 32 1,0,3,0,0,6,0,0 0: 32 1 3 6
+CONTENTS Officer 32 1,0,3,0,0,6,0,0 2: 32 1 3 6
+CONTENTS Officer 32 0,61,999,33,0,0,0,24 0: 32 24 33 24
+CONTENTS Officer 32 0,61,999,33,0,0,0,24 2: 32 24 33 24
+CONTENTS Officer 999 0,0,0,0,0,0,0,0 0:
+CONTENTS Officer 999 0,0,0,0,0,0,0,0 2:
+CONTENTS Officer 999 1,2,3,4,5,6,7,8 0: 1 2 3 4 5 6 7 8
+CONTENTS Officer 999 1,2,3,4,5,6,7,8 2: 1 2 3 4 5 6 7 8
+CONTENTS Officer 999 1,0,3,0,0,6,0,0 0: 1 3 6
+CONTENTS Officer 999 1,0,3,0,0,6,0,0 2: 1 3 6
+CONTENTS Officer 999 0,61,999,33,0,0,0,24 0: 24 33 24
+CONTENTS Officer 999 0,61,999,33,0,0,0,24 2: 24 33 24
+CONTENTS Raux 0 0,0,0,0,0,0,0,0 0: 31
+CONTENTS Raux 0 0,0,0,0,0,0,0,0 2: 31
+CONTENTS Raux 0 1,2,3,4,5,6,7,8 0: 31 1 2 3 4 5 6 7 8
+CONTENTS Raux 0 1,2,3,4,5,6,7,8 2: 31 1 2 3 4 5 6 7 8
+CONTENTS Raux 0 1,0,3,0,0,6,0,0 0: 31 1 3 6
+CONTENTS Raux 0 1,0,3,0,0,6,0,0 2: 31 1 3 6
+CONTENTS Raux 0 0,61,999,33,0,0,0,24 0: 31 24 33 24
+CONTENTS Raux 0 0,61,999,33,0,0,0,24 2: 31 24 33 24
+CONTENTS Raux 32 0,0,0,0,0,0,0,0 0: 31 32
+CONTENTS Raux 32 0,0,0,0,0,0,0,0 2: 31 32
+CONTENTS Raux 32 1,2,3,4,5,6,7,8 0: 31 32 1 2 3 4 5 6 7 8
+CONTENTS Raux 32 1,2,3,4,5,6,7,8 2: 31 32 1 2 3 4 5 6 7 8
+CONTENTS Raux 32 1,0,3,0,0,6,0,0 0: 31 32 1 3 6
+CONTENTS Raux 32 1,0,3,0,0,6,0,0 2: 31 32 1 3 6
+CONTENTS Raux 32 0,61,999,33,0,0,0,24 0: 31 32 24 33 24
+CONTENTS Raux 32 0,61,999,33,0,0,0,24 2: 31 32 24 33 24
+CONTENTS Raux 999 0,0,0,0,0,0,0,0 0: 31
+CONTENTS Raux 999 0,0,0,0,0,0,0,0 2: 31
+CONTENTS Raux 999 1,2,3,4,5,6,7,8 0: 31 1 2 3 4 5 6 7 8
+CONTENTS Raux 999 1,2,3,4,5,6,7,8 2: 31 1 2 3 4 5 6 7 8
+CONTENTS Raux 999 1,0,3,0,0,6,0,0 0: 31 1 3 6
+CONTENTS Raux 999 1,0,3,0,0,6,0,0 2: 31 1 3 6
+CONTENTS Raux 999 0,61,999,33,0,0,0,24 0: 31 24 33 24
+CONTENTS Raux 999 0,61,999,33,0,0,0,24 2: 31 24 33 24
+CONTENTS CrabNest 0 0,0,0,0,0,0,0,0 0:
+CONTENTS CrabNest 0 0,0,0,0,0,0,0,0 2:
+CONTENTS CrabNest 0 1,2,3,4,5,6,7,8 0:
+CONTENTS CrabNest 0 1,2,3,4,5,6,7,8 2:
+CONTENTS CrabNest 0 1,0,3,0,0,6,0,0 0:
+CONTENTS CrabNest 0 1,0,3,0,0,6,0,0 2:
+CONTENTS CrabNest 0 0,61,999,33,0,0,0,24 0:
+CONTENTS CrabNest 0 0,61,999,33,0,0,0,24 2:
+CONTENTS CrabNest 32 0,0,0,0,0,0,0,0 0: 32
+CONTENTS CrabNest 32 0,0,0,0,0,0,0,0 2: 32
+CONTENTS CrabNest 32 1,2,3,4,5,6,7,8 0: 32 1 2 3 4 5 6 7 8
+CONTENTS CrabNest 32 1,2,3,4,5,6,7,8 2: 32 1 2 3 4 5 6 7 8
+CONTENTS CrabNest 32 1,0,3,0,0,6,0,0 0: 32 1
+CONTENTS CrabNest 32 1,0,3,0,0,6,0,0 2: 32 1
+CONTENTS CrabNest 32 0,61,999,33,0,0,0,24 0: 32
+CONTENTS CrabNest 32 0,61,999,33,0,0,0,24 2: 32
+CONTENTS CrabNest 999 0,0,0,0,0,0,0,0 0:
+CONTENTS CrabNest 999 0,0,0,0,0,0,0,0 2:
+CONTENTS CrabNest 999 1,2,3,4,5,6,7,8 0: 1 2 3 4 5 6 7 8
+CONTENTS CrabNest 999 1,2,3,4,5,6,7,8 2: 1 2 3 4 5 6 7 8
+CONTENTS CrabNest 999 1,0,3,0,0,6,0,0 0: 1
+CONTENTS CrabNest 999 1,0,3,0,0,6,0,0 2: 1
+CONTENTS CrabNest 999 0,61,999,33,0,0,0,24 0:
+CONTENTS CrabNest 999 0,61,999,33,0,0,0,24 2:
+CONTENTS HermitCrab 0 0,0,0,0,0,0,0,0 0:
+CONTENTS HermitCrab 0 0,0,0,0,0,0,0,0 2:
+CONTENTS HermitCrab 0 1,2,3,4,5,6,7,8 0:
+CONTENTS HermitCrab 0 1,2,3,4,5,6,7,8 2:
+CONTENTS HermitCrab 0 1,0,3,0,0,6,0,0 0:
+CONTENTS HermitCrab 0 1,0,3,0,0,6,0,0 2:
+CONTENTS HermitCrab 0 0,61,999,33,0,0,0,24 0:
+CONTENTS HermitCrab 0 0,61,999,33,0,0,0,24 2:
+CONTENTS HermitCrab 32 0,0,0,0,0,0,0,0 0: 32
+CONTENTS HermitCrab 32 0,0,0,0,0,0,0,0 2: 32
+CONTENTS HermitCrab 32 1,2,3,4,5,6,7,8 0: 32
+CONTENTS HermitCrab 32 1,2,3,4,5,6,7,8 2: 32
+CONTENTS HermitCrab 32 1,0,3,0,0,6,0,0 0: 32
+CONTENTS HermitCrab 32 1,0,3,0,0,6,0,0 2: 32
+CONTENTS HermitCrab 32 0,61,999,33,0,0,0,24 0: 32
+CONTENTS HermitCrab 32 0,61,999,33,0,0,0,24 2: 32
+CONTENTS HermitCrab 999 0,0,0,0,0,0,0,0 0:
+CONTENTS HermitCrab 999 0,0,0,0,0,0,0,0 2:
+CONTENTS HermitCrab 999 1,2,3,4,5,6,7,8 0:
+CONTENTS HermitCrab 999 1,2,3,4,5,6,7,8 2:
+CONTENTS HermitCrab 999 1,0,3,0,0,6,0,0 0:
+CONTENTS HermitCrab 999 1,0,3,0,0,6,0,0 2:
+CONTENTS HermitCrab 999 0,61,999,33,0,0,0,24 0:
+CONTENTS HermitCrab 999 0,61,999,33,0,0,0,24 2:
+CONTENTS Chameleon 0 0,0,0,0,0,0,0,0 0:
+CONTENTS Chameleon 0 0,0,0,0,0,0,0,0 2:
+CONTENTS Chameleon 0 1,2,3,4,5,6,7,8 0: 1 2 3 4 5 6 7 8
+CONTENTS Chameleon 0 1,2,3,4,5,6,7,8 2: 1 2 3 4 5 6 7 8
+CONTENTS Chameleon 0 1,0,3,0,0,6,0,0 0: 1 3 6
+CONTENTS Chameleon 0 1,0,3,0,0,6,0,0 2: 1 3 6
+CONTENTS Chameleon 0 0,61,999,33,0,0,0,24 0: 24 33 24
+CONTENTS Chameleon 0 0,61,999,33,0,0,0,24 2: 24 33 24
+CONTENTS Chameleon 32 0,0,0,0,0,0,0,0 0: 32
+CONTENTS Chameleon 32 0,0,0,0,0,0,0,0 2: 32
+CONTENTS Chameleon 32 1,2,3,4,5,6,7,8 0: 32 1 2 3 4 5 6 7 8
+CONTENTS Chameleon 32 1,2,3,4,5,6,7,8 2: 32 1 2 3 4 5 6 7 8
+CONTENTS Chameleon 32 1,0,3,0,0,6,0,0 0: 32 1 3 6
+CONTENTS Chameleon 32 1,0,3,0,0,6,0,0 2: 32 1 3 6
+CONTENTS Chameleon 32 0,61,999,33,0,0,0,24 0: 32 24 33 24
+CONTENTS Chameleon 32 0,61,999,33,0,0,0,24 2: 32 24 33 24
+CONTENTS Chameleon 999 0,0,0,0,0,0,0,0 0:
+CONTENTS Chameleon 999 0,0,0,0,0,0,0,0 2:
+CONTENTS Chameleon 999 1,2,3,4,5,6,7,8 0: 1 2 3 4 5 6 7 8
+CONTENTS Chameleon 999 1,2,3,4,5,6,7,8 2: 1 2 3 4 5 6 7 8
+CONTENTS Chameleon 999 1,0,3,0,0,6,0,0 0: 1 3 6
+CONTENTS Chameleon 999 1,0,3,0,0,6,0,0 2: 1 3 6
+CONTENTS Chameleon 999 0,61,999,33,0,0,0,24 0: 24 33 24
+CONTENTS Chameleon 999 0,61,999,33,0,0,0,24 2: 24 33 24
+SPRITE GroundBlower,LEVEL_BLOWING1 0 0 LEVEL_BLOWING1#4
+SPRITE GroundBlower,LEVEL_OTHER 0 0 LEVEL_OTHER#7
+SPRITE TigerGuard,LEVEL_TIGER 0 0 LEVEL_TIGER#7
+SPRITE TigerGuard,LEVEL_TIGER 1 0 LEVEL_TIGERWHITE#7
+SPRITE HermitCrab,LEVEL_HERMITCRAB 0 0 LEVEL_HERMITCRAB#7
+SPRITE HermitCrab,LEVEL_HERMITCRAB 0 1 LEVEL_BOMBERCRAB#7
+SPRITE Rat,LEVEL_RAT 1 1 LEVEL_RAT#7

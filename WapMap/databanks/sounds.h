@@ -3,6 +3,7 @@
 
 #include <hge.h>
 #include "../cDataController.h"
+#include "../games/editor.h"
 
 class cSndBankAsset : public cAsset {
 protected:
@@ -41,9 +42,7 @@ public:
     std::string GetMountPointForFile(std::string strFilePath, std::string strPrefix) override;
 
     const std::string& GetFolderName() override {
-        static const std::string name = "SOUNDS";
-        static const std::string namez = "SOUNDZ";
-        return hDC->GetGame() == WWD::Game_Gruntz ? namez : name;
+        return Games::GetInfo(hDC->GetGame()).folders.sounds;
     };
 
     void DeleteAsset(cSndBankAsset *hAsset) override;

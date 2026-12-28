@@ -1,0 +1,46 @@
+#ifndef H_C_GAMES_EDITOR
+#define H_C_GAMES_EDITOR
+
+#include "game.h"
+#include "../../shared/cWWD.h"
+
+class hgeSprite;
+
+// Translates between game scripts and the editor.
+namespace Games {
+    Object ToScript(WWD::Object &object);
+    Object ToScriptAsDrawn(WWD::Object &object); // with the position, image and flip shown on the map right now
+    void FromScript(const Object &source, WWD::Object &object); // leaves the user data and metadata alone
+
+    // An empty description for games without a script.
+    const Info &GetInfo(WWD::GAME game);
+
+    // Makes maps recognized by the scripts, and finds where the games are installed.
+    void Attach(const Registry &registry);
+    void FindInstallations();
+
+    // The first of the games offered to the user.
+    WWD::GAME GetDefaultGame();
+
+    // The object that shows the starting position of the player.
+    WWD::Object *MakeStartMarker(WWD::Parser *map);
+
+    // icon.png, iconBig.png and levels.png (icons of the levels next to each other) from the game's directory.
+    hgeSprite *GetGameIcon(WWD::GAME game, int level = 0);
+    hgeSprite *GetBigGameIcon(WWD::GAME game);
+
+    // Reads the header of the map. "known" tells whether it's a map of a supported game.
+    hgeSprite *GetFileIcon(const char *path, bool *known = nullptr);
+
+    const ObjectType *GetType(const Game *game, WWD::Object &object); // null without a script too
+
+    // "Section.Key" is looked up in the language file, also in braces inside of a longer text. Anything else is shown as
+    // it is.
+    std::string GetText(const std::string &text);
+
+    // Icons go by the names of their constants. Unknown ones are shown as a star.
+    int GetIcon(const std::string &name);
+    hgeSprite *GetMenuIcon(const std::string &name);
+}
+
+#endif

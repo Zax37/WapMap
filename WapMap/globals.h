@@ -9,6 +9,7 @@
 #include "../shared/cWWD.h"
 #include "../shared/cPID.h"
 #include "../shared/SimpleIni.h"
+#include "games/game.h"
 
 #include "hge.h"
 #include "hgesprite.h"
@@ -346,14 +347,13 @@ public:
     hgeSprite *sprLogoBig, *sprLogoCaption;
     hgeSprite *sprIcons[GfxIcons_Count], *sprIcons16[Gfx16Icons_Count];
     hgeSprite *sprSmiley;
-    hgeSprite *sprGamesBig[WWD::Games_Count + 1], *sprGamesSmall[WWD::Games_Count + 1], *sprBlank, *sprConsoleBG;
+    hgeSprite *sprUnknownGame, *sprUnknownGameBig, *sprBlank, *sprConsoleBG;
 
     hgeSprite *sprCaptionMinimze[2], *sprCaptionClose[2];
 
     hgeSprite *sprDottedLineCorner, *sprDottedLineHorizontal, *sprDottedLineVertical;
     hgeSprite *sprArrowVerticalU, *sprArrowVerticalM, *sprArrowVerticalD;
 
-    hgeSprite **sprLevelsMicro16[WWD::Games_Count];
 
     SHR::cConsole *Console;
     SHR::Interface *IF;
@@ -379,6 +379,9 @@ public:
 
     char *szLastOpenPath, *szLastSavePath;
     char *szUrlTCR;
+
+    Games::Registry games;
+    std::vector<std::string> gameScriptErrors; // the first ones from loading, shown when the editor starts
 
     std::map<WWD::GAME, std::string> gamePaths;
 
@@ -433,10 +436,6 @@ public:
 
     cInterfaceSheet *hGfxInterface;
 
-    std::vector<std::string> vstrClawLogics;
-    std::set<std::string> vstrStandardImagesets;
-    std::map<std::string, std::string> vstrStandardImagesetAnimations;
-    std::set<std::string> vstrNANIImagesets;
 
     bool anyMapLoaded = false;
     bool bPromptingExit = false;

@@ -37,7 +37,7 @@ static std::string Recompile(const std::string &bytes) {
 }
 
 static std::string MakeWwd(bool compressed) {
-    WWD::Parser map(WWD::Game_Claw, 3, 40, 30);
+    WWD::Parser map(static_cast<WWD::GAME>(1), 3, 40, 30);
     map.SetFlag(WWD::Flag_w_Compress, compressed);
     map.SetName("Za\xC5\xBC\xC3\xB3\xC5\x82\xC4\x87");
     map.SetAuthor("Tester");

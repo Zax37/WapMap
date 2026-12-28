@@ -5,37 +5,14 @@
 #include "../objprop.h"
 #include <cmath>
 #include "../../cNativeController.h"
-#include "../../objEdit/editCurse.h"
-#include "../../objEdit/editElevPath.h"
-#include "../../objEdit/editCheckpoint.h"
-#include "../../objEdit/editWarp.h"
-#include "../../objEdit/editWallCannon.h"
-#include "../../objEdit/editCrumblingPeg.h"
-#include "../../objEdit/editStatue.h"
-#include "../../objEdit/editBreakPlank.h"
-#include "../../objEdit/editCrate.h"
-#include "../../objEdit/editTreasure.h"
-#include "../../objEdit/editRope.h"
-#include "../../objEdit/editHealth.h"
-#include "../../objEdit/editSpecialPowerup.h"
-#include "../../objEdit/editTogglePeg.h"
-#include "../../objEdit/editCandy.h"
-#include "../../objEdit/editSpringboard.h"
-#include "../../objEdit/editSoundTrigger.h"
-#include "../../objEdit/editProjectile.h"
-#include "../../objEdit/editElevator.h"
-#include "../../objEdit/editCrabNest.h"
-#include "../../objEdit/editShake.h"
-#include "../../objEdit/editLaser.h"
-#include "../../objEdit/editStalactite.h"
-#include "../../objEdit/editAmbient.h"
-#include "../../objEdit/editEnemy.h"
-#include "../../objEdit/editText.h"
-#include "../../objEdit/editFloorSpike.h"
-#include "../../objEdit/editLavaHand.h"
+#include "../../objEdit/editScript.h"
+#include "../../databanks/imageSets.h"
 #include "../../databanks/logics.h"
+#include "../../databanks/sounds.h"
 #include "../dialog.h"
 #include "../../version.h"
+#include "../../games/editor.h"
+#include <map>
 
 void EditingWW_ObjDeletionCB(WWD::Object *obj, int i) {
     auto *st = (State::EditingWW *) (GV->StateMgr->GetState());
@@ -216,17 +193,14 @@ bool State::EditingWW::ObjectThink(bool pbConsumed) {
             objectMoveRelY = vObjectsPicked[0]->GetParam(WWD::Param_LocationY);
             specialPtr = hEditObj->GenerateNextObjectData();
         }
-        std::vector<WWD::Object *> vObjToPick;
-        if (hEditObj->iType == ObjEdit::enText && ((ObjEdit::cEditObjText *) hEditObj)->ObjectSaved()) {
-            vObjToPick = ((ObjEdit::cEditObjText *) hEditObj)->GetObjects();
-        }
+        std::vector<WWD::Object *> vOthers;
+        if (hEditObj->ObjectSaved() && !bAddNext) vOthers = hEditObj->GetOtherObjects();
 
         int winX, winY;
         hEditObj->GetWindowPosition(winX, winY);
 
         SetTool(EWW_TOOL_NONE);
-        if (!vObjToPick.empty())
-            vObjectsPicked = vObjToPick;
+        vObjectsPicked.insert(vObjectsPicked.end(), vOthers.begin(), vOthers.end());
         if (bAddNext) {
             auto *newObj = new WWD::Object(vObjectsPicked[0]);
             GV->tempObjBeingCreated = newObj;
@@ -369,93 +343,42 @@ void State::EditingWW::ShowAndUpdateDuplicateMenu() {
 #endif
 }
 
-bool State::EditingWW::IsEditableObject(WWD::Object* obj, ObjEdit::cObjEdit** hEdit) {
-    if (hParser->GetGame() != WWD::Game_Claw && hParser->GetGame() != WWD::Game_Claw2) return false;
-    LogicInfo logicInfo = GetLogicInfo(obj->GetLogic());
-    if (!strcmp(obj->GetLogic(), "CursePowerup")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjCurse(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "PathElevator")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjElevPath(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "Checkpoint") ||
-        !strcmp(obj->GetLogic(), "FirstSuperCheckpoint") ||
-        !strcmp(obj->GetLogic(), "SecondSuperCheckpoint") ||
-        !strcmp(obj->GetLogic(), "BossStager")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjCheckpoint(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "SpecialPowerup") &&
-        (!strcmp(obj->GetImageSet(), "GAME_WARP") || !strcmp(obj->GetImageSet(), "GAME_VERTWARP")) ||
-        !strcmp(obj->GetLogic(), "BossWarp") && !strcmp(obj->GetImageSet(), "GAME_BOSSWARP")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjWarp(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "TowerCannonLeft") || !strcmp(obj->GetLogic(), "TowerCannonRight") ||
-        !strcmp(obj->GetLogic(), "SkullCannon")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjWallCannon(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "CrumblingPeg") || !strcmp(obj->GetLogic(), "CrumblingPegNoRespawn")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjCrumblingPeg(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "FrontStatue") || !strcmp(obj->GetLogic(), "BehindStatue")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjStatue(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "BreakPlank")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjBreakPlank(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "FrontCrate") || !strcmp(obj->GetLogic(), "FrontStackedCrates") ||
-        !strcmp(obj->GetLogic(), "BehindCrate") || !strcmp(obj->GetLogic(), "BackStackedCrates")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjCrate(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "GlitterlessPowerup") || !strcmp(obj->GetLogic(), "TreasurePowerup")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjTreasure(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "AniRope") ||
-        !strcmp(obj->GetLogic(), "DoNothing") && !strcmp(obj->GetImageSet(), "LEVEL_ROPE")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjRope(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "HealthPowerup") &&
-        !(!strcmp(obj->GetImageSet(), "GAME_CATNIPS_NIP1") ||
-            !strcmp(obj->GetImageSet(), "GAME_CATNIPS_NIP2")) ||
-        !strcmp(obj->GetLogic(), "AmmoPowerup") || !strcmp(obj->GetLogic(), "MagicPowerup") ||
-        !strcmp(obj->GetLogic(), "SpecialPowerup") && !strcmp(obj->GetImageSet(), "GAME_DYNAMITE")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjHealth(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "SpecialPowerup") || !strcmp(obj->GetLogic(), "HealthPowerup")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjSpecialPowerup(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "TogglePeg") || !strcmp(obj->GetLogic(), "TogglePeg2") ||
-        !strcmp(obj->GetLogic(), "TogglePeg3") || !strcmp(obj->GetLogic(), "TogglePeg4") || !strcmp(obj->GetLogic(), "SlidingElevator")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjTogglePeg(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "FloorSpike") || !strcmp(obj->GetLogic(), "FloorSpike2") ||
-        !strcmp(obj->GetLogic(), "FloorSpike3") || !strcmp(obj->GetLogic(), "FloorSpike4") ||
-        !strcmp(obj->GetLogic(), "SawBlade") || !strcmp(obj->GetLogic(), "SawBlade2") ||
-        !strcmp(obj->GetLogic(), "SawBlade3") || !strcmp(obj->GetLogic(), "SawBlade4")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjFloorSpike(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "FrontAniCandy") || !strcmp(obj->GetLogic(), "BehindAniCandy") ||
-        !strcmp(obj->GetLogic(), "FrontCandy") || !strcmp(obj->GetLogic(), "BehindCandy") ||
-        !strcmp(obj->GetLogic(), "DoNothing") || !strcmp(obj->GetLogic(), "DoNothingNormal") ||
-        !strcmp(obj->GetLogic(), "AniCycle") || !strcmp(obj->GetLogic(), "AniCycleNormal") || !strcmp(obj->GetLogic(), "SimpleAnimation")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjCandy(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "SpringBoard") || !strcmp(obj->GetLogic(), "GroundBlower") || !strcmp(obj->GetLogic(), "WaterRock")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjSpringboard(obj, this);
-    } else if (strstr(obj->GetLogic(), "SoundTrigger")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjSoundTrigger(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "TProjectile")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjProjectile(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "Elevator") || !strcmp(obj->GetLogic(), "StartElevator") ||
-        !strcmp(obj->GetLogic(), "TriggerElevator") || !strcmp(obj->GetLogic(), "StopElevator") ||
-        !strcmp(obj->GetLogic(), "OneWayStartElevator") || !strcmp(obj->GetLogic(), "OneWayTriggerElevator") ||
-        !strcmp(obj->GetLogic(), "StandardElevator")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjElevator(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "CrabNest")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjCrabNest(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "Shake")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjShake(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "Laser")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjLaser(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "Stalactite")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjStalactite(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "LavaHand")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjLavaHand(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "GlobalAmbientSound") ||
-        !strcmp(obj->GetLogic(), "AmbientSound") ||
-        !strcmp(obj->GetLogic(), "SpotAmbientSound") ||
-        !strcmp(obj->GetLogic(), "AmbientPosSound")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjAmbient(obj, this);
-    } else if (logicInfo.IsEnemy()) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjEnemy(obj, this);
-    } else if (!strcmp(obj->GetLogic(), "_WM_TEXT")) {
-        if (hEdit != 0) *hEdit = new ObjEdit::cEditObjText(obj, this);
-    } else {
-        return false;
-    }
+Games::Game *State::EditingWW::GetGameScript() {
+    return hParser ? GV->games.FindByWwdGame(hParser->GetGame()) : nullptr;
+}
+
+const Games::ObjectType *State::EditingWW::GetObjectType(WWD::Object *obj) {
+    return Games::GetType(GetGameScript(), *obj);
+}
+
+Games::Context State::EditingWW::GetScriptContext(int x, int y) {
+    Games::Context context;
+    context.level = hParser->GetBaseLevel();
+    context.x = x;
+    context.y = y;
+    context.planeWidth = GetActivePlane()->GetPlaneWidthPx();
+    context.planeHeight = GetActivePlane()->GetPlaneHeightPx();
+    if (hSndBank->getNumberOfElements() > 0) context.firstSound = hSndBank->getElementAt(0);
+    context.hasImageSet = [this](const std::string &name) { return SprBank->GetAssetByID(name.c_str()) != nullptr; };
+    context.hasSound = [this](const std::string &name) { return hSndBank->GetAssetByID(name.c_str()) != nullptr; };
+    context.images = [this](const std::string &name) {
+        std::vector<int> result;
+        if (auto *set = SprBank->GetAssetByID(name.c_str()))
+            for (int i = 0; i < set->GetSpritesCount(); ++i) result.push_back(set->GetIMGByIterator(i)->GetID());
+        return result;
+    };
+    context.imageWidth = [this](const std::string &name, int id) {
+        auto *sprite = SprBank->GetSprite(name.c_str(), id);
+        return sprite ? static_cast<int>(sprite->GetWidth()) : 0;
+    };
+    context.text = Games::GetText;
+    return context;
+}
+
+bool State::EditingWW::IsEditableObject(WWD::Object *obj, ObjEdit::cObjEdit **hEdit) {
+    auto *game = GetGameScript();
+    if (!game || !game->HasEditor(Games::ToScript(*obj))) return false;
+    if (hEdit) *hEdit = new ObjEdit::cEditObjScript(obj, this, *game);
     return true;
 }
 
@@ -470,198 +393,29 @@ void State::EditingWW::OpenObjectEdit(WWD::Object *obj) {
     }
 }
 
-const char* State::EditingWW::GetDefaultElevatorImageSet() {
-    if (hParser->GetBaseLevel() == 1) return "LEVEL_ELEVATORS";
-    else if (hParser->GetBaseLevel() == 13 ||
-        hParser->GetBaseLevel() == 3)
-        return "LEVEL_ELEVATOR1";
-    else if (hParser->GetBaseLevel() == 6) return "LEVEL_GRILLELEVATOR";
-    else if (hParser->GetBaseLevel() == 10) return "LEVEL_TRAPELEVATOR";
-    else if (hParser->GetBaseLevel() == 7) return "LEVEL_AIRCART";
-    else return "LEVEL_ELEVATOR";
-}
-
 void State::EditingWW::CreateObjectWithEasyEdit(gcn::Widget *widg) {
-    auto *obj = new WWD::Object();
-    GV->tempObjBeingCreated = obj;
-    if (hmbObject->GetContext()->isVisible() && hmbObject->GetContext()->GetSelectedID() != -1) {
-        obj->SetParam(WWD::Param_LocationX, Scr2WrdX(GetActivePlane(), contextX));
-        obj->SetParam(WWD::Param_LocationY, Scr2WrdY(GetActivePlane(), contextY));
-    } else {
-        obj->SetParam(WWD::Param_LocationX, Scr2WrdX(GetActivePlane(), vPort->GetX() + vPort->GetWidth() / 2));
-        obj->SetParam(WWD::Param_LocationY, Scr2WrdY(GetActivePlane(), vPort->GetY() + vPort->GetHeight() / 2));
-    }
-    obj->SetParam(WWD::Param_LocationI, -1);
+    const auto *button = hmbObject->GetGameButton(widg);
+    auto *game = button ? GV->games.Find(button->game) : nullptr;
+    if (!game) return;
 
-    bool bDoContext = true;
-    if (widg == hmbObject->butIconCurse) {
-        obj->SetLogic("CursePowerup");
-    } else if (widg == hmbObject->butIconSpikes) {
-        if (hParser->GetBaseLevel() == 9) {
-            obj->SetLogic("SawBlade");
-            obj->SetImageSet("LEVEL_FLOORSAW");
-        } else {
-            obj->SetLogic("FloorSpike");
-            obj->SetImageSet(hParser->GetBaseLevel() == 3 || hParser->GetBaseLevel() == 10 || hParser->GetBaseLevel() == 13 ? "LEVEL_FLOORSPIKES1" : "LEVEL_FLOORSPIKES");
-        }
-    } else if (widg == hmbObject->butIconElevator) {
-        obj->SetLogic("Elevator");
-        obj->SetImageSet(GetDefaultElevatorImageSet());
-        obj->SetParam(WWD::Param_MinX, obj->GetX());
-        obj->SetParam(WWD::Param_MaxX, obj->GetX() + 150);
-    } else if (widg == hmbObject->butIconPathElevator) {
-        obj->SetLogic("PathElevator");
-        obj->SetImageSet(GetDefaultElevatorImageSet());
-        obj->SetMoveRect(WWD::Rect(2, 100, 0, 0));
-    } else if (widg == hmbObject->butIconCheckpoint) {
-        obj->SetLogic("Checkpoint");
-        obj->SetImageSet("GAME_CHECKPOINTFLAG");
-    } else if (widg == hmbObject->butIconWarp) {
-        obj->SetLogic("SpecialPowerup");
-        obj->SetImageSet("GAME_WARP");
-    } else if (widg == hmbObject->butIconMapPiece) {
-        obj->SetLogic("EndOfLevelPowerup");
-        obj->SetImageSet("GAME_MAPPIECE");
-        bDoContext = false;
-        obj->SetParam(WWD::Param_LocationZ, 1000);
-    } else if (widg == hmbObject->butIconPowderKeg) {
-        obj->SetLogic("PowderKeg");
-        obj->SetImageSet("LEVEL_POWDERKEG");
-        bDoContext = false;
-        obj->SetParam(WWD::Param_LocationZ, 4020);
-    } else if (widg == hmbObject->butIconCannon) {
-        if (hParser->GetBaseLevel() == 9) {
-            obj->SetLogic("SkullCannon");
-            obj->SetImageSet("LEVEL_SKULLCANNON");
-        } else {
-            obj->SetLogic("TowerCannonRight");
-            obj->SetImageSet("LEVEL_TOWERCANNONRIGHT");
-        }
-    } else if (widg == hmbObject->butIconCrumblinPeg) {
-        obj->SetLogic("CrumblingPeg");
-        if (hParser->GetBaseLevel() == 1)
-            obj->SetImageSet("LEVEL_CRUMBLINGPEG");
-        else if (hParser->GetBaseLevel() == 3)
-            obj->SetImageSet("LEVEL_CRUMBLINPEG1");
-        else if (hParser->GetBaseLevel() == 4 || hParser->GetBaseLevel() == 13)
-            obj->SetImageSet("LEVEL_CRUMBLINGBUSH");
-        else if (hParser->GetBaseLevel() == 6)
-            obj->SetImageSet("LEVEL_BREAKINGLEDGE");
-        else if (hParser->GetBaseLevel() == 7 || hParser->GetBaseLevel() == 12)
-            obj->SetImageSet("LEVEL_CRUMBLINPEG");
-        else if (hParser->GetBaseLevel() == 10)
-            obj->SetImageSet("LEVEL_CRUMBLEPEG");
-        else if (hParser->GetBaseLevel() == 14)
-            obj->SetImageSet("LEVEL_CRUMBLINPEG2");
-    } else if (widg == hmbObject->butIconStatue) {
-        obj->SetLogic("BehindStatue");
-        obj->SetImageSet("LEVEL_STATUE");
-    } else if (widg == hmbObject->butIconBreakPlank) {
-        obj->SetLogic("BreakPlank");
-        obj->SetImageSet("LEVEL_BREAKPLANK");
-        obj->SetParam(WWD::Param_Counter, 500);
-    } else if (widg == hmbObject->butIconCrate) {
-        obj->SetLogic("FrontCrate");
-        if (hParser->GetBaseLevel() == 11)
-            obj->SetImageSet("LEVEL_BREAKJEM");
-        else if (hParser->GetBaseLevel() == 14)
-            obj->SetImageSet("LEVEL_STATUE");
-        else
-            obj->SetImageSet("LEVEL_CRATES");
-    } else if (widg == hmbObject->butIconTreasure) {
-        obj->SetLogic("GlitterlessPowerup");
-        obj->SetImageSet("GAME_TREASURE_COINS");
-    } else if (widg == hmbObject->butIconRope) {
-        obj->SetLogic("AniRope");
-        obj->SetImageSet("LEVEL_ROPE");
-    } else if (widg == hmbObject->butIconHealth) {
-        obj->SetLogic("HealthPowerup");
-        obj->SetImageSet("LEVEL_HEALTH");
-    } else if (widg == hmbObject->butIconCatnip) {
-        obj->SetLogic("SpecialPowerup");
-        obj->SetImageSet("GAME_POWERUPS_EXTRALIFE");
-    } else if (widg == hmbObject->butIconTogglePeg) {
-        obj->SetLogic("TogglePeg");
-    } else if (widg == hmbObject->butIconEyeCandy) {
-        obj->SetLogic("DoNothing");
-        obj->SetParam(WWD::Param_LocationI, -1);
-        obj->SetParam(WWD::Param_LocationZ, 990);
-    } else if (widg == hmbObject->butIconSpringBoard) {
-        obj->SetLogic(hParser->GetBaseLevel() == 6 ? "GroundBlower" : "SpringBoard");
-        if (hParser->GetBaseLevel() == 4 || hParser->GetBaseLevel() == 13)
-            obj->SetImageSet("LEVEL_SPRINGYFERN");
-        else if (hParser->GetBaseLevel() == 6)
-            obj->SetImageSet("LEVEL_BLOWING1");
-        else if (hParser->GetBaseLevel() == 7 || hParser->GetBaseLevel() == 12)
-            obj->SetImageSet("LEVEL_WATERROCK");
-        else if (hParser->GetBaseLevel() == 9)
-            obj->SetImageSet("LEVEL_SPRINGBOX1");
-    } else if (widg == hmbObject->butIconProjectile) {
-        obj->SetLogic("TProjectile");
-        if (hParser->GetBaseLevel() == 14) {
-            obj->SetImageSet("LEVEL_SHOOTERS_LAUNCHLEFT");
-            obj->SetAnim("LEVEL_SHOOTERS_LAUNCHLEFT");
-        } else {
-            obj->SetImageSet("LEVEL_SHOOTERS_PUFFDARTRIGHT");
-            obj->SetAnim("LEVEL_SHOOTERS_PUFFDARTRIGHT");
-        }
-        obj->SetParam(WWD::Param_Speed, 500);
-        obj->SetParam(WWD::Param_Direction, 6);
-        obj->SetUserValue(0, 1);
-    } else if (widg == hmbObject->butIconCrabNest) {
-        obj->SetLogic("CrabNest");
-        obj->SetImageSet("LEVEL_SANDHOLE");
-    } else if (widg == hmbObject->butIconShake) {
-        obj->SetLogic("Shake");
-        obj->SetImageSet("GAME_SOUNDICON");
-        obj->SetDrawFlags(WWD::Flag_dr_NoDraw);
-        obj->SetAttackRect(WWD::Rect(std::max(obj->GetParam(WWD::Param_LocationX) - 100, 1),
-                                     std::max(obj->GetParam(WWD::Param_LocationY) - 100, 1),
-                                     std::min(obj->GetParam(WWD::Param_LocationX) + 100,
-                                              GetActivePlane()->GetPlaneWidthPx() - 1),
-                                     std::min(obj->GetParam(WWD::Param_LocationY) + 100,
-                                              GetActivePlane()->GetPlaneHeightPx() - 1)));
-    } else if (widg == hmbObject->butIconStalactite) {
-        obj->SetLogic("Stalactite");
-        obj->SetImageSet("LEVEL_PROJECTILES_STALACTITE");
-        obj->SetUserRect(0, WWD::Rect(std::max(obj->GetParam(WWD::Param_LocationX) - 100, 1),
-                                      std::min(obj->GetParam(WWD::Param_LocationY) + 100,
-                                               GetActivePlane()->GetPlaneHeightPx() - 1),
-                                      std::min(obj->GetParam(WWD::Param_LocationX) + 100,
-                                               GetActivePlane()->GetPlaneWidthPx() - 1),
-                                      std::min(obj->GetParam(WWD::Param_LocationY) + 300,
-                                               GetActivePlane()->GetPlaneHeightPx() - 1)));
-    } else if (widg == hmbObject->butIconLaser) {
-        obj->SetLogic("Laser");
-        obj->SetImageSet("LEVEL_LASER");
-        obj->SetParam(WWD::Param_Damage, 10);
-        obj->SetParam(WWD::Param_Counter, 1500);
-    } else if (widg == hmbObject->butIconLavaHand) {
-        obj->SetLogic("LavaHand");
-        obj->SetImageSet("LEVEL_LAVAHAND");
-        obj->SetParam(WWD::Param_Smarts, 3); //throws
-        obj->SetParam(WWD::Param_Speed, 2000); //delay
-    } else if (widg == hmbObject->butIconSound) {
-        obj->SetLogic("GlobalAmbientSound");
-        obj->SetImageSet("GAME_SOUNDICON");
-        obj->SetDrawFlags(WWD::Flag_dr_NoDraw);
-    } else if (widg == hmbObject->butIconDialog) {
-        obj->SetLogic("SoundTrigger");
-        obj->SetImageSet("GAME_SOUNDICON");
-        obj->SetDrawFlags(WWD::Flag_dr_NoDraw);
-    } else if (widg == hmbObject->butIconText) {
-        obj->SetLogic("_WM_TEXT");
-    } else if (widg == hmbObject->butIconEnemy) {
-        std::vector<std::pair<std::string, std::string>> vstrpTypes;
-        LogicInfo::GetEnemyLogicPairs(vstrpTypes, hParser->GetBaseLevel());
-        ObjEdit::cEditObjEnemy::UpdateEnemyObject(obj, vstrpTypes[0]);
+    int x = vPort->GetX() + vPort->GetWidth() / 2, y = vPort->GetY() + vPort->GetHeight() / 2;
+    if (hmbObject->GetContext()->isVisible() && hmbObject->GetContext()->GetSelectedID() != -1) {
+        x = contextX;
+        y = contextY;
     }
+    const auto created = game->CreateObject(button->item, GetScriptContext(Scr2WrdX(GetActivePlane(), x),
+                                                                          Scr2WrdY(GetActivePlane(), y)));
+    if (!created) return; // the reason is in the console
+
+    auto *obj = new WWD::Object();
+    Games::FromScript(created->object, *obj);
+    GV->tempObjBeingCreated = obj;
     GetActivePlane()->AddObjectAndCalcID(obj);
     obj->SetUserData(new cObjUserData(obj));
     hPlaneData[GetActivePlaneID()]->ObjectData.hQuadTree->UpdateObject(obj);
     vObjectsPicked.clear();
     vObjectsPicked.push_back(obj);
-    if (bDoContext) {
+    if (created->openEditor) {
         objContext->EmulateClickID(OBJMENU_EDIT);
     } else {
         SetTool(EWW_TOOL_MOVEOBJECT);
@@ -675,24 +429,12 @@ void State::EditingWW::CreateObjectWithEasyEdit(gcn::Widget *widg) {
 }
 
 bool State::EditingWW::AreObjectSpecificOptionsAvailable(WWD::Object *obj, SHR::Context **conMod) {
-    if (!strcmp(obj->GetLogic(), "SpecialPowerup") &&
-        (!strcmp(obj->GetImageSet(), "GAME_WARP") || !strcmp(obj->GetImageSet(), "GAME_VERTWARP")) ||
-        !strcmp(obj->GetLogic(), "BossWarp")) {
-        if (conMod != 0)
-            *conMod = advcon_Warp;
-        return true;
-    } else if (!strcmp(obj->GetLogic(), "FrontCrate") || !strcmp(obj->GetLogic(), "FrontStackedCrates") ||
-               !strcmp(obj->GetLogic(), "BehindCrate") || !strcmp(obj->GetLogic(), "BackStackedCrates") ||
-               !strcmp(obj->GetLogic(), "BehindStatue") || !strcmp(obj->GetLogic(), "FrontStatue")) {
-        if (conMod != 0)
-            *conMod = advcon_Container;
-        return true;
-    }
-    return false;
-}
-
-std::vector<cInventoryItem> State::EditingWW::GetContainerItems(WWD::Object *obj) {
-    return std::vector<cInventoryItem>();
+    const auto *type = GetObjectType(obj);
+    SHR::Context *context = !type ? nullptr
+                            : type->Is("warp") ? advcon_Warp
+                            : type->Is("container") ? advcon_Container : nullptr;
+    if (context && conMod) *conMod = context;
+    return context != nullptr;
 }
 
 void State::EditingWW::UpdateSearchResults() {
@@ -768,10 +510,21 @@ void State::EditingWW::UpdateSearchResultsWindow() {
 }
 
 bool State::EditingWW::UpdateMovedObjectWithRects(std::vector<WWD::Object *>& vector, bool prompt) {
-    bool reCalculate = false;
+    auto *game = GetGameScript();
+    const auto isSet = [](const WWD::Rect &r) { return r.x1 != 0 || r.y1 != 0 || r.x2 != 0 || r.y2 != 0; };
+    const auto getArea = [](WWD::Object *object, bool attackRect) {
+        return attackRect ? object->GetAttackRect()
+                          : WWD::Rect(object->GetParam(WWD::Param_MinX), object->GetParam(WWD::Param_MinY),
+                                      object->GetParam(WWD::Param_MaxX), object->GetParam(WWD::Param_MaxY));
+    };
+    std::vector<Games::MovedArea> areas(vector.size());
+    if (game)
+        for (size_t i = 0; i < vector.size(); ++i) areas[i] = game->GetMovedArea(Games::ToScript(*vector[i]));
+
+    bool reCalculate = !prompt;
     if (prompt) {
-        for (auto object : vector) {
-            if (object->ShouldPromptForRectChange(hParser)) {
+        for (size_t i = 0; i < vector.size(); ++i) {
+            if (areas[i].mode == Games::MovedArea::Ask && isSet(getArea(vector[i], areas[i].attackRect))) {
                 switch (State::MessageBox(PRODUCT_NAME, GETL2S("Various", "MsgRecalcMinMaxXY"),
                                       ST_DIALOG_ICON_QUESTION, ST_DIALOG_BUT_YESNOCANCEL)) {
                     case RETURN_YES:
@@ -786,34 +539,25 @@ bool State::EditingWW::UpdateMovedObjectWithRects(std::vector<WWD::Object *>& ve
                 break;
             }
         }
-    } else {
-        reCalculate = true;
     }
-    for (auto obj : vector) {
-        if (reCalculate || (strstr(obj->GetLogic(), "Elevator") && strcmp(obj->GetLogic(), "SlidingElevator") != 0)) {
-            int diffX = obj->GetX() - obj->GetParam(WWD::Param_LocationX),
+    for (size_t i = 0; i < vector.size(); ++i) {
+        auto *obj = vector[i];
+        if (reCalculate || areas[i].mode == Games::MovedArea::Always) {
+            const int diffX = obj->GetX() - obj->GetParam(WWD::Param_LocationX),
                 diffY = obj->GetY() - obj->GetParam(WWD::Param_LocationY);
-
-            if (!strcmp(obj->GetLogic(), "Shake")) {
-                WWD::Rect attackRect = obj->GetAttackRect();
-                if (attackRect.x1 != 0) attackRect.x1 += diffX;
-                if (attackRect.y1 != 0) attackRect.y1 += diffY;
-                if (attackRect.x2 != 0) attackRect.x2 += diffX;
-                if (attackRect.y2 != 0) attackRect.y2 += diffY;
-                obj->SetAttackRect(attackRect);
+            auto area = getArea(obj, areas[i].attackRect);
+            // 0 means that there is no limit on that side
+            if (area.x1 != 0) area.x1 += diffX;
+            if (area.y1 != 0) area.y1 += diffY;
+            if (area.x2 != 0) area.x2 += diffX;
+            if (area.y2 != 0) area.y2 += diffY;
+            if (areas[i].attackRect) {
+                obj->SetAttackRect(area);
             } else {
-                if (obj->GetParam(WWD::Param_MinX) != 0)
-                    obj->SetParam(WWD::Param_MinX,
-                                  obj->GetParam(WWD::Param_MinX) + diffX);
-                if (obj->GetParam(WWD::Param_MinY) != 0)
-                    obj->SetParam(WWD::Param_MinY,
-                                  obj->GetParam(WWD::Param_MinY) + diffY);
-                if (obj->GetParam(WWD::Param_MaxX) != 0)
-                    obj->SetParam(WWD::Param_MaxX,
-                                  obj->GetParam(WWD::Param_MaxX) + diffX);
-                if (obj->GetParam(WWD::Param_MaxY) != 0)
-                    obj->SetParam(WWD::Param_MaxY,
-                                  obj->GetParam(WWD::Param_MaxY) + diffY);
+                obj->SetParam(WWD::Param_MinX, area.x1);
+                obj->SetParam(WWD::Param_MinY, area.y1);
+                obj->SetParam(WWD::Param_MaxX, area.x2);
+                obj->SetParam(WWD::Param_MaxY, area.y2);
             }
         }
         obj->SetParam(WWD::Param_LocationX, obj->GetX());

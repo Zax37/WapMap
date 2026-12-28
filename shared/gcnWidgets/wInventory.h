@@ -3,7 +3,9 @@
 
 #include "../cGUIparts.h"
 
+#include <algorithm>
 #include <string>
+#include <vector>
 
 #include "guichan/focuslistener.hpp"
 #include "guichan/graphics.hpp"
@@ -25,7 +27,7 @@ namespace SHR {
         //public cTooltip
     {
     public:
-        InvTab(guiParts *Parts, bool isWarpNotFunctional = false);
+        InvTab(guiParts *Parts);
 
         void adjustSize();
 
@@ -47,9 +49,13 @@ namespace SHR {
 
         void SetItem(cInventoryItem it) { mItem = it; };
 
-        void SetCrab(bool on) { hasCrab = on; }
-        bool HasCrab() const { return hasCrab; }
-        bool IsWarpNotFunctional() const { return isWarpNotFunctional; }
+        // An image drawn behind the item, for example of what it's dropped by.
+        void SetBackground(const std::string &imageSet) { mBackground = imageSet; }
+        const std::string &GetBackground() const { return mBackground; }
+
+        // Items that do nothing here are drawn in red.
+        void SetUnusable(const std::vector<int> &items) { mUnusable = items; }
+        bool IsUnusable(int item) const { return std::ranges::find(mUnusable, item) != mUnusable.end(); }
 
     protected:
         guiParts *hGfx;
@@ -58,8 +64,8 @@ namespace SHR {
         bool mKeyPressed;
         bool mMousePressed;
         cInventoryItem mItem;
-        bool hasCrab;
-        bool isWarpNotFunctional;
+        std::string mBackground;
+        std::vector<int> mUnusable;
     };
 }
 

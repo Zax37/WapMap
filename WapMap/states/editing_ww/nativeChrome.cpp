@@ -378,7 +378,7 @@ void State::EditingWW::DrawNativeChrome() {
         auto* draw=ImGui::GetForegroundDrawList(const_cast<ImGuiViewport*>(viewport));
         const auto& font=*GV->fntMyriad16;
         const auto& files=hge->System_GetDraggedFiles();
-        const size_t shown=std::min<size_t>(files.size(),IM_ARRAYSIZE(iDraggedFileIcon));
+        const size_t shown=std::min<size_t>(files.size(),IM_ARRAYSIZE(sprDraggedFileIcon));
         const auto text=[&](float x,float y,const char* value) {
             WapMapImGui::BitmapText(draw,*hge,font,{viewport->Pos.x+x,viewport->Pos.y+y},value,IM_COL32_WHITE);
         };
@@ -400,10 +400,7 @@ void State::EditingWW::DrawNativeChrome() {
             y+=36;
             const float x=static_cast<float>(width/2-listWidth/2-10);
             for(size_t i=0;i<shown;++i,y+=18) {
-                const int icon=iDraggedFileIcon[i];
-                const hgeSprite* sprite=icon<50?GV->sprGamesSmall[icon]
-                                               :GV->sprLevelsMicro16[(icon-1)/50-1][(icon-1)%50];
-                WapMapImGui::Sprite(draw,*hge,sprite,{viewport->Pos.x+x,viewport->Pos.y+y});
+                WapMapImGui::Sprite(draw,*hge,sprDraggedFileIcon[i],{viewport->Pos.x+x,viewport->Pos.y+y});
                 std::string name=files[i];
                 if(font.GetStringWidth(name.c_str(),false)>maximum) {
                     while(name.size()>5 && font.GetStringWidth(name.c_str(),false)>maximum-10) name.erase(0,5);

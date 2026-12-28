@@ -1,4 +1,5 @@
 #include "cMDI.h"
+#include "games/editor.h"
 #include "../shared/commonFunc.h"
 #include "globals.h"
 #include "states/editing_ww.h"
@@ -25,10 +26,7 @@
 extern HGE *hge;
 
 static hgeSprite* DocumentIcon(WWD::Parser* parser) {
-    const auto game = parser->GetGame();
-    if ((game == WWD::Game_Claw || game == WWD::Game_Gruntz) && parser->GetBaseLevel() != 0)
-        return GV->sprLevelsMicro16[game - WWD::Games_First][parser->GetBaseLevel() - 1];
-    return GV->sprGamesSmall[game];
+    return Games::GetGameIcon(parser->GetGame(), parser->GetBaseLevel());
 }
 
 int cTabMDI::MaxTabWidth = 100;
@@ -179,21 +177,7 @@ DocumentData *cMDI::AddDocument(DocumentData *dd) {
         else*/
         dd->hPlaneData[i]->hRB = NULL;
         if ((dd->hParser->GetPlane(i)->GetFlags() & WWD::Flag_p_MainPlane)) {
-            dd->hStartingPosObj = new WWD::Object();
-            dd->hStartingPosObj->SetLogic("_WM_STARTPOS");
-            if (dd->hParser->GetGame() == WWD::Game_Gruntz)
-                dd->hStartingPosObj->SetImageSet("GAME_GRUNTSELECTEDSPRITE");
-            else if (dd->hParser->GetGame() == WWD::Game_Claw || dd->hParser->GetGame() == WWD::Game_Claw2) {
-                dd->hStartingPosObj->SetImageSet("CLAW");
-                dd->hStartingPosObj->SetParam(WWD::Param_LocationI, 13);
-                dd->hStartingPosObj->SetParam(WWD::Param_LocationZ, 4000);
-            } else {
-                dd->hStartingPosObj->SetImageSet("GAME_CONFIGCONTROLS");
-                dd->hStartingPosObj->SetParam(WWD::Param_LocationI, 3);
-            }
-            dd->hStartingPosObj->SetParam(WWD::Param_LocationX, dd->hParser->GetStartX());
-            dd->hStartingPosObj->SetParam(WWD::Param_LocationY, dd->hParser->GetStartY());
-            dd->hStartingPosObj->SetUserData(new cObjUserData(dd->hStartingPosObj));
+            dd->hStartingPosObj = Games::MakeStartMarker(dd->hParser);
             dd->hPlaneData[i]->ObjectData.hQuadTree->UpdateObject(dd->hStartingPosObj);
         }
     }
@@ -264,19 +248,7 @@ void cMDI::RebuildContext(bool bForceRebuildBase) {
     hContextClosed->ClearElements();
     for (int i = 0; i < vstrRecentlyClosed.size(); i++) {
         char *file = SHR::GetFile(vstrRecentlyClosed[i].c_str());
-        hgeSprite *sprIcon = 0;
-        int ibase = 0, icon = 0;
-        try {
-            icon = WWD::GetGameTypeFromFile(vstrRecentlyClosed[i].c_str(), &ibase);
-        }
-        catch (...) {
-            icon = WWD::Game_Unknown;
-        }
-        if (ibase != 0 && (icon == WWD::Game_Claw || icon == WWD::Game_Gruntz)) {
-            sprIcon = GV->sprLevelsMicro16[icon - WWD::Games_First][ibase - 1];
-        } else {
-            sprIcon = GV->sprGamesSmall[icon];
-        }
+        hgeSprite *sprIcon = Games::GetFileIcon(vstrRecentlyClosed[i].c_str());
         hContextClosed->AddElement(i, cMDI::ShortenFileName(file, MENU_FILENAME_MAX_WIDTH).c_str(), sprIcon);
         delete[] file;
     }

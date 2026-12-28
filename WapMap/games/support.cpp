@@ -1,0 +1,173 @@
+// What the editor needs to know about whole games: recognizing them, their icons and installations.
+#include "editor.h"
+#include "../globals.h"
+#include "../cObjectUserData.h"
+#include "../platform/platform.h"
+#include "../../shared/commonFunc.h"
+#include "../../shared/fileUtils.h"
+#include <array>
+#include <filesystem>
+#include <memory>
+
+extern HGE *hge;
+
+namespace {
+    struct Icons {
+        std::unique_ptr<hgeSprite> normal, big;
+        std::vector<std::unique_ptr<hgeSprite>> levels;
+    };
+
+    HTEXTURE LoadTexture(const std::filesystem::path &path) {
+        std::error_code error;
+        if (!std::filesystem::is_regular_file(path, error)) return 0;
+        return hge->Texture_Load(Platform::NarrowPath(path).c_str());
+    }
+
+    // The textures are needed until the editor is closed.
+    const Icons &GetIcons(WWD::GAME game) {
+        static std::map<WWD::GAME, Icons> all;
+        const auto [found, added] = all.try_emplace(game);
+        Icons &icons = found->second;
+        const auto &info = Games::GetInfo(game);
+        if (!added || info.directory.empty()) return icons;
+        if (const auto texture = LoadTexture(info.directory / "icon.png"))
+            icons.normal = std::make_unique<hgeSprite>(texture, 0.f, 0.f, 16.f, 16.f);
+        if (const auto texture = LoadTexture(info.directory / "iconBig.png"))
+            icons.big = std::make_unique<hgeSprite>(texture, 0.f, 0.f, 32.f, 32.f);
+        if (const auto texture = LoadTexture(info.directory / "levels.png"))
+            for (int x = 0; x + 16 <= hge->Texture_GetWidth(texture, true); x += 16)
+                icons.levels.push_back(std::make_unique<hgeSprite>(texture, static_cast<float>(x), 0.f, 16.f, 16.f));
+        return icons;
+    }
+
+#ifdef _WIN32
+    std::string WithoutSlash(std::string path) {
+        while (!path.empty() && (path.back() == '/' || path.back() == '\\')) path.pop_back();
+        return path;
+    }
+
+    std::string ReadInstallKey(const Games::InstallKey &install) {
+        std::string result, name = install.key;
+        HKEY key;
+        if (!install.prefix.empty()) {
+            if (RegOpenKey(HKEY_LOCAL_MACHINE, name.c_str(), &key) != ERROR_SUCCESS) return result;
+            std::string found;
+            char subkey[256];
+            for (DWORD i = 0, length = sizeof(subkey);
+                 found.empty() && RegEnumKeyEx(key, i, subkey, &length, NULL, NULL, NULL, NULL) == ERROR_SUCCESS;
+                 ++i, length = sizeof(subkey))
+                if (!strncmp(subkey, install.prefix.c_str(), install.prefix.size())) found = subkey;
+            RegCloseKey(key);
+            if (found.empty()) return result;
+            name += '\\' + found;
+        }
+        if (!install.subkey.empty()) name += '\\' + install.subkey;
+        if (RegOpenKey(HKEY_LOCAL_MACHINE, name.c_str(), &key) != ERROR_SUCCESS) return result;
+        char value[MAX_PATH + 1] = "";
+        DWORD size = MAX_PATH, type = 0;
+        if (RegQueryValueEx(key, install.value.c_str(), NULL, &type, reinterpret_cast<BYTE *>(value), &size) == ERROR_SUCCESS &&
+            (type == REG_SZ || type == REG_EXPAND_SZ))
+            result = WithoutSlash(value);
+        RegCloseKey(key);
+        return result;
+    }
+#endif
+
+    std::string FindInstallation(const Games::Info &info) {
+#ifdef _WIN32
+        for (const auto &key : info.installKeys)
+            if (auto path = ReadInstallKey(key); !path.empty()) return path;
+#endif
+
+        std::error_code error;
+        const auto directory = Platform::ApplicationDirectory().parent_path(); // it ends with a separator
+        if (directory.empty() || info.executable.empty()) return {};
+        for (const auto &candidate : {directory, directory.parent_path()})
+            if (std::filesystem::is_regular_file(SHR::FindPath(Platform::NarrowPath(candidate / info.executable)), error))
+                return Platform::NarrowPath(candidate);
+        return {};
+    }
+}
+
+namespace Games {
+    const Info &GetInfo(WWD::GAME game) {
+        static const Info unknown = [] {
+            Info info;
+            info.transparentColor = 0xFF0084; // the usual one
+            info.startMarker.imageSet = "_WM_STARTPOS";
+            return info;
+        }();
+        const Game *found = GV->games.FindByWwdGame(game);
+        return found ? found->GetInfo() : unknown;
+    }
+
+    void Attach(const Registry &registry) {
+        WWD::SetGameDetector([&registry](std::string_view tilesPath, std::string_view extension, int &level) {
+            const Game *game = extension.empty() ? registry.Detect(tilesPath, level) : registry.DetectByExtension(extension);
+            return static_cast<WWD::GAME>(game ? game->GetInfo().wwdGame : 0);
+        });
+    }
+
+    void FindInstallations() {
+        bool changed = false;
+        for (const auto &game : GV->games.GetGames()) {
+            const auto &info = game->GetInfo();
+            auto &path = GV->gamePaths[static_cast<WWD::GAME>(info.wwdGame)];
+            path = GV->ini->GetValue("Paths", info.name.c_str(), "");
+            if (!info.offered || (!path.empty() && SHR::PathExists(path))) continue;
+            if (!path.empty()) GV->Console->Printf("~r~Setting's %s path invalid: '~y~%s~r~'!", info.name.c_str(), path.c_str());
+            const auto found = FindInstallation(info);
+            if (found.empty()) {
+                GV->Console->Printf("~r~Unable to find %s installation.~w~", info.name.c_str());
+                continue;
+            }
+            GV->Console->Printf("~g~Found %s in ~y~%s~g~.~w~", info.name.c_str(), found.c_str());
+            path = found;
+            GV->ini->SetValue("Paths", info.name.c_str(), path.c_str());
+            changed = true;
+        }
+        if (changed) GV->SaveSettings();
+    }
+
+    WWD::GAME GetDefaultGame() {
+        for (const auto &game : GV->games.GetGames())
+            if (game->GetInfo().offered) return static_cast<WWD::GAME>(game->GetInfo().wwdGame);
+        return WWD::Game_Unknown;
+    }
+
+    WWD::Object *MakeStartMarker(WWD::Parser *map) {
+        const auto &marker = GetInfo(map->GetGame()).startMarker;
+        auto *object = new WWD::Object();
+        object->SetLogic("_WM_STARTPOS");
+        object->SetImageSet(marker.imageSet.c_str());
+        object->SetParam(WWD::Param_LocationI, marker.frame);
+        object->SetParam(WWD::Param_LocationZ, marker.z);
+        object->SetParam(WWD::Param_LocationX, map->GetStartX());
+        object->SetParam(WWD::Param_LocationY, map->GetStartY());
+        object->SetUserData(new cObjUserData(object));
+        return object;
+    }
+
+    hgeSprite *GetGameIcon(WWD::GAME game, int level) {
+        const auto &icons = GetIcons(game);
+        if (level > 0 && level <= static_cast<int>(icons.levels.size())) return icons.levels[level - 1].get();
+        return icons.normal ? icons.normal.get() : GV->sprUnknownGame;
+    }
+
+    hgeSprite *GetBigGameIcon(WWD::GAME game) {
+        const auto &icons = GetIcons(game);
+        return icons.big ? icons.big.get() : GV->sprUnknownGameBig;
+    }
+
+    hgeSprite *GetFileIcon(const char *path, bool *known) {
+        int level = 0;
+        WWD::GAME game = WWD::Game_Unknown;
+        try {
+            game = WWD::GetGameTypeFromFile(path, &level);
+        }
+        catch (...) {
+        }
+        if (known) *known = game != WWD::Game_Unknown;
+        return GetGameIcon(game, level);
+    }
+}

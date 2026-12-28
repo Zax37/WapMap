@@ -1,4 +1,5 @@
 #include "objprop.h"
+#include "../games/editor.h"
 
 #include "../returncodes.h"
 #include "../globals.h"
@@ -29,7 +30,8 @@ namespace State {
                         logicFound = true;
                         break;
                     }
-                if (!logicFound) {
+                // Without a list there's nothing to compare with.
+                if (!logicFound && m_hOwn->getNumberOfElements() > 0) {
                     int r = State::MessageBox(PRODUCT_NAME, GETL2S("ObjectProperties", "NoLogicStandard"),
                                               ST_DIALOG_ICON_WARNING, ST_DIALOG_BUT_YESNO);
                     if (r == RETURN_NO) return;
@@ -1693,13 +1695,19 @@ void State::ObjProp::OnResize() {
             gcn::Rectangle(0, 0, hge->System_GetState(HGE_SCREENWIDTH), hge->System_GetState(HGE_SCREENHEIGHT)));
 }
 
+static const std::vector<std::string> &GetLogics() {
+    auto *map = GV->editState->hParser;
+    return Games::GetInfo(map ? map->GetGame() : WWD::Game_Unknown).logics;
+}
+
 std::string State::cObjectProp::getElementAt(int i) {
-    if (i < 0 || i >= GV->vstrClawLogics.size()) return "";
-    return GV->vstrClawLogics[i];
+    const auto &logics = GetLogics();
+    if (i < 0 || i >= static_cast<int>(logics.size())) return "";
+    return logics[i];
 }
 
 int State::cObjectProp::getNumberOfElements() {
-    return GV->vstrClawLogics.size();
+    return static_cast<int>(GetLogics().size());
 }
 
 void State::cObjectProp::Dismiss() {

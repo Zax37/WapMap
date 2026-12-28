@@ -26,6 +26,18 @@ namespace WWD {
     }
 }
 
+namespace {
+    WWD::GameDetector gameDetector;
+
+    WWD::GAME DetectGame(std::string_view path, int &baseLevel) {
+        return gameDetector && !path.empty() ? gameDetector(path, "", baseLevel) : WWD::Game_Unknown;
+    }
+}
+
+void WWD::SetGameDetector(GameDetector detector) {
+    gameDetector = std::move(detector);
+}
+
 WWD::Parser::Parser(GAME game, int baseLevel, int width, int height) {
     hMetaSerializer = nullptr;
     m_iGame = game;
@@ -78,23 +90,8 @@ void WWD::Parser::LoadFileHeader(std::istream *psSource) {
         m_strSetsPrefixes[i] = ReadText(m_Header.m_szSetsPrefixes[i]);
     }
 
-    char pref[3] = {0};
-    if (m_strTilesPath[0] != 'L' && m_strTilesPath[0] != 'A' && m_strTilesPath[0] != 'D')
-        pref[0] = m_strTilesPath[0];
-    char formats[3][64];
-    sprintf(formats[0], "%s%s", pref, "LEVEL%d%*s");
-    sprintf(formats[1], "%s%s", pref, "AREA%d%*s");
-    sprintf(formats[2], "%s%s", pref, "DUNGEON%d%*s");
-    if (sscanf(m_strTilesPath.c_str(), formats[0], &m_iBaseLevel)) {
-        m_iGame = Game_Claw;
-    } else if (sscanf(m_strTilesPath.c_str(), formats[1], &m_iBaseLevel)) {
-        m_iGame = Game_Gruntz;
-    } else if (sscanf(m_strTilesPath.c_str(), formats[2], &m_iBaseLevel)) {
-        m_iGame = Game_GetMedieval;
-    } else {
-        m_iGame = Game_Unknown;
-        m_iBaseLevel = 0;
-    }
+    m_iBaseLevel = 0;
+    m_iGame = DetectGame(m_strTilesPath, m_iBaseLevel);
 }
 
 void WWD::Parser::LoadFromStream(std::istream *psSource) {
@@ -975,17 +972,17 @@ void WWD::Plane::AddObjectAndCalcID(Object *n) {
 
 WWD::GAME WWD::GetGameTypeFromFile(const char *pszFilepath, int *piBaseLevel) {
     const char* dot = strrchr(pszFilepath, '.');
-    if (!dot || (dot[1] != 'W' && dot[1] != 'w')) {
+    if (!dot) {
         throw WWD_EXCEPTION(Error_UnknownMapExtension);
     }
 
-    if ((dot[2] == 'M' || dot[2] == 'm')
-        && (dot[3] == 'D' || dot[3] == 'd')
-        && dot[4] == 0) {
-        return Game_Claw2;
-    } else if ((dot[2] != 'W' && dot[2] != 'w')
-        || (dot[3] != 'D' && dot[3] != 'd') || dot[4] != 0) {
-        throw WWD_EXCEPTION(Error_UnknownMapExtension);
+    std::string extension(dot + 1);
+    for (char &c : extension) c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+    if (extension != "wwd") {
+        int level = 0;
+        const GAME game = gameDetector ? gameDetector("", extension, level) : Game_Unknown;
+        if (game == Game_Unknown) throw WWD_EXCEPTION(Error_UnknownMapExtension);
+        return game;
     }
 
     std::ifstream str(pszFilepath, std::ios_base::binary | std::ios_base::in);
@@ -995,31 +992,16 @@ WWD::GAME WWD::GetGameTypeFromFile(const char *pszFilepath, int *piBaseLevel) {
 
     str.seekg(884, std::ios_base::beg);
     for (int i = 0; i < 4; i++) {
-        char tmp[128];
+        char tmp[128] = {0};
         str.RLEN(&tmp, 128);
-        if (tmp[0] != '\0') {
-            int test = 0;
-            if (sscanf(tmp, "LEVEL%d%*s", &test)) {
-                if (piBaseLevel != NULL)
-                    *piBaseLevel = test;
-                return Game_Claw;
-            } else if (sscanf(tmp, "AREA%d%*s", &test)) {
-                if (piBaseLevel != NULL)
-                    *piBaseLevel = test;
-                return Game_Gruntz;
-            } else if (sscanf(tmp, "DUNGEON%d%*s", &test)) {
-                if (piBaseLevel != NULL)
-                    *piBaseLevel = test;
-                return Game_GetMedieval;
-            }
+        int level = 0;
+        const GAME game = DetectGame({tmp, strnlen(tmp, sizeof(tmp))}, level);
+        if (game != Game_Unknown) {
+            if (piBaseLevel != NULL) *piBaseLevel = level;
+            return game;
         }
     }
-    //str.close();
     return Game_Unknown;
-}
-
-void WWD::operator++(WWD::GAME& game) {
-    game = (WWD::GAME)(game + 1);
 }
 
 void WWD::Object::SetName(const char *nname) {
@@ -1095,20 +1077,6 @@ void WWD::Object::SetFlip(bool x, bool y) {
         if (y) flags |= Flag_dr_Invert;
         m_iFlagsDraw = (WWD::OBJ_DRAW_FLAGS)flags;
     }
-}
-
-bool WWD::Object::ShouldPromptForRectChange(WWD::Parser* hParser) {
-    if (hParser->GetGame() != Game_Claw && hParser->GetGame() != Game_Claw2) return false;
-    return ((!strstr(m_szLogic, "Elevator")
-     && (GetParam(WWD::Param_MinX) != 0 ||
-         GetParam(WWD::Param_MinY) != 0 ||
-         GetParam(WWD::Param_MaxX) != 0 ||
-         GetParam(WWD::Param_MaxY) != 0))
-     || (!strcmp(m_szLogic, "Shake")
-     && (GetAttackRect().x1 != 0 ||
-         GetAttackRect().y1 != 0 ||
-         GetAttackRect().x2 != 0 ||
-         GetAttackRect().y2 != 0)));
 }
 
 void WWD::Parser::SetImageSetPrefix(int id, const char *npref) {

@@ -1,4 +1,5 @@
 #include "cDocumentAssets.h"
+#include "games/editor.h"
 #include "cMDI.h"
 #include "cooperativeTask.h"
 #include "cParallelLoop.h"
@@ -45,32 +46,15 @@ void InitializeAssets(DocumentData* dd, const std::string& gamePath,
     dd->hDataCtrl->RegisterAssetBank(dd->hCustomLogicBank);
 
     if (mountFeeds) GV->Console->Printf("Creating packages...");
-    dd->hDataCtrl->CreatePackage("GAME", "GAME", cDC_STANDARD);
-    char dataSourceName[64];
-    switch (dd->hParser->GetGame()) {
-    case WWD::Game_Claw:
-    case WWD::Game_Claw2: {
-        dd->hDataCtrl->CreatePackage("CLAW", "CLAW", cDC_STANDARD);
-        sprintf(dataSourceName, "LEVEL%d", dd->hParser->GetBaseLevel());
-        auto levelPackage = dd->hDataCtrl->CreatePackage(dataSourceName, "LEVEL", cDC_STANDARD);
-
-        if (customFileFeed) {
-            dd->hMetaBank = new cBankMeta(dd->hDataCtrl, levelPackage, dd->hSprBank, dd->hSndBank, dd->hAniBank);
+    const auto& info = Games::GetInfo(dd->hParser->GetGame());
+    if (info.packages.empty()) dd->hDataCtrl->CreatePackage("GAME", "GAME", cDC_STANDARD);
+    for (const auto& description : info.packages) {
+        const auto source = Games::InsertNumber(description.source, dd->hParser->GetBaseLevel());
+        auto* package = dd->hDataCtrl->CreatePackage(source.c_str(), description.mount.c_str(), cDC_STANDARD);
+        if (description.describesAssets && customFileFeed && !dd->hMetaBank) {
+            dd->hMetaBank = new cBankMeta(dd->hDataCtrl, package, dd->hSprBank, dd->hSndBank, dd->hAniBank);
             dd->hDataCtrl->RegisterAssetBank(dd->hMetaBank);
         }
-        break;
-    }
-    case WWD::Game_GetMedieval:
-        dd->hDataCtrl->CreatePackage("ENEMIES", "ENEMIES", cDC_STANDARD);
-        dd->hDataCtrl->CreatePackage("PLAYERS", "PLAYERS", cDC_STANDARD);
-        sprintf(dataSourceName, "DUNGEON%d", dd->hParser->GetBaseLevel());
-        dd->hDataCtrl->CreatePackage(dataSourceName, "DUNGEON", cDC_STANDARD);
-        break;
-    case WWD::Game_Gruntz:
-        dd->hDataCtrl->CreatePackage("GRUNTZ", "GRUNTZ", cDC_STANDARD);
-        sprintf(dataSourceName, "AREA%d", dd->hParser->GetBaseLevel());
-        dd->hDataCtrl->CreatePackage(dataSourceName, "LEVEL", cDC_STANDARD);
-        break;
     }
     dd->hDataCtrl->CreatePackage("", "CUSTOM", cDC_CUSTOM);
 
