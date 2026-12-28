@@ -6,18 +6,13 @@
 #include "hge_internal.h"
 #include "win32.h"
 
-#include <SFML/Graphics/Color.hpp>
-#include <SFML/Graphics/RenderWindow.hpp>
-#include <SFML/Graphics/View.hpp>
-#include <SFML/System/String.hpp>
-#include <SFML/Window/Event.hpp>
-#include <SFML/Window/Keyboard.hpp>
-#include <SFML/Window/Mouse.hpp>
-#include <SFML/Window/VideoMode.hpp>
+#define SDL_MAIN_HANDLED
+#include <SDL3/SDL_main.h>
 
 #ifdef WAPMAP_ENABLE_IMGUI
-#include <imgui-SFML.h>
 #include <imgui.h>
+#include <imgui_impl_opengl3.h>
+#include <imgui_impl_sdl3.h>
 #include "../../imguiTheme.h"
 #include "imguiPointerCapture.h"
 #endif
@@ -30,11 +25,44 @@
 
 namespace {
 
+HWND GetNativeWindow(SDL_Window* window) {
+    return window ? static_cast<HWND>(SDL_GetPointerProperty(
+        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr)) : nullptr;
+}
+
+bool HasFocus(SDL_Window* window) {
+    return window && (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
+}
+
+struct PhysicalMouse {
+    SDL_MouseButtonFlags buttons{};
+    POINT screen{};
+    POINT client{};
+    bool down(const int button) const { return (buttons & SDL_BUTTON_MASK(button)) != 0; }
+};
+
+// HGE and ImGui both number buttons left, right, middle.
+constexpr int mouseButtons[]{SDL_BUTTON_LEFT, SDL_BUTTON_RIGHT, SDL_BUTTON_MIDDLE};
+
+PhysicalMouse GetPhysicalMouse(SDL_Window* window) {
+    PhysicalMouse mouse;
+    float x{}, y{};
+    mouse.buttons = SDL_GetGlobalMouseState(&x, &y);
+    mouse.screen = {static_cast<LONG>(x), static_cast<LONG>(y)};
+    mouse.client = mouse.screen;
+    if (window) ScreenToClient(GetNativeWindow(window), &mouse.client);
+    return mouse;
+}
+
+float SecondsSince(const std::uint64_t start, const std::uint64_t now = SDL_GetTicksNS()) {
+    return static_cast<float>(static_cast<double>(now - start) / SDL_NS_PER_SECOND);
+}
+
 #ifdef WAPMAP_ENABLE_IMGUI
 using CreatePlatformWindowFn = void (*)(ImGuiViewport*);
+using RenderPlatformWindowFn = void (*)(ImGuiViewport*, void*);
 CreatePlatformWindowFn originalCreatePlatformWindow{};
-#ifdef _WIN32
-HWND mainWindowHandle{};
+RenderPlatformWindowFn originalRenderPlatformWindow{};
 std::unordered_map<HWND, WNDPROC> previousViewportWindowProcs;
 LRESULT CALLBACK ViewportWindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
 
@@ -51,7 +79,10 @@ LONG_PTR SetWindowLongPtrChecked(HWND window, int index, LONG_PTR value) {
 
 void ConfigurePlatformWindow(ImGuiViewport* viewport) {
     originalCreatePlatformWindow(viewport);
-    const auto window = static_cast<sf::Window*>(viewport->PlatformHandle)->getNativeHandle();
+    const auto window = static_cast<HWND>(viewport->PlatformHandleRaw);
+    if (!window) {
+        throw std::runtime_error(std::string("Could not create an ImGui viewport window: ") + SDL_GetError());
+    }
     const auto extendedStyle = GetWindowLongPtrW(window, GWL_EXSTYLE);
     const bool hideFromTaskbar = (viewport->Flags & ImGuiViewportFlags_NoTaskBarIcon) != 0;
     const LONG_PTR windowStyle = hideFromTaskbar
@@ -92,30 +123,29 @@ LRESULT CALLBACK ViewportWindowProc(HWND window, UINT message, WPARAM wparam, LP
     }
     return CallWindowProcW(previousProc, window, message, wparam, lparam);
 }
-#endif
 
-void InstallPlatformWindowOwnership(sf::Window& mainWindow) {
-    auto& platformIO = ImGui::GetPlatformIO();
-    originalCreatePlatformWindow = platformIO.Platform_CreateWindow;
-    if (!originalCreatePlatformWindow) {
-        throw std::runtime_error("The ImGui platform backend does not support detached viewports.");
-    }
-#ifdef _WIN32
-    mainWindowHandle = mainWindow.getNativeHandle();
-    platformIO.Platform_CreateWindow = ConfigurePlatformWindow;
-#else
-    (void)mainWindow;
-#endif
+void RenderPlatformWindow(ImGuiViewport* viewport, void* argument) {
+    UseTextureFilters(viewport->DrawData);
+    originalRenderPlatformWindow(viewport, argument);
 }
 
-void RestorePlatformWindowCreation() {
-#ifdef _WIN32
-    if (originalCreatePlatformWindow) {
-        ImGui::GetPlatformIO().Platform_CreateWindow = originalCreatePlatformWindow;
+void InstallPlatformWindowHooks() {
+    auto& platformIO = ImGui::GetPlatformIO();
+    originalCreatePlatformWindow = platformIO.Platform_CreateWindow;
+    originalRenderPlatformWindow = platformIO.Renderer_RenderWindow;
+    if (!originalCreatePlatformWindow || !originalRenderPlatformWindow) {
+        throw std::runtime_error("The ImGui platform backend does not support detached viewports.");
     }
-    mainWindowHandle = nullptr;
-#endif
+    platformIO.Platform_CreateWindow = ConfigurePlatformWindow;
+    platformIO.Renderer_RenderWindow = RenderPlatformWindow;
+}
+
+void ShutdownImGui() {
+    ImGui_ImplOpenGL3_Shutdown();
+    ImGui_ImplSDL3_Shutdown();
+    ImGui::DestroyContext();
     originalCreatePlatformWindow = nullptr;
+    originalRenderPlatformWindow = nullptr;
 }
 
 void RaiseAuxiliaryViewportsAboveDocuments() {
@@ -132,7 +162,7 @@ void RaiseAuxiliaryViewportsAboveDocuments() {
         const auto* viewport = viewports[i];
         if ((viewport->Flags & ImGuiViewportFlags_NoTaskBarIcon) == 0 || !viewport->PlatformHandle)
             continue;
-        const auto window = static_cast<sf::Window*>(viewport->PlatformHandle)->getNativeHandle();
+        const auto window = static_cast<HWND>(viewport->PlatformHandleRaw);
         if (!SetWindowPos(window, HWND_TOP, 0, 0, 0, 0,
                           SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)) {
             throw std::runtime_error("Could not raise an auxiliary ImGui viewport above map documents (Win32 error " +
@@ -142,64 +172,113 @@ void RaiseAuxiliaryViewportsAboveDocuments() {
 }
 #endif
 
-int MapKeyboardKey(const sf::Keyboard::Key key) {
-    using Key = sf::Keyboard::Key;
-    if (key >= Key::A && key <= Key::Z) {
-        return HGEK_A + static_cast<int>(key) - static_cast<int>(Key::A);
+// HGE key codes are Windows virtual keys. Translating the hardware scan code
+// follows the active keyboard layout, exactly like the original WM_KEYDOWN.
+int MapKeyboardKey(const SDL_KeyboardEvent& event) {
+    switch (event.scancode) {
+    case SDL_SCANCODE_LCTRL:
+    case SDL_SCANCODE_RCTRL: return HGEK_CTRL;
+    case SDL_SCANCODE_LSHIFT:
+    case SDL_SCANCODE_RSHIFT: return HGEK_SHIFT;
+    case SDL_SCANCODE_LALT:
+    case SDL_SCANCODE_RALT: return HGEK_ALT;
+    case SDL_SCANCODE_LGUI: return HGEK_LWIN;
+    case SDL_SCANCODE_RGUI: return HGEK_RWIN;
+    case SDL_SCANCODE_APPLICATION: return HGEK_APPS;
+    case SDL_SCANCODE_PAUSE: return HGEK_PAUSE;
+    case SDL_SCANCODE_PRINTSCREEN: return HGEK_PRTSCR;
+    case SDL_SCANCODE_NUMLOCKCLEAR: return HGEK_NUMLOCK;
+    case SDL_SCANCODE_SCROLLLOCK: return HGEK_SCROLLLOCK;
+    case SDL_SCANCODE_CAPSLOCK: return HGEK_CAPSLOCK;
+    case SDL_SCANCODE_ESCAPE: return HGEK_ESCAPE;
+    case SDL_SCANCODE_SPACE: return HGEK_SPACE;
+    case SDL_SCANCODE_RETURN:
+    case SDL_SCANCODE_KP_ENTER: return HGEK_ENTER;
+    case SDL_SCANCODE_BACKSPACE: return HGEK_BACKSPACE;
+    case SDL_SCANCODE_TAB: return HGEK_TAB;
+    case SDL_SCANCODE_PAGEUP: return HGEK_PGUP;
+    case SDL_SCANCODE_PAGEDOWN: return HGEK_PGDN;
+    case SDL_SCANCODE_END: return HGEK_END;
+    case SDL_SCANCODE_HOME: return HGEK_HOME;
+    case SDL_SCANCODE_INSERT: return HGEK_INSERT;
+    case SDL_SCANCODE_DELETE: return HGEK_DELETE;
+    case SDL_SCANCODE_LEFT: return HGEK_LEFT;
+    case SDL_SCANCODE_RIGHT: return HGEK_RIGHT;
+    case SDL_SCANCODE_UP: return HGEK_UP;
+    case SDL_SCANCODE_DOWN: return HGEK_DOWN;
+    case SDL_SCANCODE_KP_PLUS: return HGEK_ADD;
+    case SDL_SCANCODE_KP_MINUS: return HGEK_SUBTRACT;
+    case SDL_SCANCODE_KP_MULTIPLY: return HGEK_MULTIPLY;
+    case SDL_SCANCODE_KP_DIVIDE: return HGEK_DIVIDE;
+    default: break;
     }
-    if (key >= Key::Num0 && key <= Key::Num9) {
-        return HGEK_0 + static_cast<int>(key) - static_cast<int>(Key::Num0);
+    if (event.scancode >= SDL_SCANCODE_F1 && event.scancode <= SDL_SCANCODE_F12) {
+        return HGEK_F1 + (event.scancode - SDL_SCANCODE_F1);
     }
-    if (key >= Key::Numpad0 && key <= Key::Numpad9) {
-        return HGEK_NUMPAD0 + static_cast<int>(key) - static_cast<int>(Key::Numpad0);
+    // Windows sends navigation keys from the numeric pad without Num Lock.
+    if (event.scancode >= SDL_SCANCODE_KP_1 && event.scancode <= SDL_SCANCODE_KP_PERIOD) {
+        const int index = event.scancode - SDL_SCANCODE_KP_1;
+        constexpr int digits[]{HGEK_NUMPAD1, HGEK_NUMPAD2, HGEK_NUMPAD3, HGEK_NUMPAD4,
+                               HGEK_NUMPAD5, HGEK_NUMPAD6, HGEK_NUMPAD7, HGEK_NUMPAD8,
+                               HGEK_NUMPAD9, HGEK_NUMPAD0, HGEK_DECIMAL};
+        constexpr int navigation[]{HGEK_END, HGEK_DOWN, HGEK_PGDN, HGEK_LEFT, HGEK_NO_KEY,
+                                   HGEK_RIGHT, HGEK_HOME, HGEK_UP, HGEK_PGUP, HGEK_INSERT,
+                                   HGEK_DELETE};
+        const bool numeric = (event.mod & SDL_KMOD_NUM) != 0 && (event.mod & SDL_KMOD_SHIFT) == 0;
+        return numeric ? digits[index] : navigation[index];
     }
-    if (key >= Key::F1 && key <= Key::F12) {
-        return HGEK_F1 + static_cast<int>(key) - static_cast<int>(Key::F1);
+    if (event.raw) {
+        const auto key = MapVirtualKeyW(event.raw, MAPVK_VSC_TO_VK_EX);
+        return key < 256 ? static_cast<int>(key) : HGEK_NO_KEY;
     }
+    // Injected events may lack a scan code.
+    if (event.key >= SDLK_A && event.key <= SDLK_Z) return HGEK_A + static_cast<int>(event.key - SDLK_A);
+    if (event.key >= SDLK_0 && event.key <= SDLK_9) return HGEK_0 + static_cast<int>(event.key - SDLK_0);
+    return HGEK_NO_KEY;
+}
 
-    switch (key) {
-    case Key::Escape: return HGEK_ESCAPE;
-    case Key::LControl:
-    case Key::RControl: return HGEK_CTRL;
-    case Key::LShift:
-    case Key::RShift: return HGEK_SHIFT;
-    case Key::LAlt:
-    case Key::RAlt: return HGEK_ALT;
-    case Key::LSystem: return HGEK_LWIN;
-    case Key::RSystem: return HGEK_RWIN;
-    case Key::Menu: return HGEK_APPS;
-    case Key::LBracket: return HGEK_LBRACKET;
-    case Key::RBracket: return HGEK_RBRACKET;
-    case Key::Semicolon: return HGEK_SEMICOLON;
-    case Key::Comma: return HGEK_COMMA;
-    case Key::Period: return HGEK_PERIOD;
-    case Key::Apostrophe: return HGEK_APOSTROPHE;
-    case Key::Slash: return HGEK_SLASH;
-    case Key::Backslash: return HGEK_BACKSLASH;
-    case Key::Grave: return HGEK_GRAVE;
-    case Key::Equal: return HGEK_EQUALS;
-    case Key::Hyphen: return HGEK_MINUS;
-    case Key::Space: return HGEK_SPACE;
-    case Key::Enter: return HGEK_ENTER;
-    case Key::Backspace: return HGEK_BACKSPACE;
-    case Key::Tab: return HGEK_TAB;
-    case Key::PageUp: return HGEK_PGUP;
-    case Key::PageDown: return HGEK_PGDN;
-    case Key::End: return HGEK_END;
-    case Key::Home: return HGEK_HOME;
-    case Key::Insert: return HGEK_INSERT;
-    case Key::Delete: return HGEK_DELETE;
-    case Key::Add: return HGEK_ADD;
-    case Key::Subtract: return HGEK_SUBTRACT;
-    case Key::Multiply: return HGEK_MULTIPLY;
-    case Key::Divide: return HGEK_DIVIDE;
-    case Key::Left: return HGEK_LEFT;
-    case Key::Right: return HGEK_RIGHT;
-    case Key::Up: return HGEK_UP;
-    case Key::Down: return HGEK_DOWN;
-    case Key::Pause: return HGEK_PAUSE;
+int MapMouseButton(const Uint8 button) {
+    switch (button) {
+    case SDL_BUTTON_LEFT: return HGEK_LBUTTON;
+    case SDL_BUTTON_RIGHT: return HGEK_RBUTTON;
+    case SDL_BUTTON_MIDDLE: return HGEK_MBUTTON;
     default: return HGEK_NO_KEY;
     }
+}
+
+int MouseButtonIndex(const Uint8 button) {
+    for (int index = 0; index < 3; ++index) {
+        if (mouseButtons[index] == button) return index;
+    }
+    return -1;
+}
+
+// Characters that Windows reports through WM_CHAR, but SDL leaves to key events.
+int GetControlCharacter(const int key, const SDL_Keymod modifiers) {
+    switch (key) {
+    case HGEK_ENTER: return '\r';
+    case HGEK_BACKSPACE: return '\b';
+    case HGEK_TAB: return '\t';
+    case HGEK_ESCAPE: return 27;
+    default: break;
+    }
+    if ((modifiers & SDL_KMOD_CTRL) && !(modifiers & SDL_KMOD_ALT) &&
+        key >= HGEK_A && key <= HGEK_Z) {
+        return key - HGEK_A + 1;
+    }
+    return 0;
+}
+
+std::string AnsiToUtf8(const std::string& text) {
+    const int length = static_cast<int>(text.size());
+    std::wstring wide(text.size(), L'\0');
+    wide.resize(static_cast<std::size_t>(
+        MultiByteToWideChar(CP_ACP, 0, text.data(), length, wide.data(), length)));
+    std::string result(wide.size() * 3, '\0');
+    result.resize(static_cast<std::size_t>(
+        WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), result.data(),
+                            static_cast<int>(result.size()), nullptr, nullptr)));
+    return result;
 }
 
 int EncodeTextCharacter(const char32_t character) {
@@ -248,16 +327,7 @@ void HGE::Release() {}
 
 bool HGE::System_Initiate() {
     auto& state = *impl_;
-#ifdef WAPMAP_ENABLE_IMGUI
-    if (state.imguiInitialized) {
-        RestorePlatformWindowCreation();
-        ImGui::SFML::Shutdown(state.window);
-        state.imguiInitialized = false;
-    }
-#endif
-    if (state.window.isOpen()) {
-        state.window.close();
-    }
+    System_Shutdown();
 
     const auto width = System_GetState(HGE_SCREENWIDTH);
     const auto height = System_GetState(HGE_SCREENHEIGHT);
@@ -265,110 +335,141 @@ bool HGE::System_Initiate() {
         state.errorMessage = "Window dimensions must be positive.";
         return false;
     }
-
-    const auto titleIt = state.stringStates.find(HGE_TITLE);
-    const std::string title = titleIt == state.stringStates.end() ? "HGE" : titleIt->second;
-    const auto style = System_GetState(HGE_WINDOWCAPTION) ? sf::Style::Default : sf::Style::None;
-    state.window.create(sf::VideoMode({static_cast<unsigned>(width), static_cast<unsigned>(height)}),
-                        title, style);
-    if (!state.window.isOpen()) {
-        state.errorMessage = "SFML could not create the application window.";
+    const auto fail = [&](std::string message) {
+        System_Shutdown();
+        state.errorMessage = std::move(message);
         return false;
-    }
-    state.window.setVerticalSyncEnabled(true);
-    state.window.setView(sf::View(sf::FloatRect(
-        {0.f, 0.f}, {static_cast<float>(width), static_cast<float>(height)})));
-    const auto initialMousePosition = sf::Mouse::getPosition(state.window);
-    state.mouseX = initialMousePosition.x;
-    state.mouseY = initialMousePosition.y;
-    state.mouseOver = initialMousePosition.x >= 0 && initialMousePosition.y >= 0 &&
-                      initialMousePosition.x < width && initialMousePosition.y < height;
+    };
+    const auto failSDL = [&](const char* action) {
+        return fail(std::string(action) + ": " + SDL_GetError());
+    };
 
+    SDL_SetMainReady();
+    // The editor's bitmap UI has no high-DPI layout; let Windows scale it.
+    SDL_SetHint("SDL_WINDOWS_DPI_AWARENESS", "unaware");
+    SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");
+    SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+    // Closing always goes through HGE_EXITFUNC, which may ask about unsaved maps.
+    SDL_SetHint(SDL_HINT_WINDOWS_CLOSE_ON_ALT_F4, "0");
+    SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
+    if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
+        return failSDL("Could not initialize SDL");
+    }
+    state.videoInitialized = true;
+    // A window accepts a single drop target and win32.cpp registers its own.
+    for (const auto type : {SDL_EVENT_DROP_FILE, SDL_EVENT_DROP_TEXT, SDL_EVENT_DROP_BEGIN,
+                            SDL_EVENT_DROP_COMPLETE, SDL_EVENT_DROP_POSITION}) {
+        SDL_SetEventEnabled(type, false);
+    }
+
+    SDL_GL_ResetAttributes();
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
+    const auto titleIt = state.stringStates.find(HGE_TITLE);
+    const auto title = AnsiToUtf8(titleIt == state.stringStates.end() ? "HGE" : titleIt->second);
+    SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN;
+    if (!System_GetState(HGE_WINDOWCAPTION)) flags |= SDL_WINDOW_BORDERLESS;
+    state.window = SDL_CreateWindow(title.c_str(), width, height, flags);
+    if (!state.window) {
+        return failSDL("Could not create the application window");
+    }
+    state.glContext = SDL_GL_CreateContext(state.window);
+    if (!state.glContext) {
+        return failSDL("OpenGL 3.0 is required, but could not be initialized");
+    }
+    SDL_GL_SetSwapInterval(1);
+    std::string graphicsError;
+    if (!CreateGraphicsDevice(graphicsError)) {
+        return fail(graphicsError);
+    }
+    state.graphics.window = state.window;
+
+    const auto handle = GetNativeWindow(state.window);
     if (const auto icon = LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(100))) {
-        const auto handle = state.window.getNativeHandle();
         SendMessage(handle, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(icon));
         SendMessage(handle, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(icon));
     }
-
-    if (!InstallWin32WindowFeatures(state.window.getNativeHandle(), this,
-                                    System_GetState(HGE_ACCEPTFILES))) {
-        state.errorMessage = "Could not install Win32 window hooks or file-drop support.";
-        state.window.close();
-        return false;
+    if (!InstallWin32WindowFeatures(handle, this, System_GetState(HGE_ACCEPTFILES))) {
+        return fail("Could not install Win32 window hooks or file-drop support.");
     }
 
 #ifdef WAPMAP_ENABLE_IMGUI
-    if (!ImGui::SFML::Init(state.window)) {
-        state.errorMessage = "Could not initialize ImGui-SFML.";
-        ImGui::SFML::Shutdown(state.window);
-        RemoveWin32WindowFeatures(state.window.getNativeHandle());
-        state.window.close();
-        return false;
-    }
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    auto& io = ImGui::GetIO();
+    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_ViewportsEnable |
+                      ImGuiConfigFlags_NavEnableKeyboard;
+    io.ConfigViewportsNoTaskBarIcon = true;
+    io.ConfigViewportsNoAutoMerge = false;
+    io.ConfigViewportsNoDecoration = true;
+    ImGui_ImplSDL3_InitForOpenGL(state.window, state.glContext);
+    ImGui_ImplOpenGL3_Init("#version 130");
     state.imguiInitialized = true;
-    ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_ViewportsEnable |
-                                  ImGuiConfigFlags_NavEnableKeyboard;
-    ImGui::GetIO().ConfigViewportsNoTaskBarIcon = true;
-    ImGui::GetIO().ConfigViewportsNoAutoMerge = false;
-    ImGui::GetIO().ConfigViewportsNoDecoration = true;
     try {
-        InstallPlatformWindowOwnership(state.window);
+        InstallPlatformWindowHooks();
     } catch (const std::exception& error) {
-        state.errorMessage = error.what();
-        RestorePlatformWindowCreation();
-        ImGui::SFML::Shutdown(state.window);
-        state.imguiInitialized = false;
-        RemoveWin32WindowFeatures(state.window.getNativeHandle());
-        state.window.close();
-        return false;
+        return fail(error.what());
     }
     WapMapImGui::ApplyTheme();
-    state.applicationFocused = state.window.hasFocus();
 #endif
 
-    state.applicationClock.restart();
-    state.frameClock.restart();
-    state.fpsClock.restart();
+    SDL_ShowWindow(state.window);
+    SDL_StartTextInput(state.window);
+    const auto mouse = GetPhysicalMouse(state.window);
+    state.mouseX = mouse.client.x;
+    state.mouseY = mouse.client.y;
+    state.mouseOver = mouse.client.x >= 0 && mouse.client.y >= 0 &&
+                      mouse.client.x < width && mouse.client.y < height;
+    state.applicationFocused = HasFocus(state.window);
+    state.applicationStart = state.frameStart = state.fpsStart = SDL_GetTicksNS();
     state.delta = 0.f;
     state.fps = 0;
     state.framesSinceFpsUpdate = 0;
     state.errorMessage.clear();
+    state.closed = false;
     state.initialized = true;
     return true;
 }
 
 void HGE::System_Shutdown() {
-    for (auto& voice : impl_->audioVoices) {
-        if (voice.sound) {
-            voice.sound->stop();
-        }
-        ++voice.generation;
-    }
+    auto& state = *impl_;
+    CloseAudio(state.audio);
 #ifdef WAPMAP_ENABLE_IMGUI
-    if (impl_->imguiInitialized) {
-        RestorePlatformWindowCreation();
-        ImGui::SFML::Shutdown(impl_->window);
-        impl_->imguiInitialized = false;
+    if (state.imguiInitialized) {
+        ShutdownImGui();
+        state.imguiInitialized = false;
     }
 #endif
-    if (impl_->window.isOpen()) {
-        RemoveWin32WindowFeatures(impl_->window.getNativeHandle());
-        impl_->window.close();
+    state.graphics = {};
+    if (state.glContext) {
+        DestroyGraphicsDevice();
+        SDL_GL_DestroyContext(state.glContext);
+        state.glContext = nullptr;
     }
-    impl_->initialized = false;
+    if (state.window) {
+        RemoveWin32WindowFeatures(GetNativeWindow(state.window));
+        SDL_DestroyWindow(state.window);
+        state.window = nullptr;
+    }
+    if (state.videoInitialized) {
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+        state.videoInitialized = false;
+    }
+    state.initialized = false;
 }
 
 bool HGE::System_Start() {
-    if (!impl_->initialized || !impl_->window.isOpen()) {
+    if (!impl_->initialized) {
         impl_->errorMessage = "System_Initiate must succeed before System_Start.";
         return false;
     }
-
-    while (impl_->window.isOpen()) {
-        if (!RunOneFrame()) {
-            break;
-        }
-    }
+    while (!impl_->closed && RunOneFrame()) {}
+    // Textures are released by their owners later, so keep the OpenGL context
+    // until System_Shutdown and only take the window off the screen.
+    impl_->closed = true;
+    SDL_HideWindow(impl_->window);
     return true;
 }
 
@@ -387,7 +488,7 @@ void HGE::System_GetDroppedFilesPosition(int* x, int* y) {
 }
 
 void HGE::System_DoManualMainLoop() {
-    if (impl_->initialized && impl_->window.isOpen()) {
+    if (impl_->initialized && !impl_->closed) {
         RunOneFrame();
     }
 }
@@ -405,12 +506,7 @@ void HGE::System_SetState(hgeHwndState, HWND) {}
 void HGE::System_SetState(const hgeIntState state, const int value) {
     impl_->intStates[state] = value;
     if (state == HGE_FXVOLUME) {
-        const auto masterVolume = static_cast<float>(std::clamp(value, 0, 100)) / 100.f;
-        for (auto& voice : impl_->audioVoices) {
-            if (voice.sound) {
-                voice.sound->setVolume(static_cast<float>(voice.volume) * masterVolume);
-            }
-        }
+        SetMasterVolume(impl_->audio, value);
     }
 }
 
@@ -420,8 +516,8 @@ void HGE::System_SetState(const hgeStringState state, const char* value) {
     }
     if (value) {
         impl_->stringStates[state] = value;
-        if (state == HGE_TITLE && impl_->window.isOpen()) {
-            impl_->window.setTitle(sf::String(value));
+        if (state == HGE_TITLE && impl_->window) {
+            SDL_SetWindowTitle(impl_->window, AnsiToUtf8(value).c_str());
         }
     } else {
         impl_->stringStates.erase(state);
@@ -451,10 +547,7 @@ hgeCallback HGE::System_GetState(const hgeFuncState state) {
 }
 
 HWND HGE::System_GetState(const hgeHwndState state) {
-    if (state == HGE_HWND && impl_->window.isOpen()) {
-        return impl_->window.getNativeHandle();
-    }
-    return nullptr;
+    return state == HGE_HWND ? GetNativeWindow(impl_->window) : nullptr;
 }
 
 int HGE::System_GetState(const hgeIntState state) {
@@ -474,8 +567,8 @@ void HGE::Input_GetMousePos(float* x, float* y) {
 }
 
 void HGE::Input_SetMousePos(const float x, const float y) {
-    if (impl_->window.isOpen()) {
-        sf::Mouse::setPosition({static_cast<int>(x), static_cast<int>(y)}, impl_->window);
+    if (impl_->window) {
+        SDL_WarpMouseInWindow(impl_->window, x, y);
         impl_->mouseX = static_cast<int>(x);
         impl_->mouseY = static_cast<int>(y);
     }
@@ -532,9 +625,10 @@ void HGE::Input_GetPhysicalMouseScreenPos(float* x, float* y) {
 }
 
 void HGE::Input_GetPhysicalMouseButtons(bool* left, bool* right, bool* middle) {
-    if (left) *left = sf::Mouse::isButtonPressed(sf::Mouse::Button::Left);
-    if (right) *right = sf::Mouse::isButtonPressed(sf::Mouse::Button::Right);
-    if (middle) *middle = sf::Mouse::isButtonPressed(sf::Mouse::Button::Middle);
+    const auto mouse = GetPhysicalMouse(nullptr);
+    if (left) *left = mouse.down(SDL_BUTTON_LEFT);
+    if (right) *right = mouse.down(SDL_BUTTON_RIGHT);
+    if (middle) *middle = mouse.down(SDL_BUTTON_MIDDLE);
 }
 
 void HGE::Input_SetKeyboardCaptureOverride(const bool enabled) {
@@ -597,7 +691,7 @@ float HGE::Random_Float(const float min, const float max) {
 }
 
 float HGE::Timer_GetTime() {
-    return impl_->applicationClock.getElapsedTime().asSeconds();
+    return SecondsSince(impl_->applicationStart);
 }
 
 float HGE::Timer_GetDelta() {
@@ -614,7 +708,9 @@ int HGE::Timer_GetFPS() {
 
 bool HGE::RunOneFrame() {
     auto& state = *impl_;
-    state.delta = state.frameClock.restart().asSeconds();
+    const auto frameStart = SDL_GetTicksNS();
+    state.delta = SecondsSince(state.frameStart, frameStart);
+    state.frameStart = frameStart;
     state.previousKeys = state.currentKeys;
     state.pressedKeys.fill(false);
     state.releasedKeys.fill(false);
@@ -652,14 +748,13 @@ bool HGE::RunOneFrame() {
         }
         queueInputEvent(eventType, key, repeated ? HGEINP_REPEAT : 0, chr, 0, x, y);
     };
-    const auto updateModifierState = [&state](const sf::Keyboard::Key key, const bool down) {
-        using Key = sf::Keyboard::Key;
-        if (key == Key::LShift) state.leftShift = down;
-        if (key == Key::RShift) state.rightShift = down;
-        if (key == Key::LControl) state.leftControl = down;
-        if (key == Key::RControl) state.rightControl = down;
-        if (key == Key::LAlt) state.leftAlt = down;
-        if (key == Key::RAlt) state.rightAlt = down;
+    const auto updateModifierState = [&state](const SDL_Scancode key, const bool down) {
+        if (key == SDL_SCANCODE_LSHIFT) state.leftShift = down;
+        if (key == SDL_SCANCODE_RSHIFT) state.rightShift = down;
+        if (key == SDL_SCANCODE_LCTRL) state.leftControl = down;
+        if (key == SDL_SCANCODE_RCTRL) state.rightControl = down;
+        if (key == SDL_SCANCODE_LALT) state.leftAlt = down;
+        if (key == SDL_SCANCODE_RALT) state.rightAlt = down;
         const auto updateAggregate = [&state](const int code, const bool isDown) {
             const auto index = static_cast<size_t>(code);
             if (!state.currentKeys[index] && isDown) {
@@ -675,58 +770,58 @@ bool HGE::RunOneFrame() {
     };
 
 #ifdef WAPMAP_ENABLE_IMGUI
-    const auto capturePointer = [&](sf::Vector2i position) {
-        // Use the native client origin rather than SFML's decorated window
-        // origin for viewports on Windows.
+    const auto capturePointer = [&state](POINT position) {
+        const auto mouse = GetPhysicalMouse(nullptr);
         if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
-            POINT origin{}; ClientToScreen(state.window.getNativeHandle(), &origin);
-            position += sf::Vector2i(origin.x, origin.y);
+            ClientToScreen(GetNativeWindow(state.window), &position);
         }
         const bool legacyDragging = state.currentKeys[HGEK_LBUTTON] || state.currentKeys[HGEK_RBUTTON] || state.currentKeys[HGEK_MBUTTON];
         bool nativeDragging = false;
         for (int button = 0; button < 3; ++button)
             nativeDragging |= state.imguiCapturedMouseButtons[button] ||
-                (ImGui::GetIO().MouseDownOwned[button] && sf::Mouse::isButtonPressed(static_cast<sf::Mouse::Button>(button)));
+                (ImGui::GetIO().MouseDownOwned[button] && mouse.down(mouseButtons[button]));
         return WapMapImGui::CapturePointerAt({static_cast<float>(position.x), static_cast<float>(position.y)}, legacyDragging, nativeDragging);
     };
 #endif
-    while (const auto event = state.window.pollEvent()) {
+    const auto mainWindowId = SDL_GetWindowID(state.window);
+    const auto toPoint = [](const float x, const float y) {
+        return POINT{static_cast<LONG>(x), static_cast<LONG>(y)};
+    };
+    SDL_Event event;
+    while (!state.closed && SDL_PollEvent(&event)) {
+        const auto* eventWindow = SDL_GetWindowFromEvent(&event);
 #ifdef WAPMAP_ENABLE_IMGUI
-        ImGui::SFML::ProcessEvent(state.window, *event);
-        const ImGuiIO& imguiIO = ImGui::GetIO();
-        if (const auto* keyReleased = event->getIf<sf::Event::KeyReleased>();
-            keyReleased &&
-            state.imguiCapturedKeyCodes.erase(static_cast<int>(keyReleased->code)) != 0) {
+        ImGui_ImplSDL3_ProcessEvent(&event);
+#endif
+        // Everything below serves the legacy UI, which lives in the main window.
+        if (!eventWindow || eventWindow != state.window) {
             continue;
         }
-        if (const auto* mouseReleased = event->getIf<sf::Event::MouseButtonReleased>()) {
-            int button = -1;
-            switch (mouseReleased->button) {
-            case sf::Mouse::Button::Left: button = 0; break;
-            case sf::Mouse::Button::Right: button = 1; break;
-            case sf::Mouse::Button::Middle: button = 2; break;
-            default: break;
-            }
-            if (button >= 0 &&
-                state.imguiCapturedMouseButtons[static_cast<size_t>(button)]) {
-                state.imguiCapturedMouseButtons[static_cast<size_t>(button)] = false;
-                continue;
-            }
+        const bool isMouseButton = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                                   event.type == SDL_EVENT_MOUSE_BUTTON_UP;
+#ifdef WAPMAP_ENABLE_IMGUI
+        const int buttonIndex = isMouseButton ? MouseButtonIndex(event.button.button) : -1;
+        if (event.type == SDL_EVENT_KEY_UP &&
+            state.imguiCapturedKeyCodes.erase(static_cast<int>(event.key.scancode)) != 0) {
+            continue;
         }
-        if (imguiIO.WantCaptureKeyboard && !state.imguiKeyboardCaptureOverride) {
-            const auto* keyPressed = event->getIf<sf::Event::KeyPressed>();
+        if (event.type == SDL_EVENT_MOUSE_BUTTON_UP && buttonIndex >= 0 &&
+            state.imguiCapturedMouseButtons[static_cast<size_t>(buttonIndex)]) {
+            state.imguiCapturedMouseButtons[static_cast<size_t>(buttonIndex)] = false;
+            continue;
+        }
+        if (ImGui::GetIO().WantCaptureKeyboard && !state.imguiKeyboardCaptureOverride) {
             const bool systemShortcut =
-                keyPressed && keyPressed->alt &&
-                (keyPressed->code == sf::Keyboard::Key::Enter ||
-                 keyPressed->code == sf::Keyboard::Key::F4);
-            if (keyPressed && !systemShortcut) {
-                state.imguiCapturedKeyCodes.insert(static_cast<int>(keyPressed->code));
-                const auto key = MapKeyboardKey(keyPressed->code);
+                event.type == SDL_EVENT_KEY_DOWN && (event.key.mod & SDL_KMOD_ALT) &&
+                (event.key.scancode == SDL_SCANCODE_RETURN || event.key.scancode == SDL_SCANCODE_F4);
+            if (event.type == SDL_EVENT_KEY_DOWN && !systemShortcut) {
+                state.imguiCapturedKeyCodes.insert(static_cast<int>(event.key.scancode));
+                const auto key = MapKeyboardKey(event.key);
                 if (key != HGEK_NO_KEY && state.currentKeys[static_cast<size_t>(key)]) {
                     const bool isModifier =
                         key == HGEK_SHIFT || key == HGEK_CTRL || key == HGEK_ALT;
                     if (isModifier) {
-                        updateModifierState(keyPressed->code, false);
+                        updateModifierState(event.key.scancode, false);
                         queueInputEvent(INPUT_KEYUP, key, 0, 0, 0,
                                         state.mouseX, state.mouseY);
                     } else {
@@ -736,64 +831,53 @@ bool HGE::RunOneFrame() {
                 }
                 continue;
             }
-            if (event->is<sf::Event::TextEntered>()) {
+            if (event.type == SDL_EVENT_TEXT_INPUT) {
                 continue;
             }
-            if (const auto* keyReleased = event->getIf<sf::Event::KeyReleased>()) {
-                const auto key = MapKeyboardKey(keyReleased->code);
+            if (event.type == SDL_EVENT_KEY_UP) {
+                const auto key = MapKeyboardKey(event.key);
                 if (key == HGEK_NO_KEY || !state.currentKeys[static_cast<size_t>(key)]) {
                     continue;
                 }
             }
         }
-        auto pointerPosition = sf::Mouse::getPosition(state.window);
-        if (const auto* moved = event->getIf<sf::Event::MouseMoved>()) pointerPosition = moved->position;
-        else if (const auto* pressed = event->getIf<sf::Event::MouseButtonPressed>()) pointerPosition = pressed->position;
-        else if (const auto* released = event->getIf<sf::Event::MouseButtonReleased>()) pointerPosition = released->position;
-        else if (const auto* wheel = event->getIf<sf::Event::MouseWheelScrolled>()) pointerPosition = wheel->position;
-        if (capturePointer(pointerPosition)) {
-            if (event->is<sf::Event::MouseMoved>()) {
-                state.mouseOver = false;
-                state.mouseX = state.mouseY = -1;
-                queueInputEvent(INPUT_MOUSEMOVE, 0, 0, 0, 0, -1, -1);
-                continue;
-            }
-            if (event->is<sf::Event::MouseButtonPressed>() ||
-                event->is<sf::Event::MouseWheelScrolled>()) {
-                if (const auto* mousePressed = event->getIf<sf::Event::MouseButtonPressed>()) {
-                    int button = -1;
-                    switch (mousePressed->button) {
-                    case sf::Mouse::Button::Left: button = 0; break;
-                    case sf::Mouse::Button::Right: button = 1; break;
-                    case sf::Mouse::Button::Middle: button = 2; break;
-                    default: break;
-                    }
-                    if (button >= 0) {
-                        state.imguiCapturedMouseButtons[static_cast<size_t>(button)] = true;
-                    }
+        if (event.type == SDL_EVENT_MOUSE_MOTION || event.type == SDL_EVENT_MOUSE_WHEEL || isMouseButton) {
+            const POINT pointerPosition =
+                event.type == SDL_EVENT_MOUSE_MOTION ? toPoint(event.motion.x, event.motion.y)
+                : event.type == SDL_EVENT_MOUSE_WHEEL ? toPoint(event.wheel.mouse_x, event.wheel.mouse_y)
+                                                      : toPoint(event.button.x, event.button.y);
+            if (capturePointer(pointerPosition)) {
+                if (event.type == SDL_EVENT_MOUSE_MOTION) {
+                    state.mouseOver = false;
+                    state.mouseX = state.mouseY = -1;
+                    queueInputEvent(INPUT_MOUSEMOVE, 0, 0, 0, 0, -1, -1);
+                    continue;
                 }
-                continue;
-            }
-            if (const auto* mouseReleased = event->getIf<sf::Event::MouseButtonReleased>()) {
-                int key = HGEK_NO_KEY;
-                switch (mouseReleased->button) {
-                case sf::Mouse::Button::Left: key = HGEK_LBUTTON; break;
-                case sf::Mouse::Button::Right: key = HGEK_RBUTTON; break;
-                case sf::Mouse::Button::Middle: key = HGEK_MBUTTON; break;
-                default: break;
+                if (event.type == SDL_EVENT_MOUSE_WHEEL) {
+                    continue;
                 }
+                if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+                    if (buttonIndex >= 0) {
+                        state.imguiCapturedMouseButtons[static_cast<size_t>(buttonIndex)] = true;
+                    }
+                    continue;
+                }
+                const int key = MapMouseButton(event.button.button);
                 if (key == HGEK_NO_KEY || !state.currentKeys[static_cast<size_t>(key)]) {
                     continue;
                 }
             }
         }
 #endif
-        if (event->is<sf::Event::Closed>()) {
+        switch (event.type) {
+        case SDL_EVENT_WINDOW_CLOSE_REQUESTED: {
             const auto exitCallback = GetCallback(state.callbacks, HGE_EXITFUNC);
             if (!exitCallback || exitCallback()) {
-                state.window.close();
+                state.closed = true;
             }
-        } else if (event->is<sf::Event::FocusLost>()) {
+            break;
+        }
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
             state.imguiCapturedKeyCodes.clear();
             state.imguiCapturedMouseButtons.fill(false);
             for (size_t key = 1; key < state.currentKeys.size(); ++key) {
@@ -815,70 +899,67 @@ bool HGE::RunOneFrame() {
                 callback();
             }
 #endif
-        } else if (event->is<sf::Event::FocusGained>()) {
-            const auto position = sf::Mouse::getPosition(state.window);
-            state.physicalMouseX = position.x;
-            state.physicalMouseY = position.y;
-            const auto screenPosition = sf::Mouse::getPosition();
-            state.physicalMouseScreenX = screenPosition.x;
-            state.physicalMouseScreenY = screenPosition.y;
-            state.mouseOver = position.x >= 0 && position.y >= 0 &&
-                              position.x < state.window.getSize().x &&
-                              position.y < state.window.getSize().y;
-            state.mouseX = state.mouseOver ? position.x : -1;
-            state.mouseY = state.mouseOver ? position.y : -1;
-            queueInputEvent(INPUT_MOUSEMOVE, 0, 0, 0, 0,
-                            state.mouseX, state.mouseY);
+            break;
+        case SDL_EVENT_WINDOW_FOCUS_GAINED:
 #ifndef WAPMAP_ENABLE_IMGUI
             if (const auto callback = GetCallback(state.callbacks, HGE_FOCUSGAINFUNC)) {
                 callback();
             }
 #endif
-        } else if (const auto* keyPressed = event->getIf<sf::Event::KeyPressed>()) {
-            const auto key = MapKeyboardKey(keyPressed->code);
+            break;
+        case SDL_EVENT_KEY_DOWN: {
+            const auto key = MapKeyboardKey(event.key);
             if (key == HGEK_NO_KEY) {
-                continue;
+                break;
             }
             const bool repeated = state.currentKeys[static_cast<size_t>(key)];
             const bool isModifier = key == HGEK_SHIFT || key == HGEK_CTRL || key == HGEK_ALT;
             if (isModifier) {
-                updateModifierState(keyPressed->code, true);
+                updateModifierState(event.key.scancode, true);
             }
-            if (keyPressed->alt && keyPressed->code == sf::Keyboard::Key::Enter) {
+            const bool alt = (event.key.mod & SDL_KMOD_ALT) != 0;
+            if (alt && key == HGEK_ENTER) {
                 if (const auto callback = GetCallback(state.callbacks, HGE_FULLSCREENTOGGLEFUNC)) {
                     callback();
                 }
-                continue;
+                break;
             }
-            if (keyPressed->alt && keyPressed->code == sf::Keyboard::Key::F4) {
+            if (alt && key == HGEK_F4) {
                 const auto callback = GetCallback(state.callbacks, HGE_EXITFUNC);
                 if (!callback || callback()) {
-                    state.window.close();
+                    state.closed = true;
                 }
-                continue;
+                break;
             }
-            const auto chr = key == HGEK_ENTER ? '\r' : key == HGEK_BACKSPACE ? '\b' : 0;
+            const auto chr = GetControlCharacter(key, event.key.mod);
+            if (chr) state.inputChar = chr;
             if (isModifier) {
                 queueInputEvent(INPUT_KEYDOWN, key, repeated ? HGEINP_REPEAT : 0,
                                 chr, 0, state.mouseX, state.mouseY);
             } else {
                 updateKey(key, true, repeated, INPUT_KEYDOWN, state.mouseX, state.mouseY, chr);
             }
-        } else if (const auto* keyReleased = event->getIf<sf::Event::KeyReleased>()) {
-            const auto key = MapKeyboardKey(keyReleased->code);
+            break;
+        }
+        case SDL_EVENT_KEY_UP: {
+            const auto key = MapKeyboardKey(event.key);
             if (key == HGEK_NO_KEY) {
-                continue;
+                break;
             }
             const bool isModifier = key == HGEK_SHIFT || key == HGEK_CTRL || key == HGEK_ALT;
             if (isModifier) {
-                updateModifierState(keyReleased->code, false);
+                updateModifierState(event.key.scancode, false);
                 queueInputEvent(INPUT_KEYUP, key, 0, 0, 0, state.mouseX, state.mouseY);
             } else {
                 updateKey(key, false, false, INPUT_KEYUP, state.mouseX, state.mouseY);
             }
-        } else if (const auto* textEntered = event->getIf<sf::Event::TextEntered>()) {
-            state.inputChar = EncodeTextCharacter(textEntered->unicode);
-            if (state.inputChar != 0) {
+            break;
+        }
+        case SDL_EVENT_TEXT_INPUT: {
+            const char* text = event.text.text;
+            while (const auto character = SDL_StepUTF8(&text, nullptr)) {
+                state.inputChar = EncodeTextCharacter(character);
+                if (state.inputChar == 0) continue;
                 for (auto it = state.inputEvents.rbegin(); it != state.inputEvents.rend(); ++it) {
                     if (it->type == INPUT_KEYDOWN && it->chr == 0) {
                         it->chr = state.inputChar;
@@ -886,76 +967,70 @@ bool HGE::RunOneFrame() {
                     }
                 }
             }
-        } else if (const auto* mouseMoved = event->getIf<sf::Event::MouseMoved>()) {
-            const auto position = mouseMoved->position;
+            break;
+        }
+        case SDL_EVENT_MOUSE_MOTION: {
+            const auto position = toPoint(event.motion.x, event.motion.y);
             state.mouseX = position.x;
             state.mouseY = position.y;
             state.mouseOver = true;
             queueInputEvent(INPUT_MOUSEMOVE, 0, 0, 0, 0, position.x, position.y);
-        } else if (event->is<sf::Event::MouseEntered>()) {
+            break;
+        }
+        case SDL_EVENT_WINDOW_MOUSE_ENTER:
             state.mouseOver = true;
-        } else if (event->is<sf::Event::MouseLeft>()) {
+            break;
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE:
             state.mouseOver = false;
             state.mouseX = state.mouseY = -1;
             queueInputEvent(INPUT_MOUSEMOVE, 0, 0, 0, 0, -1, -1);
-        } else if (const auto* mousePressed = event->getIf<sf::Event::MouseButtonPressed>()) {
-            const auto position = mousePressed->position;
-            int key = HGEK_NO_KEY;
-            switch (mousePressed->button) {
-            case sf::Mouse::Button::Left: key = HGEK_LBUTTON; break;
-            case sf::Mouse::Button::Right: key = HGEK_RBUTTON; break;
-            case sf::Mouse::Button::Middle: key = HGEK_MBUTTON; break;
-            default: break;
+            break;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP: {
+            const auto position = toPoint(event.button.x, event.button.y);
+            const int key = MapMouseButton(event.button.button);
+            if (key == HGEK_NO_KEY) {
+                break;
             }
-            if (key != HGEK_NO_KEY) {
+            if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
                 updateKey(key, true, state.currentKeys[static_cast<size_t>(key)],
                           INPUT_MBUTTONDOWN, position.x, position.y);
-            }
-        } else if (const auto* mouseReleased = event->getIf<sf::Event::MouseButtonReleased>()) {
-            const auto position = mouseReleased->position;
-            int key = HGEK_NO_KEY;
-            switch (mouseReleased->button) {
-            case sf::Mouse::Button::Left: key = HGEK_LBUTTON; break;
-            case sf::Mouse::Button::Right: key = HGEK_RBUTTON; break;
-            case sf::Mouse::Button::Middle: key = HGEK_MBUTTON; break;
-            default: break;
-            }
-            if (key != HGEK_NO_KEY) {
+            } else {
                 updateKey(key, false, false, INPUT_MBUTTONUP, position.x, position.y);
             }
-        } else if (const auto* wheelScrolled = event->getIf<sf::Event::MouseWheelScrolled>()) {
-            if (wheelScrolled->wheel == sf::Mouse::Wheel::Vertical) {
-                const auto position = wheelScrolled->position;
-                state.mouseX = position.x;
-                state.mouseY = position.y;
-                state.wheelRemainder += wheelScrolled->delta;
-                const auto wheel = static_cast<int>(state.wheelRemainder);
-                state.wheelRemainder -= static_cast<float>(wheel);
-                state.mouseWheel += wheel;
-                if (wheel != 0) {
-                    queueInputEvent(INPUT_MOUSEWHEEL, 0, 0, 0, wheel,
-                                    position.x, position.y);
-                }
+            break;
+        }
+        case SDL_EVENT_MOUSE_WHEEL: {
+            const auto position = toPoint(event.wheel.mouse_x, event.wheel.mouse_y);
+            state.mouseX = position.x;
+            state.mouseY = position.y;
+            state.wheelRemainder += event.wheel.y;
+            const auto wheel = static_cast<int>(state.wheelRemainder);
+            state.wheelRemainder -= static_cast<float>(wheel);
+            state.mouseWheel += wheel;
+            if (wheel != 0) {
+                queueInputEvent(INPUT_MOUSEWHEEL, 0, 0, 0, wheel, position.x, position.y);
             }
-        } else if (const auto* resized = event->getIf<sf::Event::Resized>()) {
-            state.intStates[HGE_SCREENWIDTH] = static_cast<int>(resized->size.x);
-            state.intStates[HGE_SCREENHEIGHT] = static_cast<int>(resized->size.y);
-            state.window.setView(sf::View(sf::FloatRect(
-                {0.f, 0.f},
-                {static_cast<float>(resized->size.x), static_cast<float>(resized->size.y)})));
+            break;
+        }
+        case SDL_EVENT_WINDOW_RESIZED:
+            state.intStates[HGE_SCREENWIDTH] = event.window.data1;
+            state.intStates[HGE_SCREENHEIGHT] = event.window.data2;
             if (const auto callback = GetCallback(state.callbacks, HGE_RESIZEFUNC)) {
                 callback();
             }
+            break;
+        default:
+            break;
         }
     }
 
-    bool applicationFocused = state.window.hasFocus();
+    bool applicationFocused = HasFocus(state.window);
 #ifdef WAPMAP_ENABLE_IMGUI
     const ImGuiPlatformIO& platformIO = ImGui::GetPlatformIO();
     for (int i = 1; i < platformIO.Viewports.Size && !applicationFocused; ++i) {
-        const auto* detachedWindow =
-            static_cast<const sf::Window*>(platformIO.Viewports[i]->PlatformHandle);
-        applicationFocused = detachedWindow && detachedWindow->hasFocus();
+        applicationFocused = HasFocus(SDL_GetWindowFromID(static_cast<SDL_WindowID>(
+            reinterpret_cast<std::uintptr_t>(platformIO.Viewports[i]->PlatformHandle))));
     }
     if (applicationFocused != state.applicationFocused) {
         state.applicationFocused = applicationFocused;
@@ -967,34 +1042,35 @@ bool HGE::RunOneFrame() {
     }
 #endif
 
-    if (!state.window.isOpen()) {
+    if (state.closed) {
         return false;
     }
-    // MouseLeft is not sufficient with capture, maximize and overlapping native
+    // Leave events are not sufficient with capture, maximize and overlapping native
     // viewports. Reconcile once per frame and expose one coherent input snapshot.
-    const auto position = sf::Mouse::getPosition(state.window);
-    const auto size = state.window.getSize();
-    POINT screenPosition{position.x, position.y};
-    ClientToScreen(state.window.getNativeHandle(), &screenPosition);
+    const auto mouse = GetPhysicalMouse(state.window);
+    const auto position = mouse.client;
+    int windowWidth{}, windowHeight{};
+    SDL_GetWindowSize(state.window, &windowWidth, &windowHeight);
     state.physicalMouseX = position.x;
     state.physicalMouseY = position.y;
-    state.physicalMouseScreenX = screenPosition.x;
-    state.physicalMouseScreenY = screenPosition.y;
+    state.physicalMouseScreenX = mouse.screen.x;
+    state.physicalMouseScreenY = mouse.screen.y;
     // A detached modeless viewport may own keyboard focus while the pointer is
     // over the editor. Hover belongs to the window under the pointer; guichan
     // still enforces modal focus when distributing these events.
     bool mouseOver = applicationFocused && position.x >= 0 && position.y >= 0 &&
-                     position.x < static_cast<int>(size.x) &&
-                     position.y < static_cast<int>(size.y) &&
-                     WindowFromPoint(screenPosition) == state.window.getNativeHandle();
+                     position.x < windowWidth && position.y < windowHeight &&
+                     WindowFromPoint(mouse.screen) == GetNativeWindow(state.window);
 #ifdef WAPMAP_ENABLE_IMGUI
-    mouseOver = mouseOver && !capturePointer(position);
+    const bool pointerCaptured = capturePointer(position);
+    mouseOver = mouseOver && !pointerCaptured;
 #endif
     const bool legacyDragging = state.currentKeys[HGEK_LBUTTON] ||
                                 state.currentKeys[HGEK_RBUTTON] ||
                                 state.currentKeys[HGEK_MBUTTON];
-    const int mouseX = mouseOver || (legacyDragging && state.window.hasFocus()) ? position.x : -1;
-    const int mouseY = mouseOver || (legacyDragging && state.window.hasFocus()) ? position.y : -1;
+    const bool tracked = mouseOver || (legacyDragging && HasFocus(state.window));
+    const int mouseX = tracked ? position.x : -1;
+    const int mouseY = tracked ? position.y : -1;
     if (mouseX != state.mouseX || mouseY != state.mouseY || mouseOver != state.mouseOver) {
         queueInputEvent(INPUT_MOUSEMOVE, 0, 0, 0, 0, mouseX, mouseY);
     }
@@ -1004,7 +1080,11 @@ bool HGE::RunOneFrame() {
 
     if (const auto frameCallback = GetCallback(state.callbacks, HGE_FRAMEFUNC);
         frameCallback && frameCallback()) {
-        state.window.close();
+        state.closed = true;
+        return false;
+    }
+    // A nested loop inside the callback may have closed the application.
+    if (state.closed) {
         return false;
     }
 #ifdef WAPMAP_ENABLE_IMGUI
@@ -1012,51 +1092,52 @@ bool HGE::RunOneFrame() {
         // Legacy frame callbacks can run modal loops. Start NewFrame only after
         // those callbacks finish, and preserve the cursor selected by guichan.
         auto& io = ImGui::GetIO();
-        // The SFML backend polls the pointer only while its main window has
-        // focus. Keep the shared ImGui context current when a detached viewport
-        // owns focus too, so capture/hover can leave that viewport again.
-        if (applicationFocused && !state.window.hasFocus() &&
-            (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable)) {
-            const auto screenMouse = sf::Mouse::getPosition();
-            io.AddMousePosEvent(static_cast<float>(screenMouse.x),
-                                static_cast<float>(screenMouse.y));
-        }
-        if (applicationFocused && (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable)) {
-            constexpr sf::Mouse::Button mouseButtons[] = {
-                sf::Mouse::Button::Left, sf::Mouse::Button::Right, sf::Mouse::Button::Middle};
-            for (int button = 0; button < 3; ++button) {
-                io.AddMouseButtonEvent(button, sf::Mouse::isButtonPressed(mouseButtons[button]));
+        // A native dialog can swallow the release of a button pressed before it opened.
+        const auto currentMouse = GetPhysicalMouse(state.window);
+        for (int button = 0; button < 3; ++button) {
+            if (io.MouseDown[button] && !currentMouse.down(mouseButtons[button])) {
+                io.AddMouseButtonEvent(button, false);
             }
         }
-        const bool preserveLegacyCursor = !capturePointer(sf::Mouse::getPosition(state.window));
+        const bool imguiCursor = capturePointer(currentMouse.client);
+        SetWin32CursorOwner(imguiCursor);
         const auto savedFlags = io.ConfigFlags;
-        if (preserveLegacyCursor) io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
-        ImGui::SFML::Update(state.window, sf::seconds(state.delta));
+        if (!imguiCursor) io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+        ImGui_ImplOpenGL3_NewFrame();
+        ImGui_ImplSDL3_NewFrame();
+        ImGui::NewFrame();
         WapMapImGui::ClampMovingWindowToMonitorWorkArea();
         io.ConfigFlags = savedFlags;
+        // ImGui stops text input together with its own fields, but the legacy
+        // ones need it as well.
+        if (!SDL_TextInputActive(state.window)) SDL_StartTextInput(state.window);
     }
 #endif
-    state.window.clear(sf::Color::Black);
+    ClearBackbuffer(state.graphics);
     if (const auto renderCallback = GetCallback(state.callbacks, HGE_RENDERFUNC)) {
         renderCallback();
     }
 #ifdef WAPMAP_ENABLE_IMGUI
     if (state.imguiInitialized) {
-        ImGui::SFML::Render(state.window);
-        ImGui::SFML::RenderPlatformWindows();
-#ifdef _WIN32
+        ImGui::Render();
+        UseTextureFilters(ImGui::GetDrawData());
+        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        ImGui::UpdatePlatformWindows();
+        ImGui::RenderPlatformWindowsDefault();
+        SDL_GL_MakeCurrent(state.window, state.glContext);
         RaiseAuxiliaryViewportsAboveDocuments();
-#endif
     }
 #endif
-    state.window.display();
+    SDL_GL_SwapWindow(state.window);
+    // Nothing waits for the display while the window is minimized.
+    if (SDL_GetWindowFlags(state.window) & SDL_WINDOW_MINIMIZED) SDL_Delay(15);
 
     ++state.framesSinceFpsUpdate;
-    const auto fpsElapsed = state.fpsClock.getElapsedTime().asSeconds();
+    const auto fpsElapsed = SecondsSince(state.fpsStart);
     if (fpsElapsed >= 1.f) {
         state.fps = static_cast<int>(state.framesSinceFpsUpdate / fpsElapsed);
         state.framesSinceFpsUpdate = 0;
-        state.fpsClock.restart();
+        state.fpsStart = SDL_GetTicksNS();
     }
     return true;
 }

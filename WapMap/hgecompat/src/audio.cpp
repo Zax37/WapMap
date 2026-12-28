@@ -1,119 +1,185 @@
+/*
+** WapMap HGE compatibility layer: sound effects on SDL3
+** HGE-derived interface portions are covered by ../LICENSE.txt.
+*/
 #include "hge_internal.h"
 
-#include <SFML/System/Time.hpp>
-
 #include <algorithm>
-#include <cstddef>
+#include <cmath>
 #include <filesystem>
-#include <memory>
+#include <fstream>
+
 
 namespace {
 
-template <typename State>
-AudioVoice* GetVoice(State& state, HCHANNEL channel) {
-    if (!channel || state.knownChannels.find(channel) == state.knownChannels.end()
-        || channel->voice >= state.audioVoices.size()) {
-        return nullptr;
+constexpr std::size_t maxVoices = 256;
+
+// The device thread holds this lock while it mixes.
+class MixerLock {
+public:
+    explicit MixerLock(AudioMixer& mixer) : stream_(mixer.stream) {
+        if (stream_) SDL_LockAudioStream(stream_);
     }
-    auto& voice = state.audioVoices[channel->voice];
-    return voice.generation == channel->generation && voice.sound ? &voice : nullptr;
+    ~MixerLock() {
+        if (stream_) SDL_UnlockAudioStream(stream_);
+    }
+    MixerLock(const MixerLock&) = delete;
+    MixerLock& operator=(const MixerLock&) = delete;
+
+private:
+    SDL_AudioStream* stream_;
+};
+
+void SDLCALL FeedStream(void* userdata, SDL_AudioStream* stream, int additional, int) {
+    auto& mixer = *static_cast<AudioMixer*>(userdata);
+    float output[1024];
+    constexpr int frameBytes = 2 * sizeof(float);
+    while (additional > 0) {
+        const auto frames = std::min<std::size_t>(std::size(output) / 2,
+                                                  (additional + frameBytes - 1) / frameBytes);
+        std::fill_n(output, frames * 2, 0.f);
+        MixVoices(mixer, output, frames);
+        const int bytes = static_cast<int>(frames) * frameBytes;
+        if (!SDL_PutAudioStreamData(stream, output, bytes)) return;
+        additional -= bytes;
+    }
 }
 
-template <typename State>
-void UpdateVoiceVolume(State& state, AudioVoice& voice) {
-    const auto masterVolume = std::clamp(state.intStates[HGE_FXVOLUME], 0, 100);
-    voice.sound->setVolume(static_cast<float>(voice.volume * masterVolume) / 100.f);
+bool OpenAudio(AudioMixer& mixer, const int frequency, std::string& error) {
+    if (mixer.stream) return true;
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        error = std::string("Could not initialize audio: ") + SDL_GetError();
+        return false;
+    }
+    mixer.frequency = frequency > 0 ? frequency : 44100;
+    const SDL_AudioSpec spec{SDL_AUDIO_F32, 2, mixer.frequency};
+    mixer.stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec,
+                                             FeedStream, &mixer);
+    if (!mixer.stream) {
+        error = std::string("Could not open an audio device: ") + SDL_GetError();
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
+        return false;
+    }
+    SDL_ResumeAudioStreamDevice(mixer.stream);
+    return true;
 }
 
-template <typename State>
-HCHANNEL PlaySound(State& state, EffectEntry* effect, const int volume, const int pan,
-                   const float pitch, const bool loop) {
-    if (!effect || !effect->valid || !effect->buffer) {
-        state.errorMessage = "Cannot play an invalid or unloaded sound effect.";
+AudioVoice* GetVoice(AudioMixer& mixer, HCHANNEL channel) {
+    if (!channel || !mixer.knownChannels.contains(channel) || channel->voice >= mixer.voices.size()) {
         return nullptr;
     }
-    const auto soundSetting = state.boolStates.find(HGE_USESOUND);
-    if (soundSetting != state.boolStates.end() && !soundSetting->second) {
-        return nullptr;
-    }
-    if (!(pitch > 0.f)) {
-        state.errorMessage = "Sound pitch must be greater than zero.";
-        return nullptr;
-    }
+    auto& voice = mixer.voices[channel->voice];
+    return voice.generation == channel->generation && voice.buffer ? &voice : nullptr;
+}
 
-    std::size_t voiceIndex = state.audioVoices.size();
-    for (std::size_t index = 0; index < state.audioVoices.size(); ++index) {
-        const auto& voice = state.audioVoices[index];
-        if (voice.sound->getStatus() == sf::SoundSource::Status::Stopped) {
-            voiceIndex = index;
-            break;
+std::shared_ptr<const SampleBuffer> DecodeWave(const void* data, const std::size_t size) {
+    auto* io = SDL_IOFromConstMem(data, size);
+    if (!io) return nullptr;
+    SDL_AudioSpec source{};
+    Uint8* bytes{};
+    Uint32 length{};
+    if (!SDL_LoadWAV_IO(io, true, &source, &bytes, &length)) return nullptr;
+    const SDL_AudioSpec target{SDL_AUDIO_S16, std::min(source.channels, 2), source.freq};
+    Uint8* converted{};
+    int convertedLength{};
+    const bool success = SDL_ConvertAudioSamples(&source, bytes, static_cast<int>(length),
+                                                 &target, &converted, &convertedLength);
+    SDL_free(bytes);
+    if (!success) return nullptr;
+    auto buffer = std::make_shared<SampleBuffer>();
+    buffer->channels = target.channels;
+    buffer->frequency = target.freq;
+    const auto* samples = reinterpret_cast<const std::int16_t*>(converted);
+    buffer->samples.assign(samples, samples + convertedLength / sizeof(std::int16_t));
+    SDL_free(converted);
+    return buffer->frames() ? buffer : nullptr;
+}
+
+}
+
+void MixVoices(AudioMixer& mixer, float* output, const std::size_t frames) {
+    for (auto& voice : mixer.voices) {
+        if (!voice.playing || voice.paused || !voice.buffer) continue;
+        const auto& buffer = *voice.buffer;
+        const auto length = static_cast<double>(buffer.frames());
+        const auto last = buffer.frames() - 1;
+        const double step = static_cast<double>(buffer.frequency) * voice.pitch / mixer.frequency;
+        const float gain = voice.volume / 100.f * mixer.masterVolume / 32768.f;
+        const float left = gain * (voice.pan > 0 ? 1.f - voice.pan / 100.f : 1.f);
+        const float right = gain * (voice.pan < 0 ? 1.f + voice.pan / 100.f : 1.f);
+        const auto* samples = buffer.samples.data();
+        for (std::size_t frame = 0; frame < frames; ++frame) {
+            if (voice.position >= length) {
+                if (!voice.loop) {
+                    voice.playing = false;
+                    break;
+                }
+                voice.position = std::fmod(voice.position, length);
+            }
+            const auto index = std::min(static_cast<std::size_t>(voice.position), last);
+            const auto next = index < last ? index + 1 : voice.loop ? 0 : last;
+            const auto fraction = static_cast<float>(voice.position - static_cast<double>(index));
+            const auto sample = [&](const int channel) {
+                const float a = samples[index * buffer.channels + channel];
+                const float b = samples[next * buffer.channels + channel];
+                return a + (b - a) * fraction;
+            };
+            const float first = sample(0);
+            output[frame * 2] += first * left;
+            output[frame * 2 + 1] += (buffer.channels > 1 ? sample(1) : first) * right;
+            voice.position += step;
         }
     }
-    if (voiceIndex == state.audioVoices.size()) {
-        constexpr std::size_t maxVoices = 256;
-        if (state.audioVoices.size() >= maxVoices) {
-            state.errorMessage = "The sound channel limit has been reached.";
-            return nullptr;
-        }
-        state.audioVoices.emplace_back();
-    }
-
-    auto& voice = state.audioVoices[voiceIndex];
-    if (voice.sound) {
-        voice.sound->stop();
-        voice.sound->setBuffer(*effect->buffer);
-    } else {
-        voice.sound = std::make_unique<sf::Sound>(*effect->buffer);
-    }
-    voice.buffer = effect->buffer;
-    ++voice.generation;
-    voice.volume = std::clamp(volume, 0, 100);
-    voice.sound->setPan(static_cast<float>(std::clamp(pan, -100, 100)) / 100.f);
-    voice.sound->setPitch(pitch);
-    voice.sound->setLooping(loop);
-    UpdateVoiceVolume(state, voice);
-
-    auto handle = std::make_unique<ChannelEntry>();
-    handle->voice = voiceIndex;
-    handle->generation = voice.generation;
-    auto* result = handle.get();
-    state.channelHandles.push_back(std::move(handle));
-    state.knownChannels.insert(result);
-    voice.sound->play();
-    return result;
 }
 
+void SetMasterVolume(AudioMixer& mixer, const int volume) {
+    const MixerLock lock(mixer);
+    mixer.masterVolume = static_cast<float>(std::clamp(volume, 0, 100)) / 100.f;
+}
+
+void CloseAudio(AudioMixer& mixer) {
+    if (mixer.stream) {
+        SDL_DestroyAudioStream(mixer.stream);
+        mixer.stream = nullptr;
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    }
+    for (auto& voice : mixer.voices) {
+        voice.playing = false;
+        ++voice.generation;
+    }
 }
 
 HEFFECT HGE::Effect_Load(const char* data, const DWORD size) {
+    auto& mixer = impl_->audio;
     if (!data) {
         impl_->errorMessage = "Sound source cannot be null.";
         return nullptr;
     }
-    auto buffer = std::make_shared<sf::SoundBuffer>();
-    const bool loaded = size != 0
-                            ? buffer->loadFromMemory(data, static_cast<std::size_t>(size))
-                            : buffer->loadFromFile(std::filesystem::path(data));
-    if (!loaded) {
-        impl_->errorMessage = "SFML could not decode the sound effect.";
+    std::shared_ptr<const SampleBuffer> buffer;
+    if (size) {
+        buffer = DecodeWave(data, size);
+    } else {
+        std::ifstream stream(std::filesystem::path(data), std::ios::binary);
+        const std::vector<char> bytes{std::istreambuf_iterator<char>(stream), {}};
+        buffer = DecodeWave(bytes.data(), bytes.size());
+    }
+    if (!buffer) {
+        impl_->errorMessage = "Could not decode the sound effect.";
         return nullptr;
     }
-
     auto effect = std::make_unique<EffectEntry>();
     effect->buffer = std::move(buffer);
     auto* result = effect.get();
-    impl_->effects.push_back(std::move(effect));
-    impl_->knownEffects.insert(result);
+    mixer.effects.push_back(std::move(effect));
+    mixer.knownEffects.insert(result);
     return result;
 }
 
 void HGE::Effect_Free(HEFFECT effect) {
-    if (!effect || impl_->knownEffects.find(effect) == impl_->knownEffects.end()
-        || !effect->valid) {
-        return;
+    // A voice that is still playing keeps its own reference to the samples.
+    if (effect && impl_->audio.knownEffects.contains(effect)) {
+        effect->buffer.reset();
     }
-    effect->valid = false;
-    effect->buffer.reset();
 }
 
 HCHANNEL HGE::Effect_Play(HEFFECT effect) {
@@ -122,59 +188,107 @@ HCHANNEL HGE::Effect_Play(HEFFECT effect) {
 
 HCHANNEL HGE::Effect_PlayEx(HEFFECT effect, const int volume, const int pan,
                             const float pitch, const bool loop) {
-    return PlaySound(*impl_, effect, volume, pan, pitch, loop);
+    auto& state = *impl_;
+    auto& mixer = state.audio;
+    if (!effect || !mixer.knownEffects.contains(effect) || !effect->buffer) {
+        state.errorMessage = "Cannot play an invalid or unloaded sound effect.";
+        return nullptr;
+    }
+    if (!System_GetState(HGE_USESOUND)) {
+        return nullptr;
+    }
+    if (!(pitch > 0.f)) {
+        state.errorMessage = "Sound pitch must be greater than zero.";
+        return nullptr;
+    }
+    if (!OpenAudio(mixer, System_GetState(HGE_SAMPLERATE), state.errorMessage)) {
+        return nullptr;
+    }
+
+    const MixerLock lock(mixer);
+    auto voice = std::find_if(mixer.voices.begin(), mixer.voices.end(),
+                              [](const AudioVoice& candidate) { return !candidate.playing; });
+    if (voice == mixer.voices.end()) {
+        if (mixer.voices.size() >= maxVoices) {
+            state.errorMessage = "The sound channel limit has been reached.";
+            return nullptr;
+        }
+        voice = mixer.voices.emplace(mixer.voices.end());
+    }
+    const auto generation = voice->generation + 1;
+    *voice = {};
+    voice->buffer = effect->buffer;
+    voice->generation = generation;
+    voice->pitch = pitch;
+    voice->volume = std::clamp(volume, 0, 100);
+    voice->pan = std::clamp(pan, -100, 100);
+    voice->loop = loop;
+    voice->playing = true;
+
+    auto handle = std::make_unique<ChannelEntry>();
+    handle->voice = static_cast<std::size_t>(voice - mixer.voices.begin());
+    handle->generation = generation;
+    auto* result = handle.get();
+    mixer.channels.push_back(std::move(handle));
+    mixer.knownChannels.insert(result);
+    return result;
 }
 
 void HGE::Channel_SetVolume(HCHANNEL channel, const int volume) {
-    if (auto* voice = GetVoice(*impl_, channel)) {
+    const MixerLock lock(impl_->audio);
+    if (auto* voice = GetVoice(impl_->audio, channel)) {
         voice->volume = std::clamp(volume, 0, 100);
-        UpdateVoiceVolume(*impl_, *voice);
     }
 }
 
 void HGE::Channel_Pause(HCHANNEL channel) {
-    if (auto* voice = GetVoice(*impl_, channel)) {
-        voice->sound->pause();
+    const MixerLock lock(impl_->audio);
+    if (auto* voice = GetVoice(impl_->audio, channel)) {
+        voice->paused = true;
     }
 }
 
 void HGE::Channel_Resume(HCHANNEL channel) {
-    if (auto* voice = GetVoice(*impl_, channel)
-        ; voice && voice->sound->getStatus() != sf::SoundSource::Status::Playing) {
-        voice->sound->play();
+    const MixerLock lock(impl_->audio);
+    if (auto* voice = GetVoice(impl_->audio, channel)) {
+        // A finished channel starts over, as it did with BASS.
+        if (!voice->playing) voice->position = 0.;
+        voice->playing = true;
+        voice->paused = false;
     }
 }
 
 void HGE::Channel_Stop(HCHANNEL channel) {
-    if (auto* voice = GetVoice(*impl_, channel)) {
-        voice->sound->stop();
+    const MixerLock lock(impl_->audio);
+    if (auto* voice = GetVoice(impl_->audio, channel)) {
+        voice->playing = false;
+        voice->paused = false;
+        voice->position = 0.;
     }
 }
 
 bool HGE::Channel_IsPlaying(HCHANNEL channel) {
-    if (auto* voice = GetVoice(*impl_, channel)) {
-        return voice->sound->getStatus() == sf::SoundSource::Status::Playing;
-    }
-    return false;
+    const MixerLock lock(impl_->audio);
+    const auto* voice = GetVoice(impl_->audio, channel);
+    return voice && voice->playing && !voice->paused;
 }
 
 float HGE::Channel_GetLength(HCHANNEL channel) {
-    if (auto* voice = GetVoice(*impl_, channel); voice && voice->buffer) {
-        return voice->buffer->getDuration().asSeconds();
-    }
-    return 0.f;
+    const MixerLock lock(impl_->audio);
+    const auto* voice = GetVoice(impl_->audio, channel);
+    return voice ? static_cast<float>(voice->buffer->frames()) / voice->buffer->frequency : 0.f;
 }
 
 float HGE::Channel_GetPos(HCHANNEL channel) {
-    if (auto* voice = GetVoice(*impl_, channel)) {
-        return voice->sound->getPlayingOffset().asSeconds();
-    }
-    return 0.f;
+    const MixerLock lock(impl_->audio);
+    const auto* voice = GetVoice(impl_->audio, channel);
+    return voice ? static_cast<float>(voice->position / voice->buffer->frequency) : 0.f;
 }
 
 void HGE::Channel_SetPos(HCHANNEL channel, const float seconds) {
-    if (auto* voice = GetVoice(*impl_, channel); voice && voice->buffer) {
-        const auto duration = voice->buffer->getDuration().asSeconds();
-        voice->sound->setPlayingOffset(sf::seconds(std::clamp(seconds, 0.f, duration)));
+    const MixerLock lock(impl_->audio);
+    if (auto* voice = GetVoice(impl_->audio, channel)) {
+        voice->position = std::clamp(static_cast<double>(seconds) * voice->buffer->frequency, 0.,
+                                     static_cast<double>(voice->buffer->frames()));
     }
 }

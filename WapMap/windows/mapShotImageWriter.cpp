@@ -33,12 +33,12 @@ int MapShotImageWriter::JpegQuality(int compression) {
     return std::clamp(100 - compression, 1, 100);
 }
 
-bool MapShotImageWriter::Save(const sf::Image& image, const std::filesystem::path& path, int option) {
+bool MapShotImageWriter::Save(const RgbaImage& image, const std::filesystem::path& path, int option) {
     auto extension = path.extension().string();
     std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     if (extension != ".png" && extension != ".jpg" && extension != ".jpeg") return false;
-    const auto size = image.getSize();
-    if (!size.x || !size.y || (std::uint64_t(size.x) * 4 + 1) * size.y > INT_MAX) return false;
+    if (image.width <= 0 || image.height <= 0 ||
+        (std::uint64_t(image.width) * 4 + 1) * image.height > INT_MAX) return false;
     struct Output { std::vector<unsigned char> bytes; bool failed{}; } output;
     const auto write = [](void* context, void* data, int length) {
         auto& destination = *static_cast<Output*>(context);
@@ -51,9 +51,9 @@ bool MapShotImageWriter::Save(const sf::Image& image, const std::filesystem::pat
     int encoded;
     if (extension == ".png") {
         stbi_write_png_compression_level = std::clamp(option, -1, 9);
-        encoded = stbi_write_png_to_func(write, &output, static_cast<int>(size.x), static_cast<int>(size.y), 4, image.getPixelsPtr(), static_cast<int>(size.x * 4));
+        encoded = stbi_write_png_to_func(write, &output, image.width, image.height, 4, image.bytes.data(), image.width * 4);
     } else {
-        encoded = stbi_write_jpg_to_func(write, &output, static_cast<int>(size.x), static_cast<int>(size.y), 4, image.getPixelsPtr(), std::clamp(option, 1, 100));
+        encoded = stbi_write_jpg_to_func(write, &output, image.width, image.height, 4, image.bytes.data(), std::clamp(option, 1, 100));
     }
     if (!encoded || output.failed || output.bytes.empty()) return false;
     // Encode before touching the destination; commit only a completely written

@@ -1,4 +1,4 @@
-#include "hge_internal.h"
+#include "graphicsFixture.h"
 #include "guichan/hge/hgeinput.hpp"
 #include "../../WapMap/windows/coordinateNavigation.h"
 #include "../../WapMap/windows/planeGeometry.h"
@@ -23,7 +23,8 @@
 #include "../../WapMap/windows/mapStatistics.h"
 #include "../../WapMap/windows/chromeGeometry.h"
 #include <fstream>
-#include <SFML/Graphics/Image.hpp>
+#include <rgbaImage.h>
+#include <SDL3/SDL_opengl.h>
 #include <iostream>
 #include <stdexcept>
 
@@ -58,8 +59,99 @@ static void fill(HGE& renderer, DWORD color) {
     renderer.Gfx_RenderQuad(&quad);
 }
 
+static RgbaImage readImage(const std::filesystem::path& path) {
+    std::ifstream stream(path, std::ios::binary);
+    const std::vector<char> bytes{std::istreambuf_iterator<char>(stream), {}};
+    auto image = DecodeImage(bytes.data(), bytes.size());
+    check(image.has_value(), "Decode a saved image");
+    return *image;
+}
+
+static bool samePixel(const RgbaImage& a, const RgbaImage& b, int x, int y) {
+    return std::equal(a.pixel(x, y), a.pixel(x, y) + 4, b.pixel(x, y));
+}
+
+static bool isPixel(const RgbaImage& image, int x, int y, std::array<unsigned char, 4> color) {
+    return std::equal(color.begin(), color.end(), image.pixel(x, y));
+}
+
+// Expected pixels were recorded from Direct3D 9 with HGE's projection matrix.
+static void checkLines(HGE& renderer, HTARGET target) {
+    struct Line { float x1, y1, x2, y2; int left, top, right, bottom; };
+    const Line lines[]{{3, 5, 10, 5, 3, 4, 9, 4}, {10, 5, 3, 5, 3, 4, 9, 4},
+                       {5, 3, 5, 10, 4, 3, 4, 9}, {5, 10, 5, 3, 4, 3, 4, 9},
+                       {3.5f, 5.5f, 10.5f, 5.5f, 3, 5, 9, 5}, {0, 32, 32, 32, 0, 31, 31, 31},
+                       {32, 0, 32, 32, 31, 0, 31, 31}, {0, 0, 32, 0, 1, 1, 0, 0}};
+    for (const auto& line : lines) {
+        renderer.Gfx_BeginScene(target);
+        renderer.Gfx_Clear(0xFF000000);
+        renderer.Gfx_RenderLine(line.x1, line.y1, line.x2, line.y2, 0xFFFFFFFF);
+        renderer.Gfx_EndScene();
+        const auto* pixels = renderer.Surface_Lock(renderer.Target_GetSurface(target));
+        for (int y = 0; y < 32; ++y) for (int x = 0; x < 32; ++x) {
+            const bool inside = x >= line.left && x <= line.right && y >= line.top && y <= line.bottom;
+            check(pixels[y * 32 + x] == (inside ? 0xFFFFFFFF : 0xFF000000), "Lines cover the same pixels as in Direct3D 9");
+        }
+    }
+    hgeQuad quad{};
+    const float corners[4][2]{{3, 3}, {10, 3}, {10, 9}, {3, 9}};
+    for (int i = 0; i < 4; ++i) { quad.v[i].x = corners[i][0]; quad.v[i].y = corners[i][1]; quad.v[i].col = 0xFFFFFFFF; }
+    renderer.Gfx_BeginScene(target);
+    renderer.Gfx_Clear(0xFF000000);
+    renderer.Gfx_RenderQuad(&quad, false);
+    renderer.Gfx_EndScene();
+    const auto* pixels = renderer.Surface_Lock(renderer.Target_GetSurface(target));
+    for (int y = 0; y < 32; ++y) for (int x = 0; x < 32; ++x) {
+        const bool inside = x >= 2 && x <= 9 && y >= 2 && y <= 8 && (x == 2 || x == 9 || y == 2 || y == 8);
+        check(pixels[y * 32 + x] == (inside ? 0xFFFFFFFF : 0xFF000000), "Unfilled quads form the closed HGE outline");
+    }
+}
+
+static void checkTexturing(HGE& renderer, HTARGET target) {
+    const auto texture = renderer.Texture_Create(2, 2);
+    auto* source = renderer.Texture_Lock(texture, false);
+    source[0] = 0xFF804020; source[1] = 0xFF00FF00; source[2] = 0xFF0000FF; source[3] = 0x80FFFFFF;
+    renderer.Texture_Unlock(texture);
+    hgeQuad quad{};
+    quad.tex = texture;
+    const float corners[4][2]{{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    const auto draw = [&](int blend, DWORD color, float repeat = 1.f) {
+        for (int i = 0; i < 4; ++i) {
+            quad.v[i].x = corners[i][0] * 2 * repeat; quad.v[i].y = corners[i][1] * 2 * repeat;
+            quad.v[i].tx = corners[i][0] * repeat; quad.v[i].ty = corners[i][1] * repeat;
+            quad.v[i].col = color;
+        }
+        quad.blend = blend;
+        renderer.Gfx_BeginScene(target);
+        renderer.Gfx_Clear(0xFF000000);
+        renderer.Gfx_RenderQuad(&quad);
+        renderer.Gfx_EndScene();
+        return renderer.Surface_Lock(renderer.Target_GetSurface(target));
+    };
+    const auto close = [](DWORD a, DWORD b) {
+        return std::abs(int(GETR(a)) - int(GETR(b))) <= 1 && std::abs(int(GETG(a)) - int(GETG(b))) <= 1 &&
+               std::abs(int(GETB(a)) - int(GETB(b))) <= 1;
+    };
+    auto* pixels = draw(BLEND_DEFAULT, 0xFFFFFFFF);
+    check(pixels[0] == 0xFF804020 && pixels[1] == 0xFF00FF00 && pixels[32] == 0xFF0000FF, "Targets keep the first row on top");
+    check(close(pixels[33], 0xFF808080), "Alpha blending");
+    check(GETA(pixels[33]) == 255, "Blending leaves render targets opaque");
+    check(close(draw(BLEND_DEFAULT, 0xFF808080)[0], 0xFF402010), "Vertex colour multiplies the texture");
+    check(close(draw(BLEND_COLORADD | BLEND_ALPHABLEND, 0xFF202020)[0], 0xFFA06040), "COLORADD adds the vertex colour");
+    pixels = draw(BLEND_DEFAULT, 0xFFFFFFFF, 2.f);
+    check(pixels[2] == 0xFF804020 && pixels[3 * 32] == 0xFF0000FF, "Texture coordinates repeat");
+
+    source = renderer.Texture_Lock(texture, false, 1, 0, 1, 1);
+    *source = 0xFF112233;
+    renderer.Texture_Unlock(texture);
+    pixels = draw(BLEND_DEFAULT, 0xFFFFFFFF);
+    check(pixels[1] == 0xFF112233 && pixels[0] == 0xFF804020, "A partial lock updates only its rectangle");
+    renderer.Texture_Free(texture);
+}
+
 int main() {
     try {
+        const GraphicsFixture fixture;
         HGE renderer;
         hge = &renderer;
         check(std::abs(ChromeGeometry::Zoom(-5)-.1f)<.0001f && ChromeGeometry::Zoom(0)==1 && ChromeGeometry::Zoom(5)==2,
@@ -278,7 +370,7 @@ int main() {
         check(chunkPlan->Bounds(3) == std::array{2, 2, 1, 1}, "Final mapshot chunk crops both dimensions");
         check(!MapShotValidation::Plan(2147483647, 2147483647, 1), "Reject mapshot chunk-count overflow");
         auto chunkTarget = renderer.Target_Create(2, 2, false);
-        sf::Image stitched({3, 3}, sf::Color::Transparent);
+        RgbaImage stitched(3, 3);
         const DWORD chunkColors[] = {0xffff0000, 0xff00ff00, 0xff0000ff, 0xffffffff};
         for (int i = 0; i < 4; ++i) {
             check(renderer.Gfx_BeginScene(chunkTarget), "Mapshot chunk target remains usable across passes");
@@ -289,37 +381,36 @@ int main() {
             const auto bounds = chunkPlan->Bounds(i);
             for (int y = 0; y < bounds[3]; ++y) for (int x = 0; x < bounds[2]; ++x) {
                 const auto color = chunkPixels[y * 2 + x];
-                stitched.setPixel({static_cast<unsigned>(bounds[0] + x), static_cast<unsigned>(bounds[1] + y)}, sf::Color(GETR(color), GETG(color), GETB(color)));
+                stitched.set(bounds[0] + x, bounds[1] + y, GETR(color), GETG(color), GETB(color));
             }
         }
         renderer.Target_Free(chunkTarget);
         const auto imagePath = std::filesystem::temp_directory_path() / ("wapmap-mapshot-roundtrip-" + std::to_string(GetCurrentProcessId()) + ".png");
-        check(stitched.saveToFile(imagePath), "Save mapshot to full destination path");
-        const sf::Image loaded(imagePath);
-        check(loaded.getSize() == sf::Vector2u{3, 3}, "Mapshot roundtrip dimensions");
-        check(loaded.getPixel({0, 0}) == sf::Color::Red && loaded.getPixel({2, 0}) == sf::Color::Green &&
-            loaded.getPixel({0, 2}) == sf::Color::Blue && loaded.getPixel({2, 2}) == sf::Color::White, "Mapshot chunk edges survive PNG roundtrip");
+        check(MapShotImageWriter::Save(stitched, imagePath, 6), "Save mapshot to full destination path");
+        const auto loaded = readImage(imagePath);
+        check(loaded.width == 3 && loaded.height == 3, "Mapshot roundtrip dimensions");
+        check(isPixel(loaded, 0, 0, {255, 0, 0, 255}) && isPixel(loaded, 2, 0, {0, 255, 0, 255}) &&
+            isPixel(loaded, 0, 2, {0, 0, 255, 255}) && isPixel(loaded, 2, 2, {255, 255, 255, 255}), "Mapshot chunk edges survive PNG roundtrip");
         std::filesystem::remove(imagePath);
         const auto codecDir = std::filesystem::temp_directory_path() / (L"wapmap-codec-" + std::to_wstring(GetCurrentProcessId()));
         std::filesystem::create_directory(codecDir);
-        sf::Image pattern(sf::Vector2u{64, 64});
-        for (unsigned y = 0; y < 64; ++y) for (unsigned x = 0; x < 64; ++x)
-            pattern.setPixel({x, y}, sf::Color(static_cast<unsigned char>(x * 4), static_cast<unsigned char>(y * 4), static_cast<unsigned char>((x * 31 + y * 19) % 256), static_cast<unsigned char>(x + y)));
+        RgbaImage pattern(64, 64);
+        for (int y = 0; y < 64; ++y) for (int x = 0; x < 64; ++x)
+            pattern.set(x, y, static_cast<unsigned char>(x * 4), static_cast<unsigned char>(y * 4), static_cast<unsigned char>((x * 31 + y * 19) % 256), static_cast<unsigned char>(x + y));
         const auto rawPng = codecDir / L"bez kompresji.png", compressedPng = codecDir / L"obraz-\u0142.png";
         check(MapShotImageWriter::Save(pattern, rawPng, 0), "Encode uncompressed PNG");
         check(MapShotImageWriter::Save(pattern, compressedPng, 9), "Encode compressed PNG at Unicode path");
         check(std::filesystem::file_size(compressedPng) < std::filesystem::file_size(rawPng), "PNG compression option changes output size");
-        sf::Image pngRoundtrip(compressedPng);
-        check(pngRoundtrip.getPixel({31, 37}) == pattern.getPixel({31, 37}), "PNG encoding preserves RGBA pixels");
+        check(samePixel(readImage(compressedPng), pattern, 31, 37), "PNG encoding preserves RGBA pixels");
         const auto lowJpeg = codecDir / "low.jpg", highJpeg = codecDir / "high.jpeg";
         check(MapShotImageWriter::Save(pattern, lowJpeg, 10) && MapShotImageWriter::Save(pattern, highJpeg, 95), "Encode both JPEG quality settings");
         check(std::filesystem::file_size(lowJpeg) < std::filesystem::file_size(highJpeg), "JPEG quality option changes output size");
-        check(sf::Image(highJpeg).getSize() == pattern.getSize(), "JPEG decodes with original dimensions");
+        check(readImage(highJpeg).width == 64 && readImage(highJpeg).height == 64, "JPEG decodes with original dimensions");
         const HANDLE locked = CreateFileW(compressedPng.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
         check(locked != INVALID_HANDLE_VALUE, "Lock existing export destination");
-        const bool replacedLocked = MapShotImageWriter::Save(sf::Image({64, 64}, sf::Color::Blue), compressedPng, 9);
+        const bool replacedLocked = MapShotImageWriter::Save(RgbaImage(64, 64), compressedPng, 9);
         CloseHandle(locked);
-        check(!replacedLocked && sf::Image(compressedPng).getPixel({31, 37}) == pattern.getPixel({31, 37}), "Failed export commit preserves previous image");
+        check(!replacedLocked && samePixel(readImage(compressedPng), pattern, 31, 37), "Failed export commit preserves previous image");
         check(MapShotImageWriter::JpegQuality(0) == 75 && MapShotImageWriter::JpegQuality(7) == 100 && MapShotImageWriter::JpegQuality(100) == 1, "JPEG compression UI maps to valid quality levels");
         for (const auto& path : {rawPng, compressedPng, lowJpeg, highJpeg}) std::filesystem::remove(path);
         check(std::filesystem::is_empty(codecDir), "Export writer cleans up its failed temporary file");
@@ -369,22 +460,23 @@ int main() {
         renderer.Gfx_EndScene();
         pixels = renderer.Surface_Lock(renderer.Target_GetSurface(target));
         check(pixels && pixels[0] == 0xFF0000FF, "Scene transform reset");
-        // Cancel is the last visible draw and leaves an actual GL scissor active.
-        // ImGui-SFML saves GL states, resets SFML's cache, then restores the GL
-        // scissor without restoring that cache. Exercise this exact boundary.
+        // ImGui restores whatever scissor was active before it. The next scene
+        // must not inherit it.
         renderer.Gfx_BeginScene(target);
         renderer.Gfx_SetClipping(8, 8, 8, 8);
         fill(renderer, 0xFFFFFFFF);
-        renderer.Gfx_SetClipping(); // View reset is deferred until the next draw.
         renderer.Gfx_EndScene();
-        target->renderTexture.pushGLStates();
-        target->renderTexture.popGLStates();
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(8, 8, 8, 8);
+        glDisable(GL_BLEND);
         renderer.Gfx_BeginScene(target);
         fill(renderer, 0xFFFF00FF);
         renderer.Gfx_EndScene();
         pixels = renderer.Surface_Lock(renderer.Target_GetSurface(target));
         check(pixels && pixels[0] == 0xFFFF00FF && pixels[31 * 32 + 31] == 0xFFFF00FF,
               "Background after ImGui GL state save/restore must not inherit Cancel scissor");
+        checkLines(renderer, target);
+        checkTexturing(renderer, target);
         renderer.Target_Free(target);
         std::cout << "Migration graphics/input regression checks passed.\n";
         return 0;

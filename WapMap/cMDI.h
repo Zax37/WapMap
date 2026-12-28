@@ -146,8 +146,8 @@ private:
     float m_fMapInputOriginY = 0.0f;
     float m_fMapCaptureOriginX = 0.0f;
     float m_fMapCaptureOriginY = 0.0f;
-    ImGuiID m_iMapInputViewportId = 0;
-    ImGuiID m_iMapCaptureViewportId = 0;
+    unsigned int m_iMapInputViewportId = 0;
+    unsigned int m_iMapCaptureViewportId = 0;
     unsigned int m_iPendingMapMouseDown = 0;
     int m_iPendingMapWheel = 0;
     int m_iMainViewportDockedDocCount = 0;

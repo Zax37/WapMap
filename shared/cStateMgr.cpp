@@ -23,7 +23,7 @@ void SHR::cStateMgr::EnableBuffering(bool b) {
 
 void SHR::cStateMgr::ReloadShader() {
 	if (!BufferingEnabled()) EnableBuffering(true);
-	GV->Console->Print("~y~Shader support is not available in the SFML renderer.");
+	GV->Console->Print("~y~Shader support is not available in the SDL3 renderer.");
 }
 
 void SHR::cStateMgr::Init() {

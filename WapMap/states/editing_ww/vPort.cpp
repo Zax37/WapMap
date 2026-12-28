@@ -113,6 +113,7 @@ void State::Viewport::UpdateComposite() {
     hOwn->DrawViewport();
     hge->Gfx_EndScene();
 }
+#endif
 
 void State::Viewport::Render() {
     sprViewport->Render(iX, iY);
@@ -128,6 +129,7 @@ void State::Viewport::GfxLost() {
     sprViewport->SetTexture(hge->Target_GetTexture(target));
 }
 
+#ifdef WAPMAP_ENABLE_IMGUI
 unsigned int State::Viewport::GetTextureHandle(const bool composite) const {
     if (composite && !compositeTarget)
         throw std::logic_error("Map viewport composite target is not enabled");

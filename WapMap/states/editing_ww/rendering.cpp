@@ -2400,10 +2400,10 @@ bool State::EditingWW::Render() {
     if (!bMaximized) {
         const float width = static_cast<float>(hge->System_GetState(HGE_SCREENWIDTH));
         const float height = static_cast<float>(hge->System_GetState(HGE_SCREENHEIGHT));
-        hge->Gfx_RenderLine(0, 0, width - 1, 0, GV->colOutline);
-        hge->Gfx_RenderLine(0, 0, 0, height - 1, GV->colOutline);
-        hge->Gfx_RenderLine(0, height - 1, width - 1, height - 1, GV->colOutline);
-        hge->Gfx_RenderLine(width - 1, 0, width - 1, height - 1, GV->colOutline);
+        hge->Gfx_RenderLine(1, 1, width - 1, 1, GV->colOutline);
+        hge->Gfx_RenderLine(1, 1, 1, height - 1, GV->colOutline);
+        hge->Gfx_RenderLine(1, height, width - 1, height, GV->colOutline);
+        hge->Gfx_RenderLine(width, 1, width, height - 1, GV->colOutline);
     }
 
     hge->Gfx_SetTransform(0, 0, 0, 0, 0, 1, 1);

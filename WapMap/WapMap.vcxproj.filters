@@ -657,7 +657,7 @@
     <ClCompile Include="states\editing_ww\clipboards.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="hgecompat\src\hge_sfml.cpp">
+    <ClCompile Include="hgecompat\src\resources.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="hgecompat\src\audio.cpp">
@@ -1211,10 +1211,22 @@
     <ClInclude Include="hgecompat\src\imguiPointerCapture.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="hgecompat\src\hge_internal.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="hgecompat\src\win32.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="hgecompat\include\rgbaImage.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="windows\mapShotImageWriter.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="third_party\stb_image_write.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\stb_image.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="windows\mapShotValidation.h">

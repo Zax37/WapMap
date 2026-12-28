@@ -21,7 +21,7 @@ static const char* const usedLibsCreditLines[] {
         "libcurl 7.21.6 - Copyright (c) 1996 - 2012, Daniel Stenberg, <daniel@haxx.se>.",
         "hashlib++ 0.3.2 - Copyright (c) 2007-2011 Benjamin Grudelbach.",
         "Lua 5.1.4 - Copyright (c) 1994-2012 Lua.org, PUC-Rio.",
-        "SFML 3.0.2 - Copyright (c) 2007-2025 Laurent Gomila.",
+        "SDL 3.4.18 - Copyright (c) 1997-2026 Sam Lantinga.",
         "zlib 1.2.5 - Copyright (c) 1995-2012 Jean-loup Gailly and Mark Adler.",
         "ziplib - Copyright (c) 2013 Petr Benes.",
         "JSON for Modern C++ - Copyright (c) 2013-2019 Niels Lohmann <http://nlohmann.me>."

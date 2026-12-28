@@ -1,4 +1,4 @@
-#include "hge_internal.h"
+#include "graphicsFixture.h"
 #include "../../WapMap/imguiTheme.h"
 #include "../../WapMap/legacyText.h"
 #include "../../WapMap/hgecompat/src/imguiPointerCapture.h"
@@ -26,6 +26,7 @@ int main() {
     _set_error_mode(_OUT_TO_STDERR);
 #endif
     try {
+        const GraphicsFixture fixture;
         HGE renderer;
         hge = &renderer;
         ImGui::CreateContext();
@@ -33,7 +34,7 @@ int main() {
         io.IniFilename = nullptr;
         WapMapImGui::ApplyTheme();
         auto texture = renderer.Texture_Create(4, 6);
-        auto* pixels = renderer.Texture_Lock(texture);
+        auto* pixels = renderer.Texture_Lock(texture, false);
         for (int i = 0; i < 24; ++i) pixels[i] = 0x7FFFFFFF;
         renderer.Texture_Unlock(texture);
         std::string definition = "csv\nh[16] o[0 0 0 0]\n";

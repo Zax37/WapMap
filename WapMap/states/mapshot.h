@@ -12,7 +12,7 @@
 typedef unsigned char byte;
 #endif
 
-#include <SFML/Graphics/Image.hpp>
+#include <rgbaImage.h>
 
 namespace State {
 
@@ -23,7 +23,7 @@ namespace State {
         char *szOutput;
         int iOutputOption;
         HTARGET targTemp;
-        sf::Image gdDest;
+        RgbaImage gdDest;
         DWORD dwBg;
         bool bDrawObjects;
         HTARGET targPreview;

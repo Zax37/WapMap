@@ -678,7 +678,7 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
             if (texture) {
                 ImGui::Image(static_cast<ImTextureID>(texture),
                              imageSize,
-                             {0.0f, 1.0f}, {1.0f, 0.0f});
+                             {0.0f, 0.0f}, {1.0f, 1.0f});
                 const ImVec2 imageMin = ImGui::GetItemRectMin();
                 if (interactive && ImGui::IsItemHovered()) {
                     m_pMapHoveredDoc = doc;

@@ -176,12 +176,16 @@ inline void StretchSprite(ImDrawList* draw, HGE& renderer, const hgeSprite* spri
 }
 
 // Keep the original glyph pixels AND advances in native editable ImGui fields.
-// Import before NewFrame, then upload the completed atlas through imgui-sfml.
+// Import before the first frame: the renderer uploads the atlas together with
+// the pixels written here.
 inline ImFont* ImportBitmapFont(HGE& renderer, const hgeFont& source, UINT codePage = 1252) {
     auto* atlas = ImGui::GetIO().Fonts;
     ImFontConfig config;
     config.SizePixels = source.GetHeight();
     auto* font = atlas->AddFontDefault(&config);
+    // Never rasterize other sizes of the placeholder font, nor drop the
+    // imported glyphs when they have not been used for a while.
+    font->Flags |= ImFontFlags_LockBakedSizes;
     unsigned char* rgba;
     int atlasWidth, atlasHeight;
     atlas->GetTexDataAsRGBA32(&rgba, &atlasWidth, &atlasHeight);

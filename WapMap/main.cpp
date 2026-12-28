@@ -12,7 +12,6 @@
 
 #ifdef WAPMAP_ENABLE_IMGUI
 #include <imgui.h>
-#include <imgui-SFML.h>
 #include "imguiTheme.h"
 #include "legacyText.h"
 #include "states/objedit.h"
@@ -250,7 +249,6 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR cmdline, int) {
         ImGui::GetIO().FontDefault = bitmapFont;
         ImGui::GetStyle().FontSizeBase = bitmapFont->LegacySize;
         ImGui::GetStyle().FramePadding.y = std::max(0.f, (24.f - bitmapFont->LegacySize) * 0.5f);
-        ImGui::SFML::UpdateFontTexture();
 #endif
         GV->StateMgr->Init();
         GV->StateMgr->Push(new State::EditingWW());

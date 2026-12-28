@@ -2,7 +2,7 @@
 ** Haaf's Game Engine 1.8 compatibility interface
 ** Copyright (C) 2003-2007, Relish Games
 **
-** This trimmed interface is adapted for WapMap's SFML compatibility layer.
+** This trimmed interface is adapted for WapMap's SDL3 compatibility layer.
 ** See ../LICENSE.txt for the HGE license.
 */
 #ifndef WAPMAP_HGE_COMPAT_H

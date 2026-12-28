@@ -1,3 +1,7 @@
+stb_image.h is stb_image v2.34, an unmodified copy from
+https://github.com/nothings/stb. It decodes the images loaded by the renderer.
+Its dual MIT/public-domain license is included at the end of the header.
+
 stb_image_write.h is stb_image_write v1.16, vendored from the SFML 3.0.2
 extlibs/headers/stb_image copy. Its dual MIT/public-domain license is included
 at the end of the header.

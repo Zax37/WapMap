@@ -25,6 +25,7 @@ WNDPROC previousWindowProc{};
 bool oleInitialized{};
 POINTL droppedFilesPosition{};
 IDropTarget* registeredDropTarget{};
+bool imguiOwnsCursor{};
 
 void DisableNativeFrame(HWND window) {
     // WS_THICKFRAME is needed for native resizing, but DWM must not draw its
@@ -216,7 +217,8 @@ LRESULT CALLBACK WapProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam
         }
         return 0;
     case WM_SETCURSOR:
-        if (LOWORD(lparam) == HTCLIENT) {
+        // SDL's procedure applies the cursor chosen by ImGui.
+        if (LOWORD(lparam) == HTCLIENT && !imguiOwnsCursor) {
             // Legacy widgets only override the cursor for special cases.
             // Restore the default before dispatching each new mouse movement.
             SetCursor(LoadCursor(nullptr, IDC_ARROW));
@@ -241,21 +243,21 @@ LRESULT CALLBACK WapProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam
             OleUninitialize();
             oleInitialized = false;
         }
-        const auto result = CallWindowProc(previous, window, message, wparam, lparam);
-        SetWindowLongPtr(window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(previousWindowProc));
+        const auto result = CallWindowProcW(previous, window, message, wparam, lparam);
+        SetWindowLongPtrW(window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(previousWindowProc));
         previousWindowProc = nullptr;
         activeHge = nullptr;
         return result;
     }
     }
 
-    return CallWindowProc(previousWindowProc, window, message, wparam, lparam);
+    return CallWindowProcW(previousWindowProc, window, message, wparam, lparam);
 }
 
 }
 
 void UpdateWin32ResizePreview(HWND window, UINT message, LPARAM lparam) {
-    // The native sizing loop blocks SFML's render loop. Use an owned overlay
+    // The native sizing loop blocks the render loop. Use an owned overlay
     // with a hollow region so previewing the bounds never redraws the editor.
     constexpr wchar_t property[] = L"WapMap.ResizePreview";
     auto preview = static_cast<HWND>(GetPropW(window, property));
@@ -308,7 +310,7 @@ bool InstallWin32WindowFeatures(HWND window, HGE* hge, const bool acceptFiles) {
 
     activeHge = hge;
     previousWindowProc = reinterpret_cast<WNDPROC>(
-        SetWindowLongPtr(window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(WapProc)));
+        SetWindowLongPtrW(window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(WapProc)));
     if (!previousWindowProc) {
         activeHge = nullptr;
         return false;
@@ -317,8 +319,8 @@ bool InstallWin32WindowFeatures(HWND window, HGE* hge, const bool acceptFiles) {
     // Install the custom-frame handler before requesting a frame recalculation
     // so Windows never briefly paints the standard frame during setup.
     DisableNativeFrame(window);
-    const auto style = GetWindowLongPtr(window, GWL_STYLE);
-    SetWindowLongPtr(window, GWL_STYLE,
+    const auto style = GetWindowLongPtrW(window, GWL_STYLE);
+    SetWindowLongPtrW(window, GWL_STYLE,
                      style | WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX);
     SetWindowPos(window, nullptr, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
@@ -353,10 +355,17 @@ void RemoveWin32WindowFeatures(HWND window) {
         oleInitialized = false;
     }
     if (window && previousWindowProc) {
-        SetWindowLongPtr(window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(previousWindowProc));
+        SetWindowLongPtrW(window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(previousWindowProc));
         previousWindowProc = nullptr;
     }
     activeHge = nullptr;
+}
+
+void SetWin32CursorOwner(const bool imgui) {
+    if (imguiOwnsCursor && !imgui) {
+        SetCursor(LoadCursor(nullptr, IDC_ARROW));
+    }
+    imguiOwnsCursor = imgui;
 }
 
 void GetWin32DroppedFilesPosition(int* x, int* y) {

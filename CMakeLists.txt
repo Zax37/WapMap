@@ -30,42 +30,24 @@ else()
     set(WAPMAP_OUTPUT_DIR "${PROJECT_SOURCE_DIR}/bin")
 endif()
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${WAPMAP_OUTPUT_DIR}")
-set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${WAPMAP_OUTPUT_DIR}")
-set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${WAPMAP_OUTPUT_DIR}")
 
 SET(LUA_DIR "${PROJECT_SOURCE_DIR}/../lua" CACHE PATH "Lua source and build directory")
 SET(LUA_LIBRARY_DIR "${LUA_DIR}" CACHE PATH "Lua library build directory")
 SET(HGE_COMPAT_DIR "${PROJECT_SOURCE_DIR}/WapMap/hgecompat")
-SET(SFML_INSTALL_DIR "${PROJECT_SOURCE_DIR}/../SFML-3.0.2-install" CACHE PATH "SFML 3 install prefix")
-SET(SFML_DIR "${SFML_INSTALL_DIR}/lib/cmake/SFML")
 SET(CURL_DIR "${PROJECT_SOURCE_DIR}/../curl" CACHE PATH "curl source and build directory")
 SET(CURL_BUILD_DIR "${CURL_DIR}/build" CACHE PATH "curl build directory")
 option(WAPMAP_ENABLE_IMGUI "Enable migrated detachable ImGui panels" OFF)
 
-set(SFML_STATIC_LIBRARIES ON)
-list(PREPEND CMAKE_PREFIX_PATH "${SFML_INSTALL_DIR}")
-find_package(SFML 3 REQUIRED COMPONENTS Graphics Window System Audio)
-find_package(ZLIB REQUIRED)
-
-if(WAPMAP_ENABLE_IMGUI)
-    set(IMGUI_DIR "${PROJECT_SOURCE_DIR}/../imgui" CACHE PATH "Dear ImGui source directory")
-    set(IMGUI_SFML_DIR "${PROJECT_SOURCE_DIR}/../imgui-sfml" CACHE PATH "imgui-sfml source directory")
-    if(NOT EXISTS "${IMGUI_DIR}/imgui.h" OR NOT EXISTS "${IMGUI_SFML_DIR}/imgui-SFML.cpp")
-        message(FATAL_ERROR "WAPMAP_ENABLE_IMGUI requires imgui and imgui-sfml checkouts at IMGUI_DIR and IMGUI_SFML_DIR.")
-    endif()
-    set(IMGUI_SFML_ENABLE_VIEWPORTS ON)
-    add_subdirectory("${IMGUI_SFML_DIR}" "${CMAKE_BINARY_DIR}/imgui-sfml")
-endif()
+include("${PROJECT_SOURCE_DIR}/cmake/Dependencies.cmake")
 
 SET(LUA_LIB lua.lib)
-SET(SFML_LIBS SFML::Graphics SFML::Window SFML::System SFML::Audio)
 SET(CURL_LIB optimized libcurl.lib debug libcurl-d.lib)
 SET(OTHER_LIBS
 	Version.lib Winmm.lib Ws2_32.lib Dwmapi.lib Crypt32.lib Secur32.lib
 	Wldap32.lib Iphlpapi.lib Bcrypt.lib Ole32.lib Shell32.lib opengl32.lib
 )
 
-add_compile_definitions(NOMINMAX CURL_STATICLIB WAP_MAP WAP_TOOLS SFML_STATIC)
+add_compile_definitions(NOMINMAX CURL_STATICLIB WAP_MAP WAP_TOOLS)
 add_compile_definitions($<$<CONFIG:Debug>:BUILD_DEBUG> $<$<CONFIG:Debug>:SHOWMEMUSAGE>)
 
 include_directories(
@@ -78,7 +60,7 @@ include_directories(
 )
 
 add_executable(WapMap
-	${HGE_COMPAT_DIR}/src/hge_sfml.cpp
+	${HGE_COMPAT_DIR}/src/resources.cpp
 	${HGE_COMPAT_DIR}/src/audio.cpp
 	${HGE_COMPAT_DIR}/src/graphics.cpp
 	${HGE_COMPAT_DIR}/src/system.cpp
@@ -314,13 +296,13 @@ endif()
 
 target_link_libraries(WapMap
     ${LUA_LIB}
-    ${SFML_LIBS}
+    SDL3::SDL3-static
     ${CURL_LIB}
-    ZLIB::ZLIB
+    wapmap_zlib
     ${OTHER_LIBS}
 )
 if(WAPMAP_ENABLE_IMGUI)
-    target_link_libraries(WapMap ImGui-SFML::ImGui-SFML)
+    target_link_libraries(WapMap wapmap_imgui)
 endif()
 
 target_link_directories(WapMap PRIVATE

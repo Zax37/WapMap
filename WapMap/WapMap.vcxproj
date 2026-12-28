@@ -90,10 +90,7 @@
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup>
-    <ZlibRoot Condition="'$(ZlibRoot)' == '' and '$(Platform)' == 'x64'">$(ProjectDir)..\..\zlib-x64\install</ZlibRoot>
-    <ZlibRoot Condition="'$(ZlibRoot)' == ''">$(ProjectDir)..\..\zlib</ZlibRoot>
-    <SFMLRoot Condition="'$(SFMLRoot)' == '' and '$(Platform)' == 'x64'">$(ProjectDir)..\..\SFML-3.0.2-x64-install</SFMLRoot>
-    <SFMLRoot Condition="'$(SFMLRoot)' == ''">$(ProjectDir)..\..\SFML-3.0.2-install</SFMLRoot>
+    <DepsRoot Condition="'$(DepsRoot)' == ''">$(ProjectDir)..\build\deps\$(Platform)\</DepsRoot>
     <CurlRoot Condition="'$(CurlRoot)' == '' and '$(Platform)' == 'x64'">$(ProjectDir)..\..\curl-x64-install</CurlRoot>
     <CurlRoot Condition="'$(CurlRoot)' == ''">$(ProjectDir)..\..\curl</CurlRoot>
     <LuaIncludeRoot Condition="'$(LuaIncludeRoot)' == ''">$(ProjectDir)..\..\lua</LuaIncludeRoot>
@@ -137,9 +134,9 @@
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
-      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;IMGUI_USER_CONFIG="imconfig-SFML.h";SFML_STATIC;CURL_STATICLIB;NOMINMAX
+      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;CURL_STATICLIB;NOMINMAX
 ;WIN32;BUILD_DEBUG;SFS_COMPILER;SHOWMEMUSAGE;WAP_MAP;WAP_TOOLS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\incl;hgecompat\include;..\..\imgui;..\..\imgui-sfml;$(ZlibRoot)\include;$(ZlibRoot);..\..\SFML-3.0.2-install\include;..\..\curl\include;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\incl;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;..\..\curl\include;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
       <WarningLevel>Level3</WarningLevel>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
@@ -153,8 +150,8 @@
       <TargetMachine>MachineX86</TargetMachine>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <SubSystem>Console</SubSystem>
-      <AdditionalLibraryDirectories>$(ZlibRoot)\debug\lib;$(ZlibRoot)\lib;$(ZlibRoot)\build\$(Configuration);..\..\SFML-3.0.2-install\lib;..\..\curl\build\lib\$(Configuration);..\..\lua\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;Secur32.lib;Wldap32.lib;Ole32.lib;Shell32.lib;Bcrypt.lib;Iphlpapi.lib;sfml-graphics-s-d.lib;sfml-window-s-d.lib;sfml-system-s-d.lib;sfml-audio-s-d.lib;FLACd.lib;vorbisfiled.lib;vorbisencd.lib;vorbisd.lib;oggd.lib;opengl32.lib;freetyped.lib;lua.lib;zlibd.lib;libcurl-d.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(DepsRoot)lib\$(Configuration);..\..\curl\build\lib\$(Configuration);..\..\lua\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;Secur32.lib;Wldap32.lib;Ole32.lib;Shell32.lib;Bcrypt.lib;Iphlpapi.lib;SDL3-static.lib;imgui.lib;zlib.lib;Setupapi.lib;Imm32.lib;Oleaut32.lib;opengl32.lib;lua.lib;libcurl-d.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <Profile>true</Profile>
       <IgnoreSpecificDefaultLibraries>
       </IgnoreSpecificDefaultLibraries>
@@ -176,9 +173,9 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <ClCompile>
-      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;IMGUI_USER_CONFIG="imconfig-SFML.h";SFML_STATIC;CURL_STATICLIB;NOMINMAX
+      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;CURL_STATICLIB;NOMINMAX
 ;WIN32;BUILD_RELEASE;WAP_MAP;WAP_TOOLS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\incl;hgecompat\include;..\..\imgui;..\..\imgui-sfml;$(ZlibRoot)\include;$(ZlibRoot);..\..\SFML-3.0.2-install\include;..\..\curl\include;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\incl;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;..\..\curl\include;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <WarningLevel>Level3</WarningLevel>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
@@ -193,8 +190,8 @@
       <SubSystem>Windows</SubSystem>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
-      <AdditionalLibraryDirectories>$(ZlibRoot)\debug\lib;$(ZlibRoot)\lib;$(ZlibRoot)\build\$(Configuration);..\..\SFML-3.0.2-install\lib;..\..\curl\build\lib\$(Configuration);..\..\lua\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;Secur32.lib;Wldap32.lib;Ole32.lib;Shell32.lib;Bcrypt.lib;Iphlpapi.lib;sfml-graphics-s.lib;sfml-window-s.lib;sfml-system-s.lib;sfml-audio-s.lib;FLAC.lib;vorbisfile.lib;vorbisenc.lib;vorbis.lib;ogg.lib;opengl32.lib;freetype.lib;lua.lib;zlib.lib;libcurl.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(DepsRoot)lib\$(Configuration);..\..\curl\build\lib\$(Configuration);..\..\lua\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;Secur32.lib;Wldap32.lib;Ole32.lib;Shell32.lib;Bcrypt.lib;Iphlpapi.lib;SDL3-static.lib;imgui.lib;zlib.lib;Setupapi.lib;Imm32.lib;Oleaut32.lib;opengl32.lib;lua.lib;libcurl.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <IgnoreSpecificDefaultLibraries>
       </IgnoreSpecificDefaultLibraries>
     </Link>
@@ -215,9 +212,9 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|Win32'">
     <ClCompile>
-      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;IMGUI_USER_CONFIG="imconfig-SFML.h";SFML_STATIC;CURL_STATICLIB;NOMINMAX
+      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;CURL_STATICLIB;NOMINMAX
 ;WIN32;BUILD_RELEASE;WAP_MAP;WAP_TOOLS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\incl;hgecompat\include;..\..\imgui;..\..\imgui-sfml;$(ZlibRoot)\include;$(ZlibRoot);..\..\SFML-3.0.2-install\include;..\..\curl\include;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\incl;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;..\..\curl\include;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <WarningLevel>Level3</WarningLevel>
       <DebugInformationFormat>None</DebugInformationFormat>
@@ -231,8 +228,8 @@
       <SubSystem>Windows</SubSystem>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
-      <AdditionalLibraryDirectories>$(ZlibRoot)\debug\lib;$(ZlibRoot)\lib;$(ZlibRoot)\build\$(Configuration);..\..\SFML-3.0.2-install\lib;..\..\curl\build\lib\$(Configuration);..\..\lua\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;Secur32.lib;Wldap32.lib;Ole32.lib;Shell32.lib;Bcrypt.lib;Iphlpapi.lib;sfml-graphics-s.lib;sfml-window-s.lib;sfml-system-s.lib;sfml-audio-s.lib;FLAC.lib;vorbisfile.lib;vorbisenc.lib;vorbis.lib;ogg.lib;opengl32.lib;freetype.lib;lua.lib;zlib.lib;libcurl.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(DepsRoot)lib\$(Configuration);..\..\curl\build\lib\$(Configuration);..\..\lua\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;Secur32.lib;Wldap32.lib;Ole32.lib;Shell32.lib;Bcrypt.lib;Iphlpapi.lib;SDL3-static.lib;imgui.lib;zlib.lib;Setupapi.lib;Imm32.lib;Oleaut32.lib;opengl32.lib;lua.lib;libcurl.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <IgnoreSpecificDefaultLibraries>
       </IgnoreSpecificDefaultLibraries>
     </Link>
@@ -253,9 +250,9 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
-      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;IMGUI_USER_CONFIG="imconfig-SFML.h";SFML_STATIC;CURL_STATICLIB;NOMINMAX
+      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;CURL_STATICLIB;NOMINMAX
 ;WIN32;BUILD_DEBUG;SFS_COMPILER;SHOWMEMUSAGE;WAP_MAP;WAP_TOOLS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\incl;hgecompat\include;..\..\imgui;..\..\imgui-sfml;$(ZlibRoot)\include;$(SFMLRoot)\include;$(CurlRoot)\include;$(LuaIncludeRoot);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\incl;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;$(CurlRoot)\include;$(LuaIncludeRoot);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
       <WarningLevel>Level3</WarningLevel>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
@@ -268,8 +265,8 @@
       <TargetMachine>MachineX64</TargetMachine>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <SubSystem>Console</SubSystem>
-      <AdditionalLibraryDirectories>$(ZlibRoot)\lib;$(SFMLRoot)\lib;$(CurlRoot)\lib;$(LuaRoot)\Debug;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;Secur32.lib;Wldap32.lib;Ole32.lib;Shell32.lib;Bcrypt.lib;Iphlpapi.lib;sfml-graphics-s-d.lib;sfml-window-s-d.lib;sfml-system-s-d.lib;sfml-audio-s-d.lib;FLACd.lib;vorbisfiled.lib;vorbisencd.lib;vorbisd.lib;oggd.lib;opengl32.lib;freetyped.lib;lua.lib;zlibd.lib;libcurl-d.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(DepsRoot)lib\$(Configuration);$(CurlRoot)\lib;$(LuaRoot)\Debug;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;Secur32.lib;Wldap32.lib;Ole32.lib;Shell32.lib;Bcrypt.lib;Iphlpapi.lib;SDL3-static.lib;imgui.lib;zlib.lib;Setupapi.lib;Imm32.lib;Oleaut32.lib;opengl32.lib;lua.lib;libcurl-d.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <Profile>true</Profile>
     </Link>
     <PostBuildEvent>
@@ -281,9 +278,9 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile>
-      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;IMGUI_USER_CONFIG="imconfig-SFML.h";SFML_STATIC;CURL_STATICLIB;NOMINMAX
+      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;CURL_STATICLIB;NOMINMAX
 ;WIN32;BUILD_RELEASE;WAP_MAP;WAP_TOOLS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\incl;hgecompat\include;..\..\imgui;..\..\imgui-sfml;$(ZlibRoot)\include;$(SFMLRoot)\include;$(CurlRoot)\include;$(LuaIncludeRoot);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\incl;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;$(CurlRoot)\include;$(LuaIncludeRoot);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <WarningLevel>Level3</WarningLevel>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
@@ -298,8 +295,8 @@
       <SubSystem>Windows</SubSystem>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
-      <AdditionalLibraryDirectories>$(ZlibRoot)\lib;$(SFMLRoot)\lib;$(CurlRoot)\lib;$(LuaRoot)\Release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;Secur32.lib;Wldap32.lib;Ole32.lib;Shell32.lib;Bcrypt.lib;Iphlpapi.lib;sfml-graphics-s.lib;sfml-window-s.lib;sfml-system-s.lib;sfml-audio-s.lib;FLAC.lib;vorbisfile.lib;vorbisenc.lib;vorbis.lib;ogg.lib;opengl32.lib;freetype.lib;lua.lib;zlib.lib;libcurl.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(DepsRoot)lib\$(Configuration);$(CurlRoot)\lib;$(LuaRoot)\Release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;Secur32.lib;Wldap32.lib;Ole32.lib;Shell32.lib;Bcrypt.lib;Iphlpapi.lib;SDL3-static.lib;imgui.lib;zlib.lib;Setupapi.lib;Imm32.lib;Oleaut32.lib;opengl32.lib;lua.lib;libcurl.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
       <Command>xcopy ..\res\copy\* $(TargetDir) /e /y /i /r</Command>
@@ -310,9 +307,9 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">
     <ClCompile>
-      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;IMGUI_USER_CONFIG="imconfig-SFML.h";SFML_STATIC;CURL_STATICLIB;NOMINMAX
+      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;CURL_STATICLIB;NOMINMAX
 ;WIN32;BUILD_RELEASE;WAP_MAP;WAP_TOOLS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\incl;hgecompat\include;..\..\imgui;..\..\imgui-sfml;$(ZlibRoot)\include;$(SFMLRoot)\include;$(CurlRoot)\include;$(LuaIncludeRoot);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\incl;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;$(CurlRoot)\include;$(LuaIncludeRoot);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <WarningLevel>Level3</WarningLevel>
       <DebugInformationFormat>None</DebugInformationFormat>
@@ -326,8 +323,8 @@
       <SubSystem>Windows</SubSystem>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
-      <AdditionalLibraryDirectories>$(ZlibRoot)\lib;$(SFMLRoot)\lib;$(CurlRoot)\lib;$(LuaRoot)\Release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;Secur32.lib;Wldap32.lib;Ole32.lib;Shell32.lib;Bcrypt.lib;Iphlpapi.lib;sfml-graphics-s.lib;sfml-window-s.lib;sfml-system-s.lib;sfml-audio-s.lib;FLAC.lib;vorbisfile.lib;vorbisenc.lib;vorbis.lib;ogg.lib;opengl32.lib;freetype.lib;lua.lib;zlib.lib;libcurl.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(DepsRoot)lib\$(Configuration);$(CurlRoot)\lib;$(LuaRoot)\Release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;Secur32.lib;Wldap32.lib;Ole32.lib;Shell32.lib;Bcrypt.lib;Iphlpapi.lib;SDL3-static.lib;imgui.lib;zlib.lib;Setupapi.lib;Imm32.lib;Oleaut32.lib;opengl32.lib;lua.lib;libcurl.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
       <Command>xcopy ..\res\copy\* $(TargetDir) /e /y /i /r</Command>
@@ -337,16 +334,7 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="..\..\imgui\imgui.cpp" />
-    <ClCompile Include="..\..\imgui\imgui_demo.cpp" />
-    <ClCompile Include="..\..\imgui\imgui_draw.cpp" />
-    <ClCompile Include="..\..\imgui\imgui_tables.cpp" />
-    <ClCompile Include="..\..\imgui\imgui_widgets.cpp" />
-    <ClCompile Include="..\..\imgui\misc\cpp\imgui_stdlib.cpp" />
-    <ClCompile Include="..\..\imgui-sfml\imgui-SFML.cpp">
-      <PreprocessorDefinitions>IMGUI_SFML_VIEWPORTS_ENABLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-    </ClCompile>
-    <ClCompile Include="hgecompat\src\hge_sfml.cpp" />
+    <ClCompile Include="hgecompat\src\resources.cpp" />
     <ClCompile Include="hgecompat\src\audio.cpp" />
     <ClCompile Include="hgecompat\src\graphics.cpp">
       <ObjectFileName>$(IntDir)hgecompat_graphics.obj</ObjectFileName>
@@ -743,7 +731,11 @@
     <ClInclude Include="windows\logicBrowser.h" />
     <ClInclude Include="windows\mapShotOptions.h" />
     <ClInclude Include="windows\tilePicker.h" />
+    <ClInclude Include="hgecompat\include\rgbaImage.h" />
+    <ClInclude Include="hgecompat\src\hge_internal.h" />
+    <ClInclude Include="hgecompat\src\win32.h" />
     <ClInclude Include="hgecompat\src\imguiPointerCapture.h" />
+    <ClInclude Include="third_party\stb_image.h" />
     <ClInclude Include="windows\mapShotImageWriter.h" />
     <ClInclude Include="third_party\stb_image_write.h" />
     <ClInclude Include="windows\mapShotValidation.h" />
@@ -776,6 +768,13 @@
     </Manifest>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <!-- Downloads and builds SDL3, Dear ImGui and zlib before the first build and after a version change. -->
+  <Target Name="BuildWapMapDependencies" BeforeTargets="PrepareForBuild" Inputs="..\cmake\Dependencies.cmake;..\cmake\dependencies\CMakeLists.txt" Outputs="$(DepsRoot)$(Configuration).stamp">
+    <Message Importance="high" Text="Building SDL3, Dear ImGui and zlib for $(Platform) $(Configuration)..." />
+    <Exec Command="cmake -S &quot;$(ProjectDir)..\cmake\dependencies&quot; -B &quot;$(DepsRoot).&quot; -A $(Platform)" />
+    <Exec Command="cmake --build &quot;$(DepsRoot).&quot; --config $(Configuration) --parallel" />
+    <Touch Files="$(DepsRoot)$(Configuration).stamp" AlwaysCreate="true" />
+  </Target>
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
 </Project>

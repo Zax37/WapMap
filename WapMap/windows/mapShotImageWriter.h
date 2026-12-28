@@ -1,7 +1,7 @@
 #pragma once
-#include <SFML/Graphics/Image.hpp>
+#include <rgbaImage.h>
 #include <filesystem>
 namespace MapShotImageWriter {
 int JpegQuality(int compression);
-bool Save(const sf::Image& image, const std::filesystem::path& path, int option);
+bool Save(const RgbaImage& image, const std::filesystem::path& path, int option);
 }

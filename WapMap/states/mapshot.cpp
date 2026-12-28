@@ -115,7 +115,7 @@ bool State::MapShot::Think() {
             if (!plan) throw std::runtime_error("Invalid mapshot chunk layout");
             chunkWidth = plan->chunkWidth; chunkHeight = plan->chunkHeight;
             columns = plan->columns; rows = plan->rows;
-            gdDest = sf::Image({static_cast<unsigned>(totalWidth), static_cast<unsigned>(totalHeight)}, sf::Color::Transparent);
+            gdDest = RgbaImage(totalWidth, totalHeight);
             targTemp = hge->Target_Create(chunkWidth, chunkHeight, false);
             if (!targTemp) throw std::runtime_error("Cannot allocate mapshot target");
             fPreviewScale = std::min({1.f, 380.f / totalWidth, 220.f / totalHeight});
@@ -226,7 +226,7 @@ void State::MapShot::RenderChunk() {
     const int copyWidth = bounds[2], copyHeight = bounds[3];
     for (int y = 0; y < copyHeight; ++y) for (int x = 0; x < copyWidth; ++x) {
         const DWORD color = pixels[y * chunkWidth + x];
-        gdDest.setPixel({static_cast<unsigned>(column * chunkWidth + x), static_cast<unsigned>(row * chunkHeight + y)}, sf::Color(GETR(color), GETG(color), GETB(color)));
+        gdDest.set(column * chunkWidth + x, row * chunkHeight + y, GETR(color), GETG(color), GETB(color));
     }
     if (targPreview && hge->Gfx_BeginScene(targPreview)) {
         hgeSprite chunk(hge->Target_GetTexture(targTemp), 0, 0, copyWidth, copyHeight);

@@ -3,15 +3,10 @@
 
 #include "hge.h"
 
-#include <SFML/Audio/Sound.hpp>
-#include <SFML/Audio/SoundBuffer.hpp>
-#include <SFML/Graphics/RenderTexture.hpp>
-#include <SFML/Graphics/RenderWindow.hpp>
-#include <SFML/Graphics/Texture.hpp>
-#include <SFML/Graphics/Transform.hpp>
-#include <SFML/Graphics/Vertex.hpp>
+#include <SDL3/SDL.h>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <map>
@@ -21,42 +16,99 @@
 #include <unordered_set>
 #include <vector>
 
+// ---- graphics.cpp ---------------------------------------------------------
+
 struct TextureEntry {
-    std::unique_ptr<sf::Texture> ownedTexture;
-    const sf::Texture* texture{};
-    std::vector<DWORD> lockedPixels;
+    unsigned int handle{};          // OpenGL texture name
+    int width{};
+    int height{};
+    bool renderTarget{};            // owned by a TargetEntry, read-only for callers
+    bool blank{};                   // created without contents, nothing uploaded yet
+    std::vector<DWORD> pixels;      // CPU copy in HGE's ARGB layout, filled on first lock
+    bool pixelsCached{};
+    bool locked{};
+    bool lockReadOnly{};
     int lockLeft{};
     int lockTop{};
     int lockWidth{};
     int lockHeight{};
-    bool locked{};
-    bool lockReadOnly{};
-    bool pixelsCached{};
 };
-
-struct TargetEntry;
 
 struct SurfaceEntry {
     TargetEntry* target{};
-    std::vector<DWORD> lockedPixels;
+    std::vector<DWORD> pixels;
 };
 
 struct TargetEntry {
-    sf::RenderTexture renderTexture;
+    unsigned int framebuffer{};
     TextureEntry texture;
     SurfaceEntry surface;
 };
 
+struct GraphicsVertex {
+    float x, y, u, v;
+    DWORD color;
+};
+
+struct ClipRect {
+    int left{}, top{}, right{}, bottom{};
+    bool operator==(const ClipRect&) const = default;
+};
+
+struct DrawCommand {
+    HTEXTURE texture{};
+    int blend{};
+    bool lines{};
+    ClipRect clip;
+    std::size_t first{};
+    std::size_t count{};
+};
+
+struct GraphicsState {
+    SDL_Window* window{};
+    bool sceneOpen{};
+    HTARGET target{};
+    ClipRect clip;
+    // Column-major 2x3 matrix; HGE transforms are applied while batching.
+    std::array<float, 6> transform{1.f, 0.f, 0.f, 1.f, 0.f, 0.f};
+    bool transformed{};
+    std::vector<GraphicsVertex> vertices;
+    std::vector<DrawCommand> commands;
+};
+
+// The OpenGL objects live beside the current context, so they are shared by the
+// application window and by tests that render to off-screen targets only.
+bool CreateGraphicsDevice(std::string& error);
+void DestroyGraphicsDevice();
+void ClearBackbuffer(const GraphicsState& graphics);
+// ImGui forces linear sampling by default. Sprites and maps need the filter
+// chosen by their own texture.
+struct ImDrawData;
+void UseTextureFilters(ImDrawData* drawData);
+
+// ---- audio.cpp ------------------------------------------------------------
+
+struct SampleBuffer {
+    std::vector<std::int16_t> samples;  // interleaved
+    int channels{};
+    int frequency{};
+    std::size_t frames() const { return channels ? samples.size() / channels : 0; }
+};
+
 struct EffectEntry {
-    std::shared_ptr<sf::SoundBuffer> buffer;
-    bool valid{true};
+    std::shared_ptr<const SampleBuffer> buffer;
 };
 
 struct AudioVoice {
-    std::shared_ptr<sf::SoundBuffer> buffer;
-    std::unique_ptr<sf::Sound> sound;
+    std::shared_ptr<const SampleBuffer> buffer;
     std::uint64_t generation{};
+    double position{};              // in source frames
+    float pitch{1.f};
     int volume{100};
+    int pan{};
+    bool loop{};
+    bool playing{};                 // false once finished or stopped
+    bool paused{};
 };
 
 struct ChannelEntry {
@@ -64,11 +116,32 @@ struct ChannelEntry {
     std::uint64_t generation{};
 };
 
+struct AudioMixer {
+    SDL_AudioStream* stream{};
+    int frequency{};
+    float masterVolume{1.f};
+    std::vector<AudioVoice> voices;
+    std::vector<std::unique_ptr<EffectEntry>> effects;
+    std::unordered_set<HEFFECT> knownEffects;
+    std::vector<std::unique_ptr<ChannelEntry>> channels;
+    std::unordered_set<HCHANNEL> knownChannels;
+};
+
+void SetMasterVolume(AudioMixer& mixer, int volume);
+void CloseAudio(AudioMixer& mixer);
+// Adds the active voices to an interleaved stereo buffer.
+void MixVoices(AudioMixer& mixer, float* output, std::size_t frames);
+
+// ---- shared state ---------------------------------------------------------
+
 struct HGE::Impl {
-    sf::RenderWindow window;
-    sf::Clock applicationClock;
-    sf::Clock frameClock;
-    sf::Clock fpsClock;
+    SDL_Window* window{};
+    SDL_GLContext glContext{};
+    bool videoInitialized{};
+    bool closed{};                  // the main loop ended; the window outlives it
+    std::uint64_t applicationStart{};
+    std::uint64_t frameStart{};
+    std::uint64_t fpsStart{};
     std::map<hgeBoolState, bool> boolStates;
     std::map<hgeFuncState, hgeCallback> callbacks;
     std::map<hgeIntState, int> intStates{
@@ -116,22 +189,8 @@ struct HGE::Impl {
     int fps{};
     unsigned framesSinceFpsUpdate{};
     bool initialized{};
-    std::vector<std::unique_ptr<EffectEntry>> effects;
-    std::unordered_set<HEFFECT> knownEffects;
-    std::vector<AudioVoice> audioVoices;
-    std::vector<std::unique_ptr<ChannelEntry>> channelHandles;
-    std::unordered_set<HCHANNEL> knownChannels;
-    bool sceneOpen{};
-    HTARGET currentTarget{};
-    HTEXTURE batchTexture{};
-    int batchBlend{BLEND_DEFAULT};
-    sf::PrimitiveType batchPrimitive{sf::PrimitiveType::Triangles};
-    std::vector<sf::Vertex> batchVertices;
-    sf::Transform transform;
-    int clipX{};
-    int clipY{};
-    int clipWidth{};
-    int clipHeight{};
+    AudioMixer audio;
+    GraphicsState graphics;
 };
 
 #endif

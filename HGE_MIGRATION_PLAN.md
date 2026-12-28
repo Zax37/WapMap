@@ -1,5 +1,20 @@
 # WapMap: HGE → SFML 3 Migration Plan
 
+> **Update (2026-12-28): the backend now uses SDL3 instead of SFML 3.** The
+> facade, the ImGui interface and the rest of this plan stay valid; the steps
+> below that mention SFML describe how the previous backend was made.
+>
+> - SDL 3.4.18 provides the window, input and audio devices. `graphics.cpp`
+>   draws with a small OpenGL 3 renderer, not `SDL_Renderer`, because ImGui's
+>   `imgui_impl_sdlrenderer3` cannot draw detached windows and because
+>   `BLEND_COLORADD` needs its own shader.
+> - ImGui uses its official `imgui_impl_sdl3` and `imgui_impl_opengl3`
+>   backends, so the `imgui-sfml` fork is not needed.
+> - Dependencies are downloaded by `cmake/Dependencies.cmake`; see the README.
+> - Lines again cover exactly the pixels they covered in Direct3D 9, so the
+>   coordinates of the original code apply without the +0.5 px shift from
+>   Step 6. `tests/migration` checks this against recorded D3D9 results.
+
 ## 1. What WapMap actually uses from HGE
 
 Measured across `WapMap/` and `shared/` (~92k LOC, 140 files touch HGE).

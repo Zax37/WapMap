@@ -10,7 +10,7 @@
 #include "../windows/imageImportFiles.h"
 #include "../databanks/tiles.h"
 #include "../databanks/imageSets.h"
-#include <SFML/Graphics/Image.hpp>
+#include <rgbaImage.h>
 #include <fstream>
 #include <memory>
 #include <unordered_map>
@@ -164,13 +164,13 @@ bool ImageImport::ThinkNative() {
             if(extension==".PID") image=ImageImportData::PID(bytes);
             else if(extension==".PCX") image=ImageImportData::PCX(bytes);
             else {
-                sf::Image decoded;
-                if(!decoded.loadFromMemory(bytes.data(),bytes.size())) throw std::runtime_error(GETL2S("ImageImportNative","ReadError"));
-                const auto size=decoded.getSize();
-                if(size.x>16384 || size.y>16384 || !ImageImportData::Dimensions(size.x,size.y)) throw std::runtime_error(GETL2S("ImageImportNative","ReadError"));
-                image.emplace(); image->width=size.x; image->height=size.y;
-                image->pixels.resize(size_t(size.x)*size.y);
-                const auto* rgba=decoded.getPixelsPtr();
+                const auto decoded=DecodeImage(bytes.data(),bytes.size());
+                if(!decoded) throw std::runtime_error(GETL2S("ImageImportNative","ReadError"));
+                const int width=decoded->width, height=decoded->height;
+                if(width>16384 || height>16384 || !ImageImportData::Dimensions(width,height)) throw std::runtime_error(GETL2S("ImageImportNative","ReadError"));
+                image.emplace(); image->width=width; image->height=height;
+                image->pixels.resize(size_t(width)*height);
+                const auto* rgba=decoded->bytes.data();
                 std::unordered_map<std::uint32_t,unsigned char> cache;
                 for(size_t i=0;i<image->pixels.size();++i) {
                     const auto color=(std::uint32_t(rgba[4*i+3])<<24)|(rgba[4*i]<<16)|(rgba[4*i+1]<<8)|rgba[4*i+2];
@@ -196,7 +196,7 @@ bool ImageImport::ThinkNative() {
             // Preview has its own texture: deleting/repacking another row cannot invalidate it.
             row->texture=hge->Texture_Create(row->data.width,row->data.height);
             if(!row->texture) throw std::runtime_error(GETL2S("ImageImportNative","ReadError"));
-            auto* pixels=hge->Texture_Lock(row->texture);
+            auto* pixels=hge->Texture_Lock(row->texture,false);
             if(!pixels) throw std::runtime_error(GETL2S("ImageImportNative","ReadError"));
             const int stride=hge->Texture_GetWidth(row->texture);
             for(int y=0;y<row->data.height;++y) for(int x=0;x<row->data.width;++x) {
