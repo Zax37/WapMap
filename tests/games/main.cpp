@@ -1040,14 +1040,14 @@ namespace {
         Check(info.describesAssets && info.startLogic == "Start" && info.properties.size() == 3, "lomax: manifest");
         Equal(info.properties[1].fields.size(), size_t(8), "lomax: parameters");
         const std::vector<std::tuple<int, int, int>> grounds = {
-            {0, 0, 0}, {128, 100, 100}, {184, 100, 100}, {192, 20, 20}, {201, 20, 20}, {208, 50, 0}, {218, 0, 50},
+            {0, 0, 0}, {128, 100, 100}, {184, 100, 100}, {161, 100, 100}, {192, 20, 20}, {201, 20, 20}, {208, 50, 0}, {218, 0, 50},
             {224, 100, 50}, {232, 50, 100}, {240, 100, 0}, {248, 0, 100}
         };
         for (const auto &[value, left, right] : grounds) {
             const auto *ground = info.GetCollision(value);
             Check(ground && ground->left == left && ground->right == right, "lomax: ground " + std::to_string(value));
         }
-        Check(!info.GetCollision(1) && !info.GetCollision(191), "lomax: numbers that aren't ground");
+        Check(!info.GetCollision(1) && !info.GetCollision(127), "lomax: numbers that aren't ground");
 
         MapInfo map;
         map.name = "TEST";
