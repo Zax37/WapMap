@@ -361,7 +361,7 @@ namespace ObjEdit {
             "###ObjectEditor" + std::to_string(reinterpret_cast<std::uintptr_t>(this));
         if (nativePosition) {
             const auto origin = nativeOnScreen ? ImGui::GetMainViewport()->Pos : NativeInventoryUi::MapOrigin();
-            ImGui::SetNextWindowPos({origin.x + win->getX(), origin.y + win->getY()}, ImGuiCond_FirstUseEver);
+            ImGui::SetNextWindowPos({origin.x + win->getX(), origin.y + win->getY()}, ImGuiCond_Always);
             nativePosition = false;
         }
         const bool bounded = nativeHeightLimit > 0 && nativeHeightLimit < win->getHeight();

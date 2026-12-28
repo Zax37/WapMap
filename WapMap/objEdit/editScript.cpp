@@ -409,7 +409,12 @@ namespace ObjEdit {
         y += 4;
         _butAddNext->setPosition(end - 205, y);
         _butSave->setPosition(end - 100, y);
-        const int height = win->getChildrenArea().y + y + _butSave->getHeight() + MARGIN;
+#ifdef WAPMAP_ENABLE_IMGUI
+        const int titleHeight = static_cast<int>(ImGui::GetFrameHeight());
+#else
+        const int titleHeight = win->getChildrenArea().y;
+#endif
+        const int height = titleHeight + y + _butSave->getHeight() + MARGIN;
         const int bottom = win->getY() + win->getHeight();
         const bool resized = win->getHeight() && (win->getHeight() != height || win->getWidth() != width);
         win->setDimension(gcn::Rectangle(win->getX(), resized ? std::max(0, bottom - height) : win->getY(), width, height));

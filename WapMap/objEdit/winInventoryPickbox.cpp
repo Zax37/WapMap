@@ -198,7 +198,7 @@ namespace ObjEdit {
             "###InventoryPicker" + std::to_string(reinterpret_cast<std::uintptr_t>(this));
         if (nativePosition) {
             const auto origin = NativeInventoryUi::MapOrigin();
-            ImGui::SetNextWindowPos({origin.x + win->getX(), origin.y + win->getY()}, ImGuiCond_FirstUseEver);
+            ImGui::SetNextWindowPos({origin.x + win->getX(), origin.y + win->getY()}, ImGuiCond_Always);
             nativePosition = false;
         }
         ImGui::SetNextWindowSize({254, 376}, ImGuiCond_Always);
