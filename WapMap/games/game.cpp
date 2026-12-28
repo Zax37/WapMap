@@ -634,8 +634,8 @@ namespace Games {
         info.brushConstant = GetString(L, -1, "brushConstant");
         info.defaultDirection = GetString(L, -1, "defaultDirection");
         if (GetRaw(L, -1, "newMap") == LUA_TTABLE) {
-            h.CheckKeys("newMap", {"file", "extraPlanes"});
-            info.newMap = {GetString(L, -1, "file"), GetBool(L, -1, "extraPlanes", false)};
+            h.CheckKeys("newMap", {"file", "tilesPath", "extraPlanes"});
+            info.newMap = {GetString(L, -1, "file"), GetString(L, -1, "tilesPath"), GetBool(L, -1, "extraPlanes", false)};
         }
         lua_pop(L, 1);
         if (GetRaw(L, -1, "folders") == LUA_TTABLE) {
@@ -1240,6 +1240,11 @@ namespace Games {
 
     std::string Info::GetLevelName(int level) const {
         return levelName.empty() ? std::to_string(level) : InsertNumber(levelName, level);
+    }
+
+    std::string Info::GetTilesPath(int level) const {
+        return newMap.tilesPath.empty() ? levelPrefix + std::to_string(level) + '\\' + folders.tiles
+                                        : InsertNumber(newMap.tilesPath, level);
     }
 
     Game *Registry::DetectByExtension(std::string_view extension) const {

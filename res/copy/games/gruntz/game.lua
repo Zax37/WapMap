@@ -1,4 +1,4 @@
--- Gruntz. Only what's needed to open maps; types, toolbar and editors can be added like in claw/.
+-- Gruntz. The windows and buttons only cover a few kinds of objects so far; more can be added like in claw/.
 return {
     api = 1,
     name = "Gruntz",
@@ -7,6 +7,7 @@ return {
     levelPrefix = "AREA",
     levels = 8,
     levelName = "NewMap.Gruntz_%d",
+    newMap = { tilesPath = "\\AREA%d\\TILEZ" },
 
     brushPrefix = "g",
     brushConstant = "wmGRUNTZ",
@@ -22,4 +23,10 @@ return {
     defaultDirection = "SOUTH", -- animations are shared by all directions of an object
     transparent = { color = 0xFF0084 },
     startMarker = { imageSet = "GAME_GRUNTSELECTEDSPRITE" },
+
+    logics = { "CoveredPowerup", "ExitTrigger", "GiantRock", "GruntCreationPoint", "GruntStartingPoint", "InGameIcon" },
+    types = include("types"),
+    toolbar = { { "grunt", "pickup", "covered", "giantRock" } },
+    toolbarItems = include("toolbarItems"),
+    editors = include("editors"),
 }

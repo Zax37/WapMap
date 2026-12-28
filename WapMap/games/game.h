@@ -80,6 +80,7 @@ namespace Games {
 
     struct NewMap {
         std::string file; // a map to start from, "%d" stands for the level number; an empty one is made without it
+        std::string tilesPath; // in its header; made of the level prefix and the folder with tiles when not set
         bool extraPlanes = false; // whether planes other than the main one can be left out
     };
 
@@ -118,6 +119,7 @@ namespace Games {
         std::vector<InstallKey> installKeys;
 
         std::string GetLevelName(int level) const;
+        std::string GetTilesPath(int level) const;
     };
 
     struct ObjectType {

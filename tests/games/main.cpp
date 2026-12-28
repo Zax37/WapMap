@@ -101,6 +101,7 @@ namespace {
                         if (i > 4 && expected.size()) expected += "| ";
                     } else expected += Id(p[i]) + ' ';
                 }
+                if (games.FindByWwdGame(std::stoi(p[1])) == games.Find("gruntz")) continue; // has its own buttons now
                 for (const auto &item : games.FindByWwdGame(std::stoi(p[1]))->GetToolbar(std::stoi(p[2])))
                     actual += (item.startsGroup && !actual.empty() ? "| " : "") + item.id + ' ';
                 Equal(actual, expected, "toolbar " + p[1] + ' ' + p[2]);
@@ -254,6 +255,69 @@ namespace {
     Value Get(const Form &form, const std::string &id) {
         for (const auto &field : form.GetFields()) if (field.id == id) return field.value;
         return {};
+    }
+
+    void Gruntz(Game &gruntz) {
+        Context context;
+        context.level = 1;
+        context.x = 100;
+        context.y = 70;
+        context.planeWidth = context.planeHeight = 3200;
+        std::string buttons;
+        for (const auto &item : gruntz.GetToolbar(1)) {
+            buttons += item.id + ' ';
+            const auto created = gruntz.CreateObject(item.id, context);
+            Check(created && created->object.params[ParamX] == 112 && created->object.params[ParamY] == 80 &&
+                  created->object.params[ParamSpeedX] == 3 && created->object.params[ParamSpeedY] == 2,
+                  item.id + " is placed in the middle of a tile");
+            Check(created && gruntz.OpenEditor(created->object, context), item.id + " has a window");
+        }
+        Equal(buttons, std::string("grunt pickup covered giantRock "), "Gruntz's toolbar");
+
+        Object grunt;
+        grunt.logic = "GruntStartingPoint";
+        auto form = gruntz.OpenEditor(grunt, context);
+        if (!form) return Check(false, "window of a grunt");
+        Equal(Fields(*form), std::string("team tool "), "fields of the player's grunt");
+        Check(form->Set("tool", Value(5)) && form->Set("team", Value(2)) && form->Set("behaviour", Value(14)) &&
+              form->Set("toy", Value(23)) && form->Set("range", Value(6)) && form->Set("left", Value(3)), "an enemy");
+        Equal(gruntz.GetOverlay(form->GetObject(), context).size(), size_t(2), "areas of an enemy");
+        Check(form->Save(), "save the enemy");
+        Object saved = form->GetObject();
+        Check(saved.params[ParamSmarts] == 2 && saved.params[ParamPowerup] == 5 && saved.params[ParamPoints] == 14 &&
+              saved.params[ParamDamage] == 23 && saved.params[ParamDirection] == 6 && saved.moveRect.x1 == 3, "enemy's parameters");
+        Check(form->Set("behaviour", Value(5)) && form->Save() && form->GetObject().params[ParamDirection] == 0 &&
+              form->GetObject().moveRect == Rect(), "guards stay in place");
+        form = gruntz.OpenEditor(saved, context);
+        Check(form && Get(*form, "toy") == Value(23) && Get(*form, "range") == Value(6), "reopened enemy");
+
+        Object icon;
+        icon.logic = "InGameIcon";
+        icon.imageSet = "GAME_INGAMEICONZ_TOYBOX";
+        icon.params[ParamPoints] = 25;
+        form = gruntz.OpenEditor(icon, context);
+        Check(form && form->Save() && form->GetObject().imageSet == icon.imageSet && form->GetObject().params[ParamPoints] == 25,
+              "items that aren't in the list stay as they are");
+        icon.imageSet = "GAME_INGAMEICONZ_TOOLZ_WANDZ";
+        icon.params[ParamFaceDir] = 3;
+        form = gruntz.OpenEditor(icon, context);
+        Check(form && Get(*form, "spell") == Value(3), "spell of a wand");
+
+        Object covered;
+        covered.logic = "CoveredPowerup";
+        covered.params[ParamPowerup] = 58;
+        covered.params[ParamFaceDir] = 30000;
+        covered.params[ParamSmarts] = 7;
+        form = gruntz.OpenEditor(covered, context);
+        Check(form && Get(*form, "time") == Value(30000) && Get(*form, "tile") == Value(7), "hidden item");
+        Check(form && form->Set("id", Value(50)) && !form->CanSave() && form->Set("order", Value(1)) && form->Save() &&
+              form->GetObject().params[ParamScore] == 1 && form->GetObject().params[ParamFaceDir] == 0, "megaphone");
+        const auto overlay = gruntz.GetOverlay(covered, context);
+        Check(overlay.size() == 1 && overlay[0].imageSet == "GAME_INGAMEICONZ_POWERUPZ_DEATHTOUCH", "a hidden item is shown");
+        covered.logic = "GiantRock";
+        form = gruntz.OpenEditor(covered, context);
+        Check(form && form->Save() && form->GetObject().params[ParamSmarts] == 7, "a giant rock doesn't uncover a tile");
+        Equal(gruntz.GetInfo().GetTilesPath(3), std::string("\\AREA3\\TILEZ"), "tiles path of a new map");
     }
 
     void Editors(Game &claw) {
@@ -900,6 +964,7 @@ int main(int argc, char **argv) {
     Manifests(games);
     Legacy(games, argv[2]);
     Editors(*games.Find("claw"));
+    Gruntz(*games.Find("gruntz"));
     for (auto test : {Pickups, Containers, Enemies, Hazards, Sounds, Elevators, Decorations, EveryEditor, Overlays}) test(*games.Find("claw"));
     for (const auto &m : messages) std::cerr << m << '\n';
     Check(messages.empty(), "scripts run without errors");

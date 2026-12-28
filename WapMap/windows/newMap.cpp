@@ -183,7 +183,7 @@ void winNewMap::action(const ActionEvent &actionEvent) {
             );
         } else {
             auto* parser = new WWD::Parser(game, baseLevel, plw, plh);
-            parser->SetTilesPath((info.levelPrefix + std::to_string(baseLevel) + '\\' + info.folders.tiles).c_str());
+            parser->SetTilesPath(info.GetTilesPath(baseLevel).c_str());
             parser->SetName(name);
             parser->SetAuthor(author);
             GV->StateMgr->Push(new State::LoadMap(parser));
