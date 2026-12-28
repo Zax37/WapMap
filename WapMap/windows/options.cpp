@@ -8,11 +8,13 @@
 #include "../cInterfaceSheet.h"
 #include "../../shared/gcnWidgets/wIconListbox.h"
 #include "../cNativeController.h"
+#include "../games/editor.h"
 #include "../platform/platform.h"
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../imguiTheme.h"
 #include "../legacyText.h"
 #endif
+#include <algorithm>
 #include <cstdio>
 
 extern HGE *hge;
@@ -77,6 +79,10 @@ winOptions::winOptions() : cWindow(GETL(Lang_Options)) {
     vp = new WIDG::Viewport(this, 0);
     myWin.add(vp, 0, 0);
 
+    for (const auto &game : GV->games.GetGames())
+        if (game->GetInfo().offered)
+            gamePages.push_back({static_cast<WWD::GAME>(game->GetInfo().wwdGame), &game->GetInfo()});
+
     settingsCategoriesList = new SHR::IconListBox(this);
     settingsCategoriesList->adjustSize();
     settingsCategoriesList->setWidth(140);
@@ -85,7 +91,8 @@ winOptions::winOptions() : cWindow(GETL(Lang_Options)) {
     scrollAreaCategories->setDimension(settingsCategoriesList->getDimension());
     scrollAreaCategories->setOpaque(false);
     myWin.add(scrollAreaCategories, 0, 8);
-    myWin.setHeight(26 + settingsCategoriesList->getHeight());
+    // the pages need the height of at least four categories
+    myWin.setHeight(26 + std::max(settingsCategoriesList->getHeight(), 4 * static_cast<int>(settingsCategoriesList->getRowHeight())));
 
     auto* conWapMap = new SHR::Container();
     conWapMap->setOpaque(false);
@@ -166,81 +173,72 @@ winOptions::winOptions() : cWindow(GETL(Lang_Options)) {
     optionsForCategory.push_back(conWapMap);
     myWin.add(conWapMap, scrollAreaCategories->getWidth(), 8);
 
-    for (WWD::GAME i = WWD::Games_First; i <= WWD::Games_Last; ++i) {
+    auto *controller = GV->editState->hNativeController;
+    for (auto &page : gamePages) {
         int xOffset = 8, yOffset = 10;
         auto* conGame = new SHR::Container();
         conGame->setOpaque(false);
 
-        auto labDesc = new SHR::Lab(GETL2S("Options", "GameInstallDir"));
-        labDesc->adjustSize();
-        conGame->add(labDesc, xOffset, yOffset);
-        widgetsToDelete.push_back(labDesc);
+        const auto addLabel = [&](const std::string &caption, int x, int y) {
+            auto *label = new SHR::Lab(caption);
+            label->adjustSize();
+            conGame->add(label, x, y);
+            widgetsToDelete.push_back(label);
+            return label;
+        };
+
+        auto labDesc = addLabel(GETL2S("Options", "GameInstallDir"), xOffset, yOffset);
 
         xOffset += 8 + labDesc->getWidth();
 
-        auto tfPath = new SHR::TextField(GV->gamePaths[i].c_str());
-        tfPath->adjustSize();
-        tfPath->addActionListener(this);
-        tfPath->setWidth(250);
-        conGame->add(tfPath, xOffset, yOffset);
-        widgetsToDelete.push_back(tfPath);
-        pathTextFields.push_back(tfPath);
+        page.path = new SHR::TextField(GV->gamePaths[page.game].c_str());
+        page.path->adjustSize();
+        page.path->addActionListener(this);
+        page.path->setWidth(250);
+        conGame->add(page.path, xOffset, yOffset);
+        widgetsToDelete.push_back(page.path);
 
-        xOffset += 8 + tfPath->getWidth();
+        xOffset += 8 + page.path->getWidth();
 
-        widgetsToDelete.push_back(butPath[i - WWD::Games_First] = GV->editState->MakeButton(xOffset, yOffset - 6, Icon_Open, conGame, true, true, this));
+        page.pickPath = GV->editState->MakeButton(xOffset, yOffset - 6, Icon_Open, conGame, true, true, this);
+        widgetsToDelete.push_back(page.pickPath);
+
+        const auto &launch = page.info->launch;
+        if (launch.described) {
+            yOffset = 15 + page.path->getHeight();
+            page.version = addLabel(std::string(GETL2S("Options", "DetectedVer")) + " " + controller->GetVersionStr(page.game),
+                                    page.path->getX(), yOffset);
+            yOffset += 30;
+            page.title = addLabel(Games::GetText(launch.title), 8, yOffset);
+            yOffset += 30;
+
+            for (const auto &option : launch.options) {
+                const auto caption = Games::GetText(option.label);
+                if (option.kind == Games::LaunchOption::Resolution) {
+                    if (page.resolution) continue;
+                    page.resolutionLabel = addLabel(caption + ':', 8, yOffset);
+                    page.resolution = new SHR::DropDown();
+                    page.resolution->setListModel(new cListModelDisplay(true));
+                    page.resolution->setDimension(gcn::Rectangle(0, 0, 150, 20));
+                    page.resolution->addActionListener(this);
+                    page.resolution->SetGfx(&GV->gcnParts);
+                    page.resolution->adjustHeight();
+                    conGame->add(page.resolution, 16 + page.resolutionLabel->getWidth(), yOffset - 2);
+                    widgetsToDelete.push_back(page.resolution);
+                    yOffset += 30;
+                } else {
+                    auto *checkbox = new SHR::CBox(GV->hGfxInterface, caption.c_str());
+                    checkbox->adjustSize();
+                    conGame->add(checkbox, 8, yOffset);
+                    widgetsToDelete.push_back(checkbox);
+                    page.checkboxes.emplace_back(option.id, checkbox);
+                    yOffset += 25;
+                }
+            }
+        }
 
         optionsForCategory.push_back(conGame);
         myWin.add(conGame, scrollAreaCategories->getWidth(), 8);
-    }
-
-    {
-        auto* conClaw = optionsForCategory[WWD::Game_Claw];
-        int xOffset = 8, yOffset = 15 + pathTextFields[0]->getHeight();
-
-        labVersion = new SHR::Lab(std::string(GETL2S("Options", "DetectedVer")) + " " + GV->editState->hNativeController->GetVersionStr());
-        labVersion->adjustSize();
-        conClaw->add(labVersion, pathTextFields[0]->getX(), yOffset);
-
-        yOffset += 30;
-
-        //crazyhook options
-
-        labCrazyHookSettings = new SHR::Lab(GETL2SV("Options", (GV->editState->hNativeController->IsCrazyHookAvailable() ? L"CrazyHook" : L"CrazyHookNotFound")));
-        labCrazyHookSettings->adjustSize();
-        conClaw->add(labCrazyHookSettings, xOffset, yOffset);
-
-        yOffset += 30;
-
-        labGameRes = new SHR::Lab(std::string(GETL2S("Options", "GameRes")) + ':');
-        labGameRes->adjustSize();
-        conClaw->add(labGameRes, xOffset, yOffset);
-
-        ddoptGameRes = new SHR::DropDown();
-        ddoptGameRes->setListModel(new cListModelDisplay(true));
-        ddoptGameRes->setDimension(gcn::Rectangle(0, 0, 150, 20));
-        ddoptGameRes->addActionListener(this);
-        ddoptGameRes->SetGfx(&GV->gcnParts);
-        ddoptGameRes->adjustHeight();
-        conClaw->add(ddoptGameRes, xOffset + 8 + labGameRes->getWidth(), yOffset - 2);
-
-        yOffset += 30;
-
-        cboptCrazyHookDebugInfo = new SHR::CBox(GV->hGfxInterface, GETL2S("Options", "DebugInf"));
-        cboptCrazyHookDebugInfo->adjustSize();
-        conClaw->add(cboptCrazyHookDebugInfo, xOffset, yOffset);
-
-        yOffset += 25;
-
-        cboptCrazyHookGodMode = new SHR::CBox(GV->hGfxInterface, GETL2S("Options", "GodMode"));
-        cboptCrazyHookGodMode->adjustSize();
-        conClaw->add(cboptCrazyHookGodMode, xOffset, yOffset);
-
-        yOffset += 25;
-
-        cboptCrazyHookArmor = new SHR::CBox(GV->hGfxInterface, GETL2S("Options", "ArmorMode"));
-        cboptCrazyHookArmor->adjustSize();
-        conClaw->add(cboptCrazyHookArmor, xOffset, yOffset);
     }
 
     butSave = new SHR::But(GV->hGfxInterface, GETL(Lang_Save));
@@ -253,17 +251,10 @@ winOptions::winOptions() : cWindow(GETL(Lang_Options)) {
 winOptions::~winOptions() {
     delete labChangesLang;
     delete labLang;
-    delete labGameRes;
-    delete labCrazyHookSettings;
-    delete labVersion;
     delete butSave;
     delete ddoptLang;
-    delete ddoptGameRes;
     delete lmLang;
     delete cbOptionsAlfaHigherPlanes;
-    delete cboptCrazyHookGodMode;
-    delete cboptCrazyHookArmor;
-    delete cboptCrazyHookDebugInfo;
     delete cboptAutoUpdate;
     delete cboptSmoothZooming;
     delete cboptStartMaximized;
@@ -287,7 +278,7 @@ void winOptions::Think() {
     auto* widget = pendingAction; pendingAction = nullptr;
     if (pendingProbe || widget == butSave) {
         pendingProbe = false;
-        UpdatedClawExePath();
+        for (const auto &page : gamePages) UpdatedExePath(page);
     }
     if (widget) {
         busy = true;
@@ -325,7 +316,9 @@ void winOptions::Draw(int piCode) {
 }
 
 void winOptions::Open(WWD::GAME game) {
-    if (game < WWD::Game_Unknown || game > WWD::Games_Last) game = WWD::Game_Unknown;
+    int category = 0;
+    for (size_t i = 0; i < gamePages.size(); ++i)
+        if (gamePages[i].game == game) category = static_cast<int>(i) + 1;
 #ifdef WAPMAP_ENABLE_IMGUI
     myWin.setVisible(false);
     nativeOpen = positionOnOpen = true;
@@ -334,13 +327,11 @@ void winOptions::Open(WWD::GAME game) {
     cWindow::Open();
 #endif
 
-    settingsCategoriesList->setSelected(game);
-    optionsForCategory[0]->setVisible(game == WWD::Game_Unknown);
-    for (WWD::GAME i = WWD::Games_First; i <= WWD::Games_Last; ++i) {
-        optionsForCategory[i]->setVisible(game == i);
-    }
+    settingsCategoriesList->setSelected(category);
+    for (int i = 0; i < static_cast<int>(optionsForCategory.size()); ++i)
+        optionsForCategory[i]->setVisible(i == category);
 
-    std::string lang(GV->Lang->GetName()), res = std::to_string(GV->iScreenW) + 'x' + std::to_string(GV->iScreenH);
+    std::string lang(GV->Lang->GetName());
     for (int i = 0; i < lmLang->getNumberOfElements(); ++i) {
         if (lmLang->getElementAt(i) == lang) {
             ddoptLang->setSelected(i);
@@ -354,30 +345,26 @@ void winOptions::Open(WWD::GAME game) {
     cboptStartMaximized->setSelected(GV->bStartMaximized);
     tfKeepBackups->setText(std::to_string(GV->iKeepBackups));
 
-    for (WWD::GAME i = WWD::Games_First; i <= WWD::Games_Last; ++i) {
-        pathTextFields[i - WWD::Games_First]->setText(GV->gamePaths[i]);
-    }
-    UpdatedClawExePath(true);
-
-    int w, h;
-    GV->editState->hNativeController->GetDisplayResolution(&w, &h);
-    if (w == -1 && h == -1) {
-        ddoptGameRes->setSelected(0);
-    } else {
-        res = std::to_string(w) + 'x' + std::to_string(h);
-        for (int i = 0; i < ddoptGameRes->getListModel()->getNumberOfElements(); i++) {
-            if (ddoptGameRes->getListModel()->getElementAt(i) == res) {
-                ddoptGameRes->setSelected(i);
-                break;
-            }
+    auto *controller = GV->editState->hNativeController;
+    for (const auto &page : gamePages) {
+        page.path->setText(GV->gamePaths[page.game]);
+        UpdatedExePath(page, true);
+        if (page.resolution) {
+            int w, h;
+            controller->GetDisplayResolution(page.game, &w, &h);
+            const auto res = std::to_string(w) + 'x' + std::to_string(h);
+            auto *model = page.resolution->getListModel();
+            if (w == -1 && h == -1) page.resolution->setSelected(0);
+            else for (int i = 0; i < model->getNumberOfElements(); ++i)
+                if (model->getElementAt(i) == res) {
+                    page.resolution->setSelected(i);
+                    break;
+                }
         }
+        for (const auto &[id, checkbox] : page.checkboxes) checkbox->setSelected(controller->IsOptionOn(page.game, id));
     }
-
-    cboptCrazyHookDebugInfo->setSelected(GV->editState->hNativeController->IsDebugInfoOn());
-    cboptCrazyHookGodMode->setSelected(GV->editState->hNativeController->IsGodModeOn());
-    cboptCrazyHookArmor->setSelected(GV->editState->hNativeController->IsArmorModeOn());
 #ifdef WAPMAP_ENABLE_IMGUI
-    paths.resize(pathTextFields.size());
+    paths.resize(gamePages.size());
     for (int i = 0; i < static_cast<int>(paths.size()); ++i) UpdateNativePath(i);
 #endif
 }
@@ -389,39 +376,28 @@ void winOptions::Close() {
     cWindow::Close();
     // Executable-change notifications also read these retained fields. Restore
     // saved paths so a later notification cannot revive a cancelled draft.
-    for (int i = 0; i < static_cast<int>(pathTextFields.size()); ++i)
-        pathTextFields[i]->setText(GV->gamePaths[static_cast<WWD::GAME>(i + WWD::Games_First)]);
-    GV->editState->hNativeController->SetPath(GV->gamePaths[WWD::Game_Claw]);
+    for (const auto &page : gamePages) {
+        page.path->setText(GV->gamePaths[page.game]);
+        GV->editState->hNativeController->SetPath(page.game, GV->gamePaths[page.game]);
+    }
 }
 
-void winOptions::SyncWithExe() {
-    action(gcn::ActionEvent(pathTextFields[WWD::Game_Claw - WWD::Games_First], ""));
+void winOptions::SyncWithExe(WWD::GAME game) {
+    for (const auto &page : gamePages)
+        if (page.game == game) UpdatedExePath(page);
 }
 
 void winOptions::PickAndSetGameLocation(WWD::GAME game) {
-    const char *name;
-    switch (game) {
-    case WWD::Game_Claw:
-        name = "CLAW.EXE";
-        break;
-    case WWD::Game_GetMedieval:
-        name = "MEDIEVAL.EXE";
-        break;
-    case WWD::Game_Gruntz:
-        name = "GRUNTZ.EXE";
-        break;
-    case WWD::Game_Claw2:
-        name = "CLAW2.EXE";
-        break;
-    default:
-        return;
-    }
-    const auto files = Platform::OpenFiles({{name, "exe"}}, GV->szLastOpenPath, false);
+    const auto found = std::find_if(gamePages.begin(), gamePages.end(), [&](const auto &page) { return page.game == game; });
+    if (found == gamePages.end()) return;
+    const auto &name = found->info->executable;
+    const auto extension = name.substr(name.rfind('.') + 1);
+    const auto files = Platform::OpenFiles({{name.c_str(), extension.c_str()}}, GV->szLastOpenPath, false);
     if (!files.empty()) {
         const std::string path = Platform::NarrowPath(files.front().parent_path());
-        pathTextFields[game - WWD::Games_First]->setText(path, true);
+        found->path->setText(path, true);
 #ifdef WAPMAP_ENABLE_IMGUI
-        if (nativeOpen) UpdateNativePath(game - WWD::Games_First);
+        if (nativeOpen) UpdateNativePath(static_cast<int>(found - gamePages.begin()));
 #endif
         GV->SetLastOpenPath(path.c_str());
     }
@@ -439,21 +415,20 @@ void winOptions::action(const ActionEvent &actionEvent) {
                 !(!strcmp(ddoptLang->getListModel()->getElementAt(ddoptLang->getSelected()).c_str(),
                           GV->Lang->GetName())));
     } else if (actionEvent.getSource() == butSave) {
-        if (ddoptLang->getSelected() < 0 || ddoptLang->getSelected() >= lmLang->getNumberOfElements() ||
-            ddoptGameRes->getSelected() < 0 || ddoptGameRes->getSelected() >= ddoptGameRes->getListModel()->getNumberOfElements()) return;
-        for (WWD::GAME i = WWD::Games_First; i <= WWD::Games_Last; ++i) {
-            const std::string path = pathTextFields[i - WWD::Games_First]->getText();
-            const bool changed = GV->gamePaths[i] != path;
-            GV->gamePaths[i] = path;
+        if (ddoptLang->getSelected() < 0 || ddoptLang->getSelected() >= lmLang->getNumberOfElements()) return;
+        for (const auto &page : gamePages) {
+            const std::string path = page.path->getText();
+            const bool changed = GV->gamePaths[page.game] != path;
+            GV->gamePaths[page.game] = path;
             if (changed) {
                 auto* mdi = GV->editState->MDI;
                 for (int doc = 0; doc < mdi->GetDocsCount(); ++doc) {
                     auto* document = mdi->GetDocByIt(doc);
-                    if (document->hParser->GetGame() == i)
+                    if (document->hParser->GetGame() == page.game)
                         StartDocumentAssetLoading(document);
                 }
             }
-            GV->ini->SetValue("Paths", WWD::GAME_NAMES[i], GV->gamePaths[i].c_str());
+            GV->ini->SetValue("Paths", page.info->name.c_str(), path.c_str());
         }
 
         GV->ini->SetValue("WapMap", "Language",
@@ -480,89 +455,70 @@ void winOptions::action(const ActionEvent &actionEvent) {
         GV->iKeepBackups = atoi(tfKeepBackups->getText().c_str());
         GV->ini->SetValue("WapMap", "KeepBackups", std::to_string(GV->iKeepBackups).c_str());
 
-        int w, h;
-        if (ddoptGameRes->getSelected() == 0) {
-            w = h = -1;
-            sprintf(tmp, "%d", w);
-            GV->ini->SetValue("CrazyHook", "DisplayWidth", tmp);
-            GV->ini->SetValue("CrazyHook", "DisplayHeight", tmp);
-        } else {
-            sscanf(ddoptGameRes->getListModel()->getElementAt(ddoptGameRes->getSelected()).c_str(), "%dx%d", &w, &h);
-            sprintf(tmp, "%d", w);
-            GV->ini->SetValue("CrazyHook", "DisplayWidth", tmp);
-            sprintf(tmp, "%d", h);
-            GV->ini->SetValue("CrazyHook", "DisplayHeight", tmp);
+        auto *controller = GV->editState->hNativeController;
+        for (const auto &page : gamePages) {
+            if (page.resolution && page.resolution->getSelected() >= 0) {
+                int w = -1, h = -1;
+                if (page.resolution->getSelected() > 0)
+                    sscanf(page.resolution->getListModel()->getElementAt(page.resolution->getSelected()).c_str(), "%dx%d", &w, &h);
+                controller->SetDisplayResolution(page.game, w, h);
+            }
+            for (const auto &[id, checkbox] : page.checkboxes) controller->SetOption(page.game, id, checkbox->isSelected());
         }
-        GV->editState->hNativeController->SetDisplayResolution(w, h);
-
-        sprintf(tmp, "%d", cboptCrazyHookDebugInfo->isSelected());
-        GV->ini->SetValue("CrazyHook", "DebugInfo", tmp);
-        GV->editState->hNativeController->SetDebugInfo(cboptCrazyHookDebugInfo->isSelected());
-
-        sprintf(tmp, "%d", cboptCrazyHookGodMode->isSelected());
-        GV->ini->SetValue("CrazyHook", "GodMode", tmp);
-        GV->editState->hNativeController->SetGodMode(cboptCrazyHookGodMode->isSelected());
-
-        sprintf(tmp, "%d", cboptCrazyHookArmor->isSelected());
-        GV->ini->SetValue("CrazyHook", "ArmorMode", tmp);
-        GV->editState->hNativeController->SetArmorMode(cboptCrazyHookArmor->isSelected());
+        controller->SaveOptions();
 
         GV->ini->SaveFile("settings.cfg");
         Close();
-    } else if (actionEvent.getSource() == pathTextFields[WWD::Game_Claw - WWD::Games_First]) {
-        UpdatedClawExePath();
-    } else for (int i = 0; i < static_cast<int>(pathTextFields.size()); ++i) {
-        if (actionEvent.getSource() == butPath[i]) {
-            PickAndSetGameLocation((WWD::GAME)(i + WWD::Games_First));
+    } else for (const auto &page : gamePages) {
+        if (actionEvent.getSource() == page.path) {
+            UpdatedExePath(page);
+            return;
+        }
+        if (actionEvent.getSource() == page.pickPath) {
+            PickAndSetGameLocation(page.game);
             return;
         }
     }
 }
 
 std::string winOptions::getElementAt(int i) {
-    if (i >= WWD::Games_First && i <= WWD::Games_Last) {
-        return WWD::GAME_NAMES[(WWD::GAME)i];
-    }
-
+    if (i >= 1 && i <= static_cast<int>(gamePages.size())) return gamePages[i - 1].info->name;
     return "WapMap";
 }
 
 hgeSprite *winOptions::getIcon(int i) {
-    if (i == 0) {
-        return GV->sprIcons[Icon_WapMap];
-    } else {
-        return GV->sprGamesBig[i];
-    }
+    if (i >= 1 && i <= static_cast<int>(gamePages.size())) return Games::GetBigGameIcon(gamePages[i - 1].game);
+    return GV->sprIcons[Icon_WapMap];
 }
 
-void winOptions::UpdatedClawExePath(bool forceDetect) {
-    if (forceDetect || !GV->editState->hNativeController->IsValid() ||
-        GV->editState->hNativeController->GetPath() != pathTextFields[WWD::Game_Claw - WWD::Games_First]->getText())
-        GV->editState->hNativeController->SetPath(pathTextFields[WWD::Game_Claw - WWD::Games_First]->getText());
-    bool b = GV->editState->hNativeController->IsValid() && GV->editState->hNativeController->IsCrazyHookAvailable();
-    cboptCrazyHookDebugInfo->setEnabled(b);
-    cboptCrazyHookGodMode->setEnabled(b);
-    cboptCrazyHookArmor->setEnabled(b);
-    labCrazyHookSettings->setCaption(GETL2SV("Options", (b ? L"CrazyHook" : L"CrazyHookNotFound")));
-    labCrazyHookSettings->adjustSize();
-    ddoptGameRes->setEnabled(b);
+void winOptions::UpdatedExePath(const GamePage &page, bool forceDetect) {
+    if (!page.version) return;
+    auto *controller = GV->editState->hNativeController;
+    const std::string path = page.path->getText();
+    if (forceDetect || !controller->IsValid(page.game) || controller->GetPath(page.game) != path)
+        controller->SetPath(page.game, path);
+    const bool supported = controller->AreOptionsSupported(page.game);
+    for (const auto &[id, checkbox] : page.checkboxes) checkbox->setEnabled(supported);
+    page.title->setCaption(Games::GetText(supported ? page.info->launch.title : page.info->launch.missing));
+    page.title->adjustSize();
+    if (page.resolution) {
+        page.resolution->setEnabled(supported);
+        page.resolutionLabel->setColor(SETA(0xe1e1e1, supported ? 0xFF : 0x77));
+    }
 
-    labGameRes->setColor(SETA(0xe1e1e1, b ? 0xFF : 0x77));
-
-    if (GV->editState->hNativeController->IsValid()) {
-        labVersion->setCaption(std::string(GETL2S("Options", "DetectedVer")) + " " +
-                               GV->editState->hNativeController->GetVersionStr());
-        labVersion->adjustSize();
-        labVersion->setVisible(true);
+    if (controller->IsValid(page.game)) {
+        page.version->setCaption(std::string(GETL2S("Options", "DetectedVer")) + " " + controller->GetVersionStr(page.game));
+        page.version->adjustSize();
+        page.version->setVisible(true);
     } else {
-        labVersion->setVisible(false);
+        page.version->setVisible(false);
     }
 }
 
 #ifdef WAPMAP_ENABLE_IMGUI
 void winOptions::UpdateNativePath(int index) {
     if (index < 0 || index >= static_cast<int>(paths.size())) return;
-    const auto text = LegacyText::ToUtf8(pathTextFields[index]->getText(), CP_ACP);
+    const auto text = LegacyText::ToUtf8(gamePages[index].path->getText(), CP_ACP);
     std::snprintf(paths[index].data(), paths[index].size(), "%s", text.c_str());
 }
 
@@ -619,19 +575,20 @@ void winOptions::DrawImGui() {
         }
         ImGui::EndChild(); ImGui::PopStyleVar(2); ImGui::PopStyleColor();
         auto* category = optionsForCategory[selected];
+        GamePage* page = selected > 0 ? &gamePages[selected - 1] : nullptr;
         const auto label = [&](SHR::Lab* lab) {
             if (lab->getParent() != category || !lab->isLocallyVisible()) return;
             const ImVec2 p{origin.x + area.x + category->getX() + lab->getX(), origin.y + area.y + category->getY() + lab->getY()};
-            const bool disabled = lab == labGameRes && !ddoptGameRes->isLocallyEnabled();
+            const bool disabled = page && lab == page->resolutionLabel && !page->resolution->isLocallyEnabled();
             WapMapImGui::BitmapText(draw, *hge, *GV->fntMyriad16, p, lab->getCaption().c_str(), IM_COL32(225, 225, 225, disabled ? 119 : 255));
         };
-        for (auto* lab : {labLang, labChangesLang, labVersion, labCrazyHookSettings, labGameRes, labKeepBackups}) label(lab);
+        for (auto* lab : {labLang, labChangesLang, labKeepBackups}) label(lab);
         for (auto* widget : widgetsToDelete) if (auto* lab = dynamic_cast<SHR::Lab*>(widget)) label(lab);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {5.f, std::max(0.f, (20.f - GV->fntMyriad16->GetHeight()) / 2)});
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.f);
         ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.f);
         ImGui::PushStyleColor(ImGuiCol_FrameBg, WapMapImGui::Grey(0x23));
-        for (auto* dropdown : {ddoptLang, ddoptGameRes}) if (dropdown->getParent() == category) {
+        for (auto* dropdown : {ddoptLang, page ? page->resolution : nullptr}) if (dropdown && dropdown->getParent() == category) {
             ImGui::PushID(dropdown); position(dropdown); ImGui::SetNextItemWidth(static_cast<float>(dropdown->getWidth()));
             auto* model = dropdown->getListModel(); const int index = dropdown->getSelected();
             const auto preview = index >= 0 && index < model->getNumberOfElements() ? LegacyText::ToUtf8(model->getElementAt(index), cp) : std::string{};
@@ -649,8 +606,8 @@ void winOptions::DrawImGui() {
             }
             ImGui::EndDisabled(); ImGui::PopID();
         }
-        if (selected >= WWD::Games_First && selected <= WWD::Games_Last) {
-            const int index = selected - WWD::Games_First; auto* field = pathTextFields[index];
+        if (page) {
+            const int index = selected - 1; auto* field = page->path;
             position(field); ImGui::SetNextItemWidth(static_cast<float>(field->getWidth()));
             const bool entered = ImGui::InputText("##path", paths[index].data(), paths[index].size(), ImGuiInputTextFlags_EnterReturnsTrue);
             const auto encoded = LegacyText::FromUtf8(paths[index].data(), CP_ACP, 4096);
@@ -663,7 +620,7 @@ void winOptions::DrawImGui() {
             }
             if (encoded && (entered || ImGui::IsItemDeactivatedAfterEdit())) {
                 field->setText(*encoded);
-                if (selected == WWD::Game_Claw) pendingProbe = true;
+                if (page->version) pendingProbe = true;
             }
         }
         if (tfKeepBackups->getParent() == category) {
@@ -677,15 +634,16 @@ void winOptions::DrawImGui() {
             }
         }
         ImGui::PopStyleColor(); ImGui::PopStyleVar(3);
-        for (auto* checkbox : {cbOptionsAlfaHigherPlanes, cboptSmoothZooming, cboptAutoUpdate, cboptStartMaximized,
-            cboptCrazyHookDebugInfo, cboptCrazyHookGodMode, cboptCrazyHookArmor}) if (checkbox->getParent() == category) {
+        std::vector<SHR::CBox*> checkboxes{cbOptionsAlfaHigherPlanes, cboptSmoothZooming, cboptAutoUpdate, cboptStartMaximized};
+        if (page) for (const auto& option : page->checkboxes) checkboxes.push_back(option.second);
+        for (auto* checkbox : checkboxes) if (checkbox->getParent() == category) {
             ImGui::PushID(checkbox); position(checkbox); bool value = checkbox->isSelected();
             ImGui::BeginDisabled(!checkbox->isLocallyEnabled());
             if (WapMapImGui::BitmapCheckbox(*hge, *GV->fntMyriad16, *GV->hGfxInterface, checkbox->getCaption().c_str(), value)) checkbox->setSelected(value);
             ImGui::EndDisabled(); ImGui::PopID();
         }
-        if (selected >= WWD::Games_First && selected <= WWD::Games_Last) {
-            auto* button = butPath[selected - WWD::Games_First]; position(button);
+        if (page) {
+            auto* button = page->pickPath; position(button);
             ImGui::PushID(button);
             ImGui::BeginDisabled(pendingAction != nullptr);
             if (WapMapImGui::BitmapButton(*hge, *GV->fntMyriad16, *GV->hGfxInterface, "", {static_cast<float>(button->getWidth()), static_cast<float>(button->getHeight())})) pendingAction = button;
@@ -695,8 +653,7 @@ void winOptions::DrawImGui() {
             ImGui::PopID();
         }
         std::vector<std::optional<std::string>> encodedPaths;
-        bool valid = ddoptLang->getSelected() >= 0 && ddoptLang->getSelected() < lmLang->getNumberOfElements() &&
-            ddoptGameRes->getSelected() >= 0 && ddoptGameRes->getSelected() < ddoptGameRes->getListModel()->getNumberOfElements();
+        bool valid = ddoptLang->getSelected() >= 0 && ddoptLang->getSelected() < lmLang->getNumberOfElements();
         for (const auto& path : paths) {
             encodedPaths.push_back(LegacyText::FromUtf8(path.data(), CP_ACP, 4096));
             valid = valid && encodedPaths.back().has_value();
@@ -704,7 +661,7 @@ void winOptions::DrawImGui() {
         ImGui::SetCursorPos({static_cast<float>(width - 108), static_cast<float>(height - 39)});
         ImGui::BeginDisabled(!valid || pendingAction != nullptr);
         if (WapMapImGui::BitmapButton(*hge, *GV->fntMyriad16, *GV->hGfxInterface, butSave->getCaption().c_str(), {100, 33})) {
-            for (int i = 0; i < static_cast<int>(pathTextFields.size()); ++i) pathTextFields[i]->setText(*encodedPaths[i]);
+            for (int i = 0; i < static_cast<int>(gamePages.size()); ++i) gamePages[i].path->setText(*encodedPaths[i]);
             pendingAction = butSave;
         }
         ImGui::EndDisabled();

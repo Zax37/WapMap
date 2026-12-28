@@ -1,4 +1,5 @@
 #include "imageImport.h"
+#include "../games/editor.h"
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "editing_ww.h"
 #include "../globals.h"
@@ -137,7 +138,8 @@ bool ImageImport::ThinkNative() {
     ImageImportData::Palette palette{};
     for(int i=0;i<256;++i) palette[i]=e.hDataCtrl->GetPalette()->GetColor(i);
     int transparent=0;
-    if(e.hParser->GetGame()!=WWD::Game_Claw) for(int i=0;i<256;++i) if(palette[i]==0xFFFF0084u) { transparent=i; break; }
+    if(const auto& info=Games::GetInfo(e.hParser->GetGame());!info.transparentColor) transparent=std::max(info.transparentIndex,0);
+    else for(int i=0;i<256;++i) if(palette[i]==(0xFF000000u|*info.transparentColor)) { transparent=i; break; }
     if(!n.dropped.empty()) n.error.clear();
     for(const auto& path:n.dropped) {
         try {

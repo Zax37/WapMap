@@ -1,4 +1,6 @@
 #include "stats.h"
+#include "../games/editor.h"
+#include "../windows/mapStatistics.h"
 #include "../globals.h"
 #include "editing_ww.h"
 #include "../../shared/commonFunc.h"
@@ -54,8 +56,10 @@ void State::MapStats::Init() {
     conObjects->setDimension(gcn::Rectangle(0, 0, 620, 460));
     statsPl = new PlaneStat[hMap->GetPlanesCount()];
     iObjCount = 0;
-    int treasures[10];
-    for (int i = 0; i < 10; i++) treasures[i] = 0;
+    const auto &treasureTypes = Games::GetInfo(hMap->GetGame()).treasures;
+    std::vector<std::string> treasureNames;
+    for (const auto &treasure : treasureTypes) treasureNames.push_back(treasure.imageSet);
+    std::vector<int> treasures(treasureTypes.size());
     for (int i = 0; i < hMap->GetPlanesCount(); i++) {
         statsPl[i].conPl = new SHR::Container();
         statsPl[i].conPl->setDimension(gcn::Rectangle(0, 0, 620, 460));
@@ -94,46 +98,19 @@ void State::MapStats::Init() {
             statsPl[i].tileTypes->AddPart("invalid", atrcount[5], 0);
         statsPl[i].tileTypes->SetBgCol(0xFF4d4d4d);
         statsPl[i].tileTypes->Render(200);
-        /*GAME_TREASURE_GOLDBARS, //sztaba
-        GAME_TREASURE_COINS, //moneta
-        GAME_TREASURE_GECKOS //smok
-        SCEPTERS //berlo
-        CROWNS //korona
-        CROSSES //krzyz
-        RINGS pierscien
-        CHALICES puchar
-        JEWELEDSKULL
-        NECKLACE*/
         iObjCount += hMap->GetPlane(i)->GetObjectsCount();
         for (int o = 0; o < hMap->GetPlane(i)->GetObjectsCount(); o++) {
             WWD::Object *obj = hMap->GetPlane(i)->GetObjectByIterator(o);
-            char *lgfx = SHR::ToLower(obj->GetImageSet());
-            if (strstr(lgfx, "coins") != NULL) treasures[0]++;
-            else if (strstr(lgfx, "goldbars") != NULL) treasures[1]++;
-            else if (strstr(lgfx, "rings") != NULL) treasures[2]++;
-            else if (strstr(lgfx, "chalices") != NULL) treasures[3]++;
-            else if (strstr(lgfx, "necklace") != NULL) treasures[4]++;
-            else if (strstr(lgfx, "crosses") != NULL) treasures[5]++;
-            else if (strstr(lgfx, "scepters") != NULL) treasures[6]++;
-            else if (strstr(lgfx, "geckos") != NULL) treasures[7]++;
-            else if (strstr(lgfx, "crowns") != NULL) treasures[8]++;
-            else if (strstr(lgfx, "jeweledskull") != NULL) treasures[9]++;
-            delete[] lgfx;
+            if (const auto treasure = MapStatistics::Find(obj->GetImageSet(), treasureNames)) ++treasures[*treasure];
         }
     }
     iTreasureCount = 0;
-    for (int i = 0; i < 10; i++)
-        iTreasureCount += treasures[i];
-    iPerfectNeed =
-            treasures[0] * 100 + treasures[1] * 500 + treasures[2] * 1500 + treasures[3] * 2500 + treasures[4] * 2500 +
-            treasures[5] * 5000 + treasures[6] * 7500 + treasures[7] * 10000 + treasures[8] * 15000 +
-            treasures[9] * 25000;
-
+    iPerfectNeed = 0;
     pieTreasures = new SHR::cPieChart();
-    wchar_t tmp1[15];
-    for (int i = 0; i < 10; i++) {
-        swprintf(tmp1, std::size(tmp1), L"Lab_Treasure%d", i + 1);
-        pieTreasures->AddPart(GETL2SV("Stats", tmp1), treasures[i]);
+    for (size_t i = 0; i < treasures.size(); i++) {
+        iTreasureCount += treasures[i];
+        iPerfectNeed += treasures[i] * treasureTypes[i].value;
+        pieTreasures->AddPart(Games::GetText(treasureTypes[i].label).c_str(), treasures[i]);
     }
     pieTreasures->SetBgCol(0xFF4d4d4d);
     pieTreasures->Render(200);

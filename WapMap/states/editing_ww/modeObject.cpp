@@ -509,10 +509,21 @@ void State::EditingWW::UpdateSearchResultsWindow() {
 }
 
 bool State::EditingWW::UpdateMovedObjectWithRects(std::vector<WWD::Object *>& vector, bool prompt) {
-    bool reCalculate = false;
+    auto *game = GetGameScript();
+    const auto isSet = [](const WWD::Rect &r) { return r.x1 != 0 || r.y1 != 0 || r.x2 != 0 || r.y2 != 0; };
+    const auto getArea = [](WWD::Object *object, bool attackRect) {
+        return attackRect ? object->GetAttackRect()
+                          : WWD::Rect(object->GetParam(WWD::Param_MinX), object->GetParam(WWD::Param_MinY),
+                                      object->GetParam(WWD::Param_MaxX), object->GetParam(WWD::Param_MaxY));
+    };
+    std::vector<Games::MovedArea> areas(vector.size());
+    if (game)
+        for (size_t i = 0; i < vector.size(); ++i) areas[i] = game->GetMovedArea(Games::ToScript(*vector[i]));
+
+    bool reCalculate = !prompt;
     if (prompt) {
-        for (auto object : vector) {
-            if (object->ShouldPromptForRectChange(hParser)) {
+        for (size_t i = 0; i < vector.size(); ++i) {
+            if (areas[i].mode == Games::MovedArea::Ask && isSet(getArea(vector[i], areas[i].attackRect))) {
                 switch (State::MessageBox(PRODUCT_NAME, GETL2S("Various", "MsgRecalcMinMaxXY"),
                                       ST_DIALOG_ICON_QUESTION, ST_DIALOG_BUT_YESNOCANCEL)) {
                     case RETURN_YES:
@@ -527,34 +538,25 @@ bool State::EditingWW::UpdateMovedObjectWithRects(std::vector<WWD::Object *>& ve
                 break;
             }
         }
-    } else {
-        reCalculate = true;
     }
-    for (auto obj : vector) {
-        if (reCalculate || (strstr(obj->GetLogic(), "Elevator") && strcmp(obj->GetLogic(), "SlidingElevator") != 0)) {
-            int diffX = obj->GetX() - obj->GetParam(WWD::Param_LocationX),
+    for (size_t i = 0; i < vector.size(); ++i) {
+        auto *obj = vector[i];
+        if (reCalculate || areas[i].mode == Games::MovedArea::Always) {
+            const int diffX = obj->GetX() - obj->GetParam(WWD::Param_LocationX),
                 diffY = obj->GetY() - obj->GetParam(WWD::Param_LocationY);
-
-            if (!strcmp(obj->GetLogic(), "Shake")) {
-                WWD::Rect attackRect = obj->GetAttackRect();
-                if (attackRect.x1 != 0) attackRect.x1 += diffX;
-                if (attackRect.y1 != 0) attackRect.y1 += diffY;
-                if (attackRect.x2 != 0) attackRect.x2 += diffX;
-                if (attackRect.y2 != 0) attackRect.y2 += diffY;
-                obj->SetAttackRect(attackRect);
+            auto area = getArea(obj, areas[i].attackRect);
+            // 0 means that there is no limit on that side
+            if (area.x1 != 0) area.x1 += diffX;
+            if (area.y1 != 0) area.y1 += diffY;
+            if (area.x2 != 0) area.x2 += diffX;
+            if (area.y2 != 0) area.y2 += diffY;
+            if (areas[i].attackRect) {
+                obj->SetAttackRect(area);
             } else {
-                if (obj->GetParam(WWD::Param_MinX) != 0)
-                    obj->SetParam(WWD::Param_MinX,
-                                  obj->GetParam(WWD::Param_MinX) + diffX);
-                if (obj->GetParam(WWD::Param_MinY) != 0)
-                    obj->SetParam(WWD::Param_MinY,
-                                  obj->GetParam(WWD::Param_MinY) + diffY);
-                if (obj->GetParam(WWD::Param_MaxX) != 0)
-                    obj->SetParam(WWD::Param_MaxX,
-                                  obj->GetParam(WWD::Param_MaxX) + diffX);
-                if (obj->GetParam(WWD::Param_MaxY) != 0)
-                    obj->SetParam(WWD::Param_MaxY,
-                                  obj->GetParam(WWD::Param_MaxY) + diffY);
+                obj->SetParam(WWD::Param_MinX, area.x1);
+                obj->SetParam(WWD::Param_MinY, area.y1);
+                obj->SetParam(WWD::Param_MaxX, area.x2);
+                obj->SetParam(WWD::Param_MaxY, area.y2);
             }
         }
         obj->SetParam(WWD::Param_LocationX, obj->GetX());

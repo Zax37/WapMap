@@ -1,197 +1,162 @@
 #include "cNativeController.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <windows.h>
 #include <hge.h>
 #include "globals.h"
+#include "games/editor.h"
 #include "platform/platform.h"
+#include "../shared/commonFunc.h"
 #include <filesystem>
 
 extern HGE *hge;
 
+static std::string GetExecutable(WWD::GAME game, const std::string &path) {
+    return path + '/' + Games::GetInfo(game).executable;
+}
+
 cNativeController::cNativeController() {
-    bValid = 0;
-    iVersion[0] = iVersion[1] = iVersion[2] = -1;
-    iDisplayW = iDisplayH = -1;
-    bGod = bArmor = bDebug = 0;
-    strVersion = "";
-}
-
-cNativeController::cNativeController(std::string strPath) {
-    SetPath(strPath);
-}
-
-cNativeController::~cNativeController() {
-
-}
-
-bool cNativeController::IsValid() {
-    return bValid;
-}
-
-bool cNativeController::SetPath(std::string strPath) {
-    std::string exepath = strPath + "/claw.exe";
-    if (strPath.empty() || !std::filesystem::is_regular_file(exepath)) {
-        strVersion = "";
-        strNativePath = "";
-        bValid = 0;
-        return 0;
-    }
-
-    bool obtained = 0;
-
-    DWORD verHandle = NULL;
-    UINT size = 0;
-    LPBYTE lpBuffer = NULL;
-    DWORD verSize = GetFileVersionInfoSize(exepath.c_str(), &verHandle);
-    if (verSize != NULL) {
-        LPSTR verData = new char[verSize];
-        if (GetFileVersionInfo(exepath.c_str(), verHandle, verSize, verData)) {
-            if (VerQueryValue(verData, "\\", (VOID FAR *FAR *) &lpBuffer, &size)) {
-                if (size) {
-                    VS_FIXEDFILEINFO *verInfo = (VS_FIXEDFILEINFO *) lpBuffer;
-                    if (verInfo->dwSignature == 0xfeef04bd) {
-                        iVersion[0] = HIWORD(verInfo->dwFileVersionMS);
-                        iVersion[1] = LOWORD(verInfo->dwFileVersionMS);
-                        iVersion[2] = HIWORD(verInfo->dwFileVersionLS);
-                        obtained = 1;
-                    }
+    for (const auto &script : GV->games.GetGames()) {
+        const auto &launch = script->GetInfo().launch;
+        if (!launch.described) continue;
+        const auto id = static_cast<WWD::GAME>(script->GetInfo().wwdGame);
+        SetPath(id, GV->gamePaths[id]);
+        auto &installation = installations[id];
+        const auto read = [&](const std::string &key, const char *fallback) {
+            return atoi(GV->ini->GetValue(launch.section.c_str(), key.c_str(), fallback));
+        };
+        for (const auto &option : launch.options) {
+            if (option.kind == Games::LaunchOption::Checkbox) {
+                installation.options[option.id] = read(option.key, "0") != 0;
+                continue;
+            }
+            int w = read(option.key + "Width", "-1"), h = read(option.key + "Height", "-1");
+            if (w != -1 && h != -1) {
+                const auto modes = SHR::GetDisplayModes();
+                if (std::none_of(modes.begin(), modes.end(),
+                                 [&](const auto &mode) { return mode.iWidth == w && mode.iHeight == h; })) {
+                    w = 1024;
+                    h = 768;
                 }
             }
+            SetDisplayResolution(id, w, h);
         }
-        delete[] verData;
     }
-    if (!obtained) {
-        strVersion = "";
-        strNativePath = "";
-        bValid = 0;
-        return 0;
+}
+
+void cNativeController::SaveOptions() {
+    for (const auto &[id, installation] : installations) {
+        const auto &launch = Games::GetInfo(id).launch;
+        const auto write = [&](const std::string &key, int value) {
+            GV->ini->SetValue(launch.section.c_str(), key.c_str(), std::to_string(value).c_str());
+        };
+        for (const auto &option : launch.options) {
+            if (option.kind == Games::LaunchOption::Resolution) {
+                write(option.key + "Width", installation.width);
+                write(option.key + "Height", installation.height);
+            } else if (const auto found = installation.options.find(option.id); found != installation.options.end())
+                write(option.key, found->second);
+        }
     }
-
-    strNativePath = strPath;
-    char tmp[256];
-    sprintf(tmp, "%d.%d.%d", iVersion[0], iVersion[1], iVersion[2]);
-    strVersion = tmp;
-    bValid = 1;
-
-    //WIN32_FILE_ATTRIBUTE_DATA fileAttrData = {0};
-    //if( GetFileAttributesEx(exepath.c_str(), GetFileExInfoStandard, &fileAttrData) == 0 ){
-    ftExeModification.dwHighDateTime = ftExeModification.dwLowDateTime = 0;
-    //}else
-    // ftExeModification = fileAttrData.ftLastWriteTime;
-    return 1;
 }
 
-int cNativeController::GetVersion(int iPart) {
-    if (!bValid || iPart < 0 || iPart > 2) return -1;
-    return iVersion[iPart];
+bool cNativeController::SetPath(WWD::GAME id, const std::string &path) {
+    if (!Games::GetInfo(id).launch.described) return false;
+    auto &installation = installations[id];
+    installation.valid = false;
+    installation.path = installation.version = "";
+    installation.major = installation.minor = -1;
+
+    const std::string executable = GetExecutable(id, path);
+    if (path.empty() || !std::filesystem::is_regular_file(executable)) return false;
+
+    DWORD handle = 0;
+    const DWORD size = GetFileVersionInfoSize(executable.c_str(), &handle);
+    std::string data(size, '\0');
+    VS_FIXEDFILEINFO *info = nullptr;
+    UINT length = 0;
+    if (!size || !GetFileVersionInfo(executable.c_str(), 0, size, data.data()) ||
+        !VerQueryValue(data.data(), "\\", reinterpret_cast<void **>(&info), &length) || !length ||
+        info->dwSignature != 0xfeef04bd)
+        return false;
+
+    installation.major = HIWORD(info->dwFileVersionMS);
+    installation.minor = LOWORD(info->dwFileVersionMS);
+    installation.version = std::to_string(installation.major) + '.' + std::to_string(installation.minor) + '.' +
+                           std::to_string(HIWORD(info->dwFileVersionLS));
+    installation.path = path;
+    installation.modification = {};
+    installation.valid = true;
+    return true;
 }
 
-bool cNativeController::IsCrazyHookAvailable() {
-    return (bValid && iVersion[0] >= 1 && iVersion[1] >= 4);
+bool cNativeController::AreOptionsSupported(WWD::GAME id) {
+    const auto &installation = installations[id];
+    return installation.valid && Games::GetInfo(id).launch.SupportedBy(installation.major, installation.minor);
 }
 
-bool cNativeController::ExecutableChanged() {
-    if (!bValid) return 0;
+bool cNativeController::CanStartAnywhere() {
+    return Games::GetInfo(game).launch.fromPosition && AreOptionsSupported(game);
+}
+
+WWD::GAME cNativeController::GetChangedGame() {
     fExeCheckTimer += hge->Timer_GetDelta();
-    if (fExeCheckTimer < 2.5f)
-        return 0;
-    fExeCheckTimer -= 2.5f;
+    if (fExeCheckTimer < 2.5f) return WWD::Game_Unknown;
+    fExeCheckTimer = 0;
 
-    FILETIME nTime;
-
-    std::string exepath = strNativePath + "/claw.exe";
-
-    WIN32_FILE_ATTRIBUTE_DATA fileAttrData = {0};
-    if (GetFileAttributesEx(exepath.c_str(), GetFileExInfoStandard, &fileAttrData) == 0)
-        return 0;
-    nTime = fileAttrData.ftLastWriteTime;
-    bool change;
-    if (ftExeModification.dwHighDateTime == 0 && ftExeModification.dwLowDateTime == 0)
-        change = 1;
-    else
-        change = (CompareFileTime(&ftExeModification, &nTime) == -1);
-    ftExeModification = nTime;
-    return change;
+    for (auto &[id, installation] : installations) {
+        WIN32_FILE_ATTRIBUTE_DATA data = {0};
+        if (!installation.valid ||
+            !GetFileAttributesEx(GetExecutable(id, installation.path).c_str(), GetFileExInfoStandard, &data)) continue;
+        const FILETIME previous = installation.modification;
+        installation.modification = data.ftLastWriteTime;
+        const bool unknown = previous.dwHighDateTime == 0 && previous.dwLowDateTime == 0;
+        if (unknown || CompareFileTime(&previous, &installation.modification) == -1) return id;
+    }
+    return WWD::Game_Unknown;
 }
 
-void cNativeController::SetDisplayResolution(int w, int h) {
-    iDisplayW = w;
-    iDisplayH = h;
+void cNativeController::SetDisplayResolution(WWD::GAME id, int w, int h) {
+    installations[id].width = w;
+    installations[id].height = h;
 }
 
-void cNativeController::SetGodMode(bool b) {
-    bGod = b;
-}
-
-void cNativeController::SetArmorMode(bool b) {
-    bArmor = b;
-}
-
-void cNativeController::SetDebugInfo(bool b) {
-    bDebug = b;
+void cNativeController::GetDisplayResolution(WWD::GAME id, int *w, int *h) {
+    *w = installations[id].width;
+    *h = installations[id].height;
 }
 
 void cNativeController::RunGame(std::string strMap, int iPosX, int iPosY) {
-    if (game == WWD::Game_Unknown) return;
-
-    std::filesystem::path exePath = GV->gamePaths[game];
-    switch (game) {
-        case WWD::Game_Claw:
-            exePath /= "CLAW.EXE";
-            break;
-        case WWD::Game_GetMedieval:
-            exePath /= "MEDIEVAL.EXE";
-            break;
-        case WWD::Game_Gruntz:
-            exePath /= "GRUNTZ.EXE";
-            break;
-        case WWD::Game_Claw2:
-            exePath /= "CLAW2.EXE";
-            break;
-        default:
-            return;
-    }
+    auto *script = GV->games.FindByWwdGame(game);
+    if (!script || script->GetInfo().executable.empty()) return;
 
     std::vector<std::string> params;
-
-    if (game == WWD::Game_Claw) {
-        if (!bValid) return;
+    if (script->GetInfo().launch.described) {
+        const auto &installation = installations[game];
+        if (!installation.valid) return;
         GV->Console->Printf("Running map '~y~%s~w~'.", strMap.c_str());
-        if (IsCrazyHookAvailable()) {
-            params.push_back("CL:\"" + Platform::GamePath(strMap) + "\"");
-            char tmp[64];
-            if (iDisplayW != -1 && iDisplayH != -1) {
-                sprintf(tmp, "%dx%d", iDisplayW, iDisplayH);
-                params.push_back(std::string("RES:\"") + tmp + "\"");
+        if (AreOptionsSupported(game)) {
+            std::map<std::string, Games::Value> options;
+            for (const auto &[id, on] : installation.options) options[id] = on;
+            if (installation.width != -1 && installation.height != -1) {
+                options["width"] = installation.width;
+                options["height"] = installation.height;
             }
             if (iPosX != -1 && iPosY != -1) {
-                sprintf(tmp, "%dx%d", iPosX, iPosY);
-                params.push_back(std::string("POS:\"") + tmp + "\"");
-                params.push_back("-NOALIGN");
+                options["x"] = iPosX;
+                options["y"] = iPosY;
             }
-            if (bDebug) params.push_back("-DEBUGINFOS");
-            if (bGod) params.push_back("-GOD");
-            if (bArmor) params.push_back("-ARMOR");
+            params = script->GetLaunchArguments(Platform::GamePath(strMap), options);
         }
-        std::string strParams;
-        for (const auto &param : params)
-            (strParams += strParams.empty() ? "" : " ") += param;
-        GV->Console->Printf("Command line is: '~y~%s~w~'.", strParams.c_str());
+        std::string line;
+        for (const auto &param : params) (line += line.empty() ? "" : " ") += param;
+        GV->Console->Printf("Command line is: '~y~%s~w~'.", line.c_str());
     }
 
-    Platform::RunGame(exePath, params);
-}
-
-void cNativeController::GetDisplayResolution(int *w, int *h) {
-    *w = iDisplayW;
-    *h = iDisplayH;
+    Platform::RunGame(std::filesystem::path(GV->gamePaths[game]) / script->GetInfo().executable, params);
 }
 
 void cNativeController::SyncDocumentSwitched(WWD::Parser* hParser) {
-    if (hParser) {
-        game = hParser->GetGame();
-    } else {
-        game = WWD::Game_Unknown;
-    }
+    game = hParser ? hParser->GetGame() : WWD::Game_Unknown;
 }

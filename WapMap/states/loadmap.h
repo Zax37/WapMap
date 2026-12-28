@@ -14,35 +14,10 @@
 
 #include <future>
 
-struct membuf : std::streambuf
-{
-    membuf(char* begin, char* end)
-    {
-        this->setg(begin, begin, end);
-    }
-
-    pos_type seekoff(off_type off, std::ios_base::seekdir dir, std::ios_base::openmode which = std::ios_base::in) override
-    {
-        if (dir == std::ios_base::cur)
-            gbump(off);
-        else if (dir == std::ios_base::end)
-            setg(eback(), egptr() + off, egptr());
-        else if (dir == std::ios_base::beg)
-            setg(eback(), eback() + off, egptr());
-        return gptr() - eback();
-    }
-
-    pos_type seekpos(pos_type sp, std::ios_base::openmode which) override
-    {
-        return seekoff(sp - pos_type(off_type(0)), std::ios_base::beg, which);
-    }
-};
-
 namespace State {
     class LoadMap : public SHR::cState, public cParallelCallback {
     private:
-        char *alt_ptr;
-        uint32_t alt_size;
+        std::string alt_map; // contents of the template of a new map
         bool alt_planes;
         int alt_width, alt_height;
         char alt_name[64], alt_author[64];
@@ -55,7 +30,7 @@ namespace State {
 
         LoadMap(const char *pszFilename);
 
-        LoadMap(char *ptr, uint32_t size, bool addPlanes, int mw, int mh, const char* name, const char* author);
+        LoadMap(std::string map, bool addPlanes, int mw, int mh, const char* name, const char* author);
 
         ~LoadMap();
 

@@ -158,9 +158,8 @@ int main() {
         MapStatistics::AddTile(tileStats,false,false,mixedAttributes);
         MapStatistics::AddTile(tileStats,false,false,{},false);
         check(tileStats==MapStatistics::Counts{1,2,0,0,1,1}, "Statistics distinguish empty, filled, mixed and missing tile attributes without duplicate membership");
-        check(MapStatistics::Treasure("GAME_TREASURE_COINS")==0 && MapStatistics::Treasure("game_treasure_jeweledskull")==9 && !MapStatistics::Treasure("LEVEL_ELEVATORS"), "Statistics classify treasure image sets case-insensitively");
-        std::array<std::int64_t,10> treasureStats{}; treasureStats[9]=1000000;
-        check(MapStatistics::Score(treasureStats)==25000000000LL, "Statistics scores do not overflow 32-bit arithmetic");
+        const std::array<std::string,2> treasureNames{"COINS","JEWELEDSKULL"};
+        check(MapStatistics::Find("GAME_TREASURE_COINS",treasureNames)==0 && MapStatistics::Find("game_treasure_jeweledskull",treasureNames)==1 && !MapStatistics::Find("LEVEL_ELEVATORS",treasureNames), "Statistics classify treasure image sets case-insensitively");
         check(ImageImportData::FilenameID("folder99/frame0012.pid") == 12 && ImageImportData::FilenameID("C:\\42\\zero0.png") == 0,
               "Image import derives ID from basename without including directory digits");
         check(!ImageImportData::ID("32768",32767) && !ImageImportData::ID("1x") && !ImageImportData::ID("-1"), "Image import rejects truncated, negative and overflowing IDs");
@@ -229,8 +228,9 @@ int main() {
         check(mediaFrame == 1 && mediaElapsed == 0 && mediaPlaying, "Zero-duration frames and large time steps do not hang");
         MediaPlayback::Advance(0, mediaFrame, mediaElapsed, mediaPlaying, true, 10, [](int) { return 1; });
         check(mediaFrame == -1 && !mediaPlaying, "Empty animations stop safely");
-        check(MediaPlayback::ImageSet("STAND", "", false, [](const std::string&) { return false; }) == "STAND", "Missing image-set separator is safe");
-        check(MediaPlayback::ImageSet("unused", "LEVEL13_IMAGES_SOLDIER", false, [](const std::string& value) { return value == "LEVEL_SOLDIER"; }) == "LEVEL_SOLDIER", "Resolve declared level-relative image sets");
+        check(MediaPlayback::ImageSet("STAND", "", "IMAGES", "", [](const std::string&) { return false; }) == "STAND", "Missing image-set separator is safe");
+        check(MediaPlayback::ImageSet("unused", "LEVEL13_IMAGES_SOLDIER", "IMAGES", "", [](const std::string& value) { return value == "LEVEL_SOLDIER"; }) == "LEVEL_SOLDIER", "Resolve declared level-relative image sets");
+        check(MediaPlayback::ImageSet("LEVEL_IMAGEZ_ROCK_GO", "", "IMAGEZ", "SOUTH", [](const std::string& value) { return value == "LEVEL_ROCK_SOUTH_GO"; }) == "LEVEL_ROCK_SOUTH_GO", "Add the direction that animations leave out");
         check(TilePropertyGeometry::ValidSize(64, 64, true), "Normal mask dimensions");
         check(!TilePropertyGeometry::ValidSize(-1, 64, true), "Reject negative mask allocation");
         check(!TilePropertyGeometry::ValidSize(9999, 9999, true), "Reject excessive mask allocation");

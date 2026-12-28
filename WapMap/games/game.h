@@ -39,6 +39,54 @@ namespace Games {
 
     struct Package {
         std::string source, mount;
+        bool describesAssets = false; // the custom directory of a map can describe what is in this package
+    };
+
+    // Where the game's own archive keeps each kind of files.
+    struct Folders {
+        std::string images = "IMAGES", sounds = "SOUNDS", anims = "ANIS", tiles = "TILES", logics = "LOGICS";
+    };
+
+    // Counted in map statistics by a part of the image set's name.
+    struct Treasure {
+        std::string imageSet, label;
+        int value = 0;
+    };
+
+    struct LaunchOption {
+        enum Kind { Checkbox, Resolution } kind = Checkbox;
+        std::string id, key, label; // a resolution is kept under two keys, with "Width" and "Height" added
+    };
+
+    // Parameters for testing a map. The game may need a newer version, or a modified one, to understand them.
+    struct Launch {
+        bool described = false;
+        int major = 0, minor = 0; // the first version that supports them
+        std::string section; // of the settings file
+        std::string title, missing; // shown over the options, the second one when the version is too old
+        bool fromPosition = false; // the game can start in any place of the map
+        std::vector<LaunchOption> options;
+
+        bool SupportedBy(int versionMajor, int versionMinor) const {
+            return versionMajor > major || (versionMajor == major && versionMinor >= minor);
+        }
+    };
+
+    // A key of HKEY_LOCAL_MACHINE that contains the installation directory. The first subkey of "key" whose name begins
+    // with "prefix" is searched when that isn't empty.
+    struct InstallKey {
+        std::string key, prefix, subkey, value;
+    };
+
+    struct NewMap {
+        std::string file; // a map to start from, "%d" stands for the level number; an empty one is made without it
+        bool extraPlanes = false; // whether planes other than the main one can be left out
+    };
+
+    // How the areas set in an object's parameters behave when it's moved.
+    struct MovedArea {
+        enum Mode { WithOthers, Ask, Always } mode = WithOthers; // WithOthers: only when copied or when others ask
+        bool attackRect = false; // instead of minX, minY, maxX and maxY
     };
 
     struct StartMarker {
@@ -49,7 +97,9 @@ namespace Games {
     // Texts are either "Section.Key" of the language file or a literal; the editor resolves them.
     struct Info {
         std::string id, name;
-        int wwdGame = 0;
+        int wwdGame = 0; // only identifies the game while the editor is running; given automatically when not set
+        std::filesystem::path directory;
+        bool offered = true; // in the options and as the game of a new map
         std::string levelPrefix, archive, executable, extension;
         int levelsCount = 0;
         std::vector<Package> packages; // "%d" in the source stands for the level number
@@ -57,6 +107,17 @@ namespace Games {
         std::optional<std::uint32_t> transparentColor; // 0xRRGGBB
         StartMarker startMarker;
         std::vector<std::string> logics; // suggestions for object properties
+        std::string levelName; // "%d" stands for the level number
+        NewMap newMap;
+        std::string brushPrefix; // of file names in the brush directory
+        std::string brushConstant; // the name of the game in brushes
+        Folders folders;
+        std::string defaultDirection; // a part of image set names that animations leave out
+        std::vector<Treasure> treasures;
+        Launch launch;
+        std::vector<InstallKey> installKeys;
+
+        std::string GetLevelName(int level) const;
     };
 
     struct ObjectType {
@@ -265,14 +326,17 @@ namespace Games {
         bool HasEditor(const Object &object) const;
         std::unique_ptr<Form> OpenEditor(const Object &object, const Context &context); // the form must not outlive the game
 
-        // Command line arguments for testing a map, for example "CL:\"map.wwd\"".
-        std::string GetLaunchArguments(const std::string &map, const std::map<std::string, Value> &options);
+        MovedArea GetMovedArea(const Object &object);
+
+        // Command line arguments for testing a map, for example CL:"map.wwd".
+        std::vector<std::string> GetLaunchArguments(const std::string &map, const std::map<std::string, Value> &options);
 
         // Runs a piece of code with the script's globals; for the console and tests.
         std::optional<std::string> Evaluate(const std::string &code);
 
     private:
         friend class Form;
+        friend class Registry;
         struct Host;
         Game();
 
@@ -281,6 +345,9 @@ namespace Games {
         std::vector<ObjectType> types;
         mutable std::map<std::pair<std::string, std::string>, const ObjectType *, std::less<>> typeCache;
     };
+
+    // "%d" replaced with the number.
+    std::string InsertNumber(std::string text, int number);
 
     // All games found in the games directory. Removing a game's directory removes its support.
     class Registry {
@@ -293,6 +360,9 @@ namespace Games {
 
         // Recognizes the game by the tiles path in the map's header, for example "LEVEL3_TILES" or "\AREA2\TILEZ".
         Game *Detect(std::string_view tilesPath, int &level) const;
+
+        // Recognizes the game by the extension of the map, when only one game uses it.
+        Game *DetectByExtension(std::string_view extension) const;
 
     private:
         std::vector<std::unique_ptr<Game>> games;

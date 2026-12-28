@@ -19,7 +19,9 @@
 #ifdef _WIN32
 #include <windows.h>
 #endif
+#include <functional>
 #include <string>
+#include <string_view>
 #include <cstring>
 #include <cstdio>
 #include <vector>
@@ -183,26 +185,17 @@ namespace WWD {
 #define WWD_CR_TYPE first
 #define WWD_CR_RECT second
 
-    enum GAME {
+    // The other numbers are given to games by the detector below.
+    enum GAME : int {
         Game_Unknown = 0,
-        Game_Claw = 1,
-        Game_GetMedieval = 2,
-        Game_Gruntz = 3,
-        Game_Claw2 = 4,
-
-        Games_First = Game_Claw,
-        Games_Last = Game_Gruntz,
-        Games_Count = Game_Claw2, // TODO: revert to Games_Last
     };
 
-    void operator++ (GAME& game);
+    // Recognizes the game and the base level by a path to tiles from the map's header, for example "LEVEL3_TILES", or by
+    // the extension of the file (without the dot); the other one is empty then. Can be called from any thread.
+    using GameDetector = std::function<GAME(std::string_view tilesPath, std::string_view extension, int &baseLevel)>;
 
-    static std::map<WWD::GAME, const char*> GAME_NAMES({
-        {Game_Claw, "Claw"},
-        {Game_GetMedieval, "Get Medieval"},
-        {Game_Gruntz, "Gruntz"},
-        {Game_Claw2, "Claw 2"}
-    });
+    // Every map is of an unknown game until this is set.
+    void SetGameDetector(GameDetector detector);
 
     class CustomMetaSerializer {
     protected:
@@ -537,7 +530,6 @@ namespace WWD {
 
         void *GetUserData() { return m_hUserData; };
 
-        bool ShouldPromptForRectChange(WWD::Parser* hParser);
 
         int GetX();
 

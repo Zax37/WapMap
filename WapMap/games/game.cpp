@@ -247,7 +247,7 @@ namespace Games {
         std::string id; // of the game being loaded, for messages
         std::vector<std::string> directories; // of the scripts being loaded, innermost last
         const Context *context = nullptr;     // only during a call
-        int toolbarItems = -1, toolbar = -1, items = -1, launch = -1, editors = -1;
+        int toolbarItems = -1, toolbar = -1, items = -1, launch = -1, editors = -1, movedArea = -1;
 
         ~Host() { if (L) lua_close(L); }
 
@@ -594,11 +594,14 @@ namespace Games {
         }
         h.CheckKeys("game.lua", {
             "api", "name", "wwdGame", "levelPrefix", "archive", "executable", "extension", "levels", "packages",
-            "transparent", "startMarker", "logics", "types", "toolbar", "toolbarItems", "items", "launch", "editors"
+            "transparent", "startMarker", "logics", "types", "toolbar", "toolbarItems", "items", "launch", "editors",
+            "offered", "levelName", "newMap", "brushPrefix", "brushConstant", "folders", "defaultDirection", "treasures",
+            "installKeys", "movedArea"
         });
 
         Info &info = game->info;
         info.id = id;
+        info.directory = gamesDir / id;
         info.name = GetString(L, -1, "name");
         if (info.name.empty()) info.name = id;
         info.wwdGame = GetInt(L, -1, "wwdGame");
@@ -611,7 +614,8 @@ namespace Games {
         info.logics = GetStrings(L, -1, "logics");
         GetRaw(L, -1, "packages");
         ForEach(L, -1, [&] {
-            if (lua_istable(L, -1)) info.packages.push_back({GetString(L, -1, "source"), GetString(L, -1, "mount")});
+            if (lua_istable(L, -1)) info.packages.push_back({GetString(L, -1, "source"), GetString(L, -1, "mount"),
+                                                             GetBool(L, -1, "describesAssets", false)});
         });
         lua_pop(L, 1);
         if (GetRaw(L, -1, "transparent") == LUA_TTABLE) {
@@ -622,6 +626,78 @@ namespace Games {
         lua_pop(L, 1);
         if (GetRaw(L, -1, "startMarker") == LUA_TTABLE)
             info.startMarker = {GetString(L, -1, "imageSet"), GetInt(L, -1, "frame"), GetInt(L, -1, "z")};
+        lua_pop(L, 1);
+
+        info.offered = GetBool(L, -1, "offered", true);
+        info.levelName = GetString(L, -1, "levelName");
+        info.brushPrefix = GetString(L, -1, "brushPrefix");
+        info.brushConstant = GetString(L, -1, "brushConstant");
+        info.defaultDirection = GetString(L, -1, "defaultDirection");
+        if (GetRaw(L, -1, "newMap") == LUA_TTABLE) {
+            h.CheckKeys("newMap", {"file", "extraPlanes"});
+            info.newMap = {GetString(L, -1, "file"), GetBool(L, -1, "extraPlanes", false)};
+        }
+        lua_pop(L, 1);
+        if (GetRaw(L, -1, "folders") == LUA_TTABLE) {
+            h.CheckKeys("folders", {"images", "sounds", "anims", "tiles", "logics"});
+            const auto read = [&](const char *key, std::string &folder) {
+                if (auto name = GetString(L, -1, key); !name.empty()) folder = std::move(name);
+            };
+            read("images", info.folders.images);
+            read("sounds", info.folders.sounds);
+            read("anims", info.folders.anims);
+            read("tiles", info.folders.tiles);
+            read("logics", info.folders.logics);
+        }
+        lua_pop(L, 1);
+        GetRaw(L, -1, "treasures");
+        ForEach(L, -1, [&] {
+            if (!lua_istable(L, -1)) return;
+            h.CheckKeys("treasures", {"imageSet", "label", "value"});
+            Treasure treasure{GetString(L, -1, "imageSet"), GetString(L, -1, "label"), GetInt(L, -1, "value")};
+            if (treasure.imageSet.empty()) h.Error("a treasure has no image set");
+            else info.treasures.push_back(std::move(treasure));
+        });
+        lua_pop(L, 1);
+        GetRaw(L, -1, "installKeys");
+        ForEach(L, -1, [&] {
+            if (!lua_istable(L, -1)) return;
+            h.CheckKeys("installKeys", {"key", "prefix", "subkey", "value"});
+            info.installKeys.push_back({GetString(L, -1, "key"), GetString(L, -1, "prefix"), GetString(L, -1, "subkey"),
+                                        GetString(L, -1, "value")});
+        });
+        lua_pop(L, 1);
+        if (GetRaw(L, -1, "launch") == LUA_TTABLE) {
+            h.CheckKeys("launch", {
+                "version", "section", "title", "missing", "fromPosition", "options", "arguments"
+            });
+            Launch &launch = info.launch;
+            launch.described = true;
+            if (const auto version = GetInts(L, -1, "version"); version.size() == 2) {
+                launch.major = version[0];
+                launch.minor = version[1];
+            }
+            launch.section = GetString(L, -1, "section");
+            launch.title = GetString(L, -1, "title");
+            launch.missing = GetString(L, -1, "missing");
+            launch.fromPosition = GetBool(L, -1, "fromPosition", false);
+            GetRaw(L, -1, "options");
+            ForEach(L, -1, [&] {
+                if (!lua_istable(L, -1)) return;
+                h.CheckKeys("launch option", {"kind", "id", "key", "label"});
+                const auto kind = GetString(L, -1, "kind");
+                LaunchOption option{LaunchOption::Checkbox, GetString(L, -1, "id"), GetString(L, -1, "key"),
+                                    GetString(L, -1, "label")};
+                if (kind == "resolution") option.kind = LaunchOption::Resolution;
+                else if (kind != "checkbox") {
+                    h.Error("unknown kind of launch option '" + kind + "'");
+                    return;
+                }
+                launch.options.push_back(std::move(option));
+            });
+            lua_pop(L, 1);
+            h.launch = GetFunction(L, -1, "arguments");
+        }
         lua_pop(L, 1);
 
         GetRaw(L, -1, "types");
@@ -651,7 +727,7 @@ namespace Games {
         h.toolbar = h.GetReference("toolbar");
         h.toolbarItems = h.GetReference("toolbarItems");
         h.items = h.GetReference("items");
-        h.launch = GetFunction(L, -1, "launch");
+        h.movedArea = GetFunction(L, -1, "movedArea");
         h.editors = h.GetReference("editors");
         lua_settop(L, 0);
         return game;
@@ -829,10 +905,26 @@ namespace Games {
         return host->PopDrawing("type '" + type->id + "'");
     }
 
-    std::string Game::GetLaunchArguments(const std::string &map, const std::map<std::string, Value> &options) {
+    MovedArea Game::GetMovedArea(const Object &object) {
+        MovedArea result;
         Host &h = *host;
         lua_State *L = h.L;
-        if (h.launch < 0) return {};
+        if (h.movedArea < 0) return result;
+        Object copy = object;
+        if (!h.CallWithObject(h.movedArea, copy, false, {}, 2)) return result;
+        if (const auto mode = ToString(L, -2); mode == "always") result.mode = MovedArea::Always;
+        else if (mode == "ask") result.mode = MovedArea::Ask;
+        else if (!lua_isnil(L, -2)) h.Error("movedArea can only return \"always\", \"ask\" or nothing");
+        result.attackRect = ToString(L, -1) == "attackRect";
+        lua_settop(L, 0);
+        return result;
+    }
+
+    std::vector<std::string> Game::GetLaunchArguments(const std::string &map, const std::map<std::string, Value> &options) {
+        std::vector<std::string> result;
+        Host &h = *host;
+        lua_State *L = h.L;
+        if (h.launch < 0) return result;
         lua_rawgeti(L, LUA_REGISTRYINDEX, h.launch);
         lua_pushlstring(L, map.data(), map.size());
         lua_newtable(L);
@@ -840,8 +932,8 @@ namespace Games {
             PushValue(L, value);
             lua_setfield(L, -2, name.c_str());
         }
-        if (!h.Call(2, 1)) return {};
-        auto result = ToString(L, -1);
+        if (!h.Call(2, 1)) return result;
+        ForEach(L, -1, [&] { result.push_back(ToString(L, -1)); });
         lua_settop(L, 0);
         return result;
     }
@@ -1127,10 +1219,40 @@ namespace Games {
         std::sort(ids.begin(), ids.end());
         for (const auto &id : ids)
             if (auto game = Game::Load(gamesDir, id, log)) games.push_back(std::move(game));
-        // The order of WWD::GAME, which is also the order of tabs in the options.
-        std::stable_sort(games.begin(), games.end(), [](const auto &a, const auto &b) {
-            return a->GetInfo().wwdGame < b->GetInfo().wwdGame;
-        });
+        // The numbers also set the order of tabs in the options. Games without one go last.
+        const auto order = [](const auto &game) { return game->info.wwdGame > 0 ? game->info.wwdGame : INT_MAX; };
+        std::stable_sort(games.begin(), games.end(), [&](const auto &a, const auto &b) { return order(a) < order(b); });
+        int last = 0;
+        for (const auto &game : games) {
+            int &number = game->info.wwdGame;
+            if (number > 0 && number == last && log)
+                log(game->info.id + ": another game has the same number, " + std::to_string(number));
+            if (number <= last) number = last + 1;
+            last = number;
+        }
+    }
+
+    std::string InsertNumber(std::string text, int number) {
+        if (const auto position = text.find("%d"); position != std::string::npos)
+            text.replace(position, 2, std::to_string(number));
+        return text;
+    }
+
+    std::string Info::GetLevelName(int level) const {
+        return levelName.empty() ? std::to_string(level) : InsertNumber(levelName, level);
+    }
+
+    Game *Registry::DetectByExtension(std::string_view extension) const {
+        Game *result = nullptr;
+        for (const auto &game : games) {
+            const auto &own = game->GetInfo().extension;
+            if (!std::equal(own.begin(), own.end(), extension.begin(), extension.end(), [](char a, char b) {
+                return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+            })) continue;
+            if (result) return nullptr;
+            result = game.get();
+        }
+        return result;
     }
 
     Game *Registry::Find(std::string_view id) const {

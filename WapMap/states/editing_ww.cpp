@@ -1,4 +1,5 @@
 #include "editing_ww.h"
+#include "../games/editor.h"
 #include "loadmap.h"
 #include "../globals.h"
 #include "../version.h"
@@ -315,31 +316,6 @@ void State::EditingWW::Init() {
     butExtLayerRight->setFocusable(false);*/
 
     hNativeController = new cNativeController();
-    hNativeController->SetPath(GV->gamePaths[WWD::Game_Claw]);
-
-    {
-        int w = atoi(GV->ini->GetValue("CrazyHook", "DisplayWidth", "-1")),
-            h = atoi(GV->ini->GetValue("CrazyHook", "DisplayHeight", "-1"));
-        if (w != -1 && h != -1) {
-            std::vector<SHR::DisplayMode> modes = SHR::GetDisplayModes();
-            bool bfound = 0;
-            for (size_t i = 0; i < modes.size(); i++)
-                if (modes[i].iWidth == w && modes[i].iHeight == h) {
-                    bfound = 1;
-                    break;
-                }
-            if (!bfound) {
-                w = 1024;
-                h = 768;
-            }
-        }
-
-        hNativeController->SetDisplayResolution(w, h);
-        hNativeController->SetDebugInfo(atoi(GV->ini->GetValue("CrazyHook", "DebugInfo", "0")) != 0);
-        hNativeController->SetGodMode(atoi(GV->ini->GetValue("CrazyHook", "GodMode", "0")) != 0);
-        hNativeController->SetArmorMode(atoi(GV->ini->GetValue("CrazyHook", "ArmorMode", "0")) != 0);
-    }
-
     hwinNewMap = new winNewMap();
     hwinOptions = new winOptions();
     hwinHotkeys = new winHotkeys();
@@ -1534,18 +1510,7 @@ void State::EditingWW::Init() {
             while (getline(ifs, temp)) {
                 if (temp.length()) {
                     if (linesCount < 10) {
-                        int base = 0;
-                        try {
-                            iCrashRetrieveIcon[linesCount] = WWD::GetGameTypeFromFile(temp.c_str(), &base);
-                        }
-                        catch (...) {
-                            iCrashRetrieveIcon[linesCount] = WWD::Game_Unknown;
-                        }
-                        if (base > 0 && base < 15 && iCrashRetrieveIcon[linesCount] == WWD::Game_Claw) {
-                            iCrashRetrieveIcon[linesCount] = 50 + base;
-                        } else if (base > 0 && base < 9 && iCrashRetrieveIcon[linesCount] == WWD::Game_Gruntz) {
-                            iCrashRetrieveIcon[linesCount] = 150 + base;
-                        }
+                        sprCrashRetrieveIcon[linesCount] = Games::GetFileIcon(temp.c_str());
                         temp = ShortenPath(temp, 460 - 22); // container width without the icon
                         szCrashRetrieve[linesCount] = new char[strlen(temp.c_str()) + 1];
                         strcpy(szCrashRetrieve[linesCount], temp.c_str());
@@ -2005,8 +1970,8 @@ bool State::EditingWW::Think() {
 
     if (bExit) return true;
 
-    if (hNativeController->ExecutableChanged()) {
-        hwinOptions->SyncWithExe();
+    if (const auto game = hNativeController->GetChangedGame(); game != WWD::Game_Unknown) {
+        hwinOptions->SyncWithExe(game);
     }
 
     if (!vstrMapsToLoad.empty()) {
@@ -3367,23 +3332,11 @@ void State::EditingWW::FileDraggedIn() {
             continue;
         }
         char* ext = SHR::ToLower(dot + 1);
-        if (strcmp(ext, "wwd") != 0) {
+        if (std::none_of(GV->games.GetGames().begin(), GV->games.GetGames().end(),
+                         [&](const auto &game) { return game->GetInfo().extension == ext; })) {
             it = files.erase(it);
         } else {
-            if (i < 10) {
-                int base = 0;
-                try {
-                    iDraggedFileIcon[i] = WWD::GetGameTypeFromFile(it->c_str(), &base);
-                }
-                catch (...) {
-                    iDraggedFileIcon[i] = WWD::Game_Unknown;
-                }
-                if (base > 0 && base < 15 && iDraggedFileIcon[i] == WWD::Game_Claw) {
-                    iDraggedFileIcon[i] = 50 + base;
-                } else if (base > 0 && base < 9 && iDraggedFileIcon[i] == WWD::Game_Gruntz) {
-                    iDraggedFileIcon[i] = 150 + base;
-                }
-            }
+            if (i < 10) sprDraggedFileIcon[i] = Games::GetFileIcon(it->c_str());
 
             ++it;
             ++i;
@@ -3506,7 +3459,7 @@ bool State::EditingWW::SaveWorldOptions() {
     bool bchange = false;
     if (strcmp(hParser->GetName(), tfwpName->getText().c_str()) != 0) {
         bchange = true;
-        char *fixname = FixLevelName(hParser->GetBaseLevel(), tfwpName->getText().c_str());
+        char *fixname = FixLevelName(Games::GetInfo(hParser->GetGame()).levelsCount, hParser->GetBaseLevel(), tfwpName->getText().c_str());
         hParser->SetName(fixname);
         tfwpName->setText(fixname);
         delete[] fixname;
@@ -3576,28 +3529,13 @@ void State::EditingWW::MruListUpdated() {
         for (int i = 0; i < hMruList->GetFilesCount(); i++) {
             const std::string tmp = ShortenPath(hMruList->GetRecentlyUsedFile(i), 400);
 
-            WWD::GAME gt;
-            int base = 0;
-            try {
-                gt = WWD::GetGameTypeFromFile(hMruList->GetRecentlyUsedFile(i), &base);
-            }
-            catch (...) {
-                gt = WWD::Game_Unknown;
-            }
-
-            hgeSprite *ico = GV->sprGamesSmall[gt];
-            gamesLastOpened[i] = gt;
-            if (gt == WWD::Game_Claw && base > 0 && base < 15) {
-                gamesLastOpened[i] = 50 + base;
-                ico = GV->sprLevelsMicro16[gt - WWD::Games_First][base - 1];
-            } else if (gt == WWD::Game_Gruntz && base > 0 && base < 9) {
-                gamesLastOpened[i] = 150 + base;
-                ico = GV->sprLevelsMicro16[gt - WWD::Games_First][base - 1];
-            }
+            bool known;
+            hgeSprite *ico = Games::GetFileIcon(hMruList->GetRecentlyUsedFile(i), &known);
+            sprLastOpened[i] = ico;
 
             lnkLastOpened[i] = new SHR::Link(tmp, ico);
             lnkLastOpened[i]->adjustSize();
-            lnkLastOpened[i]->setEnabled(gt != WWD::Game_Unknown);
+            lnkLastOpened[i]->setEnabled(known);
             lnkLastOpened[i]->addActionListener(mainListener);
             conRecentFiles->add(lnkLastOpened[i], 0, 25 + i * 25);
         }
@@ -3613,7 +3551,7 @@ void State::EditingWW::MruListUpdated() {
     GV->Console->Printf("Done.");
 }
 
-bool State::EditingWW::ValidateLevelName(const char *name, bool bAllowNoNum) {
+bool State::EditingWW::ValidateLevelName(int iLevelsCount, const char *name, bool bAllowNoNum) {
     bool bFoundNum = false;
     for (int i = 0; i < strlen(name); i++) {
         if (name[i] >= 0x30 && name[i] <= 0x39) {
@@ -3625,14 +3563,14 @@ bool State::EditingWW::ValidateLevelName(const char *name, bool bAllowNoNum) {
                 v += name[i + 1] - 0x30;
                 i++;
             }
-            if (v < 0 || v > 14) return 0;
+            if (iLevelsCount > 0 && v > iLevelsCount) return 0;
         }
     }
     return bAllowNoNum ? 1 : bFoundNum;
 }
 
-char *State::EditingWW::FixLevelName(int iBaseLvl, const char *name) {
-    if (ValidateLevelName(name, false)) {
+char *State::EditingWW::FixLevelName(int iLevelsCount, int iBaseLvl, const char *name) {
+    if (ValidateLevelName(iLevelsCount, name, false)) {
         char *r = new char[strlen(name) + 1];
         strcpy(r, name);
         return r;
@@ -3717,8 +3655,7 @@ void State::EditingWW::showObjectModeContextMenu(MouseEvent& mouseEvent) {
         vObjectsHL.clear();
         vPort->MarkToRedraw();
 
-        bool canTestFromPos = hNativeController->IsValid() &&
-                              hNativeController->IsCrazyHookAvailable() &&
+        bool canTestFromPos = hNativeController->CanStartAnywhere() &&
                               strlen(hParser->GetFilePath()) > 0;
         if (iCurObjCbE == CLIPBOARD_IS_EMPTY) {
             conmodAtEmpty->GetElementByID(OBJMENU_TESTFROMHERE)->SetEnabled(canTestFromPos);
@@ -3764,8 +3701,7 @@ void State::EditingWW::showObjectModeContextMenu(MouseEvent& mouseEvent) {
 
         if (vObjectsPicked.size() == 1) {
             if (vObjectsPicked[0] == hStartingPosObj) {
-                bool canTestFromPos = hNativeController->IsValid() &&
-                                      hNativeController->IsCrazyHookAvailable() &&
+                bool canTestFromPos = hNativeController->CanStartAnywhere() &&
                                       strlen(hParser->GetFilePath()) > 0;
                 conmodSpawnPoint->GetElementByID(OBJMENU_TESTFROMHERE)->SetEnabled(canTestFromPos);
                 objContext->SetModel(conmodSpawnPoint);

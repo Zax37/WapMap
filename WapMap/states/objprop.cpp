@@ -1,4 +1,5 @@
 #include "objprop.h"
+#include "../games/editor.h"
 
 #include "../returncodes.h"
 #include "../globals.h"
@@ -1693,13 +1694,19 @@ void State::ObjProp::OnResize() {
             gcn::Rectangle(0, 0, hge->System_GetState(HGE_SCREENWIDTH), hge->System_GetState(HGE_SCREENHEIGHT)));
 }
 
+static const std::vector<std::string> &GetLogics() {
+    const auto *map = GV->editState->hParser;
+    return Games::GetInfo(map ? map->GetGame() : WWD::Game_Unknown).logics;
+}
+
 std::string State::cObjectProp::getElementAt(int i) {
-    if (i < 0 || i >= GV->vstrClawLogics.size()) return "";
-    return GV->vstrClawLogics[i];
+    const auto &logics = GetLogics();
+    if (i < 0 || i >= static_cast<int>(logics.size())) return "";
+    return logics[i];
 }
 
 int State::cObjectProp::getNumberOfElements() {
-    return GV->vstrClawLogics.size();
+    return static_cast<int>(GetLogics().size());
 }
 
 void State::cObjectProp::Dismiss() {

@@ -3,6 +3,7 @@
 
 #include <vector>
 #include "../cDataController.h"
+#include "../games/editor.h"
 
 class cCustomLogic : public cAsset {
 protected:
@@ -55,9 +56,7 @@ public:
     void SortLogics();
 
     const std::string& GetFolderName() override {
-        static const std::string name = "LOGICS";
-        static const std::string namez = "LOGICZ";
-        return hDC->GetGame() == WWD::Game_Gruntz ? namez : name;
+        return Games::GetInfo(hDC->GetGame()).folders.logics;
     };
 
     void BatchProcessStart() override;

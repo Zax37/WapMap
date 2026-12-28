@@ -1,4 +1,5 @@
 #include "globals.h"
+#include "games/editor.h"
 #include "../shared/cStateMgr.h"
 #include "../shared/cSFS.h"
 #include "../shared/commonFunc.h"
@@ -427,6 +428,7 @@ void cGlobals::Init() {
     games.Load(std::filesystem::absolute("games"), [this](const std::string &message) {
         Console->Printf("~r~Game scripts: ~w~%s", message.c_str());
     });
+    Games::Attach(games);
     for (const auto &game : games.GetGames())
         Console->Printf("~w~Loaded the script of ~y~%s~w~.", game->GetInfo().name.c_str());
 
@@ -458,18 +460,6 @@ void cGlobals::Init() {
     //texLevels = hge->Texture_Load("res/levels.png");
     for (int i = 0; i < 18; i++)
         sprLevels[i] = new hgeSprite(texLevels, (i % 3) * 300, int(i / 3) * 150, 300, 150);*/
-
-    std::string line;
-    ptr = repo.GetFileAsRawData("logicsClaw.wls", &size);
-    //void * ptr = hge->Resource_Load("res/logicsClaw.wls", &size);
-    {
-        std::istringstream istr(std::string(ptr, size));
-        while (getline(istr, line)) {
-            vstrClawLogics.push_back(line.substr(0, line.length() - 1));
-        }
-    }
-    //hge->Resource_Free(ptr);
-    delete[] ptr;
 
     Console->Print("   Main sheet...");
 
@@ -568,13 +558,6 @@ void cGlobals::Init() {
 
     sprCheckboard = new hgeSprite(texMain, 640, 0, 120, 120);
 
-    sprLevelsMicro16[WWD::Game_Claw - WWD::Games_First] = new hgeSprite*[14];
-    sprLevelsMicro16[WWD::Game_Gruntz - WWD::Games_First] = new hgeSprite*[8];
-    for (int i = 0; i < 14; i++)
-        sprLevelsMicro16[WWD::Game_Claw - WWD::Games_First][i] = new hgeSprite(texMain, 416 + 16 * i, 0, 16, 16);
-    for (int i = 0; i < 8; i++)
-        sprLevelsMicro16[WWD::Game_Gruntz - WWD::Games_First][i] = new hgeSprite(texMain, 768, 16 * i, 16, 16);
-
     if (!strcmp(Lang->GetCode(), "RU")) {
         fntMyriad16 = SHR::LoadFontFromSFS(&repo, "16px_r.fnt", "16px_r.png");
     } else {
@@ -654,10 +637,8 @@ void cGlobals::Init() {
         offY += 32;
     }
 
-    for (int i = 0; i < 5; i++) {
-        sprGamesBig[i] = new hgeSprite(texMain, 640, 128 + 32 * i, 32, 32);
-        sprGamesSmall[i] = new hgeSprite(texMain, 16 * i, 0, 16, 16);
-    }
+    sprUnknownGameBig = new hgeSprite(texMain, 640, 128, 32, 32);
+    sprUnknownGame = new hgeSprite(texMain, 0, 0, 16, 16);
 
     sprUnknownTile = new hgeSprite(texMain, 672, 128, 64, 64);
     sprUnknownTile->SetColor(0x99FFFFFF);
@@ -671,98 +652,9 @@ void cGlobals::Init() {
 
     IF = new SHR::Interface(&gcnParts);
 
-    for (WWD::GAME i = WWD::Games_First; i <= WWD::Games_Last; ++i) {
-        gamePaths[i] = ini->GetValue("Paths", WWD::GAME_NAMES[i], "");
-    }
+    Games::FindInstallations();
 
-    const char *pVal = gamePaths[WWD::Game_Claw].c_str();
-
-#ifndef SFS_COMPILER
-    WIN32_FIND_DATA fdata;
-    HANDLE
-#endif
-            hFind = strlen(pVal) > 0 ? FindFirstFile(pVal, &fdata) : INVALID_HANDLE_VALUE;
-
-    if (hFind == INVALID_HANDLE_VALUE) {
-        if (pVal[0] != '\0')
-            Console->Printf("~r~Setting's Claw path invalid: '~y~%s~r~'!", pVal);
-        else
-            Console->Printf("~r~Setting's Claw path empty.~w~");
-        HKEY key;
-        if (RegOpenKey(HKEY_LOCAL_MACHINE, "SOFTWARE\\Classes\\Software\\RealNetworks\\Games", &key) != ERROR_SUCCESS) {
-            Console->Printf("~r~Unable to find default Claw installation path.~w~\n");
-        } else {
-            DWORD keysnum = 0;
-            RegQueryInfoKey(key, 0, 0, 0, &keysnum, 0, 0, 0, 0, 0, 0, 0);
-            char *clawkey = NULL;
-            for (int i = 0; i < keysnum; i++) {
-                DWORD namelen = 255;
-                TCHAR *keyname = new TCHAR[namelen];
-                DWORD retCode = RegEnumKeyEx(key, i, keyname, &namelen, NULL, NULL, NULL, 0);
-                if (retCode == ERROR_SUCCESS) {
-                    if (!strncmp(keyname, "Claw", 4)) {
-                        clawkey = new char[strlen(keyname) + 5];
-                        sprintf(clawkey, "%s\\1.0", keyname);
-                        break;
-                    }
-                }
-                delete[] keyname;
-            }
-            if (clawkey != NULL) {
-                HKEY clawkeyh;
-                if (RegOpenKey(key, clawkey, &clawkeyh) == ERROR_SUCCESS) {
-                    char tmp[MAX_PATH];
-                    DWORD size = MAX_PATH;
-                    RegQueryValueEx(clawkeyh, "InstallPath", 0, 0, (BYTE *) tmp, &size);
-                    RegCloseKey(clawkeyh);
-                    if (tmp[strlen(tmp) - 1] == '/' || tmp[strlen(tmp) - 1] == '\\')
-                        tmp[strlen(tmp) - 1] = '\0';
-                    Console->Printf("~g~Found install path (by RealNetworks): %s~w~", tmp);
-                    ini->SetValue("Paths", "Claw", tmp);
-                    ini->SaveFile("settings.cfg");
-                    gamePaths[WWD::Game_Claw] = tmp;
-                }
-                delete[] clawkey;
-            }
-            RegCloseKey(key);
-        }
-    }
-
-    if (gamePaths[WWD::Game_Claw].empty()) {
-        char tmp[768];
-        bool fail = 0;
-
-        Console->Printf("~w~Checking WM directory for Claw installation...");
-
-        sprintf(tmp, "%s/CLAW.EXE", myDIR);
-        FILE *f = fopen(tmp, "r");
-        if (f) fclose(f);
-        else fail = 1;
-        if (!fail) {
-            gamePaths[WWD::Game_Claw] = myDIR;
-        } else {
-            char *npath = SHR::GetDir(myDIR);
-            Console->Printf("~w~Checking in parent directory...");
-            sprintf(tmp, "%s/CLAW.EXE", npath);
-            f = fopen(tmp, "r");
-            if (f) fclose(f);
-            else fail = 1;
-            if (!fail) {
-                gamePaths[WWD::Game_Claw] = npath;
-            }
-            delete[] npath;
-        }
-
-        if (!gamePaths[WWD::Game_Claw].empty()) {
-            Console->Printf("~g~Found in ~y~%s~g~.", myDIR);
-            ini->SetValue("Paths", "Claw", myDIR);
-            ini->SaveFile("settings.cfg");
-        } else {
-            Console->Printf("~r~Unable to find Claw installation.");
-        }
-    }
-
-    pVal = ini->GetValue("RSS", "TCR");
+    const char *pVal = ini->GetValue("RSS", "TCR");
     if (pVal == NULL) {
         szUrlTCR = new char[1];
         szUrlTCR[0] = '\0';

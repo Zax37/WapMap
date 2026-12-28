@@ -263,6 +263,8 @@ namespace State {
                     m_hOwn->sadbFramesAni->setVisible(1);
                     ANI::Animation *ani = m_hOwn->hAniBank->GetAssetByIterator(
                             m_hOwn->dbAssetsAni->getSelected())->GetAni();
+                    const auto &info = Games::GetInfo(m_hOwn->hParser->GetGame());
+                    const std::string folder = info.folders.images + "_";
                     char imgset[256];
                     ZeroMemory(&imgset, 256);
                     if (ani->GetImageset() != NULL)
@@ -270,14 +272,10 @@ namespace State {
                     if (strlen(imgset) == 0) {
                         const char *id = m_hOwn->hAniBank->GetAssetByIterator(
                                 m_hOwn->dbAssetsAni->getSelected())->GetName().c_str();
-                        char *idreplace =
-                                m_hOwn->hParser->GetGame() == WWD::Game_Gruntz ? SHR::Replace(id, "IMAGEZ_", "")
-                                                                               : SHR::Replace(id, "IMAGES_", "");
+                        char *idreplace = SHR::Replace(id, folder.c_str(), "");
                         strcpy(imgset, idreplace);
                     } else {
-                        char *idreplace =
-                                m_hOwn->hParser->GetGame() == WWD::Game_Gruntz ? SHR::Replace(imgset, "IMAGEZ_", "")
-                                                                               : SHR::Replace(imgset, "IMAGES_", "");
+                        char *idreplace = SHR::Replace(imgset, folder.c_str(), "");
                         if (!strncmp(idreplace, "LEVEL", 5)) {
                             int levelid = 0;
                             sscanf(idreplace, "LEVEL%d%*s", &levelid);
@@ -290,7 +288,7 @@ namespace State {
                             strcpy(imgset, idreplace);
                         delete[] idreplace;
                     }
-                    // try without the last part, then (in Gruntz) with a direction before it
+                    // try without the last part, then (in some games) with a direction before it
                     auto imageSetExists = [&](const std::string &name) {
                         return m_hOwn->SprBank->GetAssetByID(name.c_str()) != NULL;
                     };
@@ -300,8 +298,8 @@ namespace State {
                         const std::string prefix = found.substr(0, lastPart);
                         if (imageSetExists(prefix)) {
                             found = prefix;
-                        } else if (m_hOwn->hParser->GetGame() == WWD::Game_Gruntz) {
-                            std::string directional = prefix + "_SOUTH" + found.substr(lastPart);
+                        } else if (!info.defaultDirection.empty()) {
+                            std::string directional = prefix + "_" + info.defaultDirection + found.substr(lastPart);
                             if (!imageSetExists(directional))
                                 directional.pop_back();
                             if (imageSetExists(directional))

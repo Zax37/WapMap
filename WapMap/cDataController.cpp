@@ -1,4 +1,5 @@
 #include "../shared/commonFunc.h"
+#include "games/editor.h"
 #include "cDataController.h"
 #include "../shared/cPID.h"
 #include "globals.h"
@@ -47,22 +48,8 @@ cDataController::cDataController(WWD::Parser* hParser, std::string strGD, std::s
     if (!mountFeeds) return;
     feedsMounted = true;
 
-    std::string tmp = strGameDir;
-    switch (hParser->GetGame()) {
-        case WWD::Game_Claw:
-        case WWD::Game_Claw2:
-            tmp.append("/CLAW.REZ");
-            break;
-        case WWD::Game_Gruntz:
-            tmp.append("/GRUNTZ.REZ");
-            break;
-        case WWD::Game_GetMedieval:
-            tmp.append("/MEDIEVAL.REZ");
-            break;
-        default:
-            tmp.append("/_UNKNOWN_GAME");
-            break;
-    }
+    const auto &archive = Games::GetInfo(hParser->GetGame()).archive;
+    std::string tmp = strGameDir + '/' + (archive.empty() ? "_UNKNOWN_GAME" : archive);
     FILE *f = fopen(tmp.c_str(), "rb");
     if (!f) {
         hREZ = 0;
@@ -409,17 +396,18 @@ bool cDataController::RenderImageRaw(byte *hData, HTEXTURE texDest, int iRx, int
     if (!td)
         return 0;
     if (!pal) pal = GetPalette();
-    bool useColorKey = hParser->GetGame() != WWD::Game_Claw;
-    if (useColorKey) {
+    const auto &info = Games::GetInfo(hParser->GetGame());
+    if (info.transparentColor) {
+        const DWORD transparent = 0xFF000000 | *info.transparentColor;
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++) {
                 DWORD color = pal->GetColor(hData[y * w + x]);
-                td[y * iRowSpan + x] = (color == 0xFFFF0084 ? 0x00FFFFFF : color);
+                td[y * iRowSpan + x] = (color == transparent ? 0x00FFFFFF : color);
             }
     } else {
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++) {
-                td[y * iRowSpan + x] = (hData[y * w + x] == 0 ? 0x00FFFFFF : pal->GetColor(hData[y * w + x]));
+                td[y * iRowSpan + x] = (hData[y * w + x] == info.transparentIndex ? 0x00FFFFFF : pal->GetColor(hData[y * w + x]));
             }
     }
     hge->Texture_Unlock(texDest);

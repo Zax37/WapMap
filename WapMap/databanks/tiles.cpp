@@ -1,4 +1,5 @@
 #include "tiles.h"
+#include "../games/editor.h"
 #include <algorithm>
 #include <sys\stat.h>
 #include "../globals.h"
@@ -232,15 +233,7 @@ void cBankTile::ReloadBrushes() {
         return;
     }
 
-    char sign;
-    if (hDC->GetGame() == WWD::Game_Claw)
-        sign = 'c';
-    else if (hDC->GetGame() == WWD::Game_GetMedieval)
-        sign = 'm';
-    else if (hDC->GetGame() == WWD::Game_Gruntz)
-        sign = 'g';
-    else
-        sign = 'x';
+    const auto &prefix = Games::GetInfo(hDC->GetGame()).brushPrefix;
     std::vector<std::string> vszLayers;
     for (auto & m_vhSet : m_vAssets) {
         vszLayers.emplace_back(m_vhSet->m_szName);
@@ -257,7 +250,7 @@ void cBankTile::ReloadBrushes() {
             char *ext = SHR::GetExtension(fdata.cFileName);
             char *lext = SHR::ToLower(ext);
             delete[] ext;
-            if ((fdata.cFileName[0] == sign && !strcmp("lua", lext)) || !strcmp("wbp", lext)) {
+            if ((!prefix.empty() && !strncmp(fdata.cFileName, prefix.c_str(), prefix.size()) && !strcmp("lua", lext)) || !strcmp("wbp", lext)) {
                 cBrush *tmp = NULL;
                 if (!strcmp("lua", lext))
                     while (true) {

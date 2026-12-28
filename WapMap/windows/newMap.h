@@ -8,6 +8,7 @@
 #include "../../shared/gcnWidgets/wTextField.h"
 #include "../../shared/gcnWidgets/wTree.h"
 #include "window.h"
+#include "../../shared/cWWD.h"
 #ifdef WAPMAP_ENABLE_IMGUI
 #include <array>
 #endif
@@ -19,6 +20,9 @@ class winNewMap : public cWindow {
     SHR::ScrollArea scrollArea;
     SHR::CBox cbAddBonusPlanes;
     SHR::But butOK;
+    std::vector<WWD::GAME> games; // in the order of the tree
+
+    WWD::GAME GetGame(SHR::TreeElement *level);
 #ifdef WAPMAP_ENABLE_IMGUI
     bool nativeOpen{}, positionOnOpen{}, resetTreeScroll{}, pendingCreate{};
     std::array<std::array<char, 257>, 4> fields{};

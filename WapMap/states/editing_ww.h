@@ -1089,13 +1089,13 @@ namespace State {
         SHR::But *butCrashRetrieve;
         WIDG::Viewport *vpCrashRetrieve;
         char *szCrashRetrieve[10];
-        byte iCrashRetrieveIcon[10];
+        hgeSprite *sprCrashRetrieveIcon[10];
         char *szCrashRetrieveMore;
 
         void DrawCrashRetrieve();
 
         std::vector<std::string> vstrMapsToLoad;
-		byte iDraggedFileIcon[10];
+		hgeSprite *sprDraggedFileIcon[10];
 
         //MRU
         cMruList *hMruList;
@@ -1106,9 +1106,9 @@ namespace State {
 
         void RenderArrow(int x, int y, int x2, int y2, bool finished, bool setColors = true, bool twoSided = false);
 
-        bool ValidateLevelName(const char *name, bool bAllowNoNum);
+        bool ValidateLevelName(int iLevelsCount, const char *name, bool bAllowNoNum);
 
-        char *FixLevelName(int iBaseLvl, const char *name);
+        char *FixLevelName(int iLevelsCount, int iBaseLvl, const char *name);
 
 
         cServerIPC *hServerIPC;
@@ -1118,7 +1118,7 @@ namespace State {
         WWD::Plane *plMain;
 
         cAppMenu *hAppMenu;
-        byte gamesLastOpened[10];
+        hgeSprite *sprLastOpened[10];
 
 		cRulers *hRulers;
 

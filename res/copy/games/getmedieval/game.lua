@@ -5,6 +5,11 @@ return {
     wwdGame = 2,
 
     levelPrefix = "DUNGEON",
+    levels = 8,
+    levelName = "{NewMap.Area} %d",
+
+    brushPrefix = "m",
+    brushConstant = "wmGETMEDIEVAL",
 
     archive = "MEDIEVAL.REZ",
     executable = "MEDIEVAL.EXE",

@@ -2,6 +2,7 @@
 #define H_C_TILES
 
 #include "hgeSprite.h"
+#include "../games/editor.h"
 #include "../cDataController.h"
 
 namespace WWD {
@@ -171,9 +172,7 @@ public:
     void DeleteAsset(cTileImageSet *hAsset) override;
 
     const std::string& GetFolderName() override {
-        static const std::string name = "TILES";
-        static const std::string namez = "TILEZ";
-        return hDC->GetGame() == WWD::Game_Gruntz ? namez : name;
+        return Games::GetInfo(hDC->GetGame()).folders.tiles;
     }
 
     void BatchProcessStart() override;

@@ -1,66 +1,63 @@
 #ifndef H_C_NATIVECTRL
 #define H_C_NATIVECTRL
 
+#include <map>
 #include <string>
 #include <windows.h>
 #include "../shared/cWWD.h"
+#include "games/game.h"
 
 /**
- Class used to connect WM with installed game. It's responsible for version query, recognition and features access.
+ Class used to connect WM with installed games. It's responsible for running them, and for the version and launch options
+ of the ones whose scripts describe any.
 **/
 
 class cNativeController {
 private:
-    std::string strNativePath;
-    std::string strExeHash;
-    std::string strVersion;
-    bool bValid;
-    int iVersion[3];
-    float fExeCheckTimer;
-    FILETIME ftExeModification;
-    bool bGod, bArmor, bDebug;
-    int iDisplayW, iDisplayH;
-    WWD::GAME game;
+    struct Installation {
+        std::string path, version;
+        bool valid = false;
+        int major = -1, minor = -1;
+        FILETIME modification{};
+        std::map<std::string, bool> options; // by the id
+        int width = -1, height = -1;
+    };
+
+    std::map<WWD::GAME, Installation> installations;
+    float fExeCheckTimer = 0;
+    WWD::GAME game = WWD::Game_Unknown; // of the active map
 
 public:
     cNativeController();
 
-    cNativeController(std::string strPath);
+    bool SetPath(WWD::GAME game, const std::string &path);
 
-    ~cNativeController();
+    bool IsValid(WWD::GAME game) { return installations[game].valid; }
 
-    bool IsValid();
+    const std::string &GetPath(WWD::GAME game) { return installations[game].path; }
 
-    bool SetPath(std::string strPath);
+    const std::string &GetVersionStr(WWD::GAME game) { return installations[game].version; }
 
-    std::string GetPath() { return strNativePath; };
+    /* Whether the installed version understands the launch options from the game's script. */
+    bool AreOptionsSupported(WWD::GAME game);
 
-    /* Returns -1 if not valid. Param `i` is one of MAJOR, MINOR, BUILD enums. */
-    int GetVersion(int iPart);
+    bool IsOptionOn(WWD::GAME game, const std::string &id) { return installations[game].options[id]; }
 
-    std::string GetVersionStr() { return strVersion; };
+    void SetOption(WWD::GAME game, const std::string &id, bool on) { installations[game].options[id] = on; }
 
-    bool ExecutableChanged();
+    void GetDisplayResolution(WWD::GAME game, int *w, int *h);
 
-    bool IsCrazyHookAvailable();
+    void SetDisplayResolution(WWD::GAME game, int w, int h);
 
-    void SetDisplayResolution(int w, int h);
+    void SaveOptions();
 
-    void SetGodMode(bool b);
+    /* Returns a game whose executable has been replaced since the last check. */
+    WWD::GAME GetChangedGame();
 
-    void SetArmorMode(bool b);
-
-    void SetDebugInfo(bool b);
+    /* Whether the active map can be started from any place. */
+    bool CanStartAnywhere();
 
     void RunGame(std::string strMap, int iPosX = -1, int iPosY = -1);
-
-    void GetDisplayResolution(int *w, int *h);
-
-    bool IsGodModeOn() { return bGod; };
-
-    bool IsArmorModeOn() { return bArmor; };
-
-    bool IsDebugInfoOn() { return bDebug; };
 
     void SyncDocumentSwitched(WWD::Parser* hParser = NULL);
 };

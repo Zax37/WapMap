@@ -347,14 +347,13 @@ public:
     hgeSprite *sprLogoBig, *sprLogoCaption;
     hgeSprite *sprIcons[GfxIcons_Count], *sprIcons16[Gfx16Icons_Count];
     hgeSprite *sprSmiley;
-    hgeSprite *sprGamesBig[WWD::Games_Count + 1], *sprGamesSmall[WWD::Games_Count + 1], *sprBlank, *sprConsoleBG;
+    hgeSprite *sprUnknownGame, *sprUnknownGameBig, *sprBlank, *sprConsoleBG;
 
     hgeSprite *sprCaptionMinimze[2], *sprCaptionClose[2];
 
     hgeSprite *sprDottedLineCorner, *sprDottedLineHorizontal, *sprDottedLineVertical;
     hgeSprite *sprArrowVerticalU, *sprArrowVerticalM, *sprArrowVerticalD;
 
-    hgeSprite **sprLevelsMicro16[WWD::Games_Count];
 
     SHR::cConsole *Console;
     SHR::Interface *IF;
@@ -432,7 +431,6 @@ public:
 
     cInterfaceSheet *hGfxInterface;
 
-    std::vector<std::string> vstrClawLogics;
 
     bool anyMapLoaded = false;
     bool bPromptingExit = false;

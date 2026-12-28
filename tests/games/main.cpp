@@ -200,10 +200,49 @@ namespace {
         Check(claw.executable == "CLAW.EXE" && claw2.executable == "CLAW2.EXE", "inheriting doesn't change the base");
 
         Game &game = *games.Find("claw");
-        Equal(game.GetLaunchArguments("C:\\a b.wwd", {}), std::string(), "no arguments without CrazyHook");
-        Equal(game.GetLaunchArguments("C:\\a b.wwd", {{"crazyHook", true}, {"width", 800}, {"height", 600}, {"x", 10},
-                                                     {"y", 20}, {"godMode", true}, {"armor", false}}),
+        Equal(Join(game.GetLaunchArguments("C:\\a b.wwd", {}), 0), std::string("CL:\"C:\\a b.wwd\""), "default arguments");
+        Equal(Join(game.GetLaunchArguments("C:\\a b.wwd", {{"width", 800}, {"height", 600}, {"x", 10}, {"y", 20},
+                                                          {"godMode", true}, {"armor", false}}), 0),
               std::string("CL:\"C:\\a b.wwd\" RES:\"800x600\" POS:\"10x20\" -NOALIGN -GOD"), "CrazyHook's arguments");
+        const Launch &launch = claw.launch;
+        Check(launch.described && !launch.SupportedBy(1, 3) && launch.SupportedBy(1, 4) && launch.SupportedBy(2, 0),
+              "versions with CrazyHook");
+        Check(launch.section == "CrazyHook" && launch.options.size() == 4 && launch.fromPosition &&
+              launch.options[0].kind == LaunchOption::Resolution && launch.options[1].key == "DebugInfo", "launch options");
+        Check(!claw2.launch.described && !gruntz.launch.described, "other games have no launch options");
+        Check(games.Find("gruntz")->GetLaunchArguments("a.wwd", {}).empty(), "other games get no arguments");
+
+        const Info &medieval = games.Find("getmedieval")->GetInfo();
+        Check(claw.offered && medieval.offered && gruntz.offered && !claw2.offered, "offered games");
+        Equal(claw.GetLevelName(12), std::string("NewMap.Claw_12"), "names of Claw's levels");
+        Equal(medieval.GetLevelName(3), std::string("{NewMap.Area} 3"), "names of Get Medieval's levels");
+        Check(claw.newMap.extraPlanes && gruntz.newMap.file.empty(), "templates of new maps");
+        for (int level = 1; level <= claw.levelsCount; ++level)
+            Check(std::filesystem::is_regular_file(claw.directory / InsertNumber(claw.newMap.file, level)),
+                  "template of level " + std::to_string(level));
+        for (const auto &one : games.GetGames())
+            for (const char *file : {"icon.png", "iconBig.png"})
+                Check(std::filesystem::is_regular_file(one->GetInfo().directory / file), one->GetInfo().id + "/" + file);
+        Check(claw.folders.images == "IMAGES" && gruntz.folders.images == "IMAGEZ" && gruntz.folders.logics == "LOGICZ" &&
+              medieval.folders.anims == "ANIS", "folders");
+        Check(claw.packages[2].describesAssets && !claw.packages[0].describesAssets && !gruntz.packages[2].describesAssets,
+              "packages described by the custom directory");
+        Check(claw.treasures.size() == 10 && claw.treasures[9].value == 25000 && claw2.treasures.size() == 10 &&
+              gruntz.treasures.empty(), "treasures");
+        Check(claw.installKeys.size() == 1 && claw.installKeys[0].value == "InstallPath" && claw2.installKeys.empty(),
+              "registry keys");
+
+        const auto moved = [&](Game &owner, const char *logic) {
+            Object object;
+            object.logic = logic;
+            const auto area = owner.GetMovedArea(object);
+            return std::pair(area.mode, area.attackRect);
+        };
+        Check(moved(game, "Elevator") == std::pair(MovedArea::Always, false), "elevators take their range along");
+        Check(moved(game, "SlidingElevator") == std::pair(MovedArea::WithOthers, false), "sliding elevators don't ask");
+        Check(moved(game, "Shake") == std::pair(MovedArea::Ask, true), "shaking ground asks about its area");
+        Check(moved(game, "Officer") == std::pair(MovedArea::Ask, false), "enemies ask about their range");
+        Check(moved(*games.Find("gruntz"), "Grunt") == std::pair(MovedArea::WithOthers, false), "other games don't ask");
     }
 
     std::string Fields(const Form &form) {

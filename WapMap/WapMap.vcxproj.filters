@@ -81,6 +81,9 @@
     <ClCompile Include="games\editor.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="games\support.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="games\game.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

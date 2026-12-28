@@ -1,4 +1,5 @@
 #include "mediaBrowser.h"
+#include "../games/editor.h"
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../states/editing_ww.h"
 #include "../databanks/anims.h"
@@ -91,8 +92,9 @@ void winMediaBrowser::Select(cAsset* asset, bool autoPlay) {
     if (!sounds) {
         auto* ani = Animation();
         if (ani) metadata.emplace_back(text(L"FrameCount"), std::to_string(ani->GetFramesCount()));
+        const auto& info = Games::GetInfo(document->GetGame());
         const auto set = MediaPlayback::ImageSet(asset->GetName(), ani && ani->GetImageset() ? ani->GetImageset() : "",
-            document->GetGame() == WWD::Game_Gruntz, [](const std::string& name) { return GV->editState->SprBank->GetAssetByID(name.c_str()) != nullptr; });
+            info.folders.images, info.defaultDirection, [](const std::string& name) { return GV->editState->SprBank->GetAssetByID(name.c_str()) != nullptr; });
         const auto utf8 = LegacyText::ToUtf8(set, LegacyText::CodePage(GV->Lang->GetCode()));
         std::snprintf(imageSet.data(), imageSet.size(), "%s", utf8.c_str());
     } else {
@@ -182,8 +184,9 @@ void winMediaBrowser::DrawImGui() {
                     auto* ani = static_cast<cAniBankAsset*>(asset)->GetAni();
                     if (ani && ani->Valid()) {
                         detail = std::string(text(L"FrameCount")) + " " + std::to_string(ani->GetFramesCount());
+                        const auto& info = Games::GetInfo(document->GetGame());
                         const auto name = MediaPlayback::ImageSet(asset->GetName(), ani->GetImageset() ? ani->GetImageset() : "",
-                            document->GetGame() == WWD::Game_Gruntz, [&](const std::string& id) { return e.SprBank->GetAssetByID(id.c_str()) != nullptr; });
+                            info.folders.images, info.defaultDirection, [&](const std::string& id) { return e.SprBank->GetAssetByID(id.c_str()) != nullptr; });
                         auto* set = e.SprBank->GetAssetByID(name.c_str());
                         auto* image = set && ani->GetFramesCount() ? set->GetIMGByID(ani->GetFrame(0)->GetImageID()) : nullptr;
                         if (image && image->IsLoaded() && image->GetSprite()) thumbnail = image->GetSprite();

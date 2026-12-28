@@ -267,12 +267,12 @@ cBrush::cBrush(const char *pszName, cDataController *hDC, std::vector<std::strin
 
     lua_pushinteger(m_L, WWD::Game_Unknown);
     lua_setglobal(m_L, "wmUNKNOWNGAME");
-    lua_pushinteger(m_L, WWD::Game_Claw);
-    lua_setglobal(m_L, "wmCLAW");
-    lua_pushinteger(m_L, WWD::Game_Gruntz);
-    lua_setglobal(m_L, "wmGRUNTZ");
-    lua_pushinteger(m_L, WWD::Game_GetMedieval);
-    lua_setglobal(m_L, "wmGETMEDIEVAL");
+    for (const auto &game : GV->games.GetGames()) {
+        const auto &info = game->GetInfo();
+        if (info.brushConstant.empty()) continue;
+        lua_pushinteger(m_L, info.wwdGame);
+        lua_setglobal(m_L, info.brushConstant.c_str());
+    }
 
     lua_pushinteger(m_L, 0);
     lua_setglobal(m_L, "wmERROR");

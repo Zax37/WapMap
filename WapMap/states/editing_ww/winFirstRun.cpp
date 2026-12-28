@@ -1,4 +1,5 @@
 #include "../editing_ww.h"
+#include "../../games/editor.h"
 #include "../dialog.h"
 #include "../../../shared/commonFunc.h"
 #include "../../langID.h"
@@ -127,8 +128,8 @@ void State::EditingWW::FirstRun_Think() {
 void State::EditingWW::FirstRun_Action(bool but) {
     if (!but) {
         FirstRun_data->bKill = true;
-        GV->editState->hwinOptions->Open(WWD::Game_Claw);
-        GV->editState->hwinOptions->PickAndSetGameLocation(WWD::Game_Claw);
+        GV->editState->hwinOptions->Open(Games::GetDefaultGame());
+        GV->editState->hwinOptions->PickAndSetGameLocation(Games::GetDefaultGame());
     } else {
         Platform::OpenUrl("http://discord.gg/tDRsAqg");
     }

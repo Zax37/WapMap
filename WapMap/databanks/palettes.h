@@ -26,8 +26,7 @@ public:
 
     const std::string& GetFolderName() override {
         static const std::string name = "PALETTES";
-        // static const std::string namez = "LOGICZ";
-        return /*hDC->GetGame() == WWD::Game_Gruntz ? namez :*/ name;
+        return name;
     };
 
     void BatchProcessEnd() override;

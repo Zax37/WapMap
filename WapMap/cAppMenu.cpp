@@ -242,17 +242,7 @@ void cAppMenu::SyncMRU() {
         conOpenMRU->ClearElements();
         for (int i = 0; i < GV->editState->hMruList->GetFilesCount(); i++) {
             char *lab = SHR::GetFile(GV->editState->hMruList->GetRecentlyUsedFile(i));
-            hgeSprite *ico;
-            if (GV->editState->gamesLastOpened[i] < 50) {
-                ico = GV->sprGamesSmall[GV->editState->gamesLastOpened[i]];
-            } else {
-                int game = 0, ic = GV->editState->gamesLastOpened[i] - 50;
-                while (ic >= 50) {
-                    ++game;
-                    ic -= 50;
-                }
-                ico = GV->sprLevelsMicro16[game][ic - 1];
-            }
+            hgeSprite *ico = GV->editState->sprLastOpened[i];
             conOpenMRU->AddElement(i, cMDI::ShortenFileName(lab, MENU_FILENAME_MAX_WIDTH).c_str(), ico);
             delete[] lab;
         }

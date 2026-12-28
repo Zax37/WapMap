@@ -284,9 +284,10 @@ void winLocationsBrowser::RefreshLists() {
 
     for (int i = 0; i < mainPlane->GetObjectsCount(); i++) {
         auto *obj =  mainPlane->GetObjectByIterator(i);
-        const char* logic = obj->GetLogic();
+        const auto* type = GV->editState->GetObjectType(obj);
+        if (!type) continue;
 
-        if (strstr(logic, "Checkpoint")) {
+        if (type->Is("checkpoint")) {
             lmLocs[Locs::Checkpoints]->addLocationLinkedToObject(obj);
             continue;
         }
@@ -294,8 +295,7 @@ void winLocationsBrowser::RefreshLists() {
         if (obj->GetParam(WWD::Param_SpeedX) <= 0 && obj->GetParam(WWD::Param_SpeedY) <= 0)
             continue;
 
-        if (!strcmp(logic, "BossWarp") || (!strcmp(logic, "SpecialPowerup") &&
-                (!strcmp(obj->GetImageSet(), "GAME_WARP") || !strcmp(obj->GetImageSet(), "GAME_VERTWARP")))) {
+        if (type->Is("warp")) {
             lmLocs[Locs::Warps]->addLocationLinkedToObject(obj);
         }
     }

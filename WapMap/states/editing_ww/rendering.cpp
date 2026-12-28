@@ -1672,18 +1672,7 @@ bool State::EditingWW::Render() {
 
             int i = 0;
             for (const auto& filepath : files) {
-                byte icon = iDraggedFileIcon[i++];
-                if (icon < 50) {
-                    GV->sprGamesSmall[icon]->Render(x, y);
-                } else {
-                    int game = 0;
-                    icon -= 50;
-                    while (icon > 50) {
-                        ++game;
-                        icon -= 50;
-                    }
-                    GV->sprLevelsMicro16[game][icon - 1]->Render(x, y);
-                }
+                sprDraggedFileIcon[i++]->Render(x, y);
 
                 if (maxW == 500 && GV->fntMyriad16->GetStringWidth(filepath.c_str()) > 500) {
                     std::string temp(filepath);
@@ -2425,18 +2414,8 @@ void State::EditingWW::DrawCrashRetrieve() {
     int c = 0;
     for (int i = 0; i < 10; i++) {
         if (szCrashRetrieve[i] == NULL) break;
-        if (iCrashRetrieveIcon[i] < 50) {
-            GV->sprGamesSmall[iCrashRetrieveIcon[i]]->SetColor(0xFFffffff);
-            GV->sprGamesSmall[iCrashRetrieveIcon[i]]->Render(dx, dy + 30 + 25 * i);
-        } else {
-            int game = 0, ic = iCrashRetrieveIcon[i] - 50;
-            while (ic > 50) {
-                ++game;
-                ic -= 50;
-            }
-            GV->sprLevelsMicro16[game][ic - 1]->SetColor(0xFFffffff);
-            GV->sprLevelsMicro16[game][ic - 1]->Render(dx, dy + 30 + 25 * i);
-        }
+        sprCrashRetrieveIcon[i]->SetColor(0xFFffffff);
+        sprCrashRetrieveIcon[i]->Render(dx, dy + 30 + 25 * i);
         GV->fntMyriad16->Render(dx + 22, dy + 30 + 25 * i, HGETEXT_LEFT, szCrashRetrieve[i], 0);
         c++;
     }

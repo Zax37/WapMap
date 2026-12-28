@@ -6,6 +6,7 @@
 #include "../imguiTheme.h"
 #include "../legacyText.h"
 #include "../windows/mapStatistics.h"
+#include "../games/editor.h"
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -21,9 +22,10 @@ struct State::MapStats::Native {
     };
     std::string name, author, date;
     std::vector<Plane> planes;
-    std::array<std::int64_t,10> treasures{};
+    std::vector<std::int64_t> treasures; // in the order of the game's script
+    std::vector<std::string> treasureLabels;
     std::int64_t objects=0, treasureCount=0, score=0;
-    bool hasClawScore=false;
+    bool hasScore=false;
 };
 namespace {
 constexpr ImU32 TreasureColors[]{IM_COL32(255,200,40,255),IM_COL32(210,150,35,255),IM_COL32(100,180,255,255),IM_COL32(205,120,255,255),IM_COL32(245,100,140,255),IM_COL32(235,90,60,255),IM_COL32(100,220,170,255),IM_COL32(130,195,60,255),IM_COL32(245,145,35,255),IM_COL32(170,180,210,255)};
@@ -84,7 +86,14 @@ void State::MapStats::InitNative() {
     native=new Native;
     auto& data=*native;
     data.name=hMap->GetName(); data.author=hMap->GetAuthor(); data.date=hMap->GetDate();
-    data.hasClawScore=hMap->GetGame()==WWD::Game_Claw || hMap->GetGame()==WWD::Game_Claw2;
+    const auto& treasures=Games::GetInfo(hMap->GetGame()).treasures;
+    data.treasures.resize(treasures.size());
+    std::vector<std::string> treasureNames;
+    for(const auto& treasure:treasures) {
+        treasureNames.push_back(treasure.imageSet);
+        data.hasScore|=treasure.value!=0;
+        data.treasureLabels.push_back(LegacyText::ToUtf8(Games::GetText(treasure.label),LegacyText::CodePage(GV->Lang->GetCode())));
+    }
     static_assert(WWD::Attrib_Clear==0 && WWD::Attrib_Solid==1 && WWD::Attrib_Unknown==5);
     std::unordered_map<int,std::vector<unsigned char>> attributeSummaries;
     for(int i=0;i<hMap->GetPlanesCount();++i) {
@@ -103,11 +112,11 @@ void State::MapStats::InitNative() {
         }
         data.objects+=snapshot.objects;
         for(int o=0;o<snapshot.objects;++o)
-            if(const auto treasure=MapStatistics::Treasure(plane->GetObjectByIterator(o)->GetImageSet())) ++data.treasures[*treasure];
+            if(const auto treasure=MapStatistics::Find(plane->GetObjectByIterator(o)->GetImageSet(),treasureNames)) ++data.treasures[*treasure];
         data.planes.push_back(std::move(snapshot));
     }
     data.treasureCount=std::accumulate(data.treasures.begin(),data.treasures.end(),std::int64_t(0));
-    data.score=MapStatistics::Score(data.treasures);
+    for(size_t i=0;i<treasures.size();++i) data.score+=data.treasures[i]*treasures[i].value;
 }
 void State::MapStats::DestroyNative() { delete native; native=nullptr; }
 bool State::MapStats::RenderNative() {
@@ -138,17 +147,17 @@ bool State::MapStats::RenderNative() {
                     Property(GETL2S("StatsNative","Date"),utf8(native->date.c_str()));
                     Property(GETL2S("StatsNative","Planes"),std::to_string(native->planes.size()));
                     Property(GETL2S("StatsNative","Objects"),std::to_string(native->objects));
-                    Property(GETL2S("Stats","Lab_Treasures"),std::to_string(native->treasureCount));
-                    if(native->hasClawScore) Property(GETL2S("StatsNative","Score"),std::to_string(native->score));
+                    if(!native->treasures.empty()) Property(GETL2S("Stats","Lab_Treasures"),std::to_string(native->treasureCount));
+                    if(native->hasScore) Property(GETL2S("StatsNative","Score"),std::to_string(native->score));
                     ImGui::EndTable();
                 }
-                ImGui::Spacing(); ImGui::TextWrapped("%s",utf8(GETL2S("StatsNative","TreasureNote")).c_str());
+                if(!native->treasures.empty()) ImGui::Spacing(),ImGui::TextWrapped("%s",utf8(GETL2S("StatsNative","TreasureNote")).c_str());
                 ImGui::EndTabItem();
             }
-            if(ImGui::BeginTabItem(utf8(GETL2S("Stats","Tab_Objects")).c_str())) {
-                std::vector<std::string> labels;
-                for(int i=0;i<10;++i) { const auto key=L"Lab_Treasure"+std::to_wstring(i+1); labels.push_back(utf8(GETL2SV("Stats",key.c_str()))); }
-                Distribution(native->treasures,TreasureColors,labels);
+            if(!native->treasures.empty() && ImGui::BeginTabItem(utf8(GETL2S("Stats","Tab_Objects")).c_str())) {
+                std::vector<ImU32> colors;
+                for(size_t i=0;i<native->treasures.size();++i) colors.push_back(TreasureColors[i%IM_ARRAYSIZE(TreasureColors)]);
+                Distribution(native->treasures,colors,native->treasureLabels);
                 ImGui::TextWrapped("%s",utf8(GETL2S("StatsNative","TreasureNote")).c_str());
                 ImGui::EndTabItem();
             }

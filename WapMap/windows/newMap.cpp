@@ -4,7 +4,9 @@
 #include "../version.h"
 #include "../states/editing_ww.h"
 #include "../states/loadmap.h"
-#include "../shared/cSFS.h"
+#include "../games/editor.h"
+#include "../platform/platform.h"
+#include <fstream>
 #include "planeGeometry.h"
 #include "coordinateNavigation.h"
 #include <cstdio>
@@ -73,49 +75,18 @@ winNewMap::winNewMap()
 
     y += 30;
 
-    for (WWD::GAME game = WWD::GAME::Games_First; game <= WWD::GAME::Games_Last; ++game) {
-        auto folder = std::make_shared<SHR::TreeFolder>(WWD::GAME_NAMES[game], GV->sprGamesSmall[game]);
-
-        int levels = 0;
-        bool separateLevelIcons = false;
-        switch (game) {
-            case WWD::Game_Claw:
-                levels = 14;
-                separateLevelIcons = true;
-            break;
-            case WWD::Game_Gruntz:
-                separateLevelIcons = true;
-            case WWD::Game_GetMedieval:
-                levels = 8;
-            break;
-            case WWD::Game_Claw2:
-                levels = 1;
-            break;
-        }
-
-        if (levels) {
-            if (separateLevelIcons) {
-                wchar_t tmp[16];
-                swprintf(tmp, std::size(tmp), L"%hs", WWD::GAME_NAMES[game]);
-                wchar_t* end = tmp + strlen(WWD::GAME_NAMES[game]);
-                for (int i = 1; i <= levels; ++i) {
-                    swprintf(end, tmp + std::size(tmp) - end, L"_%d", i);
-                    folder->AddElement(std::make_shared<SHR::TreeElement>(GETL2SV("NewMap", tmp),
-                            GV->sprLevelsMicro16[game - WWD::Games_First][i - 1]));
-                }
-            } else {
-                char tmp[16]; char* num = NULL;
-                strcpy(tmp, GETL2S("NewMap", "Area"));
-                num = tmp + strlen(tmp);
-                for (int i = 1; i <= levels; ++i) {
-                    sprintf(num, " %d", i);
-                    folder->AddElement(std::make_shared<SHR::TreeElement>(tmp, GV->sprGamesSmall[game]));
-                }
-            }
-        }
+    for (const auto &game : GV->games.GetGames()) {
+        const auto &info = game->GetInfo();
+        if (!info.offered) continue;
+        const auto id = static_cast<WWD::GAME>(info.wwdGame);
+        games.push_back(id);
+        auto folder = std::make_shared<SHR::TreeFolder>(info.name.c_str(), Games::GetGameIcon(id));
+        for (int level = 1; level <= info.levelsCount; ++level)
+            folder->AddElement(std::make_shared<SHR::TreeElement>(Games::GetText(info.GetLevelName(level)).c_str(),
+                                                                  Games::GetGameIcon(id, level)));
 
         targetGameTree.AddElement(folder);
-        if (!GV->gamePaths[game].empty()) {
+        if (!GV->gamePaths[id].empty()) {
             folder->SetOpened(true);
         }
     }
@@ -156,6 +127,10 @@ void winNewMap::Think() {
 #endif
 }
 
+WWD::GAME winNewMap::GetGame(SHR::TreeElement *level) {
+    return games[level->GetRoot()->GetIndexOf(level->GetParent())];
+}
+
 void winNewMap::action(const ActionEvent &actionEvent) {
     auto element = targetGameTree.GetSelectedElement();
 
@@ -171,7 +146,7 @@ void winNewMap::action(const ActionEvent &actionEvent) {
         labTargetValue.setCaption(newCaption);
         labTargetValue.adjustSize();
 
-        cbAddBonusPlanes.setVisible(element && element->GetRoot()->GetIndexOf(element->GetParent()) == WWD::Game_Claw - WWD::Games_First);
+        cbAddBonusPlanes.setVisible(element && !element->IsDir() && Games::GetInfo(GetGame(element)).newMap.extraPlanes);
     } else if (actionEvent.getSource() == &butOK) {
         if (!element || element->IsDir() || tfName.getText().empty() || tfAuthor.getText().empty()) return;
         const auto width = CoordinateNavigation::Parse(tfPlaneWidth.getText().c_str());
@@ -184,25 +159,31 @@ void winNewMap::action(const ActionEvent &actionEvent) {
         }
         const int plw = *width, plh = *height;
 
-        int game = element->GetRoot()->GetIndexOf(element->GetParent()) + WWD::Games_First;
+        const auto game = GetGame(element);
+        const auto &info = Games::GetInfo(game);
         int baseLevel = element->GetParent()->GetIndexOf(element) + 1;
         char name[64], author[64];
-        char *fixname = GV->editState->FixLevelName(baseLevel, tfName.getText().c_str());
+        char *fixname = GV->editState->FixLevelName(info.levelsCount, baseLevel, tfName.getText().c_str());
         strcpy(name, fixname);
         delete[] fixname;
         strcpy(author, tfAuthor.getText().c_str());
 
-        if (game == WWD::Game_Claw) {
-            int size;
-            char tmp[10];
-            sprintf(tmp, "lvl%d.wms", baseLevel);
-            cSFS_Repository repo("data.sfs");
-            char *ptr = repo.GetFileAsRawData(tmp, &size);
+        if (!info.newMap.file.empty()) {
+            const auto path = info.directory / Games::InsertNumber(info.newMap.file, baseLevel);
+            std::ifstream file(path, std::ios::binary | std::ios::ate);
+            std::string map(file ? static_cast<size_t>(file.tellg()) : 0, '\0');
+            file.seekg(0);
+            if (map.empty() || !file.read(map.data(), static_cast<std::streamsize>(map.size()))) {
+                GV->StateMgr->Push(new State::Dialog(PRODUCT_NAME, (std::string(GETL(Lang_ErrorOpeningFile)) + ":\n" +
+                    Platform::NarrowPath(path)).c_str(), ST_DIALOG_ICON_ERROR, ST_DIALOG_BUT_OK));
+                return;
+            }
             GV->StateMgr->Push(
-                    new State::LoadMap(ptr, size, cbAddBonusPlanes.isSelected(), plw, plh, name, author)
+                    new State::LoadMap(std::move(map), cbAddBonusPlanes.isSelected(), plw, plh, name, author)
             );
         } else {
-            auto* parser = new WWD::Parser((WWD::GAME)game, baseLevel, plw, plh);
+            auto* parser = new WWD::Parser(game, baseLevel, plw, plh);
+            parser->SetTilesPath((info.levelPrefix + std::to_string(baseLevel) + '\\' + info.folders.tiles).c_str());
             parser->SetName(name);
             parser->SetAuthor(author);
             GV->StateMgr->Push(new State::LoadMap(parser));

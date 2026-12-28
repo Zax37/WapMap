@@ -477,6 +477,7 @@
     <ClCompile Include="databanks\tiles.cpp" />
     <ClCompile Include="funcConsole.cpp" />
     <ClCompile Include="games\editor.cpp" />
+    <ClCompile Include="games\support.cpp" />
     <ClCompile Include="games\game.cpp" />
     <ClCompile Include="globals.cpp" />
     <ClCompile Include="globlua.cpp" />

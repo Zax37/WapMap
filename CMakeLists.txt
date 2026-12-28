@@ -215,6 +215,7 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/WapMap/databanks/tiles.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/funcConsole.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/games/editor.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/games/support.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/games/game.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/globals.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/globlua.cpp

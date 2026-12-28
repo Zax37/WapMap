@@ -3,6 +3,7 @@
 
 #include <optional>
 #include "../games/game.h"
+#include "../games/editor.h"
 #include <map>
 #include <vector>
 #include "hgeSprite.h"
@@ -140,9 +141,7 @@ public:
     void BatchProcessEnd() override;
 
     const std::string& GetFolderName() override {
-        static const std::string name = "IMAGES";
-        static const std::string namez = "IMAGEZ";
-        return hDC->GetGame() == WWD::Game_Gruntz ? namez : name;
+        return Games::GetInfo(hDC->GetGame()).folders.images;
     };
 
     std::string GetMountPointForFile(std::string strFilePath, std::string strPrefix) override;
