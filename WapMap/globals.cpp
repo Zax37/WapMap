@@ -560,13 +560,15 @@ void cGlobals::Init() {
 
     if (!strcmp(Lang->GetCode(), "RU")) {
         fntMyriad16 = SHR::LoadFontFromSFS(&repo, "16px_r.fnt", "16px_r.png");
-        fntMyriad16->SetCharacters(1251, {{0x42F, 0xDF}, {0x44F, 0xDF}}); // it has no lowercase form of the last letter
+        fntMyriad20 = SHR::LoadFontFromSFS(&repo, "20px_r.fnt", "20px_r.png");
+        fntMyriad16->SetCharacters(1251);
+        fntMyriad20->SetCharacters(1251);
     } else {
         fntMyriad16 = SHR::LoadFontFromSFS(&repo, "16px.fnt", "16px.png");
         // Spanish letters took the places of a few others
         fntMyriad16->SetCharacters(1250, {{0xF1, 0xF2}, {0x148, 0xF2}, {0xBF, 0xF4}, {0xFA, 0xF5}, {0xA1, 0xF6}});
+        fntMyriad20 = SHR::LoadFontFromSFS(&repo, "20px.fnt", "20px.png");
     }
-    fntMyriad20 = SHR::LoadFontFromSFS(&repo, "20px.fnt", "20px.png");
     fntMyriad80 = SHR::LoadFontFromSFS(&repo, "80px.fnt", "80px.png");
     fntSystem17 = SHR::LoadFontFromSFS(&repo, "17px.fnt", "17px.png");
     fntMinimal = SHR::LoadFontFromSFS(&repo, "minimal.fnt", "minimal.png");
