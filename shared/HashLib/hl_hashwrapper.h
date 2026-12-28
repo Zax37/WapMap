@@ -155,6 +155,8 @@ public:
     }
 
     virtual std::string getHashFromData(unsigned char *ptr, int len) {
+        resetContext();
+
         int caret = 0;
         while (caret < len) {
             int chunk = (caret + 1024 > len ? len - caret : 1024);
