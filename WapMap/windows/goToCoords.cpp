@@ -184,7 +184,7 @@ void winGoToCoords::DrawImGui() {
         const float verticalPadding = std::max(0.f, (20.f - GV->fntMyriad16->GetHeight()) * 0.5f);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(5.f, verticalPadding));
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.f);
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.f);
         ImGui::PushStyleColor(ImGuiCol_FrameBg, WapMapImGui::Grey(0x23));
         bool coordinateSubmitted = false;
         for (int mode = 0; mode < 2; ++mode) {

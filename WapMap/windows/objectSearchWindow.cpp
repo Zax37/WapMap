@@ -67,7 +67,7 @@ void winObjectSearch::DrawImGui() {
         auto* model = e.ddObjSearchTerm->getListModel();
         term = std::clamp(term, 0, model->getNumberOfElements() - 1);
         const auto preview = LegacyText::ToUtf8(model->getElementAt(term), cp);
-        if (ImGui::BeginCombo("##term", preview.c_str())) {
+        if (WapMapImGui::BeginCombo(*hge, GV->hGfxInterface->sprDropDownBarArrow, "##term", preview.c_str())) {
             for (int i = 0; i < model->getNumberOfElements(); ++i) {
                 const auto label = LegacyText::ToUtf8(model->getElementAt(i), cp);
                 if (ImGui::Selectable(label.c_str(), term == i)) term = i;

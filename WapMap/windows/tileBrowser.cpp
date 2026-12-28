@@ -872,10 +872,10 @@ void winTileBrowser::DrawImGui() {
             button == butImportTileSet || (button == butAddTiles || button == butDeleteTileSet || button == butRenameTileSet ? set != nullptr : selected != nullptr))) {
             native.action = button; native.set = set; native.asset = selected;
         }
-        AssetBrowserUi::Position(area, 220.f, 190.f);
+        AssetBrowserUi::Position(area, 228.f, 191.f);
         ImGui::PushStyleColor(ImGuiCol_ChildBg, WapMapImGui::Grey(0x2f));
         cTile* picked = nullptr;
-        if (ImGui::BeginChild("assets", {WIN_TILE_BROWSER_WIDTH - 226.f, 389.f}, ImGuiChildFlags_None, ImGuiWindowFlags_AlwaysVerticalScrollbar)) {
+        if (ImGui::BeginChild("assets", {WIN_TILE_BROWSER_WIDTH - 230.f, 388.f}, ImGuiChildFlags_None, ImGuiWindowFlags_AlwaysVerticalScrollbar)) {
             if (native.resetGrid) { ImGui::SetScrollY(0); native.resetGrid = false; }
             if (selected) {
                 const char* captions[] = {GETL2S("Win_TileBrowser", "GroupREZ"), GETL2S("Win_TileBrowser", "GroupClaw"), GETL2S("Win_TileBrowser", "GroupCustom")};

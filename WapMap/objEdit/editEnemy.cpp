@@ -192,7 +192,7 @@ namespace ObjEdit {
         win->add(_butSave, 150, 15);
 
         hInventory = new cInvPickbox();
-        hInventory->SetPosition(win->getX() + win->getWidth() + 10, LAY_VIEWPORT_Y);
+        hInventory->SetPosition(win->getX() + win->getWidth() + 10, st->vPort->GetY());
 
         bPickSpeedXY = 0;
 

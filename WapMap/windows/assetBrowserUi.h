@@ -57,7 +57,7 @@ inline bool Button(HGE& renderer, const hgeFont& font, const cInterfaceSheet& sk
     const auto p = ImGui::GetItemRectMin(); float x = p.x + (button->getWidth() - total) / 2;
     const auto color = IM_COL32(225, 225, 225, static_cast<int>(255 * ImGui::GetStyle().Alpha));
     if (icon) {
-        WapMapImGui::Sprite(ImGui::GetWindowDrawList(), renderer, icon, {x, p.y + (button->getHeight() - icon->GetHeight()) / 2}, color);
+        WapMapImGui::Sprite(ImGui::GetWindowDrawList(), renderer, icon, {x, p.y + (button->getHeight() - icon->GetHeight()) / 2});
         x += icon->GetWidth() + 4;
     }
     WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), renderer, font,

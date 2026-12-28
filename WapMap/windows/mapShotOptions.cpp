@@ -10,7 +10,10 @@
 #include "../langID.h"
 #include "../states/dialog.h"
 #include <filesystem>
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <cstring>
 
 winMapShotOptions::winMapShotOptions() : cWindow(GETL(Lang_MapShot)) {}
 void winMapShotOptions::Open() {
@@ -63,6 +66,54 @@ void winMapShotOptions::Think() {
         e.mainListener->action(gcn::ActionEvent(e.butmsSave, ""));
     }
 }
+// The same controls as in cColorPicker.
+void winMapShotOptions::DrawBackgroundColor(float x, float y) {
+    auto* picker = GV->editState->cpmsPicker;
+    const auto& font = *GV->fntMyriad16;
+    auto* draw = ImGui::GetWindowDrawList();
+    const auto window = ImGui::GetWindowPos();
+    const ImVec2 origin{window.x + x, window.y + y};
+    const char* caption = GETL2("Mapshot", Lang_Ms_BackgroundColor);
+    draw->AddRectFilled(origin, {origin.x + 250, origin.y + 22}, IM_COL32(0x37, 0x37, 0x37, 255));
+    draw->AddRect(origin, {origin.x + 250, origin.y + 131}, IM_COL32(0x56, 0x56, 0x56, 255));
+    WapMapImGui::BitmapText(draw, *hge, font, {origin.x + (250 - font.GetStringWidth(caption)) / 2, origin.y + 3}, caption);
+    const DWORD color = picker->GetColor();
+    int channels[] = {static_cast<int>(GETR(color)), static_cast<int>(GETG(color)), static_cast<int>(GETB(color))};
+    const char* names[] = {"R:", "G:", "B:"};
+    bool changed = false;
+    constexpr float contentTop = 15;
+    for (int i = 0; i < 3; ++i) {
+        const float row = y + contentTop + 11 + 25 * i;
+        ImGui::PushID(i);
+        WapMapImGui::BitmapText(draw, *hge, font, {origin.x + 6, window.y + row + 2}, names[i]);
+        ImGui::SetCursorPos({x + 26, row + 5});
+        float value = static_cast<float>(channels[i]);
+        if (WapMapImGui::BitmapSlider(*hge, *GV->hGfxInterface, "##slider", value, 0, 255, 158, 0)) {
+            channels[i] = static_cast<int>(std::round(value));
+            changed = true;
+        }
+        ImGui::SetCursorPos({x + 191, row}); ImGui::SetNextItemWidth(50);
+        if (ImGui::InputScalar("##value", ImGuiDataType_S32, &channels[i])) {
+            channels[i] = std::clamp(channels[i], 0, 255);
+            changed = true;
+        }
+        ImGui::PopID();
+    }
+    const float row = y + contentTop + 86;
+    WapMapImGui::BitmapText(draw, *hge, font, {origin.x + 6, window.y + row + 2}, "#");
+    char hex[7];
+    std::snprintf(hex, sizeof(hex), "%02X%02X%02X", channels[0], channels[1], channels[2]);
+    ImGui::SetCursorPos({x + 26, row}); ImGui::SetNextItemWidth(75);
+    unsigned int parsed;
+    if (ImGui::InputText("##hex", hex, sizeof(hex), ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase) &&
+        std::strlen(hex) == 6 && std::sscanf(hex, "%x", &parsed) == 1) {
+        channels[0] = parsed >> 16; channels[1] = parsed >> 8 & 0xFF; channels[2] = parsed & 0xFF;
+        changed = true;
+    }
+    draw->AddRectFilled({origin.x + 104, window.y + row}, {origin.x + 241, window.y + row + 21},
+                        IM_COL32(channels[0], channels[1], channels[2], 255));
+    if (changed) picker->SetColor(ARGB(255, channels[0], channels[1], channels[2]));
+}
 void winMapShotOptions::DrawImGui() {
     if (!open || busy) return;
     auto& e = *GV->editState;
@@ -73,7 +124,7 @@ void winMapShotOptions::DrawImGui() {
         ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_FirstUseEver, {0.5f, 0.5f});
         ImGui::SetNextWindowFocus(); positionOnOpen = false;
     }
-    ImGui::SetNextWindowSize({520, 340}, ImGuiCond_Always);
+    ImGui::SetNextWindowSize({500, 300}, ImGuiCond_Always);
     const auto cp = LegacyText::CodePage(GV->Lang->GetCode());
     const auto title = LegacyText::ToUtf8(GETL(Lang_MapShot), cp) + "###WapMapMapshotOptions";
     bool visible = true;
@@ -83,62 +134,73 @@ void winMapShotOptions::DrawImGui() {
             ImGui::SetCursorPos({x, y});
             WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), *hge, *GV->fntMyriad16, ImGui::GetCursorScreenPos(), text);
         };
-        label(GETL(Lang_SaveAs), 8, 38);
-        ImGui::SetCursorPos({105, 34}); ImGui::SetNextItemWidth(355);
+        // Positions of the widgets in winMapShot, which is what the legacy interface shows.
+        constexpr float left = 1, top = 15;
+        const auto& font = *GV->fntMyriad16;
+        const auto& skin = *GV->hGfxInterface;
+        const auto place = [&](float x, float y) { ImGui::SetCursorPos({left + x, top + y}); };
+        const auto notify = [&](gcn::Widget* widget) { e.mainListener->action(gcn::ActionEvent(widget, "")); };
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {4.f, 2.f});
+        label(GETL(Lang_SaveAs), left + 5, top + 15);
+        place(100, 15); ImGui::SetNextItemWidth(348);
         const bool edited = ImGui::InputText("##path", path.data(), path.size());
         const auto encoded = LegacyText::FromUtf8(path.data(), CP_ACP, 4096);
         if (!encoded) ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(220, 75, 75, 255));
         if (edited && encoded) e.tfmsSaveAs->setText(*encoded, true);
-        ImGui::SetCursorPos({470, 31});
-        if (WapMapImGui::BitmapButton(*hge, *GV->fntMyriad16, *GV->hGfxInterface, "...", {34, 28})) browseRequested = true;
-        label(GETL(Lang_Scale), 8, 76);
-        ImGui::SetCursorPos({105, 70}); ImGui::SetNextItemWidth(400);
+        place(458, 9);
+        if (WapMapImGui::BitmapButton(*hge, font, skin, "", {32, 32})) browseRequested = true;
+        const auto browse = ImGui::GetItemRectMin();
+        const auto* icon = GV->sprIcons[Icon_Open];
+        WapMapImGui::Sprite(ImGui::GetWindowDrawList(), *hge, icon,
+            {browse.x + (32 - icon->GetWidth()) / 2, browse.y + (32 - icon->GetHeight()) / 2});
+
+        label(e.labmsScale->getCaption().c_str(), left + 5, top + 47);
+        place(100, 50);
         float scale = e.slimsScale->getValue();
-        if (ImGui::SliderFloat("##scale", &scale, 0.1f, 100.f, "%.1f%%")) {
+        if (WapMapImGui::BitmapSlider(*hge, skin, "##scale", scale, 0.1f, 100.f, 390, 0)) {
             e.slimsScale->setValue(scale);
-            e.mainListener->action(gcn::ActionEvent(e.slimsScale, ""));
+            notify(e.slimsScale);
         }
-        label(GETL(Lang_Plane), 8, 110);
-        ImGui::SetCursorPos({105, 104}); ImGui::SetNextItemWidth(240);
+        label(GETL(Lang_Plane), left + 5, top + 75);
+        place(100, 72); ImGui::SetNextItemWidth(250);
         auto* model = e.ddmsPlane->getListModel();
         const int index = e.ddmsPlane->getSelected();
         const auto preview = index >= 0 && index < model->getNumberOfElements() ? LegacyText::ToUtf8(model->getElementAt(index), cp) : std::string{};
-        if (ImGui::BeginCombo("##plane", preview.c_str())) {
+        if (WapMapImGui::BeginCombo(*hge, skin.sprDropDownBarArrow, "##plane", preview.c_str())) {
             for (int i = 0; i < model->getNumberOfElements(); ++i) {
                 const auto text = LegacyText::ToUtf8(model->getElementAt(i), cp);
                 if (ImGui::Selectable(text.c_str(), i == index)) {
                     e.ddmsPlane->setSelected(i);
-                    e.mainListener->action(gcn::ActionEvent(e.ddmsPlane, ""));
+                    notify(e.ddmsPlane);
                 }
             }
             ImGui::EndCombo();
         }
-        ImGui::SetCursorPos({354, 108});
+        place(360, 72);
         ImGui::BeginDisabled(index < 0 || index >= e.hParser->GetPlanesCount() || e.hParser->GetPlane(index)->GetObjectsCount() == 0);
         bool drawObjects = e.cbmsDrawObjects->isSelected();
-        if (WapMapImGui::BitmapCheckbox(*hge, *GV->fntMyriad16, *GV->hGfxInterface, e.cbmsDrawObjects->getCaption().c_str(), drawObjects)) e.cbmsDrawObjects->setSelected(drawObjects);
+        if (WapMapImGui::BitmapCheckbox(*hge, font, skin, e.cbmsDrawObjects->getCaption().c_str(), drawObjects)) e.cbmsDrawObjects->setSelected(drawObjects);
         ImGui::EndDisabled();
-        label(e.labmsDimensions->getCaption().c_str(), 8, 140);
-        label(GETL2("Mapshot", Lang_Ms_BackgroundColor), 8, 176);
-        const DWORD background = e.cpmsPicker->GetColor();
-        float rgb[] = {GETR(background) / 255.f, GETG(background) / 255.f, GETB(background) / 255.f};
-        ImGui::SetCursorPos({8, 200}); ImGui::SetNextItemWidth(240);
-        if (ImGui::ColorEdit3("##background", rgb)) e.cpmsPicker->SetColor(ARGB(255, static_cast<int>(rgb[0] * 255), static_cast<int>(rgb[1] * 255), static_cast<int>(rgb[2] * 255)));
+        label(e.labmsDimensions->getCaption().c_str(), left + 5, top + 97);
+
+        DrawBackgroundColor(left + 5, top + 120);
         if (e.slimsCompression->isLocallyVisible()) {
-            label(e.labmsCompression->getCaption().c_str(), 268, 176);
-            ImGui::SetCursorPos({268, 200}); ImGui::SetNextItemWidth(236);
-            int compression = static_cast<int>(e.slimsCompression->getValue());
-            if (ImGui::SliderInt("##compression", &compression, static_cast<int>(e.slimsCompression->getScaleStart()), static_cast<int>(e.slimsCompression->getScaleEnd()))) {
-                e.slimsCompression->setValue(compression);
-                e.mainListener->action(gcn::ActionEvent(e.slimsCompression, ""));
+            label(e.labmsCompression->getCaption().c_str(), left + 260, top + 120);
+            place(260, 145);
+            float compression = e.slimsCompression->getValue();
+            const float start = e.slimsCompression->getScaleStart(), end = e.slimsCompression->getScaleEnd();
+            if (WapMapImGui::BitmapSlider(*hge, skin, "##compression", compression, start, end, 230, 1, 4)) {
+                e.slimsCompression->setValue(std::round(compression));
+                notify(e.slimsCompression);
             }
-            ImGui::SetCursorPos({268, 232});
-            WapMapImGui::WrappedBitmapMarkupText(*hge, *GV->fntMyriad16, e.labmsCompDisc->getCaption().c_str(), 236);
+            place(260, 160);
+            WapMapImGui::WrappedBitmapMarkupText(*hge, font, e.labmsCompDisc->getCaption().c_str(), 230);
         }
-        ImGui::SetCursorPos({8, 306});
+        ImGui::PopStyleVar();
+        place(5, 255);
         bool directory = e.cbmsOpenFileDirectory->isSelected();
-        if (WapMapImGui::BitmapCheckbox(*hge, *GV->fntMyriad16, *GV->hGfxInterface, e.cbmsOpenFileDirectory->getCaption().c_str(), directory)) e.cbmsOpenFileDirectory->setSelected(directory);
-        ImGui::SetCursorPos({404, 297});
+        if (WapMapImGui::BitmapCheckbox(*hge, font, skin, e.cbmsOpenFileDirectory->getCaption().c_str(), directory)) e.cbmsOpenFileDirectory->setSelected(directory);
+        place(390, 245);
         const bool validSize = index >= 0 && index < e.hParser->GetPlanesCount() && MapShotValidation::Dimensions(
             e.hParser->GetPlane(index)->GetPlaneWidthPx(), e.hParser->GetPlane(index)->GetPlaneHeightPx(), scale).has_value();
         ImGui::BeginDisabled(!encoded || !e.butmsSave->isLocallyEnabled() || !validSize);

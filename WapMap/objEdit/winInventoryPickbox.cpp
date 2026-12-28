@@ -184,7 +184,7 @@ namespace ObjEdit {
         nativeVisible = win->isLocallyVisible();
         native = true;
         win->setVisible(false);
-        win->setY(win->getY() - 30);
+        if (win->getY() > 0) win->setY(win->getY() - 30);
         win->setHeight(376);
     }
 
@@ -193,8 +193,8 @@ namespace ObjEdit {
         const auto title = LegacyText::ToUtf8(win->getCaption(), LegacyText::CodePage(GV->Lang->GetCode())) +
             "###InventoryPicker" + std::to_string(reinterpret_cast<std::uintptr_t>(this));
         if (nativePosition) {
-            const auto* viewport = ImGui::GetMainViewport();
-            ImGui::SetNextWindowPos({viewport->Pos.x + win->getX(), viewport->Pos.y + win->getY()}, ImGuiCond_FirstUseEver);
+            const auto origin = NativeInventoryUi::MapOrigin();
+            ImGui::SetNextWindowPos({origin.x + win->getX(), origin.y + win->getY()}, ImGuiCond_FirstUseEver);
             nativePosition = false;
         }
         ImGui::SetNextWindowSize({254, 376}, ImGuiCond_Always);

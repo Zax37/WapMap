@@ -59,9 +59,12 @@ bool cAppMenu::ThinkNative() {
     nativeBusy=false;
     return true;
 }
+// Rows as high as in SHR::Context.
+static constexpr float MenuRowHeight=24.f;
+static constexpr ImVec2 MenuPopupPadding{14.f,6.f};
 void cAppMenu::DrawNativeContext(SHR::Context* context,int plane,int depth) {
     if(depth>8) return;
-    ImGui::PushStyleVar(ImGuiStyleVar_MenuItemRounding,4.f);
+    ImGui::PushStyleVar(ImGuiStyleVar_MenuItemRounding,0.f);
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered,IM_COL32(0x17,0x8c,0xe1,0xff));
     ImGui::PushStyleColor(ImGuiCol_HeaderActive,IM_COL32(0x17,0x8c,0xe1,0xff));
     const auto cp=LegacyText::CodePage(GV->Lang->GetCode());
@@ -76,7 +79,7 @@ void cAppMenu::DrawNativeContext(SHR::Context* context,int plane,int depth) {
         const auto parentPos=ImGui::GetWindowPos();
         const auto parentSize=ImGui::GetWindowSize();
         const auto beginSubmenu=[&] {
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{8,8});
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,MenuPopupPadding);
             const bool opened=ImGui::BeginMenu(label.c_str(),enabled);
             ImGui::PopStyleVar();
             if(opened) {
@@ -152,10 +155,8 @@ void cAppMenu::DrawImGui() {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{0,0});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize,{1,1});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize,0);
-    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding,4.f);
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding,4.f);
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize,0.f);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{MenuEntryPadding/2,menuFramePaddingY});
-    ImGui::PushStyleVar(ImGuiStyleVar_MenuItemRounding,4.f);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize,0);
     ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha,GV->editState->_isOnTop()?ImGui::GetStyle().DisabledAlpha:1.f);
     ImGui::PushStyleColor(ImGuiCol_MenuBarBg,IM_COL32(0x2f,0x2f,0x2f,0xff));
@@ -175,12 +176,18 @@ void cAppMenu::DrawImGui() {
             if(focus && enabled && !focused) { ImGui::SetWindowFocus(); ImGui::SetKeyboardFocusHere(); focused=true; }
             ImGui::PushID(i);
             const auto caption=LegacyText::ToUtf8(hEntries[i]->GetLabel(),LegacyText::CodePage(GV->Lang->GetCode()));
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{8,8});
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,MenuPopupPadding);
             const auto itemSpacing=ImGui::GetStyle().ItemSpacing;
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{MenuEntryPadding,itemSpacing.y});
-            if(ImGui::BeginMenu(caption.c_str(),enabled)) {
+            // An opened entry is joined to its popup.
+            const ImU32 header=ImGui::IsPopupOpen(caption.c_str())?IM_COL32(0x0f,0x0f,0x0f,0xff):IM_COL32(0x45,0x45,0x45,0xff);
+            ImGui::PushStyleColor(ImGuiCol_Header,header);
+            ImGui::PushStyleColor(ImGuiCol_HeaderHovered,header);
+            const bool opened=ImGui::BeginMenu(caption.c_str(),enabled);
+            ImGui::PopStyleColor(2);
+            if(opened) {
                 anyMenuOpen=true;
-                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,itemSpacing);
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{itemSpacing.x,MenuRowHeight-ImGui::GetFontSize()});
                 DrawNativeContext(hEntries[i]->GetContext());
                 ImGui::PopStyleVar();
                 ImGui::EndMenu();
@@ -200,7 +207,7 @@ void cAppMenu::DrawImGui() {
     }
     ImGui::End();
     ImGui::PopStyleColor(4);
-    ImGui::PopStyleVar(9);
+    ImGui::PopStyleVar(7);
     const int buttonsLeft = hge->System_GetState(HGE_SCREENWIDTH) -
         LAY_APP_BUTTONS_COUNT * LAY_APP_BUTTON_W - GV->editState->bMaximized * 2;
     const float menuRight = viewport->Pos.x + LAY_APPMENU_X + GetNativeMenuWidth();

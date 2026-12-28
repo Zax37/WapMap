@@ -6,6 +6,7 @@ class winMapShotOptions : public cWindow {
     bool open{}, positionOnOpen{}, busy{}, browseRequested{}, saveRequested{};
     WWD::Parser* document{};
     std::array<char, 4097> path{};
+    void DrawBackgroundColor(float x, float y);
 public:
     winMapShotOptions();
     void Open() override;
