@@ -321,6 +321,7 @@ void State::EditingWW::DrawDB() {
 
     // animations that failed to load have no frames
     if (tabindex == 0 && dbAssetsAni->getSelected() != -1 &&
+        dbAssetsAni->getSelected() < hAniBank->getNumberOfElements() &&
         hAniBank->GetAssetByIterator(dbAssetsAni->getSelected())->GetAni()->GetFramesCount() > 0) {
         if (dbFramesAni->getSelected() == -1 ||
             dbFramesAni->getSelected() >= dbFramesAni->getListModel()->getNumberOfElements())

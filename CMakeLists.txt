@@ -32,7 +32,6 @@ set(LIBRARY_OUTPUT_PATH ${CMAKE_BINARY_DIR})
 
 SET(HGE_DIR "${PROJECT_SOURCE_DIR}/../hge")
 SET(LUA_DIR "${PROJECT_SOURCE_DIR}/../lua")
-SET(SFML_DIR "${PROJECT_SOURCE_DIR}/../SFML-2.5.1-2017")
 SET(CURL_DIR "${PROJECT_SOURCE_DIR}/../curl")
 SET(ZLIB_DIR "${HGE_DIR}/src/zlib-1.2.5")
 
@@ -41,16 +40,11 @@ SET(D3DX9_LIBS d3d9.lib
 	)
 SET(HGE_LIBS hge-static.lib hgehelpers.lib)
 SET(LUA_LIB lua.lib)
-SET(SFML_LIBS
-	optimized sfml-graphics-s.lib debug sfml-graphics-s-d.lib
-	optimized sfml-window-s.lib sfml-window-s-d.lib
-	optimized sfml-system-s.lib sfml-system-s-d.lib
-	)
 SET(CURL_LIB optimized libcurl_imp.lib debug libcurl-d_imp.lib)
 SET(ZLIB_LIB optimized zlib.lib debug zlibd.lib)
-SET(OTHER_LIBS Version.lib Winmm.lib opengl32.lib freetype.lib)
+SET(OTHER_LIBS Version.lib Winmm.lib)
 
-add_definitions(-DNOMINMAX -DWAP_MAP -DWAP_TOOLS -DSFML_STATIC)
+add_definitions(-DNOMINMAX -DWAP_MAP -DWAP_TOOLS)
 if (CMAKE_BUILD_TYPE EQUAL "DEBUG")
     add_definitions(-DBUILD_DEBUG -DSHOWMEMUSAGE)
 endif ()
@@ -60,13 +54,11 @@ include_directories(
     "${PROJECT_SOURCE_DIR}/shared"
     "${HGE_DIR}/include"
     "${LUA_DIR}"
-    "${SFML_DIR}/include"
     "${CURL_DIR}/include"
     "${ZLIB_DIR}"
 )
 
 link_directories(
-    "${SFML_DIR}/lib"
     "${HGE_DIR}/linklib/${CMAKE_BUILD_TYPE}"
     "${CURL_DIR}/build/lib/${CMAKE_BUILD_TYPE}"
     "${LUA_DIR}/${CMAKE_BUILD_TYPE}"
@@ -255,7 +247,6 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/WapMap/states/imageDetails.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/imageImport.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/loadmap.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/states/mapshot.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/objedit.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/objprop.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/stats.cpp
@@ -283,7 +274,6 @@ target_link_libraries(WapMap
     ${HGE_LIBS}
 	${D3DX9_LIBS}
     ${LUA_LIB}
-    ${SFML_LIBS}
     ${CURL_LIB}
     ${ZLIB_LIB}
     ${OTHER_LIBS}

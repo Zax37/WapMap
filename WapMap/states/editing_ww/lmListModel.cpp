@@ -61,7 +61,9 @@ namespace State {
                 return "";
             return m_hOwn->hAniBank->GetAssetByIterator(i)->GetName();
         } else if (m_iType == LMODEL_ANIMFRAMES) {
-            if (m_hOwn->dbAssetsAni->getSelected() == -1) return "";
+            if (m_hOwn->hParser == NULL || m_hOwn->dbAssetsAni->getSelected() == -1 ||
+                m_hOwn->dbAssetsAni->getSelected() >= m_hOwn->hAniBank->getNumberOfElements())
+                return "";
             ANI::Animation *ani = m_hOwn->hAniBank->GetAssetByIterator(m_hOwn->dbAssetsAni->getSelected())->GetAni();
             if (i < 0 || i >= ani->GetFramesCount()) return "";
             std::string ret = std::string(GETL2("WinDatabase", Lang_Db_Frame)) + " #" + std::to_string(i + 1);
@@ -144,7 +146,9 @@ namespace State {
             if (m_hOwn->hParser == NULL) return 0;
             return m_hOwn->hAniBank->getNumberOfElements();
         } else if (m_iType == LMODEL_ANIMFRAMES) {
-            if (m_hOwn->hParser == NULL || m_hOwn->dbAssetsAni->getSelected() == -1) return 0;
+            if (m_hOwn->hParser == NULL || m_hOwn->dbAssetsAni->getSelected() == -1 ||
+                m_hOwn->dbAssetsAni->getSelected() >= m_hOwn->hAniBank->getNumberOfElements())
+                return 0;
             return m_hOwn->hAniBank->GetAssetByIterator(m_hOwn->dbAssetsAni->getSelected())->GetAni()->GetFramesCount();
         } else if (m_iType == LMODEL_IMAGESETS) {
             if (m_hOwn->hParser == NULL) return 0;

@@ -3087,6 +3087,19 @@ void State::EditingWW::SyncLogicBrowser() {
 
 void State::EditingWW::DocumentSwitched() {
     vObjectsHL.clear();
+
+    // selections in the assets window are indices (and a sound pointer) into the banks of the previous document
+    dbAssetsImg->setSelected(-1, false);
+    dbFramesImg->setSelected(-1, false);
+    sadbFramesImg->setVisible(false);
+    dbAssetsAni->setSelected(-1, false);
+    dbFramesAni->setSelected(-1, false);
+    sadbFramesAni->setVisible(false);
+    tfdbAniImageSet->setText("");
+    fdbAniTimer = 0;
+    dbAssetsSnd->setSelected(-1, false);
+    spdbSounds->SetAsset(NULL);
+
     sliVer->setVisible(MDI->GetActiveDoc() != NULL);
     sliHor->setVisible(MDI->GetActiveDoc() != NULL);
     winWelcome->setVisible(MDI->GetActiveDoc() == NULL);

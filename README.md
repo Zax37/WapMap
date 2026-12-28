@@ -16,9 +16,12 @@ At some point WapMap was meant to be partially rewritten with the usage of SFML,
 get it working and abandoned the project. I was considering doing it, but it would probably be easier to
 rewrite the whole thing then, and I decided not to do that, but keep my legacy alive.
 
+After something close to another decade, I've managed to deliver only a couple new releases, but now,
+with LLMs becoming more and more capable and cheap, I'm hoping to finally bring this project into the 21st century.
+
 ## Building
 
-1. Get Visual Studio 2017 (v141) toolset to build HGE and 2019 (v142) for WapMap.
+1. Get Visual Studio 2017 (v141) toolset to build HGE and 2026 (v145) for WapMap.
 
 2. Create some directory for the project and its dependencies (e.g. WapMap).
 
@@ -33,9 +36,6 @@ git clone https://github.com/lua/lua
 
 4. Build the dependencies (I used CMake). You'll need to download DirectX 9 SDK (June 2010), as HGE's readme says.
 
-5. Download [SFML 2.5.1](https://www.sfml-dev.org/files/SFML-2.5.1-windows-vc15-32-bit.zip), unzip it
-next to other dependencies and rename from `SFML-2.5.1` to `SFML-2.5.1-2017`.
+5. Open WapMap/WapMap/WapMap.sln in Visual Studio 2026 and run it!
 
-6. Open WapMap/WapMap/WapMap.sln in Visual Studio 2019 and run it!
-
-7. I've also created CMakeLists for the project, if you'd like to use different toolset. I'll try to keep them up to date. :)
+6. I've also created CMakeLists for the project, if you'd like to use different toolset. I'll try to keep them up to date. :)

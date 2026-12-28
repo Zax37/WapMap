@@ -74,9 +74,9 @@
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
-      <PreprocessorDefinitions>SFML_STATIC;CURL_STATICLIB;NOMINMAX
+      <PreprocessorDefinitions>CURL_STATICLIB;NOMINMAX
 ;WIN32;BUILD_DEBUG;SFS_COMPILER;SHOWMEMUSAGE;WAP_MAP;WAP_TOOLS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\incl;..\..\hge\include;..\..\hge\src\zlib-1.2.5;..\..\SFML-2.5.1-2017\include;..\..\curl\include;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\incl;..\..\hge\include;..\..\hge\src\zlib-1.2.5;..\..\curl\include;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
       <WarningLevel>Level3</WarningLevel>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
@@ -90,8 +90,8 @@
       <TargetMachine>MachineX86</TargetMachine>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <SubSystem>Console</SubSystem>
-      <AdditionalLibraryDirectories>..\..\hge\linklib\$(Configuration);..\..\SFML-2.5.1-2017\lib;..\..\curl\build\lib\$(Configuration);..\..\lua\$(Configuration);C:\Program Files (x86)\Microsoft DirectX SDK (June 2010)\Lib\x86;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>hge-static.lib;hgehelpers.lib;Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;d3d9.lib;d3dx9d.lib;sfml-graphics-s-d.lib;sfml-window-s-d.lib;sfml-system-s-d.lib;opengl32.lib;freetype.lib;lua.lib;zlibd.lib;libcurl-d.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>..\..\hge\linklib\$(Configuration);..\..\curl\build\lib\$(Configuration);..\..\lua\$(Configuration);C:\Program Files (x86)\Microsoft DirectX SDK (June 2010)\Lib\x86;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>hge-static.lib;hgehelpers.lib;Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;d3d9.lib;d3dx9d.lib;lua.lib;zlibd.lib;libcurl-d.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <Profile>true</Profile>
       <IgnoreSpecificDefaultLibraries>
       </IgnoreSpecificDefaultLibraries>
@@ -113,9 +113,9 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <ClCompile>
-      <PreprocessorDefinitions>SFML_STATIC;CURL_STATICLIB;NOMINMAX
+      <PreprocessorDefinitions>CURL_STATICLIB;NOMINMAX
 ;WIN32;BUILD_RELEASE;WAP_MAP;WAP_TOOLS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\incl;..\..\hge\include;..\..\hge\src\zlib-1.2.5;..\..\SFML-2.5.1-2017\include;..\..\curl\include;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\incl;..\..\hge\include;..\..\hge\src\zlib-1.2.5;..\..\curl\include;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <WarningLevel>Level3</WarningLevel>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
@@ -130,8 +130,8 @@
       <SubSystem>Windows</SubSystem>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
-      <AdditionalLibraryDirectories>..\..\hge\linklib\$(Configuration);..\..\SFML-2.5.1-2017\lib;..\..\curl\build\lib\$(Configuration);..\..\lua\$(Configuration);C:\Program Files (x86)\Microsoft DirectX SDK (June 2010)\Lib\x86;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>hge-static.lib;hgehelpers.lib;Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;d3d9.lib;d3dx9.lib;sfml-graphics-s.lib;sfml-window-s.lib;sfml-system-s.lib;opengl32.lib;freetype.lib;lua.lib;zlib.lib;libcurl.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>..\..\hge\linklib\$(Configuration);..\..\curl\build\lib\$(Configuration);..\..\lua\$(Configuration);C:\Program Files (x86)\Microsoft DirectX SDK (June 2010)\Lib\x86;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>hge-static.lib;hgehelpers.lib;Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;d3d9.lib;d3dx9.lib;lua.lib;zlib.lib;libcurl.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <IgnoreSpecificDefaultLibraries>
       </IgnoreSpecificDefaultLibraries>
     </Link>
@@ -152,9 +152,9 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|Win32'">
     <ClCompile>
-      <PreprocessorDefinitions>SFML_STATIC;CURL_STATICLIB;NOMINMAX
+      <PreprocessorDefinitions>CURL_STATICLIB;NOMINMAX
 ;WIN32;BUILD_RELEASE;WAP_MAP;WAP_TOOLS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\incl;..\..\hge\include;..\..\hge\src\zlib-1.2.5;..\..\SFML-2.5.1-2017\include;..\..\curl\include;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\incl;..\..\hge\include;..\..\hge\src\zlib-1.2.5;..\..\curl\include;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <WarningLevel>Level3</WarningLevel>
       <DebugInformationFormat>None</DebugInformationFormat>
@@ -168,8 +168,8 @@
       <SubSystem>Windows</SubSystem>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
-      <AdditionalLibraryDirectories>..\..\hge\linklib\$(Configuration);..\..\SFML-2.5.1-2017\lib;..\..\curl\build\lib\$(Configuration);..\..\lua\$(Configuration);C:\Program Files (x86)\Microsoft DirectX SDK (June 2010)\Lib\x86;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>hge-static.lib;hgehelpers.lib;Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;d3d9.lib;d3dx9.lib;sfml-graphics-s.lib;sfml-window-s.lib;sfml-system-s.lib;opengl32.lib;freetype.lib;lua.lib;zlib.lib;libcurl.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>..\..\hge\linklib\$(Configuration);..\..\curl\build\lib\$(Configuration);..\..\lua\$(Configuration);C:\Program Files (x86)\Microsoft DirectX SDK (June 2010)\Lib\x86;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>hge-static.lib;hgehelpers.lib;Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;d3d9.lib;d3dx9.lib;lua.lib;zlib.lib;libcurl.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <IgnoreSpecificDefaultLibraries>
       </IgnoreSpecificDefaultLibraries>
     </Link>
@@ -371,7 +371,6 @@
     <ClCompile Include="states\imageDetails.cpp" />
     <ClCompile Include="states\imageImport.cpp" />
     <ClCompile Include="states\loadmap.cpp" />
-    <ClCompile Include="states\mapshot.cpp" />
     <ClCompile Include="states\objedit.cpp" />
     <ClCompile Include="states\objprop.cpp" />
     <ClCompile Include="states\stats.cpp" />
@@ -524,7 +523,6 @@
     <ClInclude Include="states\imageDetails.h" />
     <ClInclude Include="states\imageImport.h" />
     <ClInclude Include="states\loadmap.h" />
-    <ClInclude Include="states\mapshot.h" />
     <ClInclude Include="states\objedit.h" />
     <ClInclude Include="states\objprop.h" />
     <ClInclude Include="states\stats.h" />
