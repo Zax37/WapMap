@@ -123,25 +123,10 @@
     <ClCompile Include="io\cWWDx.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="objedit\editCandy.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editCandyImGui.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editElevator.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editElevPath.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="objedit\editScript.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="objedit\editText.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\procPickRect.cpp">
+    <ClCompile Include="objEdit\imagePicker.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="objedit\winInventoryPickbox.cpp">
@@ -531,9 +516,6 @@
     <ClCompile Include="..\shared\ZipLib\detail\ZipLocalFileHeader.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="objEdit\procPickXYLockable.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="..\shared\gcnWidgets\wIconListbox.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -749,40 +731,16 @@
     <ClInclude Include="io\cWWDx.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="objedit\editCandy.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editElevator.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editElevPath.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="objedit\editScript.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="objedit\editText.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\procPickRect.h">
+    <ClInclude Include="objedit\imagePicker.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="objedit\nativeInventoryUi.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="objedit\textLayout.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="objedit\cannonGeometry.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\candySelection.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\elevatorPathGeometry.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\elevatorGeometry.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="windows\imageImportData.h">
@@ -1038,9 +996,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="resources.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objEdit\procPickXYLockable.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\shared\gcnWidgets\wIconListbox.h">

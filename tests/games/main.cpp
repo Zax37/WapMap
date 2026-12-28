@@ -279,7 +279,7 @@ namespace {
 
         Object elevator;
         elevator.logic = "Elevator";
-        Check(!claw.HasEditor(elevator) && claw.GetType(elevator)->editor == "elevator" && !claw.OpenEditor(elevator, context), "editors not written yet are left to the editor");
+        Check(claw.HasEditor(elevator) && claw.GetType(elevator)->editor == "elevator" && claw.OpenEditor(elevator, context), "elevators have an editor");
     }
 
     Context OnLevel(int level) {
@@ -500,6 +500,130 @@ namespace {
               form->Save() && object().moveRect == Rect{0, 2, 5, 9}, "interval");
     }
 
+    void Elevators(Game &claw) {
+        Object o;
+        o.logic = "Elevator";
+        o.params[ParamX] = 500;
+        o.params[ParamY] = 400;
+        o.params[ParamMinX] = 500;
+        o.params[ParamMaxX] = 700;
+        auto form = claw.OpenEditor(o, OnLevel(1));
+        const auto object = [&]() -> const Object & { return form->GetObject(); };
+        const auto area = [&] {
+            const auto &p = object().params;
+            return Rect{p[ParamMinX], p[ParamMinY], p[ParamMaxX], p[ParamMaxY]};
+        };
+        const auto text = [](const char *s) { return std::string(s); };
+        Check(Get(*form, "mode") == Value(text("automatic")) && Get(*form, "direction") == Value(6) && Get(*form, "distanceX") == Value(200) &&
+              object().params[ParamSpeedX] == 125 && object().params[ParamZ] == 2000 && !form->Set("distanceY", 5), "elevator to the right");
+        Check(form->Set("direction", 4) && area() == Rect{300, 0, 500, 0} && object().params[ParamDirection] == 4, "elevator to the left");
+        Check(form->Set("distanceX", 50) && area() == Rect{450, 0, 500, 0}, "distance of an elevator");
+        Check(form->Set("direction", 8) && area() == Rect{0, 400, 0, 450} && form->Set("direction", 9) && area() == Rect{500, 400, 550, 450} &&
+              object().params[ParamDirection] == 3, "elevator down and to the right");
+        Check(form->Set("distanceLock", true) && form->Set("distanceY", 80) && area() == Rect{500, 400, 580, 480}, "locked ratio");
+        Check(!form->Set("oneWay", true) && form->Set("kind", text("start")) && object().logic == "StartElevator" && form->Set("oneWay", true) &&
+              object().logic == "OneWayStartElevator" && area() == Rect{580, 480, 580, 480} && object().params[ParamDirection] == 3, "one way");
+        Check(form->Move(510, 390) && area() == Rect{590, 470, 590, 470} && form->Set("kind", text("stop")) && object().logic == "StopElevator" &&
+              area() == Rect{510, 390, 590, 470}, "moved elevator");
+        Check(form->Set("mode", text("manual")) && form->Set("area", Numbers{1, 0, 5, 0}) && form->CanSave() && area() == Rect{1, 0, 5, 0} &&
+              form->Set("area", Numbers{5, 0, 1, 0}) && !form->CanSave(), "area of an elevator");
+        o.logic = "StandardElevator";
+        o.params[ParamWidth] = 100;
+        form = claw.OpenEditor(o, OnLevel(1));
+        Check(area() == Rect{450, 0, 550, 0} && object().params[ParamWidth] == 0 && object().logic == "StandardElevator", "width of the area");
+
+        o = {};
+        o.logic = "PathElevator";
+        o.params[ParamX] = 500;
+        o.params[ParamY] = 400;
+        o.moveRect = {6, 100, 5, 700};
+        form = claw.OpenEditor(o, OnLevel(3));
+        const auto steps = [&] {
+            std::string result;
+            for (const Rect &r : {object().moveRect, object().hitRect, object().attackRect, object().clipRect})
+                for (const auto &[direction, amount] : {std::pair(r.x1, r.y1), std::pair(r.x2, r.y2)})
+                    if (direction) result += std::to_string(direction) + ":" + std::to_string(amount) + " ";
+            return result;
+        };
+        Check(Get(*form, "speed") == Value(125) && !form->GetQuestion().empty() && !form->Set("invert", {}) && !form->Set("generate", {}), "open path");
+        Check(form->Set("close", {}) && form->GetQuestion().empty() && form->HasOverlay() && !form->GetOverlay().empty(), "closed path");
+        Equal(steps(), text("6:100 5:700 4:100 "), "closed path");
+        form->Set("step", 1);
+        form->Set("add", {});
+        form->Set("direction", 7);
+        form->Set("amount", 30);
+        Equal(steps(), text("6:100 7:30 5:700 4:100 "), "added step");
+        form->Set("close", {});
+        Equal(steps(), text("6:100 7:30 5:700 4:100 3:30 "), "closed again");
+        form->Set("invert", {});
+        Equal(steps(), text("7:30 6:100 5:700 3:30 4:100 "), "path backwards");
+        form->Set("invertY", {});
+        Equal(steps(), text("6:100 1:30 5:700 4:100 9:30 "), "mirrored path");
+        Check(form->Set("end1", Numbers{505, 300}) && Get(*form, "step") == Value(1), "dragged step");
+        Equal(steps(), text("8:100 1:30 5:700 4:100 9:30 "), "dragged step");
+        form->Set("end1", Numbers{600, 400});
+        Check(form->GetOthers().empty() && form->Set("generate", {}) && form->GetOthers().size() == 3 && form->Save(), "chain");
+        Check(form->GetOthers()[0].params[ParamX] == 600 && form->GetOthers()[0].params[ParamY] == 400 &&
+              form->GetOthers()[0].moveRect == Rect{1, 30, 5, 700} && form->GetOthers()[2].params[ParamX] == 470 &&
+              form->GetOthers()[2].params[ParamY] == 430 && form->GetOthers()[2].logic == "PathElevator" &&
+              object().params[ParamX] == 500, "elevators of a chain");
+        o = {};
+        o.logic = "PathElevator";
+        form = claw.OpenEditor(o, OnLevel(3));
+        for (int i = 0; i < 7; ++i) form->Set("add", {});
+        Check(!form->Set("add", {}), "8 steps at most");
+        for (const int direction : {6, 9, 4, 8, 6, 3, 9, 6}) {
+            form->Set("direction", direction);
+            const int step = std::get<int>(Get(*form, "step"));
+            if (step > 1) form->Set("step", step - 1);
+        }
+        const auto close = std::find_if(form->GetFields().begin(), form->GetFields().end(), [](const Field &f) { return f.id == "close"; });
+        Check(!close->confirm.empty() && form->Set("close", {}) && form->GetQuestion().empty(), "closing removes steps");
+    }
+
+    void Decorations(Game &claw) {
+        auto context = OnLevel(1);
+        context.images = [](const std::string &set) { return set == "LEVEL_SIGN1" ? std::vector<int>{1} : std::vector<int>{4, 5, 6}; };
+        context.imageWidth = [](const std::string &, int id) { return id; };
+        context.text = [](const std::string &) { return std::string("AB\n.C"); };
+        const auto text = [](const char *s) { return std::string(s); };
+        Object o;
+        o.logic = "DoNothing";
+        auto form = claw.OpenEditor(o, context);
+        const auto object = [&]() -> const Object & { return form->GetObject(); };
+        Check(!form->CanSave() && form->Set("image", text("LEVEL_BEACHWAVES")) && object().logic == "AniCycle" && object().anim == "LEVEL_BEACHWAVES" &&
+              object().params[ParamI] == -1 && form->CanSave(), "animated decoration");
+        Check(form->Set("place", text("front")) && form->Set("highDetail", true) && object().logic == "FrontAniCandy" &&
+              form->Set("place", text("custom")) && form->Set("z", 500) && object().logic == "BehindAniCandy", "place of a decoration");
+        Check(form->Set("animated", false) && object().logic == "BehindCandy" && object().params[ParamI] == 4 && object().anim.empty() &&
+              Get(*form, "image") == Value(text("LEVEL_BEACHWAVES:4")), "single image");
+        Check(form->Set("image", text("LEVEL_SIGN1")) && Get(*form, "animated") == Value(false), "one image isn't an animation");
+
+        o = {};
+        o.logic = "_WM_TEXT";
+        o.params[ParamX] = 100;
+        o.params[ParamY] = 200;
+        form = claw.OpenEditor(o, context);
+        const auto letters = [&] {
+            std::string result;
+            const auto add = [&](const Object &letter) {
+                result += std::to_string(letter.params[ParamI]) + "@" + std::to_string(letter.params[ParamX]) + "," +
+                          std::to_string(letter.params[ParamY]) + " ";
+            };
+            add(object());
+            for (const auto &letter : form->GetOthers()) add(letter);
+            return result;
+        };
+        Equal(letters(), text("1@110,210 2@111,210 38@110,223 3@148,220 "), "text");
+        Check(form->Set("align", text("right")), "text to the right");
+        Equal(letters(), text("1@148,210 2@149,210 38@110,223 3@148,220 "), "text to the right");
+        form->Move(158, 220);
+        Equal(letters(), text("1@158,220 2@159,220 38@120,233 3@158,230 "), "moved text");
+        Check(!form->Set("text", 5) && form->Set("text", text(" i 1")), "changed text");
+        Equal(letters(), text("9@123,220 28@139,220 "), "changed text");
+        Check(form->Set("text", text("~")) && !form->CanSave() && form->GetOthers().empty(), "text without letters");
+    }
+
     // Opens every editor on every level and tries each field; none of it may end with a script error.
     void EveryEditor(Game &claw) {
         std::set<std::string> opened, missing;
@@ -529,15 +653,17 @@ namespace {
                         if (field.kind == Field::Number) form->Set(field.id, -7);
                         if (field.kind == Field::Button) form->Set(field.id, {});
                         if (field.kind == Field::Area) form->Set(field.id, Numbers{1, 2, 3, 4});
-                        if (field.kind == Field::Point || field.kind == Field::Vector) form->Set(field.id, Numbers{0, 0});
+                        if (field.kind == Field::Image) form->Set(field.id, std::string("LEVEL_WANTED:3"));
+                        if (field.kind == Field::Animation) form->Set(field.id, std::string("GAME_CYCLE50"));
+                        if (field.kind == Field::Point || field.kind == Field::Vector || field.kind == Field::Handle) form->Set(field.id, Numbers{0, 0});
                     }
                     form->Save();
                     form->PrepareNext();
                 }
         std::string left;
         for (const auto &editor : missing) left += editor + ' ';
-        Equal(left, std::string("decoration elevator pathElevator "), "editors still in C++ ");
-        Equal(opened.size(), size_t(24), "scripted editors");
+        Equal(left, std::string(), "editors that are missing ");
+        Equal(opened.size(), size_t(27), "scripted editors");
     }
 
     void Overlays(Game &claw) {
@@ -735,7 +861,7 @@ int main(int argc, char **argv) {
     Manifests(games);
     Legacy(games, argv[2]);
     Editors(*games.Find("claw"));
-    for (auto test : {Pickups, Containers, Enemies, Hazards, Sounds, EveryEditor, Overlays}) test(*games.Find("claw"));
+    for (auto test : {Pickups, Containers, Enemies, Hazards, Sounds, Elevators, Decorations, EveryEditor, Overlays}) test(*games.Find("claw"));
     for (const auto &m : messages) std::cerr << m << '\n';
     Check(messages.empty(), "scripts run without errors");
     Mistakes();

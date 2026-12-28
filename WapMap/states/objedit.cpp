@@ -9,8 +9,6 @@
 #include "../windows/assetBrowserUi.h"
 #include "../windows/coordinateNavigation.h"
 #include "../windows/objectToolGeometry.h"
-#include "../objEdit/procPickRect.h"
-#include "../objEdit/procPickXYLockable.h"
 #include "../../shared/gcnWidgets/wComboButton.h"
 #include "../../shared/gcnWidgets/wListbox.h"
 #include "../objEdit/nativeInventoryUi.h"
@@ -114,14 +112,6 @@ namespace ObjEdit {
                 target->SetItem(nativeInventoryItem < 0 ? cInventoryItem("", -1) : hState->hInvCtrl->GetItemByID(nativeInventoryItem));
             }
             if (source == vpAdv) HandleEscape();
-            else if (auto* pair = dynamic_cast<cProcPickXYLockable*>(source->getParent())) {
-                pair->action(gcn::ActionEvent(source, ""));
-            }
-            else if (auto* rectangle = dynamic_cast<cProcPickRect*>(source->getParent())) {
-                if (source == rectangle->getPickButton())
-                    for (int i = 0; i < 4; ++i) nativeIntegers.erase(rectangle->getTextField(i));
-                rectangle->action(gcn::ActionEvent(source, ""));
-            }
             else hAL->action(gcn::ActionEvent(source, ""));
             nativeBusy = false;
             if (bKill) return;
@@ -203,9 +193,7 @@ namespace ObjEdit {
                 _iMoveInitX = -1;
                 _iMoveInitY = -1;
             }
-            WWD::Rect r = GV->editState->SprBank->GetObjectRenderRect(hTempObj);
-            r.x2 += r.x1;
-            r.y2 += r.y1;
+            const WWD::Rect r = GetDragArea();
             if (wmx > r.x1 && wmx < r.x2 && wmy > r.y1 && wmy < r.y2) {
                 if (bAllowDragging) {
                     if (hge->Input_KeyDown(HGEK_LBUTTON)) {
@@ -220,6 +208,13 @@ namespace ObjEdit {
                 }
             }
         }
+    }
+
+    WWD::Rect cObjEdit::GetDragArea() {
+        WWD::Rect area = hState->SprBank->GetObjectRenderRect(hTempObj);
+        area.x2 += area.x1;
+        area.y2 += area.y1;
+        return area;
     }
 
     bool cObjEdit::ChangesMade() {
@@ -341,17 +336,10 @@ namespace ObjEdit {
         // Some old forms sized the body without accounting for the title bar.
         // Keep the footer inside the native window instead of clipping it or
         // introducing a few pixels of root-window scrolling.
-        const auto bottom = [&](auto&& self, SHR::Container* container, int offset) -> int {
-            int result = offset;
-            for (auto* widget : container->getChildren()) {
-                if (!widget->isLocallyVisible() || widget == vpAdv) continue;
-                if (auto* rectangle = dynamic_cast<cProcPickRect*>(widget))
-                    result = std::max(result, self(self, rectangle, offset + rectangle->getY()));
-                else result = std::max(result, offset + widget->getY() + widget->getHeight());
-            }
-            return result;
-        };
-        const int requiredHeight = static_cast<int>(ImGui::GetFrameHeight()) + bottom(bottom, win, 0) + 4;
+        int bottom = 0;
+        for (auto* widget : win->getChildren())
+            if (widget->isLocallyVisible() && widget != vpAdv) bottom = std::max(bottom, widget->getY() + widget->getHeight());
+        const int requiredHeight = static_cast<int>(ImGui::GetFrameHeight()) + bottom + 4;
         if (requiredHeight > win->getHeight()) {
             // Forms at the bottom of the map grow upwards.
             if (nativePosition && !nativeOnScreen && win->getY() > 0) win->setY(win->getY() - (requiredHeight - win->getHeight()));
@@ -389,7 +377,8 @@ namespace ObjEdit {
             const int x = offsetX + widget->getX(), y = offsetY + widget->getY();
             ImGui::SetCursorPos({static_cast<float>(x), top + y});
             ImGui::BeginDisabled(!widget->isLocallyEnabled() || nativeAction);
-            if (auto* label = dynamic_cast<SHR::Lab*>(widget)) {
+            auto* label = dynamic_cast<SHR::Lab*>(widget);
+            if (label) {
                 WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), *hge, *GV->fntMyriad16,
                     ImGui::GetCursorScreenPos(), label->getCaption().c_str());
             } else if (auto* radio = dynamic_cast<SHR::RadBut*>(widget)) {
@@ -530,10 +519,6 @@ namespace ObjEdit {
                 const gcn::Rectangle area(offsetX, static_cast<int>(top) + offsetY, win->getWidth(), win->getHeight());
                 if (AssetBrowserUi::Button(*hge, *GV->fntMyriad16, *GV->hGfxInterface, area, button, !nativeAction)) nativeAction = button;
                 if (button->isHighlighted()) ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(ImGuiCol_CheckMark));
-            } else if (auto* rectangle = dynamic_cast<cProcPickRect*>(widget)) {
-                DrawNativeControls(rectangle, x, y);
-            } else if (auto* pair = dynamic_cast<cProcPickXYLockable*>(widget)) {
-                DrawNativeControls(pair, x, y);
             } else if (auto* slot = dynamic_cast<SHR::InvTab*>(widget)) {
                 const auto p = ImGui::GetCursorScreenPos();
                 const ImVec2 size{static_cast<float>(slot->getWidth()), static_cast<float>(slot->getHeight())};
@@ -567,6 +552,10 @@ namespace ObjEdit {
                     }
                     ImGui::EndDragDropTarget();
                 }
+            }
+            if (!label && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort | ImGuiHoveredFlags_AllowWhenDisabled)) {
+                const auto tooltip = LegacyText::ToUtf8(GetTooltip(widget), LegacyText::CodePage(GV->Lang->GetCode()));
+                if (!tooltip.empty()) ImGui::SetTooltip("%s", tooltip.c_str());
             }
             ImGui::EndDisabled(); ImGui::PopID();
         }

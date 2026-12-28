@@ -471,28 +471,6 @@ void cGlobals::Init() {
     //hge->Resource_Free(ptr);
     delete[] ptr;
 
-    ptr = repo.GetFileAsRawData("standardImgsClaw.wis", &size);
-    {
-        std::istringstream istr(std::string((const char*)ptr, size));
-        while (getline(istr, line)) {
-            line.pop_back();
-            char* lcstr = (char*)line.c_str();
-            char* pch = strchr(lcstr, ' ');
-            if (pch) {
-                *pch = 0;
-                if (!strcmp(pch + 1, "NANI")) {
-                    vstrNANIImagesets.insert(lcstr);
-                }
-                else {
-                    vstrStandardImagesetAnimations[lcstr] = pch + 1;
-                }
-            }
-            vstrStandardImagesets.insert(lcstr);
-        }
-    }
-    //hge->Resource_Free(ptr);
-    delete[] ptr;
-
     Console->Print("   Main sheet...");
 
     ptr = repo.GetFileAsRawData("main.png", &size);

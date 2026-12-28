@@ -9,11 +9,7 @@
 #include "../../WapMap/windows/mapShotValidation.h"
 #include "../../WapMap/windows/mapShotImageWriter.h"
 #include "../../WapMap/objEdit/pickRectGeometry.h"
-#include "../../WapMap/objEdit/textLayout.h"
 #include "../../WapMap/objEdit/cannonGeometry.h"
-#include "../../WapMap/objEdit/candySelection.h"
-#include "../../WapMap/objEdit/elevatorPathGeometry.h"
-#include "../../WapMap/objEdit/elevatorGeometry.h"
 #include "../../WapMap/windows/imageImportData.h"
 #include "../../WapMap/windows/imageImportFiles.h"
 #include "../../shared/cPID.h"
@@ -198,38 +194,6 @@ int main() {
         check(!ImageImportFiles::Save(importDirectory,{{17,{1,2,3}}},importError) && std::filesystem::file_size(importDirectory/"17.pid")==encodedImport.size(), "Import never overwrites an existing custom file");
         check(!ImageImportFiles::Save(importDirectory,{{18,encodedImport},{18,encodedImport}},importError) && !std::filesystem::exists(importDirectory/"18.pid"), "A failed import batch rolls back files it already committed");
         std::filesystem::remove(importDirectory/"17.pid"); std::filesystem::remove(importDirectory);
-        check(ElevatorGeometry::Range(100, 75, true) == std::pair{25, 100}, "Elevator leftward bounds");
-        check(ElevatorGeometry::Range(100, 75, false) == std::pair{100, 175}, "Elevator rightward bounds");
-        check(!ElevatorGeometry::Range(INT_MAX, 1, false) && !ElevatorGeometry::Range(INT_MIN, 1, true),
-              "Elevator bounds reject coordinate overflow");
-        check(ElevatorGeometry::Scale(100, 2, true) == 50 && ElevatorGeometry::Scale(50, 2, false) == 100,
-              "Elevator locked X/Y fields preserve the ratio in both directions");
-        check(ElevatorGeometry::Scale(0, 2, true) == 0, "Elevator locked fields accept zero");
-        check(!ElevatorGeometry::Scale(100, 0, true) && !ElevatorGeometry::Scale(INT_MAX, 2, false),
-              "Elevator locked fields reject zero ratio and scaling overflow");
-        using ElevatorPathGeometry::Steps;
-        auto closure = ElevatorPathGeometry::Close(Steps{{6, 100}, {2, 50}}, 500, 500);
-        auto endpoint = closure ? ElevatorPathGeometry::End(closure->steps, 500, 500) : std::nullopt;
-        check(endpoint && endpoint->x == 500 && endpoint->y == 500 && !closure->removed,
-              "Elevator path closes unequal diagonal displacement in two return steps");
-        closure = ElevatorPathGeometry::Close(Steps(8, {6, 100}), 100, 100);
-        endpoint = closure ? ElevatorPathGeometry::End(closure->steps, 100, 100) : std::nullopt;
-        check(endpoint && endpoint->x == 100 && endpoint->y == 100 && closure->removed && closure->steps.size() <= 8,
-              "Elevator closure respects eight-step storage and reports removed steps");
-        check(!ElevatorPathGeometry::End(Steps{{6, 100}, {4, 100}}, INT_MAX - 50, 100),
-              "Elevator rejects overflowing intermediate points even with a valid final point");
-        check(!ElevatorPathGeometry::End(Steps{{4, INT_MIN}}, 0, 0), "Malformed negative path distance is rejected");
-        check(!ElevatorPathGeometry::Drag(0, 0), "Stationary elevator path drag preserves the step");
-        check(ElevatorPathGeometry::Drag(100, 10) == std::pair{6, 100}, "Elevator drag snaps horizontal");
-        check(ElevatorPathGeometry::Drag(-60, -80) == std::pair{7, 80}, "Elevator drag snaps diagonal");
-        check(!ElevatorPathGeometry::Drag(static_cast<std::int64_t>(INT_MAX) - INT_MIN, 0), "Elevator drag rejects unrepresentable distance");
-        auto candy = CandySelection::Image(3, 17);
-        check(candy && !candy->animated && candy->frame == 17, "Candy explicit frame preserves its asset ID");
-        candy = CandySelection::Image(3, std::nullopt);
-        check(candy && candy->animated && candy->frame == -1, "Animated candy clears the previous explicit frame");
-        candy = CandySelection::Image(1, std::nullopt);
-        check(candy && !candy->animated && candy->frame == -1, "Single-frame candy uses automatic frame without animation");
-        check(!CandySelection::Image(0, std::nullopt), "Empty candy image set cannot be picked");
         for (const bool right : {false, true}) for (const int angle : {0, 45, 90, 135, 180, 225, 270, 315}) {
             const auto polar = CannonGeometry::Polar(1000, angle, right);
             const auto measured = polar ? CannonGeometry::Components(polar->x, polar->y, right) : std::nullopt;
@@ -244,18 +208,6 @@ int main() {
         const auto cannonHorizontal = CannonGeometry::Drag(200, 160, 100, 100, true, true);
         check(cannonHorizontal && cannonHorizontal->x == 100 && cannonHorizontal->y == 0, "Shift drag retains horizontal snap threshold");
         check(!CannonGeometry::Drag(2147483647, 0, -2147483647, 0, true, false), "Cannon drag rejects coordinate-difference overflow");
-        const auto glyphWidth = [](int) { return 6; };
-        auto mapText = MapTextLayout::Build(" \n~A", 100, 200, 0, glyphWidth);
-        check(mapText && mapText->glyphs.size() == 1 && mapText->glyphs[0].frame == 1 && mapText->glyphs[0].x == 110 && mapText->glyphs[0].y == 220, "Leading whitespace/unsupported bytes do not add a phantom text object");
-        mapText = MapTextLayout::Build("AA\nA", 0, 0, 1, glyphWidth);
-        check(mapText && mapText->glyphs[0].x == 10 && mapText->glyphs[2].x == 13, "Map text centers each line within longest line");
-        mapText = MapTextLayout::Build("AA\nA", 0, 0, 2, glyphWidth);
-        check(mapText && mapText->glyphs[2].x == 16, "Map text right alignment");
-        mapText = MapTextLayout::Build("..", 0, 0, 0, glyphWidth);
-        check(mapText && mapText->glyphs[0].y == mapText->glyphs[1].y, "Initial period uses same baseline as subsequent periods");
-        check(!MapTextLayout::Build(" \n~", 0, 0, 0, glyphWidth), "Unsupported-only text cannot create a placeholder object");
-        check(!MapTextLayout::Build("AA", 2147483640, 0, 0, glyphWidth), "Text layout rejects coordinate overflow before mutating objects");
-        check(MapTextLayout::Frame('a') == 1 && MapTextLayout::Frame('9') == 36 && MapTextLayout::Frame('*') == 54, "Game-font frame mapping remains compatible");
         auto dragBounds = PickRectGeometry::FromDrag(100, 100, 30, 20);
         check(dragBounds.x1 == 30 && dragBounds.y1 == 20 && dragBounds.x2 == 100 && dragBounds.y2 == 100, "Rectangle supports reverse drag");
         dragBounds = PickRectGeometry::FromDrag(100, 100, 140, 170);

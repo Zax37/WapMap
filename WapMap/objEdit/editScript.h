@@ -3,6 +3,7 @@
 
 #include "../states/objedit.h"
 #include "../games/game.h"
+#include "../../shared/gcnWidgets/cTooltip.h"
 #include <memory>
 #include <optional>
 #include <string>
@@ -32,6 +33,12 @@ namespace ObjEdit {
         Games::Value hPickBackup;
         std::optional<std::pair<int, int>> pickStart; // of a dragged area
         bool bDraggingVector = false;
+
+        std::string strHandle; // the field dragged on the map, empty for none
+        int iHandleX = 0, iHandleY = 0; // from the mouse
+        std::vector<WWD::Object *> vOthers; // on the map, see Games::Form::GetOthers
+        SHR::cTooltip hTooltip;
+        const gcn::Widget *hHinted = nullptr;
 #ifdef WAPMAP_ENABLE_IMGUI
         bool nativeMoved = false;
 #endif
@@ -52,6 +59,10 @@ namespace ObjEdit {
 
         void ApplyObject();
 
+        void ApplyOthers();
+
+        void Press(Control &control);
+
         // Returns false if the script didn't accept the value.
         bool SetValue(Control &control, const Games::Value &value, bool typed = false);
 
@@ -62,6 +73,9 @@ namespace ObjEdit {
         void StopPicking(bool accept);
 
         void ThinkPicking(bool mouseOnMap, int x, int y);
+
+        // Returns whether one is being dragged.
+        bool ThinkHandles(bool mouseOnMap, int x, int y);
 
         void ThinkVector(Control &control, bool mouseOnMap, float mx, float my);
 
@@ -74,6 +88,10 @@ namespace ObjEdit {
     protected:
         void _Think(bool bMouseConsumed) override;
 
+        WWD::Rect GetDragArea() override;
+
+        std::string GetTooltip(const gcn::Widget *widget) const override;
+
     public:
         cEditObjScript(WWD::Object *obj, State::EditingWW *st, Games::Game &game);
 
@@ -85,6 +103,10 @@ namespace ObjEdit {
 #endif
 
         void RenderObjectOverlay() override;
+
+        bool HasOverlay() const override;
+
+        std::vector<WWD::Object *> GetOtherObjects() const override;
 
         void Action(const gcn::ActionEvent &actionEvent) override;
 

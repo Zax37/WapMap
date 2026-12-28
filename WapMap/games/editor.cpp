@@ -134,6 +134,10 @@ namespace Games {
     }
 
     std::string GetText(const std::string &text) {
+        // Texts put together from more than one: "{Section.Key} (5)".
+        if (const auto open = text.find('{'); open != std::string::npos)
+            if (const auto close = text.find('}', open); close != std::string::npos)
+                return text.substr(0, open) + GetText(text.substr(open + 1, close - open - 1)) + GetText(text.substr(close + 1));
         const auto dot = text.find('.');
         if (dot == std::string::npos) return text;
         const std::string section = text.substr(0, dot), key = text.substr(dot + 1);

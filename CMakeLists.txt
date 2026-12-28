@@ -221,14 +221,8 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/WapMap/io/cWWDx.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/main.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/newsReader.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editCandy.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editCandyImGui.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editElevator.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editElevPath.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editScript.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editText.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/procPickRect.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/objEdit/procPickXYLockable.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/objEdit/imagePicker.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/objEdit/winInventoryPickbox.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/objQuadTree.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/platform/platform.cpp

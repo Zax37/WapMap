@@ -24,6 +24,7 @@ levels = {
         elevator = "LEVEL_ELEVATORS",
         crumblingPeg = "LEVEL_CRUMBLINGPEG",
         togglePegs = { "LEVEL_PEG" },
+        pathElevators = { "LEVEL_ELEVATORS" },
     },
     [2] = {
         enemies = { punkRat, officer, soldier, { "Raux", "LEVEL_RAUX" } },
@@ -35,6 +36,7 @@ levels = {
         crumblingPeg = "LEVEL_CRUMBLINPEG1",
         crumblingPegs = { "LEVEL_CRUMBLINPEG2", "LEVEL_CRUMBLINPEG1" },
         spikes = { "LEVEL_FLOORSPIKES1", "LEVEL_FLOORSPIKES2" },
+        pathElevators = { "LEVEL_ELEVATOR1", "LEVEL_ELEVATOR2" },
     },
     [4] = {
         enemies = { rat, robberThief, cutThroat, { "Katherine", "LEVEL_KATHERINE" } },
@@ -51,6 +53,7 @@ levels = {
         crumblingPeg = "LEVEL_BREAKINGLEDGE",
         springboard = "LEVEL_BLOWING1",
         springboardLogic = "GroundBlower",
+        pathElevators = { "LEVEL_GRILLELEVATOR" },
     },
     [7] = {
         enemies = {
@@ -60,10 +63,12 @@ levels = {
         elevator = "LEVEL_AIRCART",
         crumblingPeg = "LEVEL_CRUMBLINPEG",
         springboard = "LEVEL_WATERROCK",
+        pathElevators = { "LEVEL_AIRCART" },
     },
     [8] = {
         enemies = { punkRat, seagull, redTailPirate, bearSailor, { "Gabriel", "LEVEL_GABRIEL" } },
         togglePegs = { "LEVEL_PEG", "LEVEL_SINKBOEY", "LEVEL_CANNON2" },
+        pathElevators = { "LEVEL_SINKPOT" },
     },
     [9] = {
         enemies = { seagull, pegLeg, crazyHook },
@@ -78,6 +83,7 @@ levels = {
         crumblingPeg = "LEVEL_CRUMBLEPEG",
         togglePegs = { "LEVEL_PEG" },
         spikes = { "LEVEL_FLOORSPIKES1" },
+        pathElevators = { "LEVEL_TRAPELEVATOR", "LEVEL_ELEVATOR1" },
     },
     [11] = {
         enemies = { fish, mercat, siren },
@@ -97,6 +103,7 @@ levels = {
         togglePegs = { "LEVEL_BOSSPEG" },
         springboard = "LEVEL_SPRINGYFERN",
         spikes = { "LEVEL_FLOORSPIKES1", "LEVEL_FLOORSPIKES2" },
+        pathElevators = { "LEVEL_ELEVATOR1" },
     },
     [14] = {
         enemies = {
@@ -112,6 +119,7 @@ levels = {
 local defaults = {
     enemies = {},
     elevator = "LEVEL_ELEVATOR",
+    pathElevators = { "LEVEL_ELEVATOR" },
     togglePegs = {},
     springboardLogic = "SpringBoard",
     spikes = { "LEVEL_FLOORSPIKES" },

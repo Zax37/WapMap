@@ -998,7 +998,7 @@ void State::EditingWW::DrawViewport() {
                 const auto *type = GetObjectType(obj);
                 bool bDrawObjProperties = !type || !type->Is("noDescription");
                 if (!editing || !hEditObj->HasOverlay()) RenderScriptOverlay(obj, GetScriptOverlay(obj));
-                if (editing && hEditObj->IsMovingObject() || iActiveTool == EWW_TOOL_MOVEOBJECT)
+                if (editing && (hEditObj->IsMovingObject() || hEditObj->HasOverlay()) || iActiveTool == EWW_TOOL_MOVEOBJECT)
                     bDrawObjProperties = false;
 
                 if (obj == hStartingPosObj) {

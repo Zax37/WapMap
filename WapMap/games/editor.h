@@ -14,7 +14,8 @@ namespace Games {
 
     const ObjectType *GetType(const Game *game, WWD::Object &object); // null without a script too
 
-    // "Section.Key" is looked up in the language file, anything else is shown as it is.
+    // "Section.Key" is looked up in the language file, also in braces inside of a longer text. Anything else is shown as
+    // it is.
     std::string GetText(const std::string &text);
 
     // Icons go by the names of their constants. Unknown ones are shown as a star.

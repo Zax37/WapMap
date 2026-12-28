@@ -32,6 +32,9 @@ namespace Games {
         bool editing = false; // whether the object's editor is open; it may show the same things as the overlay
         std::string firstSound; // of the loaded ones, for objects that must have some
         std::function<bool(const std::string &)> hasImageSet, hasSound;
+        std::function<std::vector<int>(const std::string &)> images; // ids of the images in a set
+        std::function<int(const std::string &, int)> imageWidth;
+        std::function<std::string(const std::string &)> text; // from the language file
     };
 
     struct Package {
@@ -127,18 +130,29 @@ namespace Games {
     struct Field {
         // The value of a Point is {x, y}, of an Area {x1, y1, x2, y2}, of Items a list of item ids where 0 is an empty
         // slot. A Vector is {x, y} from the object, shown as an arrow that can be dragged. A Sound is a name in the
-        // sound bank.
+        // sound bank, an Animation in the animation bank. A List is a Choice that shows a few rows at once. A Handle is
+        // a point that can be dragged on the map, and isn't in the window. An Image is picked from all that are loaded;
+        // its value is the name of the set, with ":" and the id of a single image if it's in "separate".
         enum Kind {
-            Label, Separator, Checkbox, Number, Text, Choice, ImageChoice, Point, Area, Vector, Items, Sound, Button
+            Label, Separator, Checkbox, Number, Text, Choice, List, ImageChoice, Image, Point, Area, Vector, Handle, Items,
+            Sound, Animation, Button
         } kind = Label;
 
         struct Option {
             Value value;
             std::string label, icon, imageSet, hint;
             int index = -1; // of the image in the set, -1 to play all of them
+            bool enabled = true;
+            bool gap = false; // an empty place in a grid of icons
         };
 
-        std::string id, label;
+        // A tab with images. A set belongs to the first one that lists it or its prefix, or has neither.
+        struct Group {
+            std::string label, prefix;
+            std::set<std::string> imageSets;
+        };
+
+        std::string id, label, hint;
         Value value;
         std::vector<Option> options;
         int min = 0, max = 0; // of a number, no limit when both are 0; for Items max is the number of slots
@@ -152,6 +166,13 @@ namespace Games {
         int frame = -1; // id of the image in the set, -1 for the first one
         int count = 0;
         std::vector<int> unusable; // items that can be put in but do nothing
+        int rows = 0; // of a list or of a text with more than one line
+        int columns = 0; // of a grid of icons, all in a row when 0
+        bool sameRow = false; // next to the field before it
+        std::string confirm; // a question to ask before pressing a button
+        bool saves = false; // a button that saves the object and closes the window
+        std::vector<Group> groups;
+        std::set<std::string> separate; // image sets in which every image is a separate choice
     };
 
     class Game;
@@ -166,6 +187,19 @@ namespace Games {
         const std::string &GetTitle() const { return title; }
         const std::vector<Field> &GetFields() const { return fields; }
         const Object &GetObject() const { return object; }
+
+        // More objects the window makes, besides the edited one. They are on the map right away and stay if it's saved.
+        const std::vector<Object> &GetOthers() const { return others; }
+
+        // Whether there's no way to go on to another object of the same kind.
+        bool IsSingle() const { return single; }
+
+        // Asked before saving, empty for none.
+        const std::string &GetQuestion() const { return question; }
+
+        // Drawn instead of the usual overlay of the object.
+        bool HasOverlay() const { return overlay >= 0; }
+        std::vector<DrawCommand> GetOverlay();
 
         // Fails when there is no such field or the value has a wrong type or range.
         bool Set(const std::string &field, const Value &value);
@@ -189,13 +223,17 @@ namespace Games {
         Form(Game &game, Object object, Context context);
         bool Open(const std::string &editor);
         bool Layout();
+        bool MakeOthers();
 
         Game &game;
         Object object;
         Context context;
-        std::string title;
+        std::string title, question;
         std::vector<Field> fields;
-        int values = -1, open = -1, layout = -1, changed = -1, save = -1, next = -1, moved = -1;
+        std::vector<Object> others;
+        int values = -1, open = -1, layout = -1, changed = -1, save = -1, next = -1, moved = -1, overlay = -1,
+            makeOthers = -1; // registry references
+        bool single = false;
     };
 
     class Game {

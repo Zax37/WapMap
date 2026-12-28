@@ -290,6 +290,35 @@ namespace Games {
             return 1;
         }
 
+        static int LuaImages(lua_State *L) {
+            Host *host = From(L);
+            const char *name = luaL_checkstring(L, 1);
+            if (!host->context) return luaL_error(L, "images can only be used during the call it was passed to");
+            host->PushImages(name);
+            return 1;
+        }
+
+        void PushImages(const char *name) { PushValue(L, context->images ? context->images(name) : std::vector<int>()); }
+
+        static int LuaImageWidth(lua_State *L) {
+            Host *host = From(L);
+            const char *name = luaL_checkstring(L, 1);
+            const lua_Number id = luaL_checknumber(L, 2);
+            if (!host->context) return luaL_error(L, "imageWidth can only be used during the call it was passed to");
+            lua_pushinteger(L, host->context->imageWidth ? host->context->imageWidth(name, ToInt(id)) : 0);
+            return 1;
+        }
+
+        static int LuaText(lua_State *L) {
+            Host *host = From(L);
+            const char *key = luaL_checkstring(L, 1);
+            if (!host->context) return luaL_error(L, "text can only be used during the call it was passed to");
+            host->PushText(key);
+            return 1;
+        }
+
+        void PushText(const char *key) { PushValue(L, context->text ? context->text(key) : std::string(key)); }
+
         // Pushes the compiled file, or an error message.
         bool PushFile(const std::string &directory, const char *file) {
             const auto name = directory + "/" + file;
@@ -393,7 +422,7 @@ namespace Games {
         }
 
         void PushContext(const Context &c) {
-            lua_createtable(L, 0, 14);
+            lua_createtable(L, 0, 17);
             const std::pair<const char *, int> numbers[] = {
                 {"level", c.level}, {"x", c.x}, {"y", c.y}, {"planeWidth", c.planeWidth}, {"planeHeight", c.planeHeight},
                 {"movedX", c.movedX}, {"movedY", c.movedY}
@@ -416,6 +445,14 @@ namespace Games {
             lua_pushlightuserdata(L, this);
             lua_pushcclosure(L, LuaHasSound, 1);
             lua_setfield(L, -2, "hasSound");
+            const std::pair<const char *, lua_CFunction> functions[] = {
+                {"images", LuaImages}, {"imageWidth", LuaImageWidth}, {"text", LuaText}
+            };
+            for (const auto &[name, function] : functions) {
+                lua_pushlightuserdata(L, this);
+                lua_pushcclosure(L, function, 1);
+                lua_setfield(L, -2, name);
+            }
             lua_pushlstring(L, c.firstSound.data(), c.firstSound.size());
             lua_setfield(L, -2, "firstSound");
         }
@@ -847,7 +884,7 @@ namespace Games {
         : game(game), object(std::move(object)), context(std::move(context)) {}
 
     Form::~Form() {
-        for (int *reference : {&values, &open, &layout, &changed, &save, &next, &moved}) game.host->Unref(*reference);
+        for (int *reference : {&values, &open, &layout, &changed, &save, &next, &moved, &overlay, &makeOthers}) game.host->Unref(*reference);
     }
 
     bool Form::Open(const std::string &editor) {
@@ -858,7 +895,7 @@ namespace Games {
             lua_settop(L, 0);
             return false;
         }
-        h.CheckKeys("editor '" + editor + "'", {"title", "open", "layout", "changed", "save", "next", "moved"});
+        h.CheckKeys("editor '" + editor + "'", {"title", "open", "layout", "changed", "save", "next", "moved", "overlay", "others", "single"});
         title = GetString(L, -1, "title");
         open = GetFunction(L, -1, "open");
         layout = GetFunction(L, -1, "layout");
@@ -866,6 +903,9 @@ namespace Games {
         save = GetFunction(L, -1, "save");
         next = GetFunction(L, -1, "next");
         moved = GetFunction(L, -1, "moved");
+        overlay = GetFunction(L, -1, "overlay");
+        makeOthers = GetFunction(L, -1, "others");
+        single = GetBool(L, -1, "single", false);
         lua_settop(L, 0);
         lua_newtable(L);
         values = luaL_ref(L, LUA_REGISTRYINDEX);
@@ -885,13 +925,15 @@ namespace Games {
             {"label", Field::Label}, {"separator", Field::Separator}, {"checkbox", Field::Checkbox},
             {"number", Field::Number}, {"text", Field::Text}, {"choice", Field::Choice},
             {"imageChoice", Field::ImageChoice}, {"point", Field::Point}, {"area", Field::Area},
-            {"vector", Field::Vector}, {"sound", Field::Sound},
+            {"vector", Field::Vector}, {"sound", Field::Sound}, {"list", Field::List}, {"image", Field::Image},
+            {"handle", Field::Handle}, {"animation", Field::Animation},
             {"items", Field::Items}, {"button", Field::Button}
         };
         std::vector<Field> result;
         lua_rawgeti(L, LUA_REGISTRYINDEX, values);
         const int valuesIndex = lua_gettop(L);
         lua_pushvalue(L, -2);
+        question = lua_istable(L, -1) ? GetString(L, -1, "confirm") : "";
         ForEach(L, -1, [&] {
             if (!lua_istable(L, -1)) return;
             Field field;
@@ -904,7 +946,8 @@ namespace Games {
             field.kind = found->second;
             h.CheckKeys("field", {
                 "kind", "id", "label", "min", "max", "enabled", "invalid", "forNext", "pickHeight", "mirrored", "imageSet",
-                "frame", "count", "unusable", "options"
+                "frame", "count", "unusable", "options", "hint", "rows",
+                "columns", "sameRow", "confirm", "saves", "groups", "separate"
             });
             field.id = GetString(L, -1, "id");
             field.label = GetString(L, -1, "label");
@@ -918,8 +961,21 @@ namespace Games {
             field.imageSet = GetString(L, -1, "imageSet");
             field.frame = GetInt(L, -1, "frame", -1);
             field.count = GetInt(L, -1, "count");
-            GetRaw(L, -1, "unusable");
-            ForEach(L, -1, [&] { field.unusable.push_back(ToInt(lua_tonumber(L, -1))); });
+            field.unusable = GetInts(L, -1, "unusable");
+            field.hint = GetString(L, -1, "hint");
+            field.rows = std::clamp(GetInt(L, -1, "rows"), 0, 100);
+            field.columns = std::clamp(GetInt(L, -1, "columns"), 0, 100);
+            field.sameRow = GetBool(L, -1, "sameRow", false);
+            field.confirm = GetString(L, -1, "confirm");
+            field.saves = GetBool(L, -1, "saves", false);
+            for (auto &set : GetStrings(L, -1, "separate")) field.separate.insert(std::move(set));
+            GetRaw(L, -1, "groups");
+            ForEach(L, -1, [&] {
+                if (!lua_istable(L, -1)) return;
+                Field::Group group{GetString(L, -1, "label"), GetString(L, -1, "prefix"), {}};
+                for (auto &set : GetStrings(L, -1, "imageSets")) group.imageSets.insert(std::move(set));
+                field.groups.push_back(std::move(group));
+            });
             lua_pop(L, 1);
             GetRaw(L, -1, "options");
             ForEach(L, -1, [&] {
@@ -933,6 +989,8 @@ namespace Games {
                 option.imageSet = GetString(L, -1, "imageSet");
                 option.hint = GetString(L, -1, "hint");
                 option.index = GetInt(L, -1, "index", -1);
+                option.enabled = GetBool(L, -1, "enabled", true);
+                option.gap = GetBool(L, -1, "gap", false);
                 field.options.push_back(std::move(option));
             });
             lua_pop(L, 1);
@@ -945,7 +1003,36 @@ namespace Games {
         });
         lua_settop(L, 0);
         fields = std::move(result);
+        return makeOthers < 0 || MakeOthers();
+    }
+
+    bool Form::MakeOthers() {
+        auto &h = *game.host;
+        lua_State *L = h.L;
+        if (!h.CallWithObject(makeOthers, object, false, context, 1, values)) return false;
+        std::vector<Object> result;
+        ForEach(L, -1, [&] {
+            if (!lua_istable(L, -1)) return;
+            Object other = object;
+            other.params[ParamID] = 0;
+            const int table = lua_gettop(L);
+            for (lua_pushnil(L); lua_next(L, table); lua_pop(L, 1)) {
+                const auto key = ToString(L, -2);
+                if (std::string *text = StringField(other, key.c_str())) *text = ToString(L, -1);
+                else if (int *number = IntField(other, key.c_str())) *number = ToInt(lua_tonumber(L, -1));
+                else if (Rect *rect = RectField(other, key.c_str())) *rect = lua_istable(L, -1) ? GetRect(L, -1) : Rect();
+                else h.Error("objects have no field '" + key + "'");
+            }
+            result.push_back(std::move(other));
+        });
+        lua_settop(L, 0);
+        others = std::move(result);
         return true;
+    }
+
+    std::vector<DrawCommand> Form::GetOverlay() {
+        if (overlay < 0 || !game.host->CallWithObject(overlay, object, false, context, 1, values)) return {};
+        return game.host->PopDrawing("editor");
     }
 
     bool Form::Set(const std::string &id, const Value &value) {
@@ -962,16 +1049,20 @@ namespace Games {
             }
             case Field::Text:
             case Field::Sound:
+            case Field::Animation:
+            case Field::Image:
                 if (!std::holds_alternative<std::string>(value)) return false;
                 break;
             case Field::Choice:
+            case Field::List:
             case Field::ImageChoice:
                 if (std::none_of(field->options.begin(), field->options.end(),
-                                 [&](const Field::Option &o) { return o.value == value; })) return false;
+                                 [&](const Field::Option &o) { return o.enabled && !o.gap && o.value == value; })) return false;
                 break;
             case Field::Button:
                 break;
             case Field::Point:
+            case Field::Handle:
             case Field::Vector:
             case Field::Area:
             case Field::Items: {
@@ -1007,7 +1098,7 @@ namespace Games {
         movedContext.movedX = x - object.params[ParamX];
         movedContext.movedY = y - object.params[ParamY];
         Place(object.params[ParamID], x, y);
-        if (moved < 0) return true;
+        if (moved < 0) return Layout();
         movedContext.x = x;
         movedContext.y = y;
         return game.host->CallWithObject(moved, object, true, movedContext, 0, values) && Layout();

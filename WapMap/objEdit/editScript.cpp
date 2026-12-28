@@ -1,19 +1,27 @@
 #include "editScript.h"
 #include "../globals.h"
 #include "../langID.h"
+#include "../version.h"
 #include "../states/editing_ww.h"
 #include "../cObjectUserData.h"
 #include "../databanks/imageSets.h"
 #include "../databanks/sounds.h"
+#include "../databanks/anims.h"
+#include "../states/dialog.h"
 #include "../games/editor.h"
 #include "../../shared/gcnWidgets/wInventory.h"
 #include "../../shared/gcnWidgets/wTextDropDown.h"
+#include "../../shared/gcnWidgets/wListbox.h"
+#include "../../shared/gcnWidgets/wTextBox.h"
+#include "imagePicker.h"
 #include "winInventoryPickbox.h"
 #include "pickRectGeometry.h"
 #include "cannonGeometry.h"
 #include <algorithm>
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "nativeInventoryUi.h"
+#include "nativeTextInput.h"
+#include "../legacyText.h"
 #include "../windows/assetBrowserUi.h"
 #endif
 
@@ -23,7 +31,7 @@ namespace {
     using Games::Field;
     using Numbers = std::vector<int>;
 
-    constexpr int MARGIN = 5, ROW_HEIGHT = 25, FIELD_WIDTH = 75, IMAGE_SIZE = 48, SLOT_SIZE = 50;
+    constexpr int MARGIN = 5, ROW_HEIGHT = 25, FIELD_WIDTH = 75, IMAGE_SIZE = 48, SLOT_SIZE = 50, ICON_SIZE = 32;
 
     class OptionsModel : public gcn::ListModel {
     public:
@@ -31,6 +39,18 @@ namespace {
 
         std::string getElementAt(int i) override { return i < 0 || i >= getNumberOfElements() ? "" : texts[i]; }
         int getNumberOfElements() override { return static_cast<int>(texts.size()); }
+    };
+
+    // Keeps its height when there are fewer rows than fit.
+    class FixedListBox : public SHR::ListBox {
+    public:
+        FixedListBox(gcn::ListModel *model, int rows) : SHR::ListBox(model), rows(rows) {}
+
+        void logic() override { setHeight(GetFullHeight()); }
+        int GetFullHeight() const { return rows * (static_cast<int>(getRowHeight()) + 3); }
+
+    private:
+        int rows;
     };
 
     int GetNumber(const Games::Value &value) {
@@ -56,7 +76,7 @@ namespace {
 
     // Options may be told apart by icons only.
     bool HasIcons(const Field &field) {
-        return !field.options.empty() && std::ranges::all_of(field.options, [](const auto &o) { return !o.icon.empty(); });
+        return !field.options.empty() && std::ranges::all_of(field.options, [](const auto &o) { return o.gap || !o.icon.empty(); });
     }
 
     template <typename T>
@@ -83,9 +103,15 @@ namespace ObjEdit {
         SHR::CBox *check = nullptr;
         SHR::But *button = nullptr; // also "pick"
         SHR::DropDown *dropDown = nullptr;
-        SHR::TextDropDown *sound = nullptr;
+        SHR::TextDropDown *asset = nullptr; // a sound or an animation
+        SHR::ListBox *list = nullptr;
+        SHR::TextBox *box = nullptr; // for more than one line
+        cImagePicker *images = nullptr;
+#ifdef WAPMAP_ENABLE_IMGUI
+        std::string nativeText; // of the box, in UTF-8
+#endif
         std::vector<SHR::RadBut *> radios;
-        std::vector<SHR::But *> icons;
+        std::vector<SHR::But *> icons; // null for a gap
         std::vector<SHR::TextField *> texts;
         std::vector<SHR::InvTab *> slots;
 
@@ -96,7 +122,6 @@ namespace ObjEdit {
     };
 
     cEditObjScript::cEditObjScript(WWD::Object *obj, State::EditingWW *st, Games::Game &game) : cObjEdit(obj, st) {
-        iType = enScript;
         const auto object = Games::ToScript(*hTempObj);
         hForm = game.OpenEditor(object, st->GetScriptContext(object.params[Games::ParamX], object.params[Games::ParamY]));
 
@@ -106,9 +131,9 @@ namespace ObjEdit {
         win->setShadow(false);
         st->conMain->add(win, st->vPort->GetX(), 0);
         win->add(vpAdv);
-        win->add(_butAddNext);
         win->add(_butSave);
         if (hForm) {
+            if (!hForm->IsSingle()) win->add(_butAddNext);
             ApplyObject();
             Build();
         } else {
@@ -124,6 +149,7 @@ namespace ObjEdit {
 
     cEditObjScript::~cEditObjScript() {
         Clear();
+        if (!ObjectSaved()) for (auto *object : vOthers) hState->GetActivePlane()->DeleteObject(object);
         hInventory.reset();
         delete win;
         hState->vPort->MarkToRedraw();
@@ -136,16 +162,19 @@ namespace ObjEdit {
         nativeAction = nullptr;
         nativeInventoryTarget = nullptr;
 #endif
+        hTooltip.UpdateTooltip(false);
+        hHinted = nullptr;
         hPlayer.reset();
         labNext.reset();
         vControls.clear();
     }
 
-    // Fields for "add next" are laid out last.
+    // Those in the window. Fields for "add next" are laid out last.
     std::vector<const Field *> cEditObjScript::GetOrderedFields() const {
         std::vector<const Field *> result;
         for (const bool next : {false, true})
-            for (const auto &field : hForm->GetFields()) if (field.forNext == next) result.push_back(&field);
+            for (const auto &field : hForm->GetFields())
+                if (field.forNext == next && field.kind != Field::Handle) result.push_back(&field);
         return result;
     }
 
@@ -155,9 +184,10 @@ namespace ObjEdit {
             const auto &a = control->field, &b = *field;
             return a.kind == b.kind && a.id == b.id && a.label == b.label && a.min == b.min && a.max == b.max &&
                    a.forNext == b.forNext && a.pickHeight == b.pickHeight && a.unusable == b.unusable &&
-                   std::ranges::equal(a.options, b.options, [](const auto &x, const auto &y) {
-                       return x.label == y.label && x.icon == y.icon && x.imageSet == y.imageSet && x.hint == y.hint;
-                   });
+                   a.rows == b.rows && a.columns == b.columns && a.sameRow == b.sameRow &&
+                   (a.kind == Field::List || std::ranges::equal(a.options, b.options, [](const auto &x, const auto &y) {
+                       return x.label == y.label && x.icon == y.icon && x.imageSet == y.imageSet && x.hint == y.hint && x.gap == y.gap;
+                   }));
         });
     }
 
@@ -173,13 +203,14 @@ namespace ObjEdit {
         const auto &fields = hForm->GetFields();
         const auto isKind = [](Field::Kind kind) { return [kind](const Field &field) { return field.kind == kind; }; };
         const bool hasSound = std::ranges::any_of(fields, isKind(Field::Sound));
-        const int width = hasSound ? 361 : 330, end = width - MARGIN;
+        const bool hasImages = std::ranges::any_of(fields, isKind(Field::Image));
+        const int width = hasSound ? 361 : hasImages ? cImagePicker::WIDTH + 2 * MARGIN : 330, end = width - MARGIN;
 
         // Fields with short inputs are aligned in a column.
         int column = 0;
         for (const auto &field : fields)
             if (!field.label.empty() && !field.forNext && (field.kind == Field::Number || field.kind == Field::Text ||
-                field.kind == Field::Choice || field.kind == Field::Point))
+                field.kind == Field::Choice || field.kind == Field::Point || field.kind == Field::Animation))
                 column = std::max(column, GetTextWidth(Games::GetText(field.label)) + MARGIN + 10);
         column = std::clamp(column, 90, 170);
 
@@ -208,12 +239,21 @@ namespace ObjEdit {
         const std::string pick = GETL2S("EditObj_Warp", "Pick");
         const int pickWidth = std::max({60, GetTextWidth(pick) + 16, GetTextWidth(GETL2S("EditObj_Warp", "Unpick")) + 16});
 
-        int y = 8, lastX = 0, lastY = 0; // the end of the last row
+        int y = 8, lastX = 0, lastY = 0; // the end of the last row, if a number without a label can go there
+        int rowX = 0, rowY = 0; // the end of the last row for fields that ask to be next to the one before
         const auto build = [&](const Field &field) {
             auto &control = *vControls.emplace_back(std::make_unique<Control>());
             control.field = field;
             const std::string label = Games::GetText(field.label);
             int rowEnd = 0;
+            const auto getPlace = [&](int fieldWidth, int offset = 0) {
+                std::pair place{MARGIN, y + offset};
+                if (field.sameRow && rowX && rowX + 10 + fieldWidth <= end) place = {rowX + 10, rowY + offset};
+                rowX = place.first + fieldWidth;
+                rowY = place.second - offset;
+                return place;
+            };
+            if (!field.sameRow) rowX = 0;
             const auto labelInColumn = [&] {
                 if (label.empty()) return MARGIN;
                 control.label = addLabel(control, label, MARGIN, y + 1);
@@ -222,18 +262,20 @@ namespace ObjEdit {
             switch (field.kind) {
                 case Field::Label:
                     control.label = addLabel(control, label, MARGIN, y + 1);
-                    y += 22;
+                    y += std::max(22, control.label->getHeight() + 6);
                     break;
                 case Field::Separator:
                     control.y = y + 4;
                     y += 14;
                     break;
-                case Field::Checkbox:
-                    control.check = add(control, new SHR::CBox(GV->hGfxInterface, label), MARGIN, y);
+                case Field::Checkbox: {
+                    const auto place = getPlace(20 + GetTextWidth(label));
+                    control.check = add(control, new SHR::CBox(GV->hGfxInterface, label), place.first, place.second);
                     control.check->adjustSize();
-                    rowEnd = MARGIN + control.check->getWidth();
-                    y += ROW_HEIGHT;
+                    rowEnd = place.first + control.check->getWidth();
+                    if (place.second == y) y += ROW_HEIGHT;
                     break;
+                }
                 case Field::Number: {
                     const bool negative = field.min < 0 || (!field.min && !field.max);
                     int x = MARGIN, top = y;
@@ -244,11 +286,38 @@ namespace ObjEdit {
                         x = labelInColumn();
                         y += ROW_HEIGHT;
                     }
+                    rowX = x + FIELD_WIDTH;
+                    rowY = top;
                     addNumber(control, x, top, negative);
                     if (field.pickHeight) control.button = addButton(control, pick, x + FIELD_WIDTH + 10, top - 2, pickWidth);
                     break;
                 }
                 case Field::Text: {
+                    if (field.rows > 1) {
+                        if (!label.empty()) {
+                            control.label = addLabel(control, label, MARGIN, y + 1);
+                            y += 22;
+                        }
+                        const int height = field.rows * (static_cast<int>(GV->fntMyriad16->GetHeight()) + 1) + 8;
+                        auto *scroll = new SHR::ScrollArea();
+                        control.widgets.emplace_back(scroll);
+                        control.box = new SHR::TextBox();
+                        control.widgets.emplace_back(control.box);
+                        control.box->setFont(GV->gcnParts.gcnfntMyriad16);
+                        control.box->setForegroundColor(0xFFFFFF);
+                        control.box->setMinimalSize(end - MARGIN - 16, height - 8);
+                        control.box->addActionListener(hAL);
+                        scroll->setContent(control.box);
+                        scroll->setBackgroundColor(0x3c3c3c);
+                        scroll->setDimension(gcn::Rectangle(MARGIN, y, end - MARGIN, height));
+                        win->add(scroll, MARGIN, y);
+                        control.x = MARGIN;
+                        control.y = y;
+                        control.cellWidth = end - MARGIN;
+                        control.cellHeight = height;
+                        y += height + 6;
+                        break;
+                    }
                     const int x = labelInColumn();
                     auto *text = add(control, new SHR::TextField(), x, y);
                     text->setDimension(gcn::Rectangle(x, y, end - x, 20));
@@ -261,14 +330,18 @@ namespace ObjEdit {
                     for (const auto &option : field.options) control.model.texts.push_back(Games::GetText(option.label));
                     const auto &texts = control.model.texts;
                     if (HasIcons(field)) {
-                        int x = labelInColumn();
+                        const int left = labelInColumn();
                         if (control.label) control.label->setY(y + 8);
-                        for (size_t i = 0; i < field.options.size(); ++i, x += 35) {
-                            auto *icon = add(control, new SHR::But(GV->hGfxInterface, GV->sprIcons[Games::GetIcon(field.options[i].icon)]), x, y);
-                            icon->setDimension(gcn::Rectangle(x, y, 32, 32));
+                        const int count = static_cast<int>(field.options.size()), columns = field.columns ? field.columns : count;
+                        for (int i = 0; i < count; ++i) {
+                            const auto &option = field.options[i];
+                            const int x = left + i % columns * (ICON_SIZE + 3), top = y + i / columns * (ICON_SIZE + 3);
+                            auto *icon = option.gap ? nullptr
+                                : add(control, new SHR::But(GV->hGfxInterface, GV->sprIcons[Games::GetIcon(option.icon)]), x, top);
+                            if (icon) icon->setDimension(gcn::Rectangle(x, top, ICON_SIZE, ICON_SIZE));
                             control.icons.push_back(icon);
                         }
-                        y += 37;
+                        y += (count + columns - 1) / columns * (ICON_SIZE + 3) + 2;
                         break;
                     }
                     if (field.options.size() > 4) {
@@ -313,6 +386,24 @@ namespace ObjEdit {
                     lastX = rowEnd;
                     return;
                 }
+                case Field::List: {
+                    if (!label.empty()) {
+                        control.label = addLabel(control, label, MARGIN, y + 1);
+                        y += 22;
+                    }
+                    for (const auto &option : field.options) control.model.texts.push_back(Games::GetText(option.label));
+                    auto *list = add(control, new FixedListBox(&control.model, std::max(field.rows, static_cast<int>(field.options.size()))),
+                                     MARGIN, y);
+                    list->setDimension(gcn::Rectangle(MARGIN, y, end - MARGIN, list->GetFullHeight()));
+                    control.list = list;
+                    y += control.list->getHeight() + 6;
+                    break;
+                }
+                case Field::Image:
+                    control.images = add(control, new cImagePicker(hState->SprBank), MARGIN, y);
+                    control.images->SetField(field, true);
+                    y += cImagePicker::HEIGHT + 6;
+                    break;
                 case Field::ImageChoice: {
                     const bool hasHints = std::ranges::any_of(field.options, [](const auto &o) { return !o.hint.empty(); });
                     if (!label.empty() && !hasHints) {
@@ -355,7 +446,8 @@ namespace ObjEdit {
                     y += (area ? 2 : 1) * ROW_HEIGHT + 3;
                     break;
                 }
-                case Field::Vector: // on the map only
+                case Field::Handle: // on the map only
+                case Field::Vector:
                     break;
                 case Field::Items: {
                     if (!label.empty()) {
@@ -372,38 +464,49 @@ namespace ObjEdit {
                     y += (field.max + columns - 1) / columns * (SLOT_SIZE + 3) + 4;
                     break;
                 }
+                case Field::Animation: {
+                    const int x = labelInColumn();
+                    control.asset = add(control, new SHR::TextDropDown("", hState->hAniBank), x, y);
+                    control.asset->setDimension(gcn::Rectangle(x, y, end - x, 20));
+                    control.asset->SetGfx(&GV->gcnParts);
+                    y += ROW_HEIGHT;
+                    break;
+                }
                 case Field::Sound: {
                     if (!label.empty()) {
                         control.label = addLabel(control, label, MARGIN, y + 1);
                         y += 22;
                     }
-                    control.sound = add(control, new SHR::TextDropDown("", hState->hSndBank), MARGIN, y);
-                    control.sound->setDimension(gcn::Rectangle(MARGIN, y, end - MARGIN, 20));
-                    control.sound->SetGfx(&GV->gcnParts);
+                    control.asset = add(control, new SHR::TextDropDown("", hState->hSndBank), MARGIN, y);
+                    control.asset->setDimension(gcn::Rectangle(MARGIN, y, end - MARGIN, 20));
+                    control.asset->SetGfx(&GV->gcnParts);
                     y += ROW_HEIGHT;
                     hPlayer = std::make_unique<cSoundPlayer>(win, MARGIN, y, nullptr, GETL2S("EditObj_Dialog", "Preview"));
                     strSound.clear();
                     y += 80;
                     break;
                 }
-                case Field::Button:
-                    control.button = addButton(control, label, MARGIN, y, 100);
-                    y += 30;
+                case Field::Button: {
+                    const auto place = getPlace(std::max(100, GetTextWidth(label) + 16));
+                    control.button = addButton(control, label, place.first, place.second, 100);
+                    if (place.second == y) y += 30;
                     break;
+                }
             }
             lastX = rowEnd;
             lastY = rowEnd ? y - ROW_HEIGHT : y;
         };
 
         const bool hasNext = std::ranges::any_of(fields, [](const Field &field) { return field.forNext; });
-        for (const auto &field : fields) if (!field.forNext) build(field);
+        const auto ordered = GetOrderedFields();
+        for (const auto *field : ordered) if (!field->forNext) build(*field);
         if (hasNext) {
             labNext = std::make_unique<SHR::Lab>(std::string(GETL2S("WinAddObjBatch", "AddNext")) + ":");
             labNext->adjustSize();
             y += 8;
             win->add(labNext.get(), MARGIN, y);
             y += 22;
-            for (const auto &field : fields) if (field.forNext) build(field);
+            for (const auto *field : ordered) if (field->forNext) build(*field);
         }
 
         y += 4;
@@ -463,7 +566,25 @@ namespace ObjEdit {
 
             if (control.check) control.check->setSelected(field.value == Games::Value(true));
             for (size_t i = 0; i < control.radios.size(); ++i) control.radios[i]->setSelected(static_cast<int>(i) == selected);
-            for (size_t i = 0; i < control.icons.size(); ++i) control.icons[i]->setHighlight(static_cast<int>(i) == selected);
+            for (size_t i = 0; i < control.icons.size(); ++i) {
+                if (!control.icons[i]) continue;
+                control.icons[i]->setHighlight(static_cast<int>(i) == selected);
+                if (!field.options[i].enabled) control.icons[i]->setEnabled(false);
+            }
+            for (size_t i = 0; i < control.radios.size(); ++i)
+                if (!field.options[i].enabled) control.radios[i]->setEnabled(false);
+            if (control.list) {
+                control.model.texts.clear();
+                for (const auto &option : field.options) control.model.texts.push_back(Games::GetText(option.label));
+                if (control.list->getSelected() != selected) control.list->setSelected(selected, false);
+            }
+            if (control.images) control.images->SetField(field, false);
+            if (control.box && &control != edited && control.box->getText() != GetString(field.value)) {
+                control.box->setText(GetString(field.value));
+#ifdef WAPMAP_ENABLE_IMGUI
+                control.nativeText = LegacyText::ToUtf8(control.box->getText(), LegacyText::CodePage(GV->Lang->GetCode()));
+#endif
+            }
             if (control.dropDown && control.dropDown->getSelected() != selected) control.dropDown->setSelected(selected, false);
             if (control.button && field.kind != Field::Button)
                 control.button->setCaption(picked == &control ? GETL2S("EditObj_Warp", "Unpick") : GETL2S("EditObj_Warp", "Pick"));
@@ -485,9 +606,11 @@ namespace ObjEdit {
                 control.slots[i]->SetItem(item ? hState->hInvCtrl->GetItemByID(item) : cInventoryItem("", -1));
                 control.slots[i]->SetBackground(static_cast<int>(i) < field.count ? field.imageSet : "");
             }
-            if (control.sound) {
-                if (&control != edited) SetTextOf(*control.sound, GetString(field.value));
-                control.sound->setMarkedInvalid(field.invalid && field.enabled);
+            if (control.asset) {
+                if (&control != edited) SetTextOf(*control.asset, GetString(field.value));
+                control.asset->setMarkedInvalid(field.invalid && field.enabled);
+            }
+            if (field.kind == Field::Sound) {
                 const std::string sound = field.enabled ? GetString(field.value) : hTempObj->GetAnim();
                 if (sound != strSound) {
                     strSound = sound;
@@ -497,7 +620,32 @@ namespace ObjEdit {
         }
     }
 
+    void cEditObjScript::ApplyOthers() {
+        const auto &others = hForm->GetOthers();
+        auto *plane = hState->GetActivePlane();
+        while (vOthers.size() > others.size()) {
+            plane->DeleteObject(vOthers.back());
+            vOthers.pop_back();
+        }
+        for (size_t i = 0; i < others.size(); ++i) {
+            const bool added = i == vOthers.size();
+            if (added) {
+                auto *object = new WWD::Object();
+                plane->AddObjectAndCalcID(object);
+                object->SetUserData(new cObjUserData(object));
+                vOthers.push_back(object);
+            }
+            auto other = others[i];
+            other.params[Games::ParamID] = vOthers[i]->GetParam(WWD::Param_ID);
+            if (!added && Games::ToScript(*vOthers[i]) == other) continue;
+            Games::FromScript(other, *vOthers[i]);
+            GetUserDataFromObj(vOthers[i])->SyncToObj();
+            hState->hPlaneData[hState->GetActivePlaneID()]->ObjectData.hQuadTree->UpdateObject(vOthers[i]);
+        }
+    }
+
     void cEditObjScript::ApplyObject() {
+        ApplyOthers();
         const auto &object = hForm->GetObject();
         if (Games::ToScript(*hTempObj) == object) return;
         Games::FromScript(object, *hTempObj);
@@ -575,6 +723,41 @@ namespace ObjEdit {
         if (hge->Input_KeyDown(HGEK_LBUTTON)) StopPicking(true);
     }
 
+    bool cEditObjScript::ThinkHandles(bool mouseOnMap, int x, int y) {
+        // Setting a value replaces the fields, so they aren't kept.
+        const auto set = [&](const Games::Value &value) {
+            hForm->Set(strHandle, value);
+            ApplyObject();
+            hState->vPort->MarkToRedraw();
+            Update();
+        };
+        if (!strHandle.empty()) {
+            const auto &fields = hForm->GetFields();
+            const auto handle = std::ranges::find(fields, strHandle, &Field::id);
+            if (handle == fields.end() || !hge->Input_GetKeyState(HGEK_LBUTTON)) strHandle.clear();
+            else if (mouseOnMap && !(handle->value == Games::Value(Numbers{x + iHandleX, y + iHandleY})))
+                set(Numbers{x + iHandleX, y + iHandleY});
+            return true;
+        }
+        if (!mouseOnMap || !hge->Input_KeyDown(HGEK_LBUTTON)) return false;
+        // The size of the image, as if the object was in the place of the handle.
+        const auto bounds = cObjEdit::GetDragArea();
+        const int fromX = x + hTempObj->GetParam(WWD::Param_LocationX), fromY = y + hTempObj->GetParam(WWD::Param_LocationY);
+        for (const auto &field : hForm->GetFields()) {
+            if (field.kind != Field::Handle || !field.enabled) continue;
+            const int handleX = GetNumber(field.value, 0), handleY = GetNumber(field.value, 1);
+            if (fromX - handleX < bounds.x1 || fromX - handleX > bounds.x2 || fromY - handleY < bounds.y1 || fromY - handleY > bounds.y2)
+                continue;
+            strHandle = field.id;
+            iHandleX = handleX - x;
+            iHandleY = handleY - y;
+            hPickBackup = field.value;
+        }
+        if (strHandle.empty()) return false;
+        set(hPickBackup);
+        return true;
+    }
+
     void cEditObjScript::ThinkVector(Control &control, bool mouseOnMap, float mx, float my) {
         auto *plane = hState->GetActivePlane();
         const int x = GetUserDataFromObj(hTempObj)->GetX(), y = GetUserDataFromObj(hTempObj)->GetY();
@@ -622,6 +805,7 @@ namespace ObjEdit {
         auto *plane = hState->GetActivePlane();
         if (GetPicked()) ThinkPicking(mouseOnMap, hState->Scr2WrdX(plane, mx), hState->Scr2WrdY(plane, my));
         else if (!strPicked.empty()) strPicked.clear(); // the field is gone
+        else if (!_bDragging && ThinkHandles(mouseOnMap, hState->Scr2WrdX(plane, mx), hState->Scr2WrdY(plane, my))) bAllowDragging = false;
 
         bool valid = hForm->CanSave() && strPicked.empty() && !bRebuild;
         for (size_t i = 0; i < vControls.size() && !bRebuild; ++i) {
@@ -659,7 +843,7 @@ namespace ObjEdit {
             if (std::ranges::none_of(control.widgets, [&](const auto &widget) { return widget.get() == source; })) continue;
 
             if (source == control.button) {
-                if (field.kind == Field::Button) SetValue(control, {});
+                if (field.kind == Field::Button) Press(control);
                 else if (strPicked.empty()) StartPicking(control);
                 else StopPicking(false);
             } else if (source == control.check) {
@@ -667,8 +851,15 @@ namespace ObjEdit {
             } else if (source == control.dropDown) {
                 const int selected = control.dropDown->getSelected();
                 if (selected >= 0 && selected < static_cast<int>(field.options.size())) SetValue(control, field.options[selected].value);
-            } else if (source == control.sound) {
-                SetValue(control, control.sound->getText(), true);
+            } else if (source == control.asset) {
+                SetValue(control, control.asset->getText(), true);
+            } else if (source == control.box) {
+                SetValue(control, control.box->getText(), true);
+            } else if (source == control.images) {
+                SetValue(control, control.images->GetPicked());
+            } else if (source == control.list) {
+                const int selected = control.list->getSelected();
+                if (selected >= 0 && selected < static_cast<int>(field.options.size())) SetValue(control, field.options[selected].value);
             } else if (!control.slots.empty()) {
                 Numbers items;
                 for (auto *slot : control.slots) items.push_back(std::max(0, slot->GetItem().second));
@@ -700,9 +891,55 @@ namespace ObjEdit {
         }
     }
 
+    void cEditObjScript::Press(Control &control) {
+        const Field field = control.field;
+        if (field.saves && !hForm->CanSave()) return;
+        if (!field.confirm.empty() && State::MessageBox(PRODUCT_NAME, Games::GetText(field.confirm).c_str(), ST_DIALOG_ICON_QUESTION,
+                                                        ST_DIALOG_BUT_YESNO) == RETURN_NO) return;
+        if (SetValue(control, {}) && field.saves) {
+            _butSave->setEnabled(true);
+            hAL->action(gcn::ActionEvent(_butSave, ""));
+        }
+    }
+
+    // A disabled button tells that the object wasn't saved.
     void cEditObjScript::Save() {
-        if (hForm && hForm->Save()) ApplyObject();
-        else _butSave->setEnabled(false);
+        const std::string question = hForm ? hForm->GetQuestion() : "";
+        if (!hForm || (!question.empty() && State::MessageBox(PRODUCT_NAME, Games::GetText(question).c_str(), ST_DIALOG_ICON_WARNING,
+                                                              ST_DIALOG_BUT_YESNO) == RETURN_NO) || !hForm->Save()) {
+            _butSave->setEnabled(false);
+            return;
+        }
+        ApplyObject();
+        if (!vOthers.empty()) hState->MarkUnsaved();
+    }
+
+    std::vector<WWD::Object *> cEditObjScript::GetOtherObjects() const {
+        return vOthers;
+    }
+
+    WWD::Rect cEditObjScript::GetDragArea() {
+        WWD::Rect area = cObjEdit::GetDragArea();
+        for (auto *object : vOthers) {
+            const auto rect = hState->SprBank->GetObjectRenderRect(object);
+            area.x1 = std::min(area.x1, rect.x1);
+            area.y1 = std::min(area.y1, rect.y1);
+            area.x2 = std::max(area.x2, rect.x1 + rect.x2);
+            area.y2 = std::max(area.y2, rect.y1 + rect.y2);
+        }
+        return area;
+    }
+
+    std::string cEditObjScript::GetTooltip(const gcn::Widget *widget) const {
+        for (const auto &control : vControls) {
+            if (std::ranges::none_of(control->widgets, [&](const auto &w) { return w.get() == widget; })) continue;
+            const auto &field = control->field;
+            for (size_t i = 0; i < field.options.size(); ++i)
+                if ((i < control->radios.size() && control->radios[i] == widget) || (i < control->icons.size() && control->icons[i] == widget))
+                    if (!field.options[i].hint.empty()) return Games::GetText(field.options[i].hint);
+            return Games::GetText(field.hint);
+        }
+        return "";
     }
 
     void *cEditObjScript::GenerateNextObjectData() {
@@ -719,12 +956,21 @@ namespace ObjEdit {
     }
 
     void cEditObjScript::HandleEscape() {
-        if (!strPicked.empty() && hState->hInvCtrl->IsClipboardEmpty()) StopPicking(false);
+        if (!strHandle.empty()) {
+            hForm->Set(strHandle, hPickBackup);
+            strHandle.clear();
+            ApplyObject();
+            hState->vPort->MarkToRedraw();
+            Update();
+        } else if (!strPicked.empty() && hState->hInvCtrl->IsClipboardEmpty()) StopPicking(false);
         else cObjEdit::HandleEscape();
     }
 
+    bool cEditObjScript::HasOverlay() const { return hForm && hForm->HasOverlay(); }
+
     void cEditObjScript::RenderObjectOverlay() {
         if (!hForm) return;
+        if (hForm->HasOverlay()) hState->RenderScriptOverlay(hTempObj, hForm->GetOverlay());
         hState->vPort->ClipScreen();
         auto *plane = hState->GetActivePlane();
         const float zoom = hState->fZoom;
@@ -788,7 +1034,14 @@ namespace ObjEdit {
         if (labNext) line(top + labNext->getY() - 6);
         float mx, my;
         hge->Input_GetMousePos(&mx, &my);
-        const bool hovered = hState->conMain->getWidgetAt(static_cast<int>(mx), static_cast<int>(my)) == win;
+        const auto *widget = hState->conMain->getWidgetAt(static_cast<int>(mx), static_cast<int>(my));
+        const bool hovered = widget == win;
+        if (hHinted != widget) {
+            hHinted = widget;
+            hTooltip.UpdateTooltip(false);
+            hTooltip.SetTooltip(GetTooltip(widget).c_str());
+        }
+        hTooltip.UpdateTooltip(hTooltip.HasTooltip());
         for (const auto &pointer : vControls) {
             const auto &control = *pointer;
             const auto &field = control.field;
@@ -820,7 +1073,7 @@ namespace ObjEdit {
     }
 #ifdef WAPMAP_ENABLE_IMGUI
     void cEditObjScript::DrawImGui() {
-        if (!hForm || bRebuild) return;
+        if (!hForm || bRebuild || nativeBusy) return;
         const auto main = ImGui::GetMainViewport()->Pos;
         if (nativeMoved && !nativePosition)
             ImGui::SetNextWindowPos({main.x + win->getX(), main.y + win->getY()}, ImGuiCond_Always);
@@ -855,6 +1108,30 @@ namespace ObjEdit {
             auto &control = *pointer;
             const auto &field = control.field;
             if (field.kind == Field::Separator) line(formTop + control.y);
+            if (control.box || control.images) {
+                ImGui::PushID(&control);
+                ImGui::BeginDisabled(nativeAction || !field.enabled || !strPicked.empty());
+                const bool picked = control.images && control.images->DrawImGui(static_cast<float>(control.images->getX()),
+                                                                                static_cast<float>(control.images->getY()));
+                if (picked) nativeAction = control.images;
+                if (control.box) {
+                    ImGui::SetCursorPos({static_cast<float>(control.x), static_cast<float>(control.y)});
+                    const bool edited = MapTextInput::Multiline("##text", control.nativeText, {static_cast<float>(control.cellWidth),
+                                                                                              static_cast<float>(control.cellHeight)});
+                    const auto encoded = LegacyText::FromUtf8(control.nativeText, LegacyText::CodePage(GV->Lang->GetCode()),
+                                                              control.nativeText.size());
+                    if (!encoded || (field.invalid && field.enabled)) {
+                        nativeValid = false;
+                        draw->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(220, 75, 75, 255));
+                    }
+                    if (edited && encoded) {
+                        control.box->setText(*encoded);
+                        nativeAction = control.box;
+                    }
+                }
+                ImGui::EndDisabled();
+                ImGui::PopID();
+            }
             if (field.kind != Field::ImageChoice) continue;
             ImGui::PushID(&control);
             ImGui::BeginDisabled(nativeAction || !field.enabled || !strPicked.empty());

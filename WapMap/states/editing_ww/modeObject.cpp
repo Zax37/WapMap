@@ -5,11 +5,7 @@
 #include "../objprop.h"
 #include <cmath>
 #include "../../cNativeController.h"
-#include "../../objEdit/editElevPath.h"
 #include "../../objEdit/editScript.h"
-#include "../../objEdit/editCandy.h"
-#include "../../objEdit/editElevator.h"
-#include "../../objEdit/editText.h"
 #include "../../databanks/imageSets.h"
 #include "../../databanks/logics.h"
 #include "../../databanks/sounds.h"
@@ -197,17 +193,14 @@ bool State::EditingWW::ObjectThink(bool pbConsumed) {
             objectMoveRelY = vObjectsPicked[0]->GetParam(WWD::Param_LocationY);
             specialPtr = hEditObj->GenerateNextObjectData();
         }
-        std::vector<WWD::Object *> vObjToPick;
-        if (hEditObj->iType == ObjEdit::enText && ((ObjEdit::cEditObjText *) hEditObj)->ObjectSaved()) {
-            vObjToPick = ((ObjEdit::cEditObjText *) hEditObj)->GetObjects();
-        }
+        std::vector<WWD::Object *> vOthers;
+        if (hEditObj->ObjectSaved() && !bAddNext) vOthers = hEditObj->GetOtherObjects();
 
         int winX, winY;
         hEditObj->GetWindowPosition(winX, winY);
 
         SetTool(EWW_TOOL_NONE);
-        if (!vObjToPick.empty())
-            vObjectsPicked = vObjToPick;
+        vObjectsPicked.insert(vObjectsPicked.end(), vOthers.begin(), vOthers.end());
         if (bAddNext) {
             auto *newObj = new WWD::Object(vObjectsPicked[0]);
             GV->tempObjBeingCreated = newObj;
@@ -350,19 +343,6 @@ void State::EditingWW::ShowAndUpdateDuplicateMenu() {
 #endif
 }
 
-namespace {
-    template<class Editor>
-    ObjEdit::cObjEdit *OpenEditor(WWD::Object *obj, State::EditingWW *state) { return new Editor(obj, state); }
-
-    // Easy edit windows scripts don't describe yet, by the names of editors.
-    const std::map<std::string, ObjEdit::cObjEdit *(*)(WWD::Object *, State::EditingWW *), std::less<>> editors = {
-        {"decoration", OpenEditor<ObjEdit::cEditObjCandy>},
-        {"elevator", OpenEditor<ObjEdit::cEditObjElevator>},
-        {"pathElevator", OpenEditor<ObjEdit::cEditObjElevPath>},
-        {"text", OpenEditor<ObjEdit::cEditObjText>},
-    };
-}
-
 Games::Game *State::EditingWW::GetGameScript() {
     return hParser ? GV->games.FindByWwdGame(hParser->GetGame()) : nullptr;
 }
@@ -380,19 +360,24 @@ Games::Context State::EditingWW::GetScriptContext(int x, int y) {
     context.planeHeight = GetActivePlane()->GetPlaneHeightPx();
     context.hasImageSet = [this](const std::string &name) { return SprBank->GetAssetByID(name.c_str()) != nullptr; };
     context.hasSound = [this](const std::string &name) { return hSndBank->GetAssetByID(name.c_str()) != nullptr; };
+    context.images = [this](const std::string &name) {
+        std::vector<int> result;
+        if (auto *set = SprBank->GetAssetByID(name.c_str()))
+            for (int i = 0; i < set->GetSpritesCount(); ++i) result.push_back(set->GetIMGByIterator(i)->GetID());
+        return result;
+    };
+    context.imageWidth = [this](const std::string &name, int id) {
+        auto *sprite = SprBank->GetSprite(name.c_str(), id);
+        return sprite ? static_cast<int>(sprite->GetWidth()) : 0;
+    };
+    context.text = Games::GetText;
     return context;
 }
 
 bool State::EditingWW::IsEditableObject(WWD::Object *obj, ObjEdit::cObjEdit **hEdit) {
-    const auto *type = GetObjectType(obj);
-    if (!type) return false;
-    if (GetGameScript()->HasEditor(Games::ToScript(*obj))) {
-        if (hEdit) *hEdit = new ObjEdit::cEditObjScript(obj, this, *GetGameScript());
-        return true;
-    }
-    const auto editor = editors.find(type->editor);
-    if (editor == editors.end()) return false;
-    if (hEdit) *hEdit = editor->second(obj, this);
+    auto *game = GetGameScript();
+    if (!game || !game->HasEditor(Games::ToScript(*obj))) return false;
+    if (hEdit) *hEdit = new ObjEdit::cEditObjScript(obj, this, *game);
     return true;
 }
 

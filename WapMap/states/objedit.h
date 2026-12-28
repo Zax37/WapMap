@@ -30,14 +30,6 @@ class cBankImageSet;
 namespace SHR { class InvTab; }
 
 namespace ObjEdit {
-    enum enType {
-        enPathElevator,
-        enCandy,
-        enElevator,
-        enText,
-        enScript
-    };
-
     class EditingWW;
 
     class cObjEdit;
@@ -109,9 +101,11 @@ namespace ObjEdit {
         bool ChangesMade();
 
         virtual void _Think(bool bMouseConsumed) {};
-    public:
-        enType iType;
 
+        virtual WWD::Rect GetDragArea(); // where the mouse has to be pressed to move the object
+
+        virtual std::string GetTooltip(const gcn::Widget *widget) const { return ""; }
+    public:
         virtual ~cObjEdit();
 
         cObjEdit(WWD::Object *obj, State::EditingWW *st);
@@ -140,6 +134,9 @@ namespace ObjEdit {
         WWD::Object *GetOrigObj() { return hOrigObj; };
 
         WWD::Object *GetTempObj() { return hTempObj; };
+
+        // The ones made besides the edited one, if they were saved.
+        virtual std::vector<WWD::Object *> GetOtherObjects() const { return {}; }
 
         bool IsAddingNext() { return _bAddNext; };
 
