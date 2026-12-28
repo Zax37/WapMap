@@ -1,0 +1,951 @@
+#include "game.h"
+#include <algorithm>
+#include <cctype>
+#include <climits>
+#include <cstring>
+#include <fstream>
+#include <iterator>
+#include <system_error>
+
+extern "C" {
+#include <lua.h>
+#include <lauxlib.h>
+#include <lualib.h>
+}
+
+// Lua errors are longjmps: functions called from scripts must not raise one while a C++ object with a destructor is
+// alive. Values returned by scripts are only read with raw access, which can't raise errors.
+namespace Games {
+    namespace {
+        constexpr int ApiVersion = 1;
+        constexpr int InstructionLimit = 10'000'000; // per call; stops scripts stuck in a loop
+        constexpr int MaxIncludeDepth = 16;
+        constexpr const char *ObjectMeta = "WapMap.Object";
+
+        constexpr const char *ParamNames[ParamsCount] = {
+            "id", "x", "y", "z", "i", "score", "points", "powerup", "damage", "smarts", "health", "minX", "minY",
+            "maxX", "maxY", "speedX", "speedY", "tweakX", "tweakY", "counter", "speed", "width", "height",
+            "direction", "faceDir", "timeDelay", "frameDelay", "moveResX", "moveResY"
+        };
+
+        struct ObjectRef {
+            Object *object; // null once the call it was made for has ended
+            bool writable;
+        };
+
+        std::string *StringField(Object &o, const char *key) {
+            if (!strcmp(key, "logic")) return &o.logic;
+            if (!strcmp(key, "imageSet")) return &o.imageSet;
+            if (!strcmp(key, "anim")) return &o.anim;
+            if (!strcmp(key, "name")) return &o.name;
+            return nullptr;
+        }
+
+        int *IntField(Object &o, const char *key) {
+            for (int i = 0; i < ParamsCount; ++i)
+                if (!strcmp(key, ParamNames[i])) return &o.params[i];
+            if (!strncmp(key, "user", 4) && key[4] >= '1' && key[4] <= '8' && !key[5]) return &o.userValues[key[4] - '1'];
+            if (!strcmp(key, "drawFlags")) return &o.drawFlags;
+            if (!strcmp(key, "dynamicFlags")) return &o.dynamicFlags;
+            if (!strcmp(key, "addFlags")) return &o.addFlags;
+            if (!strcmp(key, "userFlags")) return &o.userFlags;
+            if (!strcmp(key, "typeFlags")) return &o.typeFlags;
+            if (!strcmp(key, "hitTypeFlags")) return &o.hitTypeFlags;
+            return nullptr;
+        }
+
+        Rect *RectField(Object &o, const char *key) {
+            if (!strcmp(key, "moveRect")) return &o.moveRect;
+            if (!strcmp(key, "hitRect")) return &o.hitRect;
+            if (!strcmp(key, "attackRect")) return &o.attackRect;
+            if (!strcmp(key, "clipRect")) return &o.clipRect;
+            if (!strcmp(key, "userRect1")) return &o.userRects[0];
+            if (!strcmp(key, "userRect2")) return &o.userRects[1];
+            return nullptr;
+        }
+
+        // Numbers from scripts may be fractional (divisions) or out of range; the map stores 32-bit integers.
+        int ToInt(lua_Number n) {
+            if (!(n > INT_MIN)) return INT_MIN; // also NaN
+            return n >= INT_MAX ? INT_MAX : static_cast<int>(n);
+        }
+
+        Object *CheckObject(lua_State *L, bool write) {
+            auto *ref = static_cast<ObjectRef *>(luaL_checkudata(L, 1, ObjectMeta));
+            if (!ref->object) luaL_error(L, "the object can only be used during the call it was passed to");
+            if (write && !ref->writable) luaL_error(L, "the object is read-only here");
+            return ref->object;
+        }
+
+        void PushRect(lua_State *L, const Rect &r) {
+            lua_createtable(L, 0, 4);
+            lua_pushinteger(L, r.x1); lua_setfield(L, -2, "x1");
+            lua_pushinteger(L, r.y1); lua_setfield(L, -2, "y1");
+            lua_pushinteger(L, r.x2); lua_setfield(L, -2, "x2");
+            lua_pushinteger(L, r.y2); lua_setfield(L, -2, "y2");
+        }
+
+        int ObjectIndex(lua_State *L) {
+            Object *o = CheckObject(L, false);
+            const char *key = luaL_checkstring(L, 2);
+            if (const auto *s = StringField(*o, key)) lua_pushlstring(L, s->data(), s->size());
+            else if (const int *i = IntField(*o, key)) lua_pushinteger(L, *i);
+            else if (const Rect *r = RectField(*o, key)) PushRect(L, *r);
+            else return luaL_error(L, "objects have no field '%s'", key);
+            return 1;
+        }
+
+        int ObjectNewIndex(lua_State *L) {
+            Object *o = CheckObject(L, true);
+            const char *key = luaL_checkstring(L, 2);
+            if (std::string *s = StringField(*o, key)) {
+                const char *value = luaL_checkstring(L, 3);
+                s->assign(value);
+            } else if (int *i = IntField(*o, key)) {
+                *i = ToInt(luaL_checknumber(L, 3));
+            } else if (Rect *r = RectField(*o, key)) {
+                luaL_checktype(L, 3, LUA_TTABLE);
+                int v[4];
+                static const char *const names[] = {"x1", "y1", "x2", "y2"};
+                for (int n = 0; n < 4; ++n) {
+                    lua_getfield(L, 3, names[n]);
+                    v[n] = ToInt(luaL_optnumber(L, -1, 0));
+                    lua_pop(L, 1);
+                }
+                *r = {v[0], v[1], v[2], v[3]};
+            } else return luaL_error(L, "objects have no field '%s'", key);
+            return 0;
+        }
+
+        void InstructionHook(lua_State *L, lua_Debug *) {
+            luaL_error(L, "the script takes too long");
+        }
+
+        int AbsIndex(lua_State *L, int index) { return index > 0 ? index : lua_gettop(L) + index + 1; }
+
+        // Leaves the value on the stack.
+        int GetRaw(lua_State *L, int table, const char *key) {
+            table = AbsIndex(L, table);
+            lua_pushstring(L, key);
+            lua_rawget(L, table);
+            return lua_type(L, -1);
+        }
+
+        std::string ToString(lua_State *L, int index) {
+            size_t length = 0;
+            if (lua_type(L, index) != LUA_TSTRING) return {};
+            const char *s = lua_tolstring(L, index, &length);
+            return {s, length};
+        }
+
+        std::string GetString(lua_State *L, int table, const char *key) {
+            GetRaw(L, table, key);
+            auto result = ToString(L, -1);
+            lua_pop(L, 1);
+            return result;
+        }
+
+        int GetInt(lua_State *L, int table, const char *key, int def = 0) {
+            const int result = GetRaw(L, table, key) == LUA_TNUMBER ? ToInt(lua_tonumber(L, -1)) : def;
+            lua_pop(L, 1);
+            return result;
+        }
+
+        bool GetBool(lua_State *L, int table, const char *key, bool def) {
+            const bool result = GetRaw(L, table, key) == LUA_TNIL ? def : lua_toboolean(L, -1) != 0;
+            lua_pop(L, 1);
+            return result;
+        }
+
+        // A reference to a function, or -1.
+        int GetFunction(lua_State *L, int table, const char *key) {
+            if (GetRaw(L, table, key) == LUA_TFUNCTION) return luaL_ref(L, LUA_REGISTRYINDEX);
+            lua_pop(L, 1);
+            return -1;
+        }
+
+        // Calls f with every element of a list on top of the stack, in order. Skips nil and false, so scripts can
+        // write "condition and {...}" for optional elements.
+        template <typename F>
+        void ForEach(lua_State *L, int table, F &&f) {
+            if (!lua_istable(L, table)) return;
+            table = AbsIndex(L, table);
+            std::vector<int> keys;
+            for (lua_pushnil(L); lua_next(L, table); lua_pop(L, 1))
+                if (lua_type(L, -2) == LUA_TNUMBER && lua_toboolean(L, -1)) keys.push_back(ToInt(lua_tonumber(L, -2)));
+            std::sort(keys.begin(), keys.end());
+            for (int key : keys) {
+                lua_rawgeti(L, table, key);
+                f();
+                lua_pop(L, 1);
+            }
+        }
+
+        std::vector<std::string> GetStrings(lua_State *L, int table, const char *key) {
+            std::vector<std::string> result;
+            GetRaw(L, table, key);
+            ForEach(L, -1, [&] { result.push_back(ToString(L, -1)); });
+            lua_pop(L, 1);
+            return result;
+        }
+
+        Value ToValue(lua_State *L, int index) {
+            switch (lua_type(L, index)) {
+                case LUA_TBOOLEAN: return lua_toboolean(L, index) != 0;
+                case LUA_TNUMBER: return ToInt(lua_tonumber(L, index));
+                case LUA_TSTRING: return ToString(L, index);
+                case LUA_TTABLE: {
+                    std::vector<int> list;
+                    ForEach(L, index, [&] { list.push_back(ToInt(lua_tonumber(L, -1))); });
+                    return list;
+                }
+                default: return {};
+            }
+        }
+
+        void PushValue(lua_State *L, const Value &value) {
+            if (const auto *b = std::get_if<bool>(&value)) lua_pushboolean(L, *b);
+            else if (const auto *i = std::get_if<int>(&value)) lua_pushinteger(L, *i);
+            else if (const auto *s = std::get_if<std::string>(&value)) lua_pushlstring(L, s->data(), s->size());
+            else if (const auto *list = std::get_if<std::vector<int>>(&value)) {
+                lua_createtable(L, static_cast<int>(list->size()), 0);
+                for (size_t n = 0; n < list->size(); ++n) {
+                    lua_pushinteger(L, (*list)[n]);
+                    lua_rawseti(L, -2, static_cast<int>(n) + 1);
+                }
+            } else lua_pushnil(L);
+        }
+
+        bool IsPlainName(const std::string &name) {
+            return !name.empty() && std::all_of(name.begin(), name.end(), [](unsigned char c) {
+                return std::isalnum(c) || c == '_' || c == '-';
+            });
+        }
+
+        bool Contains(const std::vector<std::string> &list, const std::string &value) {
+            return std::find(list.begin(), list.end(), value) != list.end();
+        }
+    }
+
+    struct Game::Host {
+        lua_State *L = nullptr;
+        Log log;
+        std::filesystem::path gamesDir;
+        std::string id; // of the game being loaded, for messages
+        std::vector<std::string> directories; // of the scripts being loaded, innermost last
+        const Context *context = nullptr;     // only during a call
+        int toolbarItems = -1, toolbar = -1, items = -1, launch = -1, editors = -1;
+
+        ~Host() { if (L) lua_close(L); }
+
+        void Error(const std::string &message) const { if (log) log("Game '" + id + "': " + message); }
+
+        // Calls the function below its arguments. On failure logs the error and leaves nothing on the stack.
+        bool Call(int arguments, int results) {
+            lua_sethook(L, InstructionHook, LUA_MASKCOUNT, InstructionLimit);
+            const int status = lua_pcall(L, arguments, results, 0);
+            lua_sethook(L, nullptr, 0, 0);
+            if (status == 0) return true;
+            const char *message = lua_tostring(L, -1);
+            Error(message ? message : "unknown error");
+            lua_pop(L, 1);
+            return false;
+        }
+
+        static Host *From(lua_State *L) { return static_cast<Host *>(lua_touserdata(L, lua_upvalueindex(1))); }
+
+        static int LuaLog(lua_State *L) {
+            Host *host = From(L);
+            const char *message = luaL_checkstring(L, 1);
+            host->Error(message);
+            return 0;
+        }
+
+        static int LuaHasImageSet(lua_State *L) {
+            Host *host = From(L);
+            const char *name = luaL_checkstring(L, 1);
+            if (!host->context) return luaL_error(L, "hasImageSet can only be used during the call it was passed to");
+            lua_pushboolean(L, host->context->hasImageSet && host->context->hasImageSet(name));
+            return 1;
+        }
+
+        // Pushes the compiled file, or an error message.
+        bool PushFile(const std::string &directory, const char *file) {
+            const auto name = directory + "/" + file;
+            std::ifstream stream(gamesDir / directory / file, std::ios::binary);
+            if (!stream) {
+                lua_pushfstring(L, "can't open '%s'", name.c_str());
+                return false;
+            }
+            const std::string code{std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
+            if (!code.empty() && code[0] == LUA_SIGNATURE[0]) { // bytecode isn't verified by Lua
+                lua_pushfstring(L, "'%s' isn't a text file", name.c_str());
+                return false;
+            }
+            return luaL_loadbuffer(L, code.data(), code.size(), ("@" + name).c_str()) == 0;
+        }
+
+        // include("levels") runs levels.lua from the same directory, inherit("claw") runs claw/game.lua.
+        static int LuaInclude(lua_State *L) { return Include(L, false); }
+        static int LuaInherit(lua_State *L) { return Include(L, true); }
+
+        bool PushIncluded(const char *name, bool otherGame) {
+            if (directories.empty()) {
+                lua_pushliteral(L, "files can only be included while the game is being loaded");
+                return false;
+            }
+            if (!IsPlainName(name)) {
+                lua_pushfstring(L, "invalid name '%s'", name);
+                return false;
+            }
+            if (directories.size() >= MaxIncludeDepth) {
+                lua_pushliteral(L, "files include each other");
+                return false;
+            }
+            const std::string directory = otherGame ? name : directories.back();
+            if (!PushFile(directory, otherGame ? "game.lua" : (std::string(name) + ".lua").c_str())) return false;
+            directories.push_back(directory);
+            return true;
+        }
+
+        static int Include(lua_State *L, bool otherGame) {
+            Host *host = From(L);
+            const char *name = luaL_checkstring(L, 1);
+            if (!host->PushIncluded(name, otherGame)) return lua_error(L);
+            const int status = lua_pcall(L, 0, 1, 0);
+            host->directories.pop_back();
+            return status == 0 ? 1 : lua_error(L);
+        }
+
+        void RegisterFunction(const char *name, lua_CFunction function) {
+            lua_pushlightuserdata(L, this);
+            lua_pushcclosure(L, function, 1);
+            lua_setglobal(L, name);
+        }
+
+        bool OpenState() {
+            L = luaL_newstate();
+            if (!L) return false;
+            const luaL_Reg libraries[] = {
+                {"", luaopen_base}, {LUA_TABLIBNAME, luaopen_table}, {LUA_STRLIBNAME, luaopen_string},
+                {LUA_MATHLIBNAME, luaopen_math}
+            };
+            for (const auto &library : libraries) {
+                lua_pushcfunction(L, library.func);
+                lua_pushstring(L, library.name);
+                lua_call(L, 1, 1);
+                if (library.name[0]) lua_setglobal(L, library.name); // Lua 5.1 does it itself, newer versions don't
+                else lua_pop(L, 1);
+            }
+            // Scripts only describe the game: no access to files or to other code. Without pcall they can't catch the
+            // error that stops an endless loop.
+            for (const char *name : {"pcall", "xpcall", "dofile", "loadfile", "load", "loadstring", "require", "module", "collectgarbage"}) {
+                lua_pushnil(L);
+                lua_setglobal(L, name);
+            }
+            RegisterFunction("print", LuaLog);
+            RegisterFunction("include", LuaInclude);
+            RegisterFunction("inherit", LuaInherit);
+
+            luaL_newmetatable(L, ObjectMeta);
+            lua_pushcfunction(L, ObjectIndex);
+            lua_setfield(L, -2, "__index");
+            lua_pushcfunction(L, ObjectNewIndex);
+            lua_setfield(L, -2, "__newindex");
+            lua_pushliteral(L, "object");
+            lua_setfield(L, -2, "__metatable");
+            lua_settop(L, 0);
+            return true;
+        }
+
+        ObjectRef *PushObject(Object &object, bool writable) {
+            auto *ref = static_cast<ObjectRef *>(lua_newuserdata(L, sizeof(ObjectRef)));
+            *ref = {&object, writable};
+            luaL_getmetatable(L, ObjectMeta);
+            lua_setmetatable(L, -2);
+            return ref;
+        }
+
+        void PushContext(const Context &c) {
+            lua_createtable(L, 0, 7);
+            const std::pair<const char *, int> numbers[] = {
+                {"level", c.level}, {"x", c.x}, {"y", c.y}, {"planeWidth", c.planeWidth}, {"planeHeight", c.planeHeight}
+            };
+            for (const auto &[name, value] : numbers) {
+                lua_pushinteger(L, value);
+                lua_setfield(L, -2, name);
+            }
+            PushRect(L, c.bounds);
+            lua_setfield(L, -2, "bounds");
+            lua_pushlightuserdata(L, this);
+            lua_pushcclosure(L, LuaHasImageSet, 1);
+            lua_setfield(L, -2, "hasImageSet");
+        }
+
+        // function(object, context), or function(object, values, context) with a reference to values.
+        bool CallWithObject(int function, Object &object, bool writable, const Context &c, int results, int values = -1,
+                            const char *extra = nullptr) {
+            lua_rawgeti(L, LUA_REGISTRYINDEX, function);
+            ObjectRef *ref = PushObject(object, writable);
+            // keeps the userdata alive until it's invalidated below
+            lua_pushvalue(L, -1);
+            const int keep = luaL_ref(L, LUA_REGISTRYINDEX);
+            int arguments = 2;
+            if (values >= 0) {
+                lua_rawgeti(L, LUA_REGISTRYINDEX, values);
+                ++arguments;
+            }
+            PushContext(c);
+            if (extra) {
+                lua_pushstring(L, extra);
+                ++arguments;
+            }
+            const Context *previous = context;
+            context = &c;
+            const bool ok = Call(arguments, results);
+            context = previous;
+            ref->object = nullptr;
+            luaL_unref(L, LUA_REGISTRYINDEX, keep);
+            return ok;
+        }
+
+        void Unref(int &reference) {
+            if (reference >= 0) luaL_unref(L, LUA_REGISTRYINDEX, reference);
+            reference = -1;
+        }
+
+        // A reference to a table or function in the table on top of the stack, or -1.
+        int GetReference(const char *key) {
+            if (GetRaw(L, -1, key) != LUA_TNIL) return luaL_ref(L, LUA_REGISTRYINDEX);
+            lua_pop(L, 1);
+            return -1;
+        }
+
+        // Catches typos, which would otherwise silently do nothing.
+        void CheckKeys(const std::string &where, std::initializer_list<const char *> known) {
+            const int table = lua_gettop(L);
+            for (lua_pushnil(L); lua_next(L, table); lua_pop(L, 1)) {
+                if (lua_type(L, -2) != LUA_TSTRING) continue;
+                const auto key = ToString(L, -2);
+                if (std::none_of(known.begin(), known.end(), [&](const char *k) { return key == k; }))
+                    Error(where + ": unknown field '" + key + "'");
+            }
+        }
+
+        // Replaces a function on top of the stack with its result for the level.
+        bool Resolve(int level) {
+            if (!lua_isfunction(L, -1)) return true;
+            lua_pushinteger(L, level);
+            return Call(1, 1);
+        }
+    };
+
+    Game::Game() : host(std::make_unique<Host>()) {}
+    Game::~Game() = default;
+
+    std::unique_ptr<Game> Game::Load(const std::filesystem::path &gamesDir, const std::string &id, const Log &log) {
+        std::unique_ptr<Game> game(new Game());
+        Host &h = *game->host;
+        h.log = log;
+        h.gamesDir = gamesDir;
+        h.id = id;
+        if (!IsPlainName(id)) {
+            h.Error("invalid directory name");
+            return nullptr;
+        }
+        if (!h.OpenState()) {
+            h.Error("can't start Lua");
+            return nullptr;
+        }
+        lua_State *L = h.L;
+        if (!h.PushFile(id, "game.lua")) {
+            h.Error(ToString(L, -1));
+            return nullptr;
+        }
+        h.directories.push_back(id);
+        const bool loaded = h.Call(0, 1);
+        h.directories.clear();
+        if (!loaded) return nullptr;
+        if (!lua_istable(L, -1)) {
+            h.Error("game.lua has to return a table");
+            return nullptr;
+        }
+        if (const int version = GetInt(L, -1, "api"); version != ApiVersion) {
+            h.Error("written for version " + std::to_string(version) + " of the interface, this WapMap supports " +
+                    std::to_string(ApiVersion));
+            return nullptr;
+        }
+        h.CheckKeys("game.lua", {
+            "api", "name", "wwdGame", "levelPrefix", "archive", "executable", "extension", "levels", "packages",
+            "transparent", "startMarker", "logics", "types", "toolbar", "toolbarItems", "items", "launch", "editors"
+        });
+
+        Info &info = game->info;
+        info.id = id;
+        info.name = GetString(L, -1, "name");
+        if (info.name.empty()) info.name = id;
+        info.wwdGame = GetInt(L, -1, "wwdGame");
+        info.levelPrefix = GetString(L, -1, "levelPrefix");
+        info.archive = GetString(L, -1, "archive");
+        info.executable = GetString(L, -1, "executable");
+        info.extension = GetString(L, -1, "extension");
+        if (info.extension.empty()) info.extension = "wwd";
+        info.levelsCount = GetInt(L, -1, "levels");
+        info.logics = GetStrings(L, -1, "logics");
+        GetRaw(L, -1, "packages");
+        ForEach(L, -1, [&] {
+            if (lua_istable(L, -1)) info.packages.push_back({GetString(L, -1, "source"), GetString(L, -1, "mount")});
+        });
+        lua_pop(L, 1);
+        if (GetRaw(L, -1, "transparent") == LUA_TTABLE) {
+            info.transparentIndex = GetInt(L, -1, "index", -1);
+            const int color = GetInt(L, -1, "color", -1);
+            if (color >= 0) info.transparentColor = static_cast<std::uint32_t>(color);
+        }
+        lua_pop(L, 1);
+        if (GetRaw(L, -1, "startMarker") == LUA_TTABLE)
+            info.startMarker = {GetString(L, -1, "imageSet"), GetInt(L, -1, "frame"), GetInt(L, -1, "z")};
+        lua_pop(L, 1);
+
+        GetRaw(L, -1, "types");
+        ForEach(L, -1, [&] {
+            if (!lua_istable(L, -1)) return;
+            ObjectType type;
+            type.id = GetString(L, -1, "id");
+            h.CheckKeys("type '" + type.id + "'", {
+                "id", "logics", "logicContains", "imageSets", "exceptImageSets", "editor", "traits", "sprite",
+                "contents", "overlay"
+            });
+            type.editor = GetString(L, -1, "editor");
+            type.logics = GetStrings(L, -1, "logics");
+            type.logicContains = GetString(L, -1, "logicContains");
+            type.imageSets = GetStrings(L, -1, "imageSets");
+            type.exceptImageSets = GetStrings(L, -1, "exceptImageSets");
+            for (auto &trait : GetStrings(L, -1, "traits")) type.traits.insert(std::move(trait));
+            type.sprite = GetFunction(L, -1, "sprite");
+            type.contents = GetFunction(L, -1, "contents");
+            type.overlay = GetFunction(L, -1, "overlay");
+            if (type.logics.empty() && type.logicContains.empty())
+                h.Error("type '" + type.id + "' matches no logic");
+            game->types.push_back(std::move(type));
+        });
+        lua_pop(L, 1);
+
+        h.toolbar = h.GetReference("toolbar");
+        h.toolbarItems = h.GetReference("toolbarItems");
+        h.items = h.GetReference("items");
+        h.launch = GetFunction(L, -1, "launch");
+        h.editors = h.GetReference("editors");
+        lua_settop(L, 0);
+        return game;
+    }
+
+    const ObjectType *Game::GetType(const std::string &logic, const std::string &imageSet) const {
+        const auto key = std::pair(logic, imageSet);
+        if (const auto found = typeCache.find(key); found != typeCache.end()) return found->second;
+        const ObjectType *result = nullptr;
+        for (const auto &type : types) {
+            const bool matches = Contains(type.logics, logic) ||
+                                 (!type.logicContains.empty() && logic.find(type.logicContains) != std::string::npos);
+            if (!matches || (!type.imageSets.empty() && !Contains(type.imageSets, imageSet)) ||
+                Contains(type.exceptImageSets, imageSet)) continue;
+            result = &type;
+            break;
+        }
+        // Image sets can be typed in by hand, so don't let the cache grow without a limit.
+        if (typeCache.size() > 4096) typeCache.clear();
+        typeCache.emplace(key, result);
+        return result;
+    }
+
+    std::vector<ToolbarItem> Game::GetToolbar(int level) {
+        std::vector<ToolbarItem> result;
+        Host &h = *host;
+        lua_State *L = h.L;
+        if (h.toolbar < 0 || h.toolbarItems < 0) return result;
+        lua_rawgeti(L, LUA_REGISTRYINDEX, h.toolbar);
+        if (!h.Resolve(level)) return result;
+        lua_rawgeti(L, LUA_REGISTRYINDEX, h.toolbarItems);
+        lua_insert(L, -2);
+        ForEach(L, -1, [&] { // groups
+            bool startsGroup = true;
+            ForEach(L, -1, [&] {
+                ToolbarItem item;
+                item.id = ToString(L, -1);
+                if (item.id.empty() || GetRaw(L, 1, item.id.c_str()) != LUA_TTABLE) {
+                    h.Error("the toolbar has no item '" + item.id + "'");
+                    if (!item.id.empty()) lua_pop(L, 1);
+                    return;
+                }
+                bool available = true;
+                if (GetRaw(L, -1, "levels") == LUA_TTABLE) {
+                    available = false;
+                    ForEach(L, -1, [&] { available |= lua_tonumber(L, -1) == level; });
+                }
+                lua_pop(L, 1);
+                if (available) {
+                    item.icon = GetString(L, -1, "icon");
+                    item.menuIcon = GetString(L, -1, "menuIcon");
+                    if (item.menuIcon.empty()) item.menuIcon = item.icon;
+                    item.caption = GetString(L, -1, "caption");
+                    item.tooltip = GetString(L, -1, "tooltip");
+                    item.startsGroup = startsGroup;
+                    startsGroup = false;
+                    result.push_back(std::move(item));
+                }
+                lua_pop(L, 1);
+            });
+        });
+        lua_settop(L, 0);
+        return result;
+    }
+
+    std::optional<NewObject> Game::CreateObject(const std::string &toolbarItem, const Context &context) {
+        Host &h = *host;
+        lua_State *L = h.L;
+        if (h.toolbarItems < 0) return {};
+        lua_rawgeti(L, LUA_REGISTRYINDEX, h.toolbarItems);
+        int create = -1;
+        NewObject result;
+        if (GetRaw(L, -1, toolbarItem.c_str()) == LUA_TTABLE) {
+            create = GetFunction(L, -1, "create");
+            result.openEditor = GetBool(L, -1, "openEditor", true);
+        }
+        lua_settop(L, 0);
+        if (create < 0) {
+            h.Error("can't create '" + toolbarItem + "'");
+            return {};
+        }
+        result.object.params[ParamX] = context.x;
+        result.object.params[ParamY] = context.y;
+        result.object.params[ParamI] = -1;
+        const bool ok = h.CallWithObject(create, result.object, true, context, 0);
+        h.Unref(create);
+        if (!ok) return {};
+        return result;
+    }
+
+    std::vector<Item> Game::GetItems(int level) {
+        std::vector<Item> result;
+        Host &h = *host;
+        lua_State *L = h.L;
+        if (h.items < 0) return result;
+        lua_rawgeti(L, LUA_REGISTRYINDEX, h.items);
+        if (!h.Resolve(level)) return result;
+        ForEach(L, -1, [&] {
+            if (lua_istable(L, -1)) result.push_back({GetInt(L, -1, "id", -1), GetString(L, -1, "imageSet")});
+        });
+        lua_settop(L, 0);
+        return result;
+    }
+
+    std::optional<Sprite> Game::GetSprite(const Object &object) {
+        const ObjectType *type = GetType(object);
+        if (!type || type->sprite < 0) return {};
+        lua_State *L = host->L;
+        Object copy = object;
+        if (!host->CallWithObject(type->sprite, copy, false, {}, 1)) return {};
+        std::optional<Sprite> result;
+        if (lua_istable(L, -1)) {
+            Sprite s;
+            s.imageSet = GetString(L, -1, "imageSet");
+            if (s.imageSet.empty()) s.imageSet = object.imageSet;
+            s.frame = GetInt(L, -1, "frame", object.params[ParamI]);
+            s.copies = std::clamp(GetInt(L, -1, "copies", 1), 1, 1000);
+            s.stepX = GetInt(L, -1, "stepX");
+            s.stepY = GetInt(L, -1, "stepY");
+            result = std::move(s);
+        }
+        lua_settop(L, 0);
+        return result;
+    }
+
+    std::vector<int> Game::GetContents(const Object &object) {
+        const ObjectType *type = GetType(object);
+        if (!type || type->contents < 0) return {};
+        lua_State *L = host->L;
+        Object copy = object;
+        if (!host->CallWithObject(type->contents, copy, false, {}, 1)) return {};
+        std::vector<int> result;
+        ForEach(L, -1, [&] { result.push_back(ToInt(lua_tonumber(L, -1))); });
+        lua_settop(L, 0);
+        return result;
+    }
+
+    std::vector<DrawCommand> Game::GetOverlay(const Object &object, const Context &context) {
+        const ObjectType *type = GetType(object);
+        if (!type || type->overlay < 0) return {};
+        lua_State *L = host->L;
+        Object copy = object;
+        if (!host->CallWithObject(type->overlay, copy, false, context, 1)) return {};
+        std::vector<DrawCommand> result;
+        ForEach(L, -1, [&] {
+            if (!lua_istable(L, -1)) return;
+            DrawCommand c;
+            const auto kind = GetString(L, -1, "kind");
+            if (kind == "area") c.kind = DrawCommand::Area;
+            else if (kind == "arrow") c.kind = DrawCommand::Arrow;
+            else if (kind == "image") c.kind = DrawCommand::Image;
+            else if (kind == "text") c.kind = DrawCommand::Text;
+            else {
+                host->Error("type '" + type->id + "': can't draw '" + kind + "'");
+                return;
+            }
+            c.rect = {GetInt(L, -1, "x1"), GetInt(L, -1, "y1"), GetInt(L, -1, "x2"), GetInt(L, -1, "y2")};
+            c.fill = GetBool(L, -1, "fill", true);
+            if (GetRaw(L, -1, "color") == LUA_TNUMBER) { // above INT_MAX when opaque
+                const lua_Number color = lua_tonumber(L, -1);
+                if (color >= 0 && color <= 0xFFFFFFFFu) c.color = static_cast<std::uint32_t>(color);
+            }
+            lua_pop(L, 1);
+            c.text = GetString(L, -1, "text");
+            GetRaw(L, -1, "values");
+            ForEach(L, -1, [&] { c.values.push_back(ToInt(lua_tonumber(L, -1))); });
+            lua_pop(L, 1);
+            c.imageSet = GetString(L, -1, "imageSet");
+            c.frame = GetInt(L, -1, "frame");
+            result.push_back(std::move(c));
+        });
+        lua_settop(L, 0);
+        return result;
+    }
+
+    std::string Game::GetLaunchArguments(const std::string &map, const std::map<std::string, Value> &options) {
+        Host &h = *host;
+        lua_State *L = h.L;
+        if (h.launch < 0) return {};
+        lua_rawgeti(L, LUA_REGISTRYINDEX, h.launch);
+        lua_pushlstring(L, map.data(), map.size());
+        lua_newtable(L);
+        for (const auto &[name, value] : options) {
+            PushValue(L, value);
+            lua_setfield(L, -2, name.c_str());
+        }
+        if (!h.Call(2, 1)) return {};
+        auto result = ToString(L, -1);
+        lua_settop(L, 0);
+        return result;
+    }
+
+    std::optional<std::string> Game::Evaluate(const std::string &code) {
+        Host &h = *host;
+        lua_State *L = h.L;
+        if (luaL_loadbuffer(L, code.data(), code.size(), "=console") != 0) {
+            h.Error(ToString(L, -1));
+            lua_settop(L, 0);
+            return {};
+        }
+        if (!h.Call(0, 1)) return {};
+        std::string result;
+        if (lua_isnumber(L, -1) || lua_isstring(L, -1)) result = lua_tostring(L, -1);
+        else if (lua_isboolean(L, -1)) result = lua_toboolean(L, -1) ? "true" : "false";
+        lua_settop(L, 0);
+        return result;
+    }
+
+    bool Game::HasEditor(const Object &object) const {
+        const ObjectType *type = GetType(object);
+        return type && !type->editor.empty();
+    }
+
+    std::unique_ptr<Form> Game::OpenEditor(const Object &object, const Context &context) {
+        const ObjectType *type = GetType(object);
+        if (!type || type->editor.empty() || host->editors < 0) return nullptr;
+        std::unique_ptr<Form> form(new Form(*this, object, context));
+        if (!form->Open(type->editor)) return nullptr;
+        return form;
+    }
+
+    Form::Form(Game &game, Object object, Context context)
+        : game(game), object(std::move(object)), context(std::move(context)) {}
+
+    Form::~Form() {
+        for (int *reference : {&values, &open, &layout, &changed, &save, &next}) game.host->Unref(*reference);
+    }
+
+    bool Form::Open(const std::string &editor) {
+        auto &h = *game.host;
+        lua_State *L = h.L;
+        lua_rawgeti(L, LUA_REGISTRYINDEX, h.editors);
+        if (GetRaw(L, -1, editor.c_str()) != LUA_TTABLE) { // not written yet
+            lua_settop(L, 0);
+            return false;
+        }
+        h.CheckKeys("editor '" + editor + "'", {"title", "open", "layout", "changed", "save", "next"});
+        title = GetString(L, -1, "title");
+        open = GetFunction(L, -1, "open");
+        layout = GetFunction(L, -1, "layout");
+        changed = GetFunction(L, -1, "changed");
+        save = GetFunction(L, -1, "save");
+        next = GetFunction(L, -1, "next");
+        lua_settop(L, 0);
+        lua_newtable(L);
+        values = luaL_ref(L, LUA_REGISTRYINDEX);
+        if (layout < 0 || save < 0) {
+            h.Error("editor '" + editor + "' needs layout and save");
+            return false;
+        }
+        if (open >= 0 && !h.CallWithObject(open, object, true, context, 0, values)) return false;
+        return Layout();
+    }
+
+    bool Form::Layout() {
+        auto &h = *game.host;
+        lua_State *L = h.L;
+        if (!h.CallWithObject(layout, object, false, context, 1, values)) return false;
+        static const std::map<std::string, Field::Kind, std::less<>> kinds = {
+            {"label", Field::Label}, {"separator", Field::Separator}, {"checkbox", Field::Checkbox},
+            {"number", Field::Number}, {"text", Field::Text}, {"choice", Field::Choice},
+            {"imageChoice", Field::ImageChoice}, {"point", Field::Point}, {"area", Field::Area},
+            {"items", Field::Items}, {"button", Field::Button}
+        };
+        std::vector<Field> result;
+        lua_rawgeti(L, LUA_REGISTRYINDEX, values);
+        const int valuesIndex = lua_gettop(L);
+        lua_pushvalue(L, -2);
+        ForEach(L, -1, [&] {
+            if (!lua_istable(L, -1)) return;
+            Field field;
+            const auto kind = GetString(L, -1, "kind");
+            const auto found = kinds.find(kind);
+            if (found == kinds.end()) {
+                h.Error("unknown field kind '" + kind + "'");
+                return;
+            }
+            field.kind = found->second;
+            field.id = GetString(L, -1, "id");
+            field.label = GetString(L, -1, "label");
+            field.min = GetInt(L, -1, "min");
+            field.max = GetInt(L, -1, "max");
+            field.enabled = GetBool(L, -1, "enabled", true);
+            field.forNext = GetBool(L, -1, "forNext", false);
+            GetRaw(L, -1, "options");
+            ForEach(L, -1, [&] {
+                if (!lua_istable(L, -1)) return;
+                Field::Option option;
+                GetRaw(L, -1, "value");
+                option.value = ToValue(L, -1);
+                lua_pop(L, 1);
+                option.label = GetString(L, -1, "label");
+                option.imageSet = GetString(L, -1, "imageSet");
+                option.index = GetInt(L, -1, "index");
+                field.options.push_back(std::move(option));
+            });
+            lua_pop(L, 1);
+            if (!field.id.empty()) {
+                GetRaw(L, valuesIndex, field.id.c_str());
+                field.value = ToValue(L, -1);
+                lua_pop(L, 1);
+            }
+            result.push_back(std::move(field));
+        });
+        lua_settop(L, 0);
+        fields = std::move(result);
+        return true;
+    }
+
+    bool Form::Set(const std::string &id, const Value &value) {
+        const auto field = std::find_if(fields.begin(), fields.end(), [&](const Field &f) { return !f.id.empty() && f.id == id; });
+        if (field == fields.end() || !field->enabled) return false;
+        switch (field->kind) {
+            case Field::Checkbox:
+                if (!std::holds_alternative<bool>(value)) return false;
+                break;
+            case Field::Number: {
+                const int *number = std::get_if<int>(&value);
+                if (!number || ((field->min || field->max) && (*number < field->min || *number > field->max))) return false;
+                break;
+            }
+            case Field::Text:
+                if (!std::holds_alternative<std::string>(value)) return false;
+                break;
+            case Field::Choice:
+            case Field::ImageChoice:
+                if (std::none_of(field->options.begin(), field->options.end(),
+                                 [&](const Field::Option &o) { return o.value == value; })) return false;
+                break;
+            case Field::Button:
+                break;
+            case Field::Point:
+            case Field::Area:
+            case Field::Items: {
+                const auto *list = std::get_if<std::vector<int>>(&value);
+                if (!list) return false;
+                if (field->kind == Field::Items ? static_cast<int>(list->size()) > field->max
+                                                : list->size() != (field->kind == Field::Point ? 2u : 4u)) return false;
+                break;
+            }
+            default:
+                return false;
+        }
+        auto &h = *game.host;
+        lua_State *L = h.L;
+        lua_rawgeti(L, LUA_REGISTRYINDEX, values);
+        PushValue(L, value);
+        lua_setfield(L, -2, id.c_str());
+        lua_settop(L, 0);
+        const bool ok = changed < 0 || h.CallWithObject(changed, object, true, context, 0, values, id.c_str());
+        return Layout() && ok;
+    }
+
+    bool Form::Save() {
+        return game.host->CallWithObject(save, object, true, context, 0, values);
+    }
+
+    bool Form::PrepareNext() {
+        return next >= 0 && game.host->CallWithObject(next, object, true, context, 0, values) && Layout();
+    }
+
+    void Registry::Load(const std::filesystem::path &gamesDir, const Log &log) {
+        games.clear();
+        std::vector<std::string> ids;
+        std::error_code error;
+        for (std::filesystem::directory_iterator it(gamesDir, error), end; !error && it != end; it.increment(error)) {
+            std::error_code ignored;
+            if (std::filesystem::is_regular_file(it->path() / "game.lua", ignored))
+                ids.push_back(it->path().filename().string());
+        }
+        if (error && log) log("Can't read the games directory: " + error.message());
+        std::sort(ids.begin(), ids.end());
+        for (const auto &id : ids)
+            if (auto game = Game::Load(gamesDir, id, log)) games.push_back(std::move(game));
+        // The order of WWD::GAME, which is also the order of tabs in the options.
+        std::stable_sort(games.begin(), games.end(), [](const auto &a, const auto &b) {
+            return a->GetInfo().wwdGame < b->GetInfo().wwdGame;
+        });
+    }
+
+    Game *Registry::Find(std::string_view id) const {
+        for (const auto &game : games)
+            if (game->GetInfo().id == id) return game.get();
+        return nullptr;
+    }
+
+    Game *Registry::FindByWwdGame(int wwdGame) const {
+        for (const auto &game : games)
+            if (wwdGame && game->GetInfo().wwdGame == wwdGame) return game.get();
+        return nullptr;
+    }
+
+    Game *Registry::Detect(std::string_view path, int &level) const {
+        const auto detect = [&](std::string_view text) -> Game * {
+            for (const auto &game : games) {
+                const auto &prefix = game->GetInfo().levelPrefix;
+                if (prefix.empty() || text.substr(0, prefix.size()) != prefix) continue;
+                int number = 0;
+                size_t digits = 0;
+                for (char c : text.substr(prefix.size())) {
+                    if (c < '0' || c > '9' || digits == 6) break;
+                    number = number * 10 + (c - '0');
+                    ++digits;
+                }
+                if (!digits) continue;
+                level = number;
+                return game.get();
+            }
+            return nullptr;
+        };
+        if (Game *game = detect(path)) return game;
+        return path.empty() ? nullptr : detect(path.substr(1)); // some maps have a slash before the path
+    }
+}

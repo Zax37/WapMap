@@ -1,0 +1,217 @@
+#ifndef H_C_GAME
+#define H_C_GAME
+
+#include "gameObject.h"
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+struct lua_State;
+
+// Everything the editor knows about a particular game comes from games/<id>/game.lua.
+// See games/README.md for the script side of this interface.
+namespace Games {
+    using Log = std::function<void(const std::string &)>;
+
+    // Where a script is called: the map being edited and a place in it.
+    struct Context {
+        int level = 0;
+        int x = 0, y = 0;
+        int planeWidth = 0, planeHeight = 0;
+        Rect bounds; // of the drawn object, on the map
+        std::function<bool(const std::string &)> hasImageSet;
+    };
+
+    struct Package {
+        std::string source, mount;
+    };
+
+    struct StartMarker {
+        std::string imageSet;
+        int frame = 0, z = 0;
+    };
+
+    // Texts are either "Section.Key" of the language file or a literal; the editor resolves them.
+    struct Info {
+        std::string id, name;
+        int wwdGame = 0;
+        std::string levelPrefix, archive, executable, extension;
+        int levelsCount = 0;
+        std::vector<Package> packages; // "%d" in the source stands for the level number
+        int transparentIndex = -1;              // palette index, or
+        std::optional<std::uint32_t> transparentColor; // 0xRRGGBB
+        StartMarker startMarker;
+        std::vector<std::string> logics; // suggestions for object properties
+    };
+
+    struct ObjectType {
+        std::string id, editor;
+        std::set<std::string> traits;
+
+        bool Is(const std::string &trait) const { return traits.count(trait) != 0; }
+
+    private:
+        friend class Game;
+        std::vector<std::string> logics, imageSets, exceptImageSets;
+        std::string logicContains;
+        int sprite = -1, contents = -1, overlay = -1; // registry references
+    };
+
+    struct ToolbarItem {
+        std::string id, icon, menuIcon, caption, tooltip;
+        bool startsGroup = false;
+    };
+
+    struct NewObject {
+        Object object;
+        bool openEditor = true; // otherwise the object sticks to the cursor
+    };
+
+    struct Item {
+        int id = -1;
+        std::string imageSet;
+    };
+
+    struct Sprite {
+        std::string imageSet;
+        int frame = 0;
+        int copies = 1, stepX = 0, stepY = 0; // the sprite repeated in a row
+    };
+
+    struct DrawCommand {
+        enum Kind { Area, Arrow, Image, Text } kind = Area;
+        Rect rect; // on the map; an area's edge at 0 is unbounded, images and texts only use x1, y1
+        bool fill = true;
+        std::uint32_t color = 0xFFFFFFFF; // ARGB
+        std::string text; // an area can have one too
+        std::vector<int> values; // shown after the text
+        std::string imageSet;
+        int frame = 0; // id of the image in the set
+    };
+
+    using Value = std::variant<std::monostate, bool, int, std::string, std::vector<int>>;
+
+    struct Field {
+        // The value of a Point is {x, y}, of an Area {x1, y1, x2, y2}, of Items a list of item ids.
+        enum Kind { Label, Separator, Checkbox, Number, Text, Choice, ImageChoice, Point, Area, Items, Button } kind = Label;
+
+        struct Option {
+            Value value;
+            std::string label, imageSet;
+            int index = 0; // of the image in the set
+        };
+
+        std::string id, label;
+        Value value;
+        std::vector<Option> options;
+        int min = 0, max = 0; // of a number, no limit when both are 0; for Items max is the number of slots
+        bool enabled = true;
+        bool forNext = false; // used by "add next", shown next to its button
+    };
+
+    class Game;
+
+    // An open "easy edit" window. The script describes the fields; what they look like is up to the editor.
+    class Form {
+    public:
+        ~Form();
+        Form(const Form &) = delete;
+        Form &operator=(const Form &) = delete;
+
+        const std::string &GetTitle() const { return title; }
+        const std::vector<Field> &GetFields() const { return fields; }
+        const Object &GetObject() const { return object; }
+
+        // Fails when there is no such field or the value has a wrong type or range.
+        bool Set(const std::string &field, const Value &value);
+
+        // Applies the values to the object.
+        bool Save();
+
+        // Whether the script knows how to prepare an object placed right after this one ("add next").
+        bool CanAddNext() const { return next >= 0; }
+        bool PrepareNext();
+
+    private:
+        friend class Game;
+        Form(Game &game, Object object, Context context);
+        bool Open(const std::string &editor);
+        bool Layout();
+
+        Game &game;
+        Object object;
+        Context context;
+        std::string title;
+        std::vector<Field> fields;
+        int values = -1, open = -1, layout = -1, changed = -1, save = -1, next = -1;
+    };
+
+    class Game {
+    public:
+        // Returns null (after logging why) when the script can't be used.
+        static std::unique_ptr<Game> Load(const std::filesystem::path &gamesDir, const std::string &id, const Log &log);
+        ~Game();
+        Game(const Game &) = delete;
+        Game &operator=(const Game &) = delete;
+
+        const Info &GetInfo() const { return info; }
+
+        // Null for objects the game script doesn't describe. The result lives as long as the game.
+        const ObjectType *GetType(const std::string &logic, const std::string &imageSet) const;
+        const ObjectType *GetType(const Object &object) const { return GetType(object.logic, object.imageSet); }
+
+        std::vector<ToolbarItem> GetToolbar(int level);
+        std::optional<NewObject> CreateObject(const std::string &toolbarItem, const Context &context);
+        std::vector<Item> GetItems(int level);
+
+        // What to draw for the object when it isn't simply its own image set and frame.
+        std::optional<Sprite> GetSprite(const Object &object);
+        std::vector<int> GetContents(const Object &object);
+        std::vector<DrawCommand> GetOverlay(const Object &object, const Context &context);
+
+        bool HasEditor(const Object &object) const;
+        std::unique_ptr<Form> OpenEditor(const Object &object, const Context &context); // the form must not outlive the game
+
+        // Command line arguments for testing a map, for example "CL:\"map.wwd\"".
+        std::string GetLaunchArguments(const std::string &map, const std::map<std::string, Value> &options);
+
+        // Runs a piece of code with the script's globals; for the console and tests.
+        std::optional<std::string> Evaluate(const std::string &code);
+
+    private:
+        friend class Form;
+        struct Host;
+        Game();
+
+        std::unique_ptr<Host> host;
+        Info info;
+        std::vector<ObjectType> types;
+        mutable std::map<std::pair<std::string, std::string>, const ObjectType *, std::less<>> typeCache;
+    };
+
+    // All games found in the games directory. Removing a game's directory removes its support.
+    class Registry {
+    public:
+        void Load(const std::filesystem::path &gamesDir, const Log &log);
+
+        const std::vector<std::unique_ptr<Game>> &GetGames() const { return games; }
+        Game *Find(std::string_view id) const;
+        Game *FindByWwdGame(int wwdGame) const;
+
+        // Recognizes the game by the tiles path in the map's header, for example "LEVEL3_TILES" or "\AREA2\TILEZ".
+        Game *Detect(std::string_view tilesPath, int &level) const;
+
+    private:
+        std::vector<std::unique_ptr<Game>> games;
+    };
+}
+
+#endif
