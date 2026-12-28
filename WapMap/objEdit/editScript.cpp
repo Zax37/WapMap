@@ -200,6 +200,7 @@ namespace ObjEdit {
     void cEditObjScript::Build() {
         Clear();
         bRebuild = false;
+        const gcn::Rectangle before = win->getDimension(); // adding widgets can stretch the window
         const auto &fields = hForm->GetFields();
         const auto isKind = [](Field::Kind kind) { return [kind](const Field &field) { return field.kind == kind; }; };
         const bool hasSound = std::ranges::any_of(fields, isKind(Field::Sound));
@@ -518,8 +519,8 @@ namespace ObjEdit {
         const int titleHeight = win->getChildrenArea().y;
 #endif
         const int height = titleHeight + y + _butSave->getHeight() + MARGIN;
-        const int bottom = win->getY() + win->getHeight();
-        const bool resized = win->getHeight() && (win->getHeight() != height || win->getWidth() != width);
+        const int bottom = before.y + before.height;
+        const bool resized = before.height && (before.height != height || before.width != width);
         win->setDimension(gcn::Rectangle(win->getX(), resized ? std::max(0, bottom - height) : win->getY(), width, height));
 #ifdef WAPMAP_ENABLE_IMGUI
         nativeMoved |= resized;
