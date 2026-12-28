@@ -115,6 +115,48 @@ for level = 1, 14 do
         assert(first == text(), where .. ": a different result the second time")
     end
 
+    -- Removing where nothing is changes nothing, and removing everything leaves nothing.
+    if names.Remove then
+        for n = 1, 5 do
+            size = n
+            clear()
+            local nothing = text()
+            names.Remove.placed(nil, 12, 9)
+            assert(text() == nothing, "level " .. level .. ": removing nothing added tiles, size " .. n)
+        end
+    end
+
+    -- Painted tile by tile, in both directions, on an empty map and inside of the first brush: all of it has to stay.
+    size = 1
+    for _, brush in ipairs(brushes) do
+        if brush.settings then
+            brush.settings()
+            local painted = {}
+            for _, background in ipairs({ false, true }) do
+                for _, way in ipairs({ 1, -1 }) do
+                    clear()
+                    if background then
+                        size = 3
+                        for y = 4, 14, 3 do
+                            for x = 5, 17, 3 do brushes[1].placed(nil, x, y) end
+                        end
+                        size = 1
+                    end
+                    for i = 0, 14 do
+                        local n = way == 1 and i or 14 - i
+                        local x, y = 8 + n % 5, 7 + math.floor(n / 5)
+                        brush.placed(nil, x, y)
+                        painted[map[y][x]] = true
+                    end
+                    for i = 0, 14 do
+                        local tile = map[7 + math.floor(i / 5)][8 + i % 5]
+                        assert(painted[tile], ("level %d, %s: %d instead of what was painted"):format(level, brush.name, tile))
+                    end
+                end
+            end
+        end
+    end
+
     -- A block with a hole. Nothing inside may disappear, and the hole has to stay empty.
     clear()
     rectangle(brushes[1], 4, 4, 18, 13)

@@ -36,6 +36,8 @@ local BRIDGE_ENDS = { ["1100"] = 282, ["1010"] = 283, ["0101"] = 284, ["0011"] =
 -- Ways to the next tile, and which of its corners it shares with this one.
 local WAYS = { { -1, 0, 2, 4 }, { 1, 0, 1, 3 }, { 0, -1, 3, 4 }, { 0, 1, 1, 2 } }
 local SEARCH = 4000 -- how many tiles to look at for a slope
+local UNKNOWN = -1 -- the height of a corner without a slope
+local REACH = 3 -- how far from the painted tiles corners may change
 
 local function key(x, y) return y * 65536 + x end
 
@@ -118,7 +120,7 @@ return function(area)
 
     -- What's on the map now, and what is going to change.
     local function open(plane)
-        local map = { surfaces = {}, heights = {}, changed = {} }
+        local map = { surfaces = {}, heights = {} }
         local tiles, flatHeights = {}, {}
 
         function map.tile(x, y)
@@ -142,50 +144,52 @@ return function(area)
             if meaning[tile] then return meaning[tile][1], meaning[tile][2] end
         end
 
-        -- On flat tiles nothing says how high they are, but the nearest slope that can be reached over flat ones does.
-        -- Without any within reach the ground is low.
-        local function flatHeight(x, y)
+        -- On flat tiles nothing says how high they are, but slopes that can be reached over flat ones do. All of the nearest
+        -- have to agree that it's a hill, because in the original maps some slopes have gaps.
+        function map.flatHeight(x, y)
             if flatHeights[key(x, y)] then return flatHeights[key(x, y)] end
-            local list, seen, height, i = { x, y }, { [key(x, y)] = true }, nil, 1
-            while not height and list[i] and i < SEARCH * 2 do
+            local list, seen, high, i = { x, y }, { [key(x, y)] = true }, 0, 1
+            local function found(height)
+                for n = 1, #list, 2 do flatHeights[key(list[n], list[n + 1])] = height end
+                return height
+            end
+            while high < 9 and list[i] and i < SEARCH * 2 do
                 for _, way in ipairs(WAYS) do
                     local nextX, nextY = list[i] + way[1], list[i + 1] + way[2]
                     local k = key(nextX, nextY)
                     if not seen[k] and map.tile(nextX, nextY) ~= wmOUTOFBOUND then
-                        seen[k] = true
                         local surface, pattern = map.meaning(nextX, nextY)
                         if surface ~= "hill" then
-                            height = height or flatHeights[k]
+                            seen[k] = true
                             list[#list + 1], list[#list + 2] = nextX, nextY
                         elseif pattern:sub(way[3], way[3]) == pattern:sub(way[4], way[4]) then
-                            height = height or tonumber(pattern:sub(way[3], way[3]))
+                            if pattern:sub(way[3], way[3]) == "0" then return found(0) end
+                            high = high + 1
                         end
                     end
                 end
                 i = i + 2
             end
-            for n = 1, #list, 2 do flatHeights[key(list[n], list[n + 1])] = height or 0 end
-            return height or 0
+            return found(high > 0 and 1 or 0)
         end
 
         local function read(x, y)
             local k = key(x, y)
-            local surface, height, flatX, flatY = GROUND, nil, nil, nil
+            local surface, height = GROUND, nil
             for i, offset in ipairs(OFFSETS) do
                 local tileX, tileY = x - offset[1], y - offset[2]
                 if map.tile(tileX, tileY) ~= wmOUTOFBOUND then
                     local kind, pattern = map.meaning(tileX, tileY)
                     local on = pattern and pattern:sub(i, i) == "1"
                     if kind == "hill" then
-                        height = height or (on and 1 or 0)
-                    else
-                        if on then surface = kind end
-                        flatX, flatY = tileX, tileY
+                        height = on and height ~= 0 and 1 or 0 -- low where broken slopes don't agree
+                    elseif on then
+                        surface = kind
                     end
                 end
             end
             map.surfaces[k] = surface
-            map.heights[k] = height or flatX and flatHeight(flatX, flatY) or 0
+            map.heights[k] = height or UNKNOWN
         end
 
         function map.surface(x, y)
@@ -193,6 +197,7 @@ return function(area)
             return map.surfaces[key(x, y)]
         end
 
+        -- Only corners of slopes are known to be low or high.
         function map.height(x, y)
             if not map.heights[key(x, y)] then read(x, y) end
             return map.heights[key(x, y)]
@@ -201,30 +206,74 @@ return function(area)
         return map
     end
 
-    -- Paints tiles from (left, top), or only that corner when the size is 0, and returns what to place: { [key] = { x, y, tile } }.
-    -- surface or height may be nil to leave them as they are.
+    -- Paints tiles from (left, top), or only that corner when the size is 0, and returns what to place:
+    -- { [key] = { x, y, tile } }. Without a level the surface changes, and is as high as what's around.
     local function paint(map, left, top, width, height, surface, level)
-        level = level or map.height(left, top)
         local queue, touched, first = {}, {}, 1
+        local sloped = {} -- tiles with a slope, now or after the change
 
-        local function set(x, y, newSurface, newLevel)
-            if map.surface(x, y) == newSurface and map.height(x, y) == newLevel then return end
-            map.surfaces[key(x, y)], map.heights[key(x, y)] = newSurface, newLevel
-            for _, offset in ipairs(OFFSETS) do
-                local tileX, tileY = x - offset[1], y - offset[2]
-                if map.tile(tileX, tileY) ~= wmOUTOFBOUND then
-                    touched[key(tileX, tileY)] = { tileX, tileY }
-                    queue[#queue + 1] = { tileX, tileY }
+        if level then
+            -- Only slopes are lowered. In the middle of a hill ground stays up there, for example where water was.
+            local onSlope = false
+            for y = top, top + height do
+                for x = left, left + width do onSlope = onSlope or map.height(x, y) == 1 end
+            end
+            for y = top, top + height do
+                for x = left, left + width do
+                    if map.height(x, y) == UNKNOWN then
+                        local near = 0
+                        for _, offset in ipairs(OFFSETS) do
+                            local tileX, tileY = x - offset[1], y - offset[2]
+                            if (level == 1 or onSlope) and map.tile(tileX, tileY) ~= wmOUTOFBOUND then
+                                near = map.flatHeight(tileX, tileY)
+                                break
+                            end
+                        end
+                        map.heights[key(x, y)] = near
+                    end
+                end
+            end
+        else
+            for y = top, top + height do
+                for x = left, left + width do
+                    if not level and map.height(x, y) ~= UNKNOWN then level = map.height(x, y) end
                 end
             end
         end
 
-        -- Reads everything around first, because the height of a flat tile is asked from its neighbours.
-        for y = top - 1, top + height + 1 do
-            for x = left - 1, left + width + 1 do map.surface(x, y) end
+        local function set(x, y, newSurface, newLevel)
+            local oldSurface, oldLevel = map.surface(x, y), map.height(x, y)
+            if oldSurface == newSurface and oldLevel == newLevel then return end
+            if x < left - REACH or x > left + width + REACH or y < top - REACH or y > top + height + REACH then return end
+            local places = {}
+            for _, offset in ipairs(OFFSETS) do
+                local tileX, tileY = x - offset[1], y - offset[2]
+                if map.tile(tileX, tileY) ~= wmOUTOFBOUND then places[#places + 1] = { tileX, tileY } end
+            end
+            for _, place in ipairs(places) do
+                -- a flat tile was as high as this corner everywhere
+                if newLevel ~= oldLevel and oldLevel ~= UNKNOWN then
+                    for _, offset in ipairs(OFFSETS) do
+                        local cornerX, cornerY = place[1] + offset[1], place[2] + offset[2]
+                        if map.height(cornerX, cornerY) == UNKNOWN then map.heights[key(cornerX, cornerY)] = oldLevel end
+                    end
+                    sloped[key(place[1], place[2])] = true
+                end
+                touched[key(place[1], place[2])] = place
+                queue[#queue + 1] = place
+            end
+            map.surfaces[key(x, y)], map.heights[key(x, y)] = newSurface, newLevel
         end
+
+        local function isSloped(x, y)
+            return sloped[key(x, y)] or map.meaning(x, y) == "hill"
+        end
+
         for y = top, top + height do
-            for x = left, left + width do set(x, y, surface, level) end
+            for x = left, left + width do
+                -- a known height is only changed on purpose, or where the painted tiles lie across a slope
+                set(x, y, surface, map.height(x, y) == UNKNOWN and UNKNOWN or level or UNKNOWN)
+            end
         end
 
         -- A tile can show one kind of edge. Where two would meet, the painted one stays and the other steps back.
@@ -238,8 +287,9 @@ return function(area)
                 if surfaces[i] == surface then own = true
                 elseif surfaces[i] ~= GROUND then others[#others + 1] = surfaces[i] end
             end
-            local mixed = levels[1] ~= levels[2] or levels[1] ~= levels[3] or levels[1] ~= levels[4]
-            local slanted = levels[1] == levels[4] and levels[2] == levels[3] and mixed
+            local mixed = isSloped(tileX, tileY)
+                and (levels[1] ~= levels[2] or levels[1] ~= levels[3] or levels[1] ~= levels[4])
+            local slanted = mixed and levels[1] == levels[4] and levels[2] == levels[3]
             local function change(newSurface, newLevel)
                 for i, offset in ipairs(OFFSETS) do
                     local x, y = tileX + offset[1], tileY + offset[2]
@@ -259,8 +309,12 @@ return function(area)
             if clash or others[1] and (mixed or diagonal(others[1])) then
                 change(withoutOthers)
             elseif own and surface ~= GROUND and diagonal(surface) then
-                change(function() return surface end, level)
+                change(function() return surface end)
             elseif slanted or mixed and own and surface ~= GROUND then
+                -- one height for the whole stroke, or corners could go up and down forever
+                for i = 1, 4 do
+                    if not level and levels[i] ~= UNKNOWN then level = levels[i] end
+                end
                 change(nil, level)
             end
         end
@@ -287,19 +341,25 @@ return function(area)
 
         for k, place in pairs(touched) do
             local x, y = place[1], place[2]
-            local shown, levels, uniform, other = "", "", true, nil
+            local shown, levels, other, clash = "", "", nil, false
             for i, offset in ipairs(OFFSETS) do
                 local s = map.surface(x + offset[1], y + offset[2])
-                if s ~= GROUND then other = s end
+                if s ~= GROUND then
+                    clash = clash or other and other ~= s
+                    other = s
+                end
             end
             for i, offset in ipairs(OFFSETS) do
                 shown = shown .. (map.surface(x + offset[1], y + offset[2]) == other and "1" or "0")
-                levels = levels .. map.height(x + offset[1], y + offset[2])
+                levels = levels .. (isSloped(x, y) and map.height(x + offset[1], y + offset[2]) or 0)
             end
+            local mixed = levels ~= "0000" and levels ~= "1111"
             local tile = map.tile(x, y)
-            if other and shown ~= "1111" then
+            if clash or mixed and other then
+                result[k] = { x, y, tile } -- too far from the painted tiles to clear up
+            elseif other and shown ~= "1111" then
                 edges[#edges + 1] = { x, y, choices[other][shown] }
-            elseif levels ~= "0000" and levels ~= "1111" then
+            elseif mixed then
                 edges[#edges + 1] = { x, y, choices.hill[levels] }
             else
                 local now = other or GROUND
@@ -474,7 +534,7 @@ return function(area)
     thing("Rock", "Skała", { 77, 78, 79, 80 }, { 81, 82, 83, 84 })
     brush("Giant rock", "Wielka skała", 290, function(plane, x, y)
         local map = open(plane)
-        local list = paint(map, x - 1, y - 1, 3, 3, GROUND, map.height(x, y))
+        local list = paint(map, x - 1, y - 1, 3, 3, GROUND, map.flatHeight(x, y))
         for i = 0, 8 do
             local tileX, tileY = x - 1 + i % 3, y - 1 + math.floor(i / 3)
             list[key(tileX, tileY)] = { tileX, tileY, 286 + i }

@@ -13,6 +13,7 @@ local OUTSIDE = -3
 local UNKNOWN = 14 -- cost of two tiles that aren't next to each other anywhere in the original
 local BEAM = 90 -- how many partial solutions are kept
 local LOSS = 8 -- extra for replacing a tile that was painted with one that only surrounds
+local OWN = 20 -- the same for a tile that this brush has painted
 local RANDOM = 0.6 -- how much chance matters when several tiles fit
 
 local floor, log = math.floor, math.log
@@ -101,8 +102,9 @@ end
 -- `fixed` maps "x,y" keys (y * 65536 + x) to sets of tiles that must be there; `use` is a set of tiles that may be placed
 -- around. `reach` is how far around that may be, in tiles: { left, up, right, down }. Tiles in `model.keep` don't disappear
 -- even when they are edges. Returns a list of { x, y, tile } that differ from the map read with `get`. With `loose` tiles
--- of the same kind may be put in place of the fixed ones, for the sides of a large area.
-function autotile.solve(model, get, fixed, use, reach, loose)
+-- of the same kind may be put in place of the fixed ones, for the sides of a large area. `own` is a set of tiles that were
+-- drawn just like the fixed ones and should stay next to them.
+function autotile.solve(model, get, fixed, use, reach, loose, own)
     local keep = model.keep or {}
     local costsOf = replacing
     local x1, y1, x2, y2
@@ -150,16 +152,18 @@ function autotile.solve(model, get, fixed, use, reach, loose)
             local isEdge = kinds[here] == "edge" or kinds[here] == "fringe"
             local canGo = isEdge and not keep[here]
             local kept = isEdge and keep[here] and costsOf == replacing
-            local own = {} -- the part of the cost that doesn't depend on the state
+            local isOwn = own and own[here]
+            local known = {} -- the part of the cost that doesn't depend on the state
 
             local function cost(tile)
-                local value = own[tile]
+                local value = known[tile]
                 if value then return value end
                 value = 0
                 if tile ~= here and not must then
                     value = (from[kinds[tile] or "solid"] or 5) + chance(x, y, tile) * RANDOM
                     -- Drawing a row backwards mustn't turn what was drawn into its end.
                     if kept and not keep[tile] then value = value + LOSS end
+                    if isOwn and not own[tile] then value = value + OWN end
                 elseif must and not must[tile] then
                     value = 1 + chance(x, y, tile) * RANDOM
                 elseif must then
@@ -170,23 +174,23 @@ function autotile.solve(model, get, fixed, use, reach, loose)
                 -- What has to be next to it is known before the search gets there.
                 if mustRight then
                     local best = UNKNOWN
-                    local known = right[tile]
+                    local fits = right[tile]
                     for other in pairs(mustRight) do
-                        local c = known and known[other]
+                        local c = tile == EMPTY and other == EMPTY and 0 or fits and fits[other]
                         if c and c < best then best = c end
                     end
                     value = value + (best == UNKNOWN and UNKNOWN or 0)
                 end
                 if mustBelow then
                     local best = UNKNOWN
-                    local known = below[tile]
+                    local fits = below[tile]
                     for other in pairs(mustBelow) do
-                        local c = known and known[other]
+                        local c = tile == EMPTY and other == EMPTY and 0 or fits and fits[other]
                         if c and c < best then best = c end
                     end
                     value = value + (best == UNKNOWN and UNKNOWN or 0)
                 end
-                own[tile] = value
+                known[tile] = value
                 return value
             end
 

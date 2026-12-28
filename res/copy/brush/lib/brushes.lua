@@ -66,12 +66,12 @@ return function(level)
                 end
             end
         else
-            local shape = {}
+            local shape, own = {}, {}
             for j, row in ipairs(brush.shape or { { brush.paint } }) do
                 shape[j] = {}
                 for i, tiles in ipairs(row) do
                     shape[j][i] = toSet(toList(tiles), groups)
-                    for tile in pairs(shape[j][i]) do keep[tile] = true end
+                    for tile in pairs(shape[j][i]) do keep[tile], own[tile] = true, true end
                 end
             end
             local use = toSet(brush.use, groups)
@@ -100,15 +100,17 @@ return function(level)
                 local n = size and math.max(0, wmGetSettingValue(size)) + 1 or 1
                 x, y = x - math.floor((n - 1) / 2), y - math.floor((n - 1) / 2)
                 local width, height = n * #shape[1], n * #shape
-                local fixed = {}
+                local fixed, something = {}, false
                 for j = 0, height - 1 do
                     for i = 0, width - 1 do
                         if get(x + i, y + j) ~= wmOUTOFBOUND then
+                            something = something or get(x + i, y + j) ~= wmEMPTY
                             fixed[(y + j) * 65536 + x + i] = shape[j % #shape + 1][i % #shape[1] + 1]
                         end
                     end
                 end
-                for _, change in ipairs(autotile.solve(model, get, fixed, use, reach, n > 1)) do
+                if own[wmEMPTY] and not something then return end -- nothing to remove
+                for _, change in ipairs(autotile.solve(model, get, fixed, use, reach, n > 1, own)) do
                     cache[change[2] * 65536 + change[1]] = change[3]
                 end
                 for key, tile in pairs(cache) do

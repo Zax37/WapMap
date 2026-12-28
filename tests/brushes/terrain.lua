@@ -1,4 +1,5 @@
 -- Runs the brushes of Gruntz and Get Medieval without the editor: lua tests/brushes/terrain.lua res/copy
+-- maps/ has pieces of original maps of Gruntz, a row of tiles in a line.
 local root = assert(arg[1], "path of res/copy expected")
 
 wmEMPTY, wmFILLED, wmOUTOFBOUND, wmDropDown = -2, -1, -3, 3
@@ -96,6 +97,24 @@ local function checkCorners(set, where)
             return found[1] == surface and found[2]:sub(i, i) == "1"
         end
     end
+    local openSlope = false
+    -- Beside a flat tile both corners of a slope are low, or both are high.
+    local function flat(x, y)
+        local found = map[y] and map[y][x] and meaning[map[y][x]]
+        return map[y] and map[y][x] and not (found and found[1] == "hill")
+            and not (map[y][x] >= 270 and map[y][x] <= 281) -- a ramp is a slope
+    end
+    for y = 0, HEIGHT - 1 do
+        for x = 0, WIDTH - 1 do
+            local found = meaning[map[y][x]]
+            if found and found[1] == "hill" then
+                for _, side in ipairs({ { -1, 0, 1, 3 }, { 1, 0, 2, 4 }, { 0, -1, 1, 2 }, { 0, 1, 3, 4 } }) do
+                    if flat(x + side[1], y + side[2])
+                        and found[2]:sub(side[3], side[3]) ~= found[2]:sub(side[4], side[4]) then openSlope = true end
+                end
+            end
+        end
+    end
     for y = 0, HEIGHT - 2 do
         for x = 0, WIDTH - 2 do
             for _, surface in ipairs({ "dirt", "water", "pit", "hill" }) do
@@ -108,8 +127,38 @@ local function checkCorners(set, where)
             end
         end
     end
+    return openSlope
 end
 
+-- Strokes in random places. One of them changes a few tiles around it, however crowded the map is.
+local function checkReach(brushes, where, strokes, random, keep)
+    for _ = 1, strokes do
+        for _, name in ipairs({ "Ground", "Second ground", "Water", "Pit", "Hill", "Giant rock" }) do
+            local before = {}
+            for y, row in pairs(map) do
+                before[y] = {}
+                for x, tile in pairs(row) do before[y][x] = tile end
+            end
+            local x, y = random(WIDTH), random(HEIGHT)
+            chosen = 0
+            brushes[name].placed(nil, x, y)
+            local count = 0
+            for j = 0, HEIGHT - 1 do
+                for i = 0, WIDTH - 1 do
+                    if map[j][i] ~= before[j][i] then
+                        count = count + 1
+                        assert(math.abs(i - x) <= 7 and math.abs(j - y) <= 7,
+                            ("%s: %s at %d, %d changes %d, %d"):format(where, name, x, y, i, j))
+                    end
+                end
+            end
+            assert(count <= 60, ("%s: %s at %d, %d changes %d tiles"):format(where, name, x, y, count))
+            if not keep then map = before end
+        end
+    end
+end
+
+local openSlopes = 0
 for area = 1, 8 do
     local where = "gruntz " .. area
     local brushes = load("gruntz", area, { 1, 9, 157, wmEMPTY })
@@ -126,16 +175,20 @@ for area = 1, 8 do
     end
     clear(1)
     local kinds = { "Ground", "Water", "Pit", "Hill", area ~= 6 and "Second ground" or nil }
-    for _ = 1, 150 do
+    for i = 1, 150 do
+        if i % 10 == 0 then clear(1) end
         chosen = random(6)
         brushes[kinds[random(#kinds) + 1]].placed(nil, random(WIDTH), random(HEIGHT))
-        checkCorners(set, where)
+        if checkCorners(set, where) then openSlopes = openSlopes + 1 end
     end
     chosen = 4
     for y = 1, HEIGHT - 1, 3 do rectangle(brushes.Ground, 0, y, WIDTH - 1, y) end
     for _, row in pairs(map) do
         for _, tile in pairs(row) do assert(tile >= 1 and tile <= 8, where .. ": ground left tile " .. tile) end
     end
+    clear(1)
+    checkReach(brushes, where, 40, random, true)
+    clear(1)
     chosen = 0
 
     -- A lake on a hill doesn't change the hill, and a ramp and a bridge fit in.
@@ -149,7 +202,7 @@ for area = 1, 8 do
     assert(map[7][3] == 276 and map[8][3] == 278 and map[9][3] == 280, where .. ": no ramp on the left")
     rectangle(brushes.Bridge, 10, 7, 10, 12)
     assert(map[7][10] == 285 and map[8][10] == 257 and map[12][10] == 282, where .. ": no bridge")
-    checkCorners(set, where)
+    assert(not checkCorners(set, where), where .. ": a slope with an open end")
     -- A ramp goes as a whole.
     rectangle(brushes.Ground, 9, 14, 9, 16)
     for y = 0, HEIGHT - 1 do
@@ -161,6 +214,32 @@ for area = 1, 8 do
     brushes["Giant rock"].placed(nil, 22, 17)
     assert(text(21, 16, 23, 18) == "286 287 288\n289 290 291\n292 293 294", where .. ": no giant rock")
 end
+
+-- It happens where a slope is squeezed between other things, but only there.
+assert(openSlopes <= 12, openSlopes .. " of 1200 strokes leave a slope with an open end")
+
+local directory = arg[0]:match("^(.*)[/\\]") or "."
+for _, area in ipairs({ 1, 4, 8 }) do
+    game, loaded = "gruntz", {}
+    local brushes, seed = {}, area
+    for _, brush in ipairs(include("level" .. area)) do
+        if brush.settings then brush.settings() end
+        brushes[brush.name] = brush
+    end
+    map, HEIGHT = {}, 0
+    for line in io.lines(directory .. "/maps/gruntz" .. area .. ".txt") do
+        local row, x = {}, 0
+        for tile in line:gmatch("%S+") do
+            row[x], x = tonumber(tile), x + 1
+        end
+        map[HEIGHT], WIDTH, HEIGHT = row, x, HEIGHT + 1
+    end
+    checkReach(brushes, "original map of area " .. area, 150, function(n)
+        seed = (seed * 1103 + 12345) % 65521
+        return seed % n
+    end)
+end
+WIDTH, HEIGHT = 26, 20
 
 for dungeon = 1, 8 do
     local where = "getmedieval " .. dungeon

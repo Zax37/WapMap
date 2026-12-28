@@ -39,7 +39,7 @@ Lists of tiles hold numbers, ranges `{ from, to }` and names from `groups`. An e
 `objects` of a level keeps objects in step with tiles, such as the surface of tar in level 2: `logic`, `x` and `y` from the
 corner of the tile, `z`, and `imageSets` by tile.
 
-A tile that was painted, solid, climbable or deadly isn't erased to make a better match, only the "Remove" brush does that.
+What a brush has painted stays when the next tile is painted with it. A tile that was painted, solid, climbable or deadly isn't erased to make a better match, only the "Remove" brush does that.
 When a shape never appears in the original there may be no matching corner; place it by hand.
 
 Tile files are made by `tools/brushes/claw.py` in the source code. For another game write `level<N>tiles.lua` with the
@@ -55,8 +55,9 @@ A level file may also return the brushes themselves, for games whose tiles follo
 hill. `corners.lua` says which corners each tile has, and `area<N>tiles.lua` (made by `tools/brushes/gruntz.py`) which
 variants lie next to each other in the original maps. All areas have the same brushes.
 
-* Where two kinds of edges would meet on one tile, the one that was painted stays and the other steps back.
-* "Hill" raises the ground, and "Ground" lowers it again. Water, pits and the second ground stay as high as what's around.
+* Where two kinds of edges would meet on one tile, the one that was painted stays and the other steps back, at most by
+  three tiles. In a very crowded place an edge may be left open.
+* "Hill" raises the ground. "Ground" lowers it again where it touches a slope, so start from the outside of a hill. Water, pits and the second ground stay as high as what's around.
 * "Narrow" in sizes changes a single corner: edges on both sides with nothing between them.
 * "Ramp up a hill" works in the middle of three straight tiles of a slope.
 * Bridges are painted over water or a pit. On a shore they make the end of a bridge.
