@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cmath>
+#include <SDL3/SDL_opengl.h>
 
 extern HGE* hge;
 struct State::EditingWW::NativeChrome {
@@ -42,8 +43,7 @@ bool BeginStrip(const char* name,int y,int height) {
         ImGui::GetWindowDrawList()->AddRectFilled(
             p, {p.x+viewport->Size.x, p.y+static_cast<float>(height)},
             IM_COL32(0x2f,0x2f,0x2f,0xff));
-        ImGui::GetWindowDrawList()->AddLine({p.x+0.5f,p.y+0.5f},
-            {p.x+viewport->Size.x-0.5f,p.y+0.5f},IM_COL32(20,20,20,255));
+        ImGui::GetWindowDrawList()->AddRectFilled(p,{p.x+viewport->Size.x,p.y+1},IM_COL32(0x58,0x58,0x58,255));
     }
     return shown;
 }
@@ -65,15 +65,22 @@ bool DrawToolButton(SHR::But* button,int offsetY,bool interactive) {
     ImGui::SetCursorPos({static_cast<float>(button->getX()),static_cast<float>(button->getY()-offsetY)});
     ImGui::BeginDisabled(!interactive || !button->isLocallyEnabled());
     const ImVec2 size{static_cast<float>(button->getWidth()),static_cast<float>(button->getHeight())};
-    const bool hit=button->isRenderingBG()?WapMapImGui::BitmapButton(*hge,*GV->fntMyriad16,*GV->hGfxInterface,"",size):ImGui::InvisibleButton("##button",size,ImGuiButtonFlags_EnableNav);
+    const bool background=button->isRenderingBG();
+    const bool hit=background?WapMapImGui::BitmapButton(*hge,*GV->fntMyriad16,*GV->hGfxInterface,"",size,button->isHighlighted()):ImGui::InvisibleButton("##button",size,ImGuiButtonFlags_EnableNav);
     auto* draw=ImGui::GetWindowDrawList();
     const auto p=ImGui::GetItemRectMin(),end=ImGui::GetItemRectMax();
-    if(button->isHighlighted() || ImGui::IsItemHovered() || WapMapImGui::IsKeyboardFocused() || ImGui::IsItemActive())
-        draw->AddRectFilled(p,end,IM_COL32(255,255,255,button->isHighlighted()?42:22));
     if(auto* icon=button->getIcon()) {
         const auto color=button->getIconColor();
-        WapMapImGui::Sprite(draw,*hge,icon,{p.x+(size.x-icon->GetWidth())/2,p.y+(size.y-icon->GetHeight())/2},
-            IM_COL32(GETR(color),GETG(color),GETB(color),static_cast<int>(GETA(color)*ImGui::GetStyle().Alpha)));
+        const bool enabled=interactive && button->isLocallyEnabled();
+        const float alpha=(!button->isLocallyEnabled() && !background?0.33f:1.f)*GETA(color);
+        const ImVec2 position{p.x+std::floor((size.x-icon->GetWidth())/2),p.y+std::floor((size.y-icon->GetHeight())/2)-1};
+        WapMapImGui::Sprite(draw,*hge,icon,position,IM_COL32(GETR(color),GETG(color),GETB(color),static_cast<int>(alpha)));
+        if(enabled && (button->isHighlighted() || ImGui::IsItemHovered() || ImGui::IsItemActive() || WapMapImGui::IsKeyboardFocused())) {
+            // The icon is added to itself, which is how SHR::But lights it up.
+            draw->AddCallback([](const ImDrawList*,const ImDrawCmd*) { glBlendFunc(GL_SRC_ALPHA,GL_ONE); },nullptr);
+            WapMapImGui::Sprite(draw,*hge,icon,position);
+            draw->AddCallback(ImGui::GetPlatformIO().DrawCallback_ResetRenderState,nullptr);
+        }
     }
     if(WapMapImGui::IsKeyboardFocused()) draw->AddRect(p,end,ImGui::GetColorU32(ImGuiCol_NavCursor));
     Tooltip(button);
@@ -160,47 +167,69 @@ void State::EditingWW::DrawNativeChrome() {
     if(toolbarShown) {
         if(hParser) {
             ImGui::PushID(cbutActiveMode);
-            int x=cbutActiveMode->getX();
             const auto& entries=cbutActiveMode->getEntries();
+            const bool enabled=cbutActiveMode->isLocallyEnabled();
+            auto* draw=ImGui::GetWindowDrawList();
+            // Drawn like SHR::ComboBut: one frame, the selected part is pressed in.
+            const ImVec2 origin{viewport->Pos.x+cbutActiveMode->getX(),viewport->Pos.y+cbutActiveMode->getY()};
+            const ImVec2 corner{origin.x+cbutActiveMode->getWidth(),origin.y+cbutActiveMode->getHeight()};
+            WapMapImGui::ButtonFrame(draw,*hge,*GV->hGfxInterface,2,{origin.x+1,origin.y+1},{corner.x-1,corner.y-1},IM_COL32_WHITE);
+            float left=origin.x,textX=origin.x+6;
             for(size_t i=0;i<entries.size();++i) {
                 ImGui::PushID(static_cast<int>(i));
-                const ImVec2 size{static_cast<float>(entries[i].GetWidth()),static_cast<float>(cbutActiveMode->getHeight())};
-                const ImVec2 position{viewport->Pos.x+static_cast<float>(x),
-                                      viewport->Pos.y+static_cast<float>(cbutActiveMode->getY())};
-                ImGui::SetCursorScreenPos(position);
-                const bool selected=cbutActiveMode->getSelectedEntryID()==static_cast<int>(i);
-                ImGui::BeginDisabled(!interactive || !cbutActiveMode->isLocallyEnabled());
-                const bool clicked=ImGui::InvisibleButton("##mode",size,ImGuiButtonFlags_EnableNav);
-                const auto p=position,end=ImVec2(position.x+size.x,position.y+size.y);
-                auto* draw=ImGui::GetWindowDrawList();
-                const bool hovered=ImGui::IsItemHovered();
-                const auto background=selected?IM_COL32(65,105,140,255):
-                    (hovered?IM_COL32(82,82,82,255):IM_COL32(54,54,54,255));
-                draw->AddRectFilled(p,end,background);
-                draw->AddRect(p,end,IM_COL32(108,108,108,255));
-                if(auto* icon=entries[i].GetIcon()) WapMapImGui::Sprite(draw,*hge,icon,{p.x+4,p.y+(size.y-icon->GetHeight())/2});
-                const auto caption=LegacyText::ToUtf8(entries[i].GetCaption(),cp);
-                draw->AddText({p.x+(entries[i].GetIcon()?22.f:4.f),p.y+(size.y-ImGui::GetFontSize())/2},
-                    IM_COL32(240,240,240,255),caption.c_str());
+                const bool last=i+1==entries.size();
+                const float right=last?corner.x:left+entries[i].GetWidth()+(i==0?3.f:0.f);
+                ImGui::SetCursorScreenPos({left,origin.y});
+                ImGui::BeginDisabled(!interactive || !enabled);
+                const bool clicked=ImGui::InvisibleButton("##mode",{right-left,corner.y-origin.y},ImGuiButtonFlags_EnableNav);
+                const bool hovered=ImGui::IsItemHovered(),focused=WapMapImGui::IsKeyboardFocused();
                 ImGui::EndDisabled();
+                draw->PushClipRect({left,origin.y},{right,corner.y},true);
+                if(cbutActiveMode->getSelectedEntryID()==static_cast<int>(i))
+                    WapMapImGui::ButtonFrame(draw,*hge,*GV->hGfxInterface,0,origin,corner,IM_COL32(255,255,255,170));
+                else if(hovered) draw->AddRectFilled({origin.x+2,origin.y+2},{corner.x-2,corner.y-2},IM_COL32(255,255,255,18));
+                if(focused) WapMapImGui::ButtonFrame(draw,*hge,*GV->hGfxInterface,3,origin,corner,IM_COL32(255,255,255,125));
+                draw->PopClipRect();
+                if(auto* icon=entries[i].GetIcon()) {
+                    if(i>0) textX+=1;
+                    WapMapImGui::Sprite(draw,*hge,icon,{textX,origin.y+std::floor((corner.y-origin.y-icon->GetHeight())/2)-1});
+                    textX+=17;
+                } else textX+=i>0?3.f:1.f;
+                const std::string caption=entries[i].GetCaption();
+                WapMapImGui::BitmapText(draw,*hge,*GV->fntMyriad16,
+                    {textX,origin.y+(corner.y-origin.y)/2-1-GV->fntMyriad16->GetHeight()/2},caption.c_str(),IM_COL32(0xe1,0xe1,0xe1,enabled?255:117));
+                textX+=GV->fntMyriad16->GetStringWidth(caption.c_str())+(i==0?8:7);
                 if(clicked) queue(cbutActiveMode,static_cast<float>(i));
-                x+=entries[i].GetWidth(); ImGui::PopID();
+                left=right; ImGui::PopID();
             }
             ImGui::PopID();
             if(iMode==EWW_MODE_TILE) {
                 auto* combo=hmbTile->ddActivePlane;
                 ImGui::SetCursorScreenPos({viewport->Pos.x+static_cast<float>(combo->getX()),
-                                           viewport->Pos.y+static_cast<float>(combo->getY()+3)});
+                                           viewport->Pos.y+static_cast<float>(combo->getY())});
                 ImGui::SetNextItemWidth(static_cast<float>(combo->getWidth()));
                 const int selected=combo->getSelected();
                 const auto planeName=selected>=0 && selected<hParser->GetPlanesCount()?LegacyText::ToUtf8(hParser->GetPlane(selected)->GetName(),cp):std::string();
                 const auto label=planeName.empty()?std::string("Layer"):planeName;
-                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{4,2});
-                ImGui::PushStyleColor(ImGuiCol_FrameBg,IM_COL32(48,48,48,255));
-                ImGui::PushStyleColor(ImGuiCol_FrameBgHovered,IM_COL32(68,68,68,255));
-                ImGui::PushStyleColor(ImGuiCol_FrameBgActive,IM_COL32(78,78,78,255));
-                ImGui::BeginDisabled(!interactive || !combo->isLocallyEnabled());
-                if(ImGui::BeginCombo("##active-plane",label.c_str())) {
+                const ImVec2 min=ImGui::GetCursorScreenPos(),max{min.x+combo->getWidth(),min.y+combo->getHeight()};
+                const bool comboEnabled=combo->isLocallyEnabled();
+                auto* comboDraw=ImGui::GetWindowDrawList();
+                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{4,(combo->getHeight()-ImGui::GetFontSize())/2});
+                ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize,0);
+                for(const int color:{ImGuiCol_FrameBg,ImGuiCol_FrameBgHovered,ImGuiCol_FrameBgActive}) ImGui::PushStyleColor(color,IM_COL32_BLACK_TRANS);
+                ImGui::BeginDisabled(!interactive || !comboEnabled);
+                ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{6,6});
+                const bool comboOpen=ImGui::BeginCombo("##active-plane",nullptr,ImGuiComboFlags_NoArrowButton);
+                ImGui::PopStyleVar();
+                WapMapImGui::FieldFrame(comboDraw,*hge,*GV->hGfxInterface,comboOpen,min,max,IM_COL32_WHITE);
+                const float arrowTop=min.y+7,arrowBottom=arrowTop+GV->hGfxInterface->sprDropDownBarArrow->GetHeight();
+                WapMapImGui::StretchSprite(comboDraw,*hge,GV->hGfxInterface->sprDropDownBarArrow,
+                    {max.x-16,comboOpen?arrowBottom:arrowTop},{max.x-16+GV->hGfxInterface->sprDropDownBarArrow->GetWidth(),comboOpen?arrowTop:arrowBottom},
+                    comboEnabled?IM_COL32_WHITE:IM_COL32(0x5e,0x5e,0x5e,255));
+                comboDraw->PushClipRect(min,{max.x-18,max.y},true);
+                comboDraw->AddText({min.x+6,min.y+3},IM_COL32(0xe1,0xe1,0xe1,comboEnabled?255:119),label.c_str());
+                comboDraw->PopClipRect();
+                if(comboOpen) {
                     for(int i=0;i<hParser->GetPlanesCount();++i) {
                         ImGui::PushID(i); const auto name=LegacyText::ToUtf8(hParser->GetPlane(i)->GetName(),cp);
                         if(ImGui::Selectable(name.c_str(),i==selected)) queue(combo,static_cast<float>(i));
@@ -208,7 +237,7 @@ void State::EditingWW::DrawNativeChrome() {
                     }
                     ImGui::EndCombo();
                 }
-                Tooltip(combo); ImGui::EndDisabled(); ImGui::PopStyleColor(3); ImGui::PopStyleVar();
+                Tooltip(combo); ImGui::EndDisabled(); ImGui::PopStyleColor(3); ImGui::PopStyleVar(2);
             }
         }
         if(hmbTile->IsVisible()) {
@@ -218,10 +247,14 @@ void State::EditingWW::DrawNativeChrome() {
         if(hmbObject->IsVisible()) for(auto* button:hmbObject->vButtons)
             if(DrawToolButton(button,LAY_MODEBAR_Y,interactive && !n.action)) queue(button);
         if(hmbActive) for(const int x:hmbActive->vSeparators) {
-            const auto origin=ImGui::GetWindowPos(); ImGui::GetWindowDrawList()->AddLine({origin.x+x,origin.y+2},{origin.x+x,origin.y+LAY_MODEBAR_H-3},IM_COL32(65,65,65,255));
+            const auto origin=ImGui::GetWindowPos(); ImGui::GetWindowDrawList()->AddRectFilled({origin.x+x-1,origin.y+2},{origin.x+x,origin.y+LAY_MODEBAR_H-3},IM_COL32(0x3e,0x3e,0x3e,255));
         }
     }
-    if(toolbarShown) EndStrip(interactive);
+    if(toolbarShown) {
+        const auto origin=ImGui::GetWindowPos();
+        ImGui::GetWindowDrawList()->AddRectFilled({origin.x,origin.y+LAY_MODEBAR_H-1},{origin.x+width,origin.y+LAY_MODEBAR_H},IM_COL32(0x58,0x58,0x58,255));
+        EndStrip(interactive);
+    }
     const int statusY=height-LAY_STATUS_H;
     if(BeginStrip("###WapMapStatus",statusY,LAY_STATUS_H)) {
         for(auto* button:{butMicroTileCB,butMicroObjectCB}) if(DrawToolButton(button,statusY,interactive && !n.action)) queue(button);
@@ -303,7 +336,10 @@ void State::EditingWW::DrawNativeChrome() {
             ImGuiWindowFlags_NoBackground;
         ImGui::Begin("###WapMapMapDockspaceHost",nullptr,dockFlags);
         const ImGuiID dockspaceId=ImGui::GetID("WapMapMapDockspace");
+        ImGui::PushStyleColor(ImGuiCol_TitleBg,WapMapImGui::Grey(0x2f));
+        ImGui::PushStyleColor(ImGuiCol_TitleBgActive,WapMapImGui::Grey(0x2f));
         ImGui::DockSpace(dockspaceId,{0,0},ImGuiDockNodeFlags_PassthruCentralNode);
+        ImGui::PopStyleColor(2);
         ImGui::End();
         ImGui::PopStyleVar(2);
         MDI->DrawImGuiViews(dockspaceId);

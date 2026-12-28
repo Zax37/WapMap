@@ -669,6 +669,8 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
         ImGuiWindowClass documentWindowClass;
         documentWindowClass.ViewportFlagsOverrideSet = ImGuiViewportFlags_CanHostOtherWindows;
         documentWindowClass.ViewportFlagsOverrideClear = ImGuiViewportFlags_NoTaskBarIcon;
+        // Every tab has its own close button.
+        documentWindowClass.DockNodeFlagsOverrideSet = ImGuiDockNodeFlags_NoCloseButton;
         ImGui::SetNextWindowClass(&documentWindowClass);
         ImGui::SetNextWindowDockID(dockspaceId, ImGuiCond_FirstUseEver);
         bool open = doc->bImGuiOpen;
@@ -679,7 +681,10 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
             ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
             ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBringToFrontOnFocus);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{0,0});
+        ImGui::PushStyleColor(ImGuiCol_TitleBg, WapMapImGui::Grey(0x2f));
+        ImGui::PushStyleColor(ImGuiCol_TitleBgActive, WapMapImGui::Grey(0x2f));
         const bool visible = ImGui::Begin(title.c_str(), interactive?&open:nullptr, flags);
+        ImGui::PopStyleColor(2);
         ImGui::PopStyleVar();
         // Begin exposes the title bar or dock tab even for inactive tabs.
         if(interactive && !bBlock && ImGui::IsItemHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Right))

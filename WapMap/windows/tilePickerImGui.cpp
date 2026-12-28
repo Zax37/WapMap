@@ -108,6 +108,13 @@ void winTilePicker::DrawTileImGui(const int tile, const ImVec2 p, const float si
         const DWORD color = e.hDataCtrl->GetPalette()->GetColor(std::clamp(plane->GetFillColor(), 0, 255));
         draw->AddRectFilled(p, {p.x + size, p.y + size}, IM_COL32(GETR(color), GETG(color), GETB(color), 255));
     }
+    // The colors of the picker differ from those of the asset browsers.
+    draw->AddRectFilled({p.x - 1, p.y - 1}, {p.x + size + 1, p.y}, IM_COL32(47, 47, 47, 255));
+    draw->AddRectFilled({p.x - 1, p.y + size}, {p.x + size + 1, p.y + size + 1}, IM_COL32(47, 47, 47, 255));
+    draw->AddRectFilled({p.x - 1, p.y}, {p.x, p.y + size}, IM_COL32(47, 47, 47, 255));
+    draw->AddRectFilled({p.x + size, p.y}, {p.x + size + 1, p.y + size}, IM_COL32(47, 47, 47, 255));
+    const DWORD border = hovered ? TILE_HIGHLIGHT_COLOR : selected ? TILE_PICK_COLOR : GV->colLineBright;
+    draw->AddRect({p.x - 1, p.y - 1}, {p.x + size + 1, p.y + size + 1}, IM_COL32(GETR(border), GETG(border), GETB(border), GETA(border)));
     if (!asset || !info) return;
     if (cbShowProperties->isSelected() && plane->GetFlag(WWD::Flag_p_MainPlane) &&
         asset->GetID() >= 0 && asset->GetID() < document->GetTileAttribsCount())
@@ -169,10 +176,9 @@ void winTilePicker::DrawImGui() {
             ImGui::BeginDisabled(!widget->isLocallyEnabled() || pendingAction != nullptr);
             if (auto* label = dynamic_cast<SHR::Lab*>(widget)) WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), *hge, *GV->fntMyriad16, ImGui::GetCursorScreenPos(), label->getCaption().c_str());
             else if (auto* button = dynamic_cast<SHR::But*>(widget)) {
-                if (WapMapImGui::BitmapButton(*hge, *GV->fntMyriad16, *GV->hGfxInterface, button->getCaption().c_str(), {static_cast<float>(button->getWidth()), static_cast<float>(button->getHeight())})) pendingAction = button;
+                if (WapMapImGui::BitmapButton(*hge, *GV->fntMyriad16, *GV->hGfxInterface, button->getCaption().c_str(), {static_cast<float>(button->getWidth()), static_cast<float>(button->getHeight())}, button->isHighlighted())) pendingAction = button;
                 const auto p = ImGui::GetItemRectMin();
                 if (const auto* icon = button->getIcon()) WapMapImGui::Sprite(ImGui::GetWindowDrawList(), *hge, icon, {p.x + (button->getWidth() - icon->GetWidth()) / 2, p.y + (button->getHeight() - icon->GetHeight()) / 2});
-                if (button->isHighlighted()) ImGui::GetWindowDrawList()->AddRect(p, ImGui::GetItemRectMax(), IM_COL32(23, 150, 255, 255));
             } else if (auto* box = dynamic_cast<SHR::CBox*>(widget)) {
                 bool value = box->isSelected();
                 if (WapMapImGui::BitmapCheckbox(*hge, *GV->fntMyriad16, *GV->hGfxInterface, box->getCaption().c_str(), value)) box->setSelected(value);
@@ -203,7 +209,7 @@ void winTilePicker::DrawImGui() {
         auto* set = e.hTileset ? e.hTileset->GetSet(e.GetActivePlane()->GetImageSet(0)) : nullptr;
         ImGui::SetCursorPos({left + 4, static_cast<float>(iTilePickerOffUp + 16)});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0}); ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0, 0});
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, WapMapImGui::Grey(0x13));
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, WapMapImGui::Grey(0x2f));
         int pickedBrush = doc->iBrushPicked;
         if (ImGui::BeginChild("tiles", {width - left - 6, static_cast<float>(std::max(40, sliPicker->getHeight()))}, ImGuiChildFlags_NavFlattened)) {
             // Erasing and filling precede the tiles of the set.

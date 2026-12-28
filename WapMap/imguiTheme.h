@@ -137,9 +137,9 @@ inline void ApplyTheme() {
     colors[ImGuiCol_SliderGrab] = Grey(0x68);
     colors[ImGuiCol_Tab] = Grey(0x37);
     colors[ImGuiCol_TabHovered] = Grey(0x4d);
-    colors[ImGuiCol_TabSelected] = Grey(0x58);
-    colors[ImGuiCol_TabDimmed] = Grey(0x2f);
-    colors[ImGuiCol_TabDimmedSelected] = Grey(0x3e);
+    colors[ImGuiCol_TabSelected] = colors[ImGuiCol_TabDimmedSelected] = Grey(0x0f);
+    colors[ImGuiCol_TabSelectedOverline] = colors[ImGuiCol_TabDimmedSelectedOverline] = Grey(0x0f, 0.f);
+    colors[ImGuiCol_TabDimmed] = Grey(0x37);
 }
 
 // Submit the existing atlas to ImGui, rather than drawing through HGE: these
@@ -370,8 +370,38 @@ inline bool BitmapRadio(HGE& renderer, const hgeFont& font, const Skin& skin, co
     return clicked;
 }
 
+// The skin of SHR::But: states are disabled, selected, normal and focused.
 template <typename Skin>
-inline bool BitmapButton(HGE& renderer, const hgeFont& font, const Skin& skin, const char* label, ImVec2 size) {
+inline void ButtonFrame(ImDrawList* draw, HGE& renderer, const Skin& skin, int state,
+                        ImVec2 minimum, ImVec2 maximum, ImU32 color) {
+    const float xs[] = {minimum.x, minimum.x + 4.f, maximum.x - 4.f, maximum.x};
+    const float ys[] = {minimum.y, minimum.y + 4.f, maximum.y - 4.f, maximum.y};
+    for (int row = 0; row < 3; ++row)
+        for (int column = 0; column < 3; ++column)
+            StretchSprite(draw, renderer, skin.sprButton[state][row * 3 + column],
+                {xs[column], ys[row]}, {xs[column + 1], ys[row + 1]}, color);
+}
+
+// The skin of SHR::Field, shared by text fields and dropdowns.
+template <typename Skin>
+inline void FieldFrame(ImDrawList* draw, HGE& renderer, const Skin& skin, bool focused,
+                       ImVec2 minimum, ImVec2 maximum, ImU32 color) {
+    const auto& parts = skin.sprTextField[focused];
+    const float x = minimum.x, y = minimum.y, right = maximum.x, bottom = maximum.y;
+    Sprite(draw, renderer, parts[0], {x - 3, y - 3}, color);
+    StretchSprite(draw, renderer, parts[1], {x + 4, y - 3}, {right - 4, y + 4}, color);
+    Sprite(draw, renderer, parts[2], {right - 4, y - 3}, color);
+    StretchSprite(draw, renderer, parts[3], {x - 3, y + 4}, {x + 1, bottom - 4}, color);
+    StretchSprite(draw, renderer, parts[4], {right - 1, y + 4}, {right + 3, bottom - 4}, color);
+    Sprite(draw, renderer, parts[5], {x - 3, bottom - 4}, color);
+    StretchSprite(draw, renderer, parts[6], {x + 4, bottom - 4}, {right - 4, bottom + 3}, color);
+    Sprite(draw, renderer, parts[7], {right - 4, bottom - 4}, color);
+    draw->AddRectFilled({x + 1, y + 4}, {right - 1, bottom - 4}, (color & IM_COL32_A_MASK) | IM_COL32(0x23, 0x23, 0x23, 0));
+}
+
+template <typename Skin>
+inline bool BitmapButton(HGE& renderer, const hgeFont& font, const Skin& skin, const char* label, ImVec2 size,
+                         bool highlighted = false) {
     ImGui::PushID(label);
     const bool clicked = ImGui::InvisibleButton("##button", size, ImGuiButtonFlags_EnableNav);
     ImGui::PopID();
@@ -380,16 +410,11 @@ inline bool BitmapButton(HGE& renderer, const hgeFont& font, const Skin& skin, c
     auto* draw = ImGui::GetWindowDrawList();
     const bool enabled = ImGui::GetStyle().Alpha >= 0.99f;
     const int state = enabled ? 2 : 0;
-    const float xs[] = {minimum.x, minimum.x + 4.f, maximum.x - 4.f, maximum.x};
-    const float ys[] = {minimum.y, minimum.y + 4.f, maximum.y - 4.f, maximum.y};
     const auto paint = [&](int skinState, int alpha) {
-        for (int row = 0; row < 3; ++row)
-            for (int column = 0; column < 3; ++column)
-                StretchSprite(draw, renderer, skin.sprButton[skinState][row * 3 + column],
-                    {xs[column], ys[row]}, {xs[column + 1], ys[row + 1]}, IM_COL32(255, 255, 255, alpha));
+        ButtonFrame(draw, renderer, skin, skinState, minimum, maximum, IM_COL32(255, 255, 255, alpha));
     };
     paint(state, 255);
-    if (enabled && (ImGui::IsItemHovered() || IsKeyboardFocused() || ImGui::IsItemActive()))
+    if (enabled && (highlighted || ImGui::IsItemHovered() || IsKeyboardFocused() || ImGui::IsItemActive()))
         paint(3, ImGui::IsItemActive() ? 255 : 125);
     BitmapText(ImGui::GetWindowDrawList(), renderer, font,
         ImVec2(minimum.x + (maximum.x - minimum.x - font.GetStringWidth(label)) * 0.5f,

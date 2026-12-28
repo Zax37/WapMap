@@ -128,15 +128,15 @@ void cAppMenu::DrawNativeContext(SHR::Context* context,int plane,int depth) {
     ImGui::PopStyleColor(2);
     ImGui::PopStyleVar();
 }
+// As in cAppMenu_Entry::GetWidth.
+static constexpr float MenuEntryPadding=10.f;
 int cAppMenu::GetNativeMenuWidth() const {
     if(!ImGui::GetCurrentContext()) return GetMenuWidth()-LAY_APPMENU_X;
     const auto cp=LegacyText::CodePage(GV->Lang->GetCode());
-    const auto& style=ImGui::GetStyle();
     float width=0;
     for(int i=0;i<AppMenu_EntryCount;++i) {
         const auto caption=LegacyText::ToUtf8(hEntries[i]->GetLabel(),cp);
-        width+=ImGui::CalcTextSize(caption.c_str()).x+style.FramePadding.x*2;
-        if(i+1<AppMenu_EntryCount) width+=style.ItemSpacing.x;
+        width+=ImGui::CalcTextSize(caption.c_str()).x+MenuEntryPadding*2;
     }
     return static_cast<int>(std::ceil(width));
 }
@@ -154,7 +154,7 @@ void cAppMenu::DrawImGui() {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize,0);
     ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding,4.f);
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding,4.f);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{6,menuFramePaddingY});
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{MenuEntryPadding/2,menuFramePaddingY});
     ImGui::PushStyleVar(ImGuiStyleVar_MenuItemRounding,4.f);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize,0);
     ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha,GV->editState->_isOnTop()?ImGui::GetStyle().DisabledAlpha:1.f);
@@ -169,14 +169,23 @@ void cAppMenu::DrawImGui() {
         const bool focus=interactive && (nativeFocus || (ImGui::IsKeyPressed(ImGuiKey_F10) && !ImGui::GetIO().WantTextInput));
         bool focused=false;
         bool anyMenuOpen=false;
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX()-1);
         for(int i=0;i<AppMenu_EntryCount;++i) {
             const bool enabled=bEnabled && mEnabled && hEntries[i]->IsEnabled();
             if(focus && enabled && !focused) { ImGui::SetWindowFocus(); ImGui::SetKeyboardFocusHere(); focused=true; }
             ImGui::PushID(i);
             const auto caption=LegacyText::ToUtf8(hEntries[i]->GetLabel(),LegacyText::CodePage(GV->Lang->GetCode()));
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{8,8});
-            if(ImGui::BeginMenu(caption.c_str(),enabled)) { anyMenuOpen=true; DrawNativeContext(hEntries[i]->GetContext()); ImGui::EndMenu(); }
-            ImGui::PopStyleVar();
+            const auto itemSpacing=ImGui::GetStyle().ItemSpacing;
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{MenuEntryPadding,itemSpacing.y});
+            if(ImGui::BeginMenu(caption.c_str(),enabled)) {
+                anyMenuOpen=true;
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,itemSpacing);
+                DrawNativeContext(hEntries[i]->GetContext());
+                ImGui::PopStyleVar();
+                ImGui::EndMenu();
+            }
+            ImGui::PopStyleVar(2);
             ImGui::PopID();
         }
         nativeFocus=false;
