@@ -12,6 +12,8 @@ bool State::EditingWW::TileThink(bool pbConsumed) {
     int tilePicked = MDI->GetActiveDoc()->iTilePicked[MDI->GetActiveDoc()->iTileSlot];
     int brushPicked = MDI->GetActiveDoc()->iBrushPicked;
 
+    if (bUndoStrokeActive && !hge->Input_GetKeyState(HGEK_LBUTTON)) UndoEnd();
+
     if (hge->Input_KeyDown(HGEK_ESCAPE)) {
         if (conWriteID->isVisible()) {
             conWriteID->setShow(0);
@@ -136,6 +138,8 @@ bool State::EditingWW::TileThink(bool pbConsumed) {
                     vTileGhosting.clear();
                     cBrush *brush = hTileset->GetSet(GetActivePlane()->GetImageSet(0))->GetBrushByIterator(
                             brushPicked);
+                    // the brush says itself which planes it is going to change, see wmPlaceTile
+                    UndoBeginStroke("Brush");
                     if (brush->Apply(GetActivePlane(), hx, hy)) {
                         MarkUnsaved();
                         vPort->MarkToRedraw();
@@ -529,7 +533,9 @@ void State::EditingWW::AddTileToTileGhosting(int i, int x, int y, bool byID) {
 
 void State::EditingWW::PlacePencilTiles() {
     bool changes = 0;
+    if (!vTileGhosting.empty()) UndoBeginStroke("DrawTiles");
     for (auto &t : vTileGhosting) {
+        UndoSnapshotTiles(t.pl);
         WWD::Tile *tl = t.pl->GetTile(t.x, t.y);
         if (!tl) 
             continue;
@@ -542,7 +548,7 @@ void State::EditingWW::PlacePencilTiles() {
             tl->SetFilled();
             changes = 1;
         }
-        else if (t.id >= 0 && tl->GetID() != t.id) {
+        else if (t.id >= 0 && (tl->GetID() != t.id || tl->IsInvisible() || tl->IsFilled())) {
             tl->SetID(t.id);
             changes = 1;
         }
@@ -554,6 +560,7 @@ void State::EditingWW::PlacePencilTiles() {
     vTileGhosting.clear();
     if (iTileDrawMode == EWW_DRAW_RECT || iTileDrawMode == EWW_DRAW_LINE || iTileDrawMode == EWW_DRAW_ELLIPSE) {
         iTileDrawStartX = iTileDrawStartY = -1;
+        if (bUndoStrokeActive) UndoEnd(); // shapes are placed when the button is already released
     }
 }
 
@@ -572,7 +579,7 @@ void State::EditingWW::FloodFill(int x, int y, int tile) {
     else
         base = t->GetID();
 
-    if (tile == base || tile == EWW_TILE_NONE) return;
+    if (tile == EWW_TILE_NONE) return;
 
     int newTileID = 0;
     if (tile != EWW_TILE_ERASE && tile != EWW_TILE_FILL) {
@@ -581,6 +588,10 @@ void State::EditingWW::FloodFill(int x, int y, int tile) {
         if (!newTile) return;
         newTileID = newTile->GetID();
     }
+    if ((tile == EWW_TILE_ERASE || tile == EWW_TILE_FILL ? tile : newTileID) == base) return;
+
+    UndoBeginStroke("FillTiles");
+    UndoSnapshotTiles(GetActivePlane());
 
     int width = GetActivePlane()->GetPlaneWidth(),
         height = GetActivePlane()->GetPlaneHeight(),
@@ -595,7 +606,7 @@ void State::EditingWW::FloodFill(int x, int y, int tile) {
     } else if (base == EWW_TILE_FILL) {
         checkTile = [&t]() { return t->IsFilled(); };
     } else {
-        checkTile = [&t, base]() { return t->GetID() == base; };
+        checkTile = [&t, base]() { return t->GetID() == base && !t->IsInvisible() && !t->IsFilled(); };
     }
 
     std::function < void() > fillTile;
@@ -639,7 +650,7 @@ void State::EditingWW::FloodFill(int x, int y, int tile) {
             queue.push({p.x, p.it + width});
         }
 
-        if (p.it - width > 0 && !bFloodFillBuf[p.it - width]) {
+        if (p.it - width >= 0 && !bFloodFillBuf[p.it - width]) {
             bFloodFillBuf[p.it - width] = 1;
             queue.push({p.x, p.it - width});
         }

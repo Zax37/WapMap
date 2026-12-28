@@ -56,6 +56,8 @@ namespace State {
                                     m_hOwn->plMain->GetObjectByIterator(i)->SetName(GV->szLastInputDialogText.c_str());
                                 }
                             m_hOwn->MarkUnsaved();
+                            // the file of the logic has its new name already, so there is no way back to the old one
+                            m_hOwn->ClearUndoHistory();
                         }
                     } else {
                         State::MessageBox(PRODUCT_NAME, GETL2S("Win_LogicBrowser", "DialogInputNameErrorExists"), ST_DIALOG_ICON_ERROR);
@@ -467,6 +469,8 @@ namespace State {
                 int offY = atoi(m_hOwn->tfdOffsetY->getText().c_str());
                 int offZ = atoi(m_hOwn->tfdChangeZ->getText().c_str());
                 if (count < 0) count = 0;
+                m_hOwn->UndoBegin("DuplicateObjects");
+                m_hOwn->UndoSnapshotObjects(m_hOwn->GetActivePlane());
                 for (int i = 0; i < count; i++) {
                     for (auto &picked : m_hOwn->vObjectsPicked) {
                         auto *obj = new WWD::Object(picked);
@@ -489,6 +493,7 @@ namespace State {
                         }
                     }
                 }
+                m_hOwn->UndoEnd();
 
                 m_hOwn->SetTool(EWW_TOOL_NONE);
             } else if (actionEvent.getSource() == m_hOwn->butcamSetToSpawn) {
@@ -504,6 +509,8 @@ namespace State {
                     m_hOwn->PasteTiles();
                 } else if (m_hOwn->tilContext->GetSelectedID() == TILMENU_DELETE) {
                     bool bChanges = false;
+                    m_hOwn->UndoBegin("DeleteTiles");
+                    m_hOwn->UndoSnapshotTiles(m_hOwn->GetActivePlane());
                     for (int x = m_hOwn->iTileSelectX1; x <= m_hOwn->iTileSelectX2; x++)
                         for (int y = m_hOwn->iTileSelectY1; y <= m_hOwn->iTileSelectY2; y++) {
                             WWD::Tile *tile = m_hOwn->GetActivePlane()->GetTile(x, y);
@@ -513,9 +520,11 @@ namespace State {
                             }
                         }
                     if (bChanges) {
+                        m_hOwn->hPlaneData[m_hOwn->GetActivePlaneID()]->bUpdateBuffer = true;
                         m_hOwn->vPort->MarkToRedraw();
                         m_hOwn->MarkUnsaved();
                     }
+                    m_hOwn->UndoEnd();
                 }
                 m_hOwn->tilContext->setVisible(false);
             } else if (actionEvent.getSource() == m_hOwn->objContext) {
@@ -529,11 +538,14 @@ namespace State {
                     int x = m_hOwn->Scr2WrdX(m_hOwn->GetActivePlane(), orix),
                             y = m_hOwn->Scr2WrdY(m_hOwn->GetActivePlane(), oriy);
                     if (x != m_hOwn->hParser->GetStartX() || y != m_hOwn->hParser->GetStartY()) {
+                        m_hOwn->UndoBegin("MoveStartPosition");
+                        m_hOwn->UndoSnapshotObjects(m_hOwn->hParser->GetMainPlane());
                         m_hOwn->hStartingPosObj->SetParam(WWD::Param_LocationX, x);
                         m_hOwn->hStartingPosObj->SetParam(WWD::Param_LocationY, y);
                         GetUserDataFromObj(m_hOwn->hStartingPosObj)->SyncToObj();
                         m_hOwn->hParser->SetStartX(x);
                         m_hOwn->hParser->SetStartY(y);
+                        m_hOwn->UndoEnd();
                         m_hOwn->vPort->MarkToRedraw();
                         m_hOwn->MarkUnsaved();
                     }
@@ -556,6 +568,8 @@ namespace State {
                             m_hOwn->vObjectsPicked.erase(m_hOwn->vObjectsPicked.begin() + i);
                     m_hOwn->SetTool(EWW_TOOL_DUPLICATE);
                 } else if (m_hOwn->objContext->GetSelectedID() == OBJMENU_MOVE) {
+                    m_hOwn->UndoBegin("MoveObjects");
+                    m_hOwn->UndoSnapshotObjects(m_hOwn->GetActivePlane());
                     m_hOwn->SetTool(EWW_TOOL_MOVEOBJECT);
                     float mx, my;
                     hge->Input_GetMousePos(&mx, &my);
@@ -580,12 +594,15 @@ namespace State {
                     for (int i = 0; i < m_hOwn->vObjectsPicked.size(); i++)
                         if (m_hOwn->vObjectsPicked[i] == m_hOwn->hStartingPosObj)
                             m_hOwn->vObjectsPicked.erase(m_hOwn->vObjectsPicked.begin() + i);
+                    m_hOwn->UndoBegin("DeleteObjects");
+                    m_hOwn->UndoSnapshotObjects(m_hOwn->GetActivePlane());
                     std::vector<WWD::Object *> tmp = m_hOwn->vObjectsPicked;
                     for (auto &i : tmp) {
                         m_hOwn->GetActivePlane()->DeleteObject(i);
                     }
                     m_hOwn->vPort->MarkToRedraw();
                     m_hOwn->MarkUnsaved();
+                    m_hOwn->UndoEnd();
                 } else if (m_hOwn->objContext->GetSelectedID() == OBJMENU_COPY) {
                     m_hOwn->CopyObjects();
                 } else if (m_hOwn->objContext->GetSelectedID() == OBJMENU_CUT) {
@@ -629,6 +646,8 @@ namespace State {
 				}*/
                 int flagbinaryval = pow(2, flagpos);
 
+                m_hOwn->UndoBegin("ChangeFlags");
+                m_hOwn->UndoSnapshotObjects(m_hOwn->GetActivePlane());
                 for (auto & obj : m_hOwn->vObjectsPicked) {
                     if (obj == m_hOwn->hStartingPosObj)
                         continue;
@@ -659,6 +678,7 @@ namespace State {
 
                 hCallingContext->GetElementByID(menupos)->SetIcon(valuetoset ? GV->sprIcons16[Icon16_Applied] : 0);
                 m_hOwn->MarkUnsaved();
+                m_hOwn->UndoEnd();
                 if (hCallingContext == m_hOwn->objFlagDrawContext) {
                     m_hOwn->vPort->MarkToRedraw();
                 }
@@ -688,7 +708,10 @@ namespace State {
                     const auto form = game ? game->OpenEditor(source, m_hOwn->GetScriptContext(source.params[Games::ParamX],
                                                                                                source.params[Games::ParamY])) : nullptr;
                     if (form && form->Set("randomize", {}) && form->Save()) {
+                        m_hOwn->UndoBegin("RandomizeContainer");
+                        m_hOwn->UndoSnapshotObjects(m_hOwn->GetActivePlane());
                         Games::FromScript(form->GetObject(), *object);
+                        m_hOwn->UndoEnd();
                         m_hOwn->MarkUnsaved();
                     }
                     m_hOwn->objContext->setVisible(false);
@@ -697,6 +720,8 @@ namespace State {
             } else if (actionEvent.getSource() == m_hOwn->objZCoordContext) {
                 bool change = false, close = false;
                 int selectedId = m_hOwn->objZCoordContext->GetSelectedID();
+                m_hOwn->UndoBegin("ChangeZCoord");
+                m_hOwn->UndoSnapshotObjects(m_hOwn->GetActivePlane());
                 for (auto &pickedObject : m_hOwn->vObjectsPicked) {
                     if (pickedObject == m_hOwn->hStartingPosObj)
                         continue;
@@ -725,6 +750,7 @@ namespace State {
                     m_hOwn->vPort->MarkToRedraw();
                     m_hOwn->MarkUnsaved();
                 }
+                m_hOwn->UndoEnd();
                 if (close)
                     m_hOwn->objContext->setVisible(false);
             } else if (actionEvent.getSource() == m_hOwn->butspacingOK) {
@@ -734,6 +760,8 @@ namespace State {
                     sort(objs.begin(), objs.end(), State::ObjSortCoordY);
                 else
                     sort(objs.begin(), objs.end(), State::ObjSortCoordX);
+                m_hOwn->UndoBegin("SpaceObjects");
+                m_hOwn->UndoSnapshotObjects(m_hOwn->GetActivePlane());
                 bool bchange = 0;
                 for (int i = 1; i < objs.size(); i++) {
                     const auto axis = m_hOwn->bObjectAlignAxis ? WWD::Param_LocationY : WWD::Param_LocationX;
@@ -749,6 +777,7 @@ namespace State {
                     m_hOwn->vPort->MarkToRedraw();
                     m_hOwn->MarkUnsaved();
                 }
+                m_hOwn->UndoEnd();
                 m_hOwn->SetTool(EWW_TOOL_NONE);
             } else if (actionEvent.getSource() == m_hOwn->winSpacing) {
                 m_hOwn->SetTool(EWW_TOOL_NONE);
@@ -859,7 +888,10 @@ namespace State {
                 m_hOwn->winTileProp->setHeight(260);
             } else if (actionEvent.getSource() == m_hOwn->buttpApply) {
                 if (m_hOwn->itpSelectedTile == -1) return;
+                m_hOwn->UndoBegin("TileProperties");
+                m_hOwn->UndoSnapshotTileAttributes(m_hOwn->itpSelectedTile);
                 m_hOwn->hParser->SetTileAttribs(m_hOwn->itpSelectedTile, m_hOwn->hTempAttrib);
+                m_hOwn->UndoEnd();
                 if (m_hOwn->bDrawTileProperties) {
                     m_hOwn->vPort->MarkToRedraw();
                 }
@@ -924,6 +956,8 @@ namespace State {
                                                                          m_hOwn->vPort->GetY() +
                                                                          m_hOwn->vPort->GetHeight() / 2));
                 }
+                m_hOwn->UndoBeginObjectEdit("CreateObject");
+                GV->tempObjBeingCreated = obj;
                 m_hOwn->GetActivePlane()->AddObjectAndCalcID(obj);
                 obj->SetUserData(new cObjUserData(obj));
                 m_hOwn->hPlaneData[m_hOwn->GetActivePlaneID()]->ObjectData.hQuadTree->UpdateObject(obj);
@@ -1124,14 +1158,17 @@ namespace State {
                         for (auto &object : tmp) {
                             m_hOwn->GetActivePlane()->DeleteObject(object);
                         }
+                        m_hOwn->UndoFinishObjectEdit(false);
                     } else {
                         for (auto &object : m_hOwn->vObjectsPicked) {
                             GetUserDataFromObj(object)->SyncToObj();
                         }
+                        m_hOwn->UndoCancel();
                     }
                     m_hOwn->SetTool(EWW_TOOL_NONE);
                     m_hOwn->vPort->MarkToRedraw();
                     m_hOwn->bEditObjDelete = false;
+                    GV->tempObjBeingCreated = nullptr;
                     m_hOwn->vObjectsHL.clear();
                     break;
                 case EWW_TOOL_OBJSELAREA:
@@ -1176,24 +1213,21 @@ namespace State {
                 switch (keyEvent.getKey().getValue()) {
                 case 'd':
                     if (m_hOwn->iMode == EWW_MODE_OBJECT && !m_hOwn->vObjectsPicked.empty() && m_hOwn->iActiveTool == EWW_TOOL_NONE) {
-                        for (auto it = m_hOwn->vObjectsPicked.begin(); it != m_hOwn->vObjectsPicked.end(); ++it) {
-                            if (*it == m_hOwn->hStartingPosObj) {
-                                it = m_hOwn->vObjectsPicked.erase(it);
-                                if (it == m_hOwn->vObjectsPicked.end()) break;
-                                continue;
-                            }
-                            auto object = new WWD::Object(*it);
+                        std::vector<WWD::Object*> duplicates;
+                        m_hOwn->UndoBeginObjectEdit("DuplicateObjects");
+                        for (auto* source : m_hOwn->vObjectsPicked) {
+                            if (source == m_hOwn->hStartingPosObj) continue;
+                            auto* object = new WWD::Object(source);
                             object->SetUserData(new cObjUserData(object));
-                            m_hOwn->plMain->AddObjectAndCalcID(object);
-                            GetUserDataFromObj(object)->SyncToObj();
-                            m_hOwn->hPlaneData[m_hOwn->GetActivePlaneID()]->ObjectData.hQuadTree->UpdateObject(
-                                    object);
+                            m_hOwn->GetActivePlane()->AddObjectAndCalcID(object);
+                            m_hOwn->hPlaneData[m_hOwn->GetActivePlaneID()]->ObjectData.hQuadTree->UpdateObject(object);
+                            duplicates.push_back(object);
                         }
-
-                        if (m_hOwn->vObjectsPicked.empty()) {
-                            m_hOwn->vObjectsPicked.emplace_back(m_hOwn->hStartingPosObj);
+                        if (duplicates.empty()) {
+                            m_hOwn->UndoFinishObjectEdit(false);
                             return;
                         }
+                        m_hOwn->vObjectsPicked = duplicates;
 
                         m_hOwn->SetTool(EWW_TOOL_MOVEOBJECT);
                         m_hOwn->bEditObjDelete = true;
@@ -1300,12 +1334,19 @@ namespace State {
                     m_hOwn->hAppMenu->keyPressed(keyEvent);
                 }
             }
-        } else if (keyEvent.getKey() == 'z' && m_hOwn->iActiveTool < EWW_TOOL_ZOOM) {
+        } else if (keyEvent.getKey() == 'z'
+                && !keyEvent.isControlPressed()
+                && !keyEvent.isAltPressed()
+                && !keyEvent.isShiftPressed()
+                && !keyEvent.isMetaPressed()
+                && m_hOwn->iActiveTool < EWW_TOOL_ZOOM) {
             m_hOwn->SetTool(EWW_TOOL_ZOOM);
         } else if (m_hOwn->iMode == EWW_MODE_OBJECT && !m_hOwn->vObjectsPicked.empty()) {
             switch (keyEvent.getKey().getValue()) {
                 case 'g':
                     if (m_hOwn->iActiveTool == EWW_TOOL_NONE) {
+                        m_hOwn->UndoBegin("MoveObjects");
+                        m_hOwn->UndoSnapshotObjects(m_hOwn->GetActivePlane());
                         m_hOwn->SetTool(EWW_TOOL_MOVEOBJECT);
                         m_hOwn->iMoveRelX = m_hOwn->vObjectsPicked[0]->GetX();
                         m_hOwn->iMoveRelY = m_hOwn->vObjectsPicked[0]->GetY();
@@ -1325,30 +1366,18 @@ namespace State {
                 case 'm':
                     if (m_hOwn->iActiveTool == EWW_TOOL_NONE) {
                         m_hOwn->MirrorObjects(m_hOwn->vObjectsPicked, true, false);
-                        for (auto object : m_hOwn->vObjectsPicked) {
-                            int flags = object->GetDrawFlags() & (WWD::Flag_dr_NoDraw | WWD::Flag_dr_Flash);
-                            if (object->GetFlipX()) flags |= WWD::Flag_dr_Mirror;
-                            if (object->GetFlipY()) flags |= WWD::Flag_dr_Invert;
-                            object->SetDrawFlags((WWD::OBJ_DRAW_FLAGS)flags);
-                        }
-                        m_hOwn->MarkUnsaved();
                     }
                     break;
                 case 'i':
                     if (m_hOwn->iActiveTool == EWW_TOOL_NONE) {
                         m_hOwn->MirrorObjects(m_hOwn->vObjectsPicked, false, true);
-                        for (auto object : m_hOwn->vObjectsPicked) {
-                            int flags = object->GetDrawFlags() & (WWD::Flag_dr_NoDraw | WWD::Flag_dr_Flash);
-                            if (object->GetFlipX()) flags |= WWD::Flag_dr_Mirror;
-                            if (object->GetFlipY()) flags |= WWD::Flag_dr_Invert;
-                            object->SetDrawFlags((WWD::OBJ_DRAW_FLAGS)flags);
-                        }
-                        m_hOwn->MarkUnsaved();
                     }
                     break;
                 case 'd':
                     if (m_hOwn->iActiveTool == EWW_TOOL_NONE) {
                         bool bOneNoDraw = 0;
+                        m_hOwn->UndoBegin("ChangeFlags");
+                        m_hOwn->UndoSnapshotObjects(m_hOwn->GetActivePlane());
                         for (auto object : m_hOwn->vObjectsPicked) {
                             int flags = object->GetDrawFlags();
                             if ((flags & WWD::Flag_dr_NoDraw) != 0) {
@@ -1361,6 +1390,7 @@ namespace State {
                             flags = bOneNoDraw ? flags & ~WWD::Flag_dr_NoDraw : flags | WWD::Flag_dr_NoDraw;
                             object->SetDrawFlags((WWD::OBJ_DRAW_FLAGS)flags);
                         }
+                        m_hOwn->UndoEnd();
                         m_hOwn->vPort->MarkToRedraw();
                         m_hOwn->MarkUnsaved();
                     }
@@ -1605,6 +1635,8 @@ namespace State {
                     SetTool(EWW_TOOL_MOVEOBJECT);
                     iMoveRelX = vObjectsHL[0]->GetX();
                     iMoveRelY = vObjectsHL[0]->GetY();
+                    UndoBegin("MoveObjects");
+                    UndoSnapshotObjects(GetActivePlane());
                 }
             } else if (iActiveTool == EWW_TOOL_MOVEOBJECT) {
                 mouseMoved(dragEvent);
@@ -1739,17 +1771,23 @@ namespace State {
                     vObjectsHL.clear();
                 } else {
                     if (iActiveTool == EWW_TOOL_MOVEOBJECT) {
-                        SetTool(EWW_TOOL_NONE);
-                        if (vObjectsPicked[0] == GV->tempObjBeingCreated ||
-                            ((GetUserDataFromObj(vObjectsPicked[0])->GetX() -
-                            vObjectsPicked[0]->GetParam(WWD::Param_LocationX)
-                            || GetUserDataFromObj(vObjectsPicked[0])->GetY() -
-                               vObjectsPicked[0]->GetParam(WWD::Param_LocationY))
-                            && UpdateMovedObjectWithRects(vObjectsPicked))) {
+                        const bool creating = bEditObjDelete;
+                        const bool accepted = !vObjectsPicked.empty() && UpdateMovedObjectWithRects(vObjectsPicked);
+                        if (accepted) {
                             MarkUnsaved();
+                            UndoFinishObjectEdit(true);
+                            UndoEnd();
+                        } else {
+                            if (creating) {
+                                auto discarded = vObjectsPicked;
+                                for (auto* object : discarded) GetActivePlane()->DeleteObject(object);
+                            }
+                            UndoFinishObjectEdit(false);
+                            UndoCancel();
                         }
-                        vPort->MarkToRedraw();
                         bEditObjDelete = false;
+                        SetTool(EWW_TOOL_NONE);
+                        vPort->MarkToRedraw();
                         GV->tempObjBeingCreated = 0;
                     } else if (iActiveTool == EWW_TOOL_NONE) {
                         if (vObjectsPicked.size() == 1 && sameObjectClicked) {

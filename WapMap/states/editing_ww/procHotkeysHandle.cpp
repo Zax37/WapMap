@@ -2,6 +2,9 @@
 #include "../../langID.h"
 #include "../../cObjectUserData.h"
 #include "../../../shared/gcnWidgets/wComboButton.h"
+#include "../../../shared/gcnWidgets/wTextBox.h"
+#include "../../../shared/gcnWidgets/wTextField.h"
+#include "guichan/focushandler.hpp"
 #include "../../databanks/tiles.h"
 #include "../../windows/tilePicker.h"
 
@@ -15,7 +18,14 @@ void State::EditingWW::HandleHotkeys() {
     bool bCtrl = hge->Input_GetKeyState(HGEK_CTRL),
         bShift = hge->Input_GetKeyState(HGEK_SHIFT),
         bAlt = hge->Input_GetKeyState(HGEK_ALT);
-    if (bFocus && bCtrl && hge->Input_KeyDown(HGEK_A)) {
+    // Undoing works also after a click on a toolbar or in a window, just not while a text is edited.
+    auto *focused = conMain->_getFocusHandler()->getFocused();
+    const bool bTyping = dynamic_cast<SHR::TextField *>(focused) || dynamic_cast<SHR::TextBox *>(focused);
+    if (!bTyping && bCtrl && !bAlt &&
+        (hge->Input_KeyDown(HGEK_Z) || hge->Input_KeyDown(HGEK_Y))) {
+        if (bShift || hge->Input_KeyDown(HGEK_Y)) PerformRedo();
+        else PerformUndo();
+    } else if (bFocus && bCtrl && hge->Input_KeyDown(HGEK_A)) {
         if (iMode == EWW_MODE_TILE) {
             iTileSelectX1 = iTileSelectY1 = 0;
             iTileSelectX2 = GetActivePlane()->GetPlaneWidth() - 1;
@@ -60,7 +70,7 @@ void State::EditingWW::HandleHotkeys() {
     } else if (bFocus && iMode == EWW_MODE_TILE && hge->Input_KeyDown(HGEK_DELETE) &&
                iTileSelectX1 != -1 && iTileSelectX2 != -1 && iTileSelectY1 != -1 && iTileSelectY2 != -1) {
         tilContext->EmulateClickID(TILMENU_DELETE);
-    } else if (bFocus && hge->Input_KeyDown(HGEK_DELETE) && vObjectsPicked.size() != 0) {
+    } else if (bFocus && iActiveTool == EWW_TOOL_NONE && hge->Input_KeyDown(HGEK_DELETE) && vObjectsPicked.size() != 0) {
         objContext->EmulateClickID(OBJMENU_DELETE);
     } else if (bCtrl && bAlt && hge->Input_KeyDown(HGEK_P)) {
 
@@ -199,6 +209,9 @@ void State::EditingWW::HandleHotkeys() {
         else if (hge->Input_KeyDown(HGEK_UP)) moveResY = -moveRes;
         else if (hge->Input_KeyDown(HGEK_DOWN)) moveResY = moveRes;
 
+        UndoBegin("MoveObjects");
+        UndoSnapshotObjects(GetActivePlane());
+
         for (auto & object : vObjectsPicked) {
             int posX = object->GetParam(WWD::Param_LocationX),
                 posY = object->GetParam(WWD::Param_LocationY);
@@ -210,8 +223,13 @@ void State::EditingWW::HandleHotkeys() {
             object->SetParam(WWD::Param_LocationX, posX);
             object->SetParam(WWD::Param_LocationY, posY);
             GetUserDataFromObj(object)->SyncToObj();
+            if (object == hStartingPosObj) {
+                hParser->SetStartX(posX);
+                hParser->SetStartY(posY);
+            }
         }
         vPort->MarkToRedraw();
+        UndoEnd();
         MarkUnsaved();
     } else if (bFocus && hge->Input_KeyDown(HGEK_HOME)) {
         NavigateToStartLocation();

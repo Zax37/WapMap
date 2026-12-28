@@ -194,6 +194,7 @@ int gv_wmCreateObject(lua_State *L) //string logic, string imgset, int x, int y,
             break;
         }
 
+    GV->editState->UndoSnapshotObjects(pl);
     WWD::Object *obj = new WWD::Object();
     obj->SetLogic(lua_tostring(L, 1));
     obj->SetImageSet(lua_tostring(L, 2));
@@ -235,6 +236,7 @@ int gv_wmDeleteObject(lua_State *L) //objptr; void
         GV->Console->Printf("~r~Lua: wmDeleteObject: unable to delete object, invalid pointer!");
         return 0;
     }
+    GV->editState->UndoSnapshotObjects(pl);
     pl->DeleteObject(obj);
     return 0;
 }

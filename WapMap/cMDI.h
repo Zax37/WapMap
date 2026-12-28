@@ -3,6 +3,7 @@
 
 #include "../shared/cWWD.h"
 #include "../shared/gcnWidgets/wContext.h"
+#include "cUndoManager.h"
 #include <set>
 #ifdef WAPMAP_ENABLE_IMGUI
 #include <imgui.h>
@@ -124,6 +125,8 @@ struct DocumentData {
     int iTilePicked[TILE_INVENTORY_SLOTS] = {-3, -3, -3, -3, -3, -3, -3, -3};
     int iTileSlot = 0;
     int iBrushPicked = -1;
+
+    cUndoManager *hUndoMgr = nullptr;
 
     //meta
     std::vector<stGuideLine> vGuides;
