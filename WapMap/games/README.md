@@ -176,7 +176,8 @@ the values of the fields.
 - `layout(obj, v, ctx)` returns the list of fields. It's called again after every change; `false` and `nil` are skipped, so
   a field can be written as `v.animated and { ... }`.
 - `changed(obj, v, ctx, field)` reacts to a change right away, so that it's visible on the map.
-- `save(obj, v, ctx)` stores the values in the object.
+- `save(obj, v, ctx)` stores the values in the object. Maps of the games have values that a window doesn't expect: leave
+  alone everything the user hasn't changed, and only mark a value as `invalid` when the object didn't have it already.
 - `next(obj, v, ctx)` prepares the values for another object placed after this one.
 - `moved(obj, v, ctx)` is called after the object was dragged by `ctx.movedX`, `ctx.movedY`.
 - `others(obj, v, ctx)` returns more objects to put on the map, each as a table of what differs from the edited one. They

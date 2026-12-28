@@ -38,17 +38,29 @@ local spells = {
 
 -- Fields that depend on the item: how long it works, its spell or what a megaphone calls for.
 local function readItemValues(obj, v)
-    v.time, v.spell, v.order, v.called = 0, 0, obj.score, obj.points
+    local item = findItem(v.id)
+    v.time, v.spell, v.order, v.called = 0, 0, 0, 0
+    if v.id == wand or v.id == scroll then v.spell = obj.faceDir
+    elseif v.id == megaphone then v.order, v.called = obj.score, obj.points
+    elseif item and item.timed then v.time = obj.faceDir end
     v.noOrder = v.id == megaphone and v.order == 0 -- maps of the game have such megaphones too
-    if v.id == wand or v.id == scroll then v.spell = obj.faceDir else v.time = obj.faceDir end
+    v.savedId = v.id
 end
 
--- Leaves items that aren't in the list alone; a toy box, for example, uses these parameters in its own way.
+-- Leaves items that aren't in the list alone; a toy box, for example, uses these parameters in its own way. Maps of the game
+-- also have values that the item doesn't use, they're only cleared for another item.
 local function saveItemValues(obj, v)
     local item = findItem(v.id)
     if not item then return end
+    if v.id == v.savedId then
+        if v.id == wand or v.id == scroll then obj.faceDir = v.spell
+        elseif v.id == megaphone then obj.score, obj.points = v.order, v.called
+        elseif item.timed then obj.faceDir = v.time end
+        return
+    end
+    v.savedId = v.id
     if v.id == wand or v.id == scroll then obj.faceDir = v.spell
-    else obj.faceDir = item and item.timed and v.time or 0 end
+    else obj.faceDir = item.timed and v.time or 0 end
     obj.score = v.id == megaphone and v.order or 0
     obj.points = v.id == megaphone and v.called or 0
 end
@@ -161,17 +173,27 @@ end
 -- Guards stay in place and don't look around. What they keep in these parameters isn't known for sure, so it's left alone.
 local function isGuard(behaviour) return behaviour == 5 or behaviour == 6 end
 
+-- What the grunt has now. It's kept until the user changes its team or behaviour.
+local function rememberGrunt(obj, v)
+    v.original = {
+        team = v.team, behaviour = v.behaviour, points = obj.points, damage = obj.damage, range = obj.direction,
+        rect = obj.moveRect
+    }
+end
+
+local function isSameKind(v) return v.team == v.original.team and v.behaviour == v.original.behaviour end
+
 local grunt = {
     title = "EditObj_Gruntz.Grunt",
     open = function(obj, v)
         v.team = obj.smarts
         v.tool = obj.powerup
         v.toy = obj.damage
-        v.behaviour = obj.points ~= 0 and obj.points or 1
+        v.behaviour = (obj.smarts ~= 0 or obj.points ~= 0) and obj.points or 1
         v.range = obj.direction
         local r = obj.moveRect
         v.left, v.top, v.right, v.bottom = r.x1, r.y1, r.x2, r.y2
-        v.original = { behaviour = isGuard(v.behaviour) and v.behaviour, range = v.range, rect = r }
+        rememberGrunt(obj, v)
     end,
     layout = function(obj, v)
         local fields = {
@@ -213,10 +235,10 @@ local grunt = {
     end,
     changed = function(obj, v)
         obj.smarts = v.team
-        if v.team ~= 0 and v.behaviour == v.original.behaviour then
-            obj.direction, obj.moveRect = v.original.range, v.original.rect
-        elseif v.team ~= 0 and not isGuard(v.behaviour) then
+        if v.team ~= 0 and not isGuard(v.behaviour) then
             obj.direction, obj.moveRect = v.range, { x1 = v.left, y1 = v.top, x2 = v.right, y2 = v.bottom }
+        elseif isSameKind(v) then
+            obj.direction, obj.moveRect = v.original.range, v.original.rect
         else
             obj.direction, obj.moveRect = 0, { x1 = 0, y1 = 0, x2 = 0, y2 = 0 }
         end
@@ -224,8 +246,10 @@ local grunt = {
     moved = place,
     save = function(obj, v)
         obj.powerup = v.tool
-        obj.points = v.team ~= 0 and v.behaviour or 0
-        obj.damage = v.team ~= 0 and v.behaviour == toyer and v.toy or 0
+        local same, enemy = isSameKind(v), v.team ~= 0
+        obj.points = same and v.original.points or enemy and v.behaviour or 0
+        obj.damage = enemy and v.behaviour == toyer and v.toy or same and v.original.damage or 0
+        rememberGrunt(obj, v)
     end,
     next = function() end,
 }
