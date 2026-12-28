@@ -1,10 +1,19 @@
 -- What can lie on the ground or in a treasure chest: the number used by chests, the name of the image after GAME_POWERUPS_
--- and the caption. `timed` items work for a time given in milliseconds. Source: maps and the executable of the official demo.
+-- and the caption. `timed` items work for a time given in milliseconds.
+-- Chests choose one of the treasures from 3A to 3H for number 3, so these have no numbers of their own. Source: maps and the executable of the official demo.
 local text = "EditObj_GetMedieval."
 local items = {
     { id = 1, image = "TREASURE1", label = "{" .. text .. "Treasure} 1" },
     { id = 2, image = "TREASURE2", label = "{" .. text .. "Treasure} 2" },
     { id = 3, image = "TREASURE3", label = "{" .. text .. "Treasure} 3" },
+    { image = "TREASURE3A", label = "{" .. text .. "Treasure} 3A" },
+    { image = "TREASURE3B", label = "{" .. text .. "Treasure} 3B" },
+    { image = "TREASURE3C", label = "{" .. text .. "Treasure} 3C" },
+    { image = "TREASURE3D", label = "{" .. text .. "Treasure} 3D" },
+    { image = "TREASURE3E", label = "{" .. text .. "Treasure} 3E" },
+    { image = "TREASURE3F", label = "{" .. text .. "Treasure} 3F" },
+    { image = "TREASURE3G", label = "{" .. text .. "Treasure} 3G" },
+    { image = "TREASURE3H", label = "{" .. text .. "Treasure} 3H" },
     { id = 4, image = "HEALTH1", label = "{" .. text .. "Health} 1" },
     { id = 5, image = "HEALTH2", label = "{" .. text .. "Health} 2" },
     { id = 6, image = "HEALTH3", label = "{" .. text .. "Health} 3" },
