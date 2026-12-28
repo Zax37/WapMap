@@ -4,7 +4,7 @@
 extern HGE *hge;
 
 SHR::cStateMgr::cStateMgr() {
-	m_bPush = m_bPop = m_bReplace = false;
+	m_bPush = m_bPop = m_bReplace = m_bFlip = false;
 	m_bFocused = true;
 }
 

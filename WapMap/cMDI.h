@@ -158,6 +158,8 @@ public:
 
     void SaveCurrent();
 
+    void ReportSaveError(const WWD::Exception &exc, const char *pszPath);
+
     bool CanBeClosed(int i);
 
     bool CloseDocByIt(int i);
@@ -189,6 +191,8 @@ public:
     void CloseAllDocs() { hContext->EmulateClickID(MDI_CONTEXT_CLOSEALL); };
 
     void UnlockMapReload() { bReloadingMap = 0; };
+
+    void ReloadActiveDoc();
 
     void UpdateMaxTabSize();
 

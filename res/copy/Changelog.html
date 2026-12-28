@@ -16,6 +16,7 @@
     <li>Added spanish translation provided by danielcshn. (¡Muchas gracias!)</li>
     <li>Added a Hotkeys help dialog.</li>
     <li>Enhanced and restructured tile picker - added tile inventory and several hotkeys, changed positions of buttons, pipette, and tile preview size.</li>
+    <li>Changed tile mode hotkeys: E now picks the eraser (previously R), R draws a rectangle, and F opens the flood fill tool (previously picked the fill tile).</li>
     <li>Picked tiles won't change when changing plane.</li>
     <li>Picked tiles will be saved for each open document.</li>
     <li>Added searching for objects by their ID number.</li>
@@ -28,16 +29,22 @@
     <li>Improved detection of OS and recently used documents (supported on Windows Vista or newer).</li>
     <li>Restored copying of tiles between open documents.</li>
     <li>Autofix mechanism for missing tile properties. Opening broken custom levels will immediately apply the fix and mark as unsaved.</li>
+    <li>Added backups of previously saved map versions (.bak files next to the map). The number of backups to keep can be changed in the settings.</li>
+    <li>Safer map saving - the previous version of the file stays intact until the new one is completely written, and a message is shown when saving fails.</li>
     <li>Aligned mapping of lua logics in subfolders to the new format implemented in CH 1.4.5.x.</li>
     <li>Fixed ammunition powerups not behaving correctly due to incorrectly assigned logic. (thanks Boris)</li>
     <li>Fixed cannon easy editor not working as expected. Added support for shift dragging to align.</li>
     <li>Fixed enemy easy editor gem/warp destination picker not working as expected.</li>
     <li>Fixed powerup easy editor not allowing to edit the duration for powerups other than catnip, and a crash on non-standard powerups.</li>
     <li>Fixed incorrect objects being displayed / crash after deleting an object currently displayed within the search results.</li>
+    <li>Fixed crash on opening object properties when no custom logics are registered.</li>
     <li>Fixed plane visibility menu not updating after deleting a plane and a crash related to this issue. </li>
     <li>Fixed tile picker not resizing with the main window.</li>
     <li>Fixed file not being marked as modified after creation of some objects (PowderKeg, EndOfLevelPowerup) without moving them from the screen center.</li>
     <li>Fixed file not being marked as modified after changing plane's fill color. (thanks Yuko)</li>
+    <li>Fixed losing a new map when saving it while closing its inactive tab - the active map was saved instead.</li>
+    <li>Fixed the application closing without asking to save on Alt+F4 with a dialog or object properties open.</li>
+    <li>Fixed keys and mouse buttons acting as if they were still held after a dialog showed up or the application lost focus.</li>
     <li>Fixed scrolling on text fields with longer text and some of the keyboard interactions. Other minor UX improvements.</li>
     <li>Fixed auto updater not copying downloaded brushes & language files. (thanks Azzar)</li>
     <li>Fixed auto updater popup displaying together with the first run popup. Allowed moving of the auto updater popup window.</li>

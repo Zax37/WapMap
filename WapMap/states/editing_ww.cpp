@@ -2308,6 +2308,10 @@ void State::EditingWW::GainFocus(const ReturnCode& code, bool bFlipped) {
         case ReturnCodeType::LoadMap:
             if (code.value != 0) {
                 DocumentData *dd = (DocumentData *) code.value;
+                // must run while hParser & co. still point to the previous document
+                if (MDI->GetActiveDoc() != NULL) {
+                    PrepareForDocumentSwitch();
+                }
                 hParser = dd->hParser;
                 SprBank = dd->hSprBank;
                 hTileset = dd->hTilesBank;
@@ -2317,9 +2321,6 @@ void State::EditingWW::GainFocus(const ReturnCode& code, bool bFlipped) {
                 hCustomLogics = dd->hCustomLogicBank;
                 hPalettesBank = dd->hPalettesBank;
                 //delete md;
-                if (MDI->GetActiveDoc() != NULL) {
-                    PrepareForDocumentSwitch();
-                }
                 hAppMenu->SyncDocumentOpened();
                 MDI->SetActiveDoc(MDI->AddDocument(dd));
                 SynchronizeWithParser();
@@ -2673,20 +2674,18 @@ void State::EditingWW::SaveAs() {
     ofn.lpstrDefExt = "wwd";
     ofn.lpstrInitialDir = GV->szLastSavePath;
     if (GetSaveFileName(&ofn)) {
+        const std::string strPrevPath = hParser->GetFilePath();
         hParser->SetFilePath((const char *) szFileopen);
         bool ok = false;
         try {
             MDI->PrepareDocToSave(MDI->GetActiveDocIt());
-            hParser->CompileToFile(szFileopen, true);
+            hParser->CompileToFile(szFileopen, true, GV->iKeepBackups);
             hDataCtrl->RelocateDocument(szFileopen);
             ok = true;
         }
         catch (WWD::Exception &exc) {
-#ifdef BUILD_DEBUG
-            GV->Console->Printf("~r~WWD exception: ~y~%d ~w~(~y~%s~w~:~y~%d~w~)", exc.iErrorCode, exc.szFile, exc.iLine);
-#else
-            GV->Console->Printf("~r~WWD exception ~y~%d", exc.iErrorCode);
-#endif
+            hParser->SetFilePath(strPrevPath.c_str());
+            MDI->ReportSaveError(exc, szFileopen);
         }
         if (ok) {
             char *fl = SHR::GetFile(hParser->GetFilePath());
@@ -2838,13 +2837,14 @@ void State::EditingWW::FixInterfacePositions() {
 }
 
 bool State::EditingWW::PromptExit() {
+    bool canExit = true;
+    GV->bPromptingExit = true;
     if (MDI->IsAnyDocUnsaved()) {
-        for (int i = 0; i < MDI->GetDocsCount(); i++) {
-            if (!MDI->CloseDocByIt(i)) return 0;
-            i--;
-        }
+        while (canExit && MDI->GetDocsCount() > 0)
+            canExit = MDI->CloseDocByIt(0);
     }
-    return 1;
+    GV->bPromptingExit = false;
+    return canExit;
 }
 
 int State::EditingWW::Scr2WrdX(WWD::Plane *pl, int px) {
@@ -3215,6 +3215,11 @@ void State::EditingWW::DocumentSwitched() {
     tfmsSaveAs->setText(pathtemp, true);
 
     hInvCtrl->MapSwitch();
+    // object mode is only valid on the main plane
+    if (iMode == EWW_MODE_OBJECT && !(GetActivePlane()->GetFlags() & WWD::Flag_p_MainPlane)) {
+        SetTool(EWW_TOOL_NONE);
+        SetMode(EWW_MODE_TILE);
+    }
     hAppMenu->SyncDocumentSwitched();
     hNativeController->SyncDocumentSwitched(hParser);
 

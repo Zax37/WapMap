@@ -295,20 +295,98 @@ void WWD::Parser::CleanStr(char *pszStr, int piSize) {
         pszStr[i] = '\0';
 }
 
-void WWD::Parser::CompileToFile(const char *pszFilename, bool pbWithActualDate) {
-    std::fstream file(pszFilename,
-                      std::ios_base::binary | std::ios_base::out | std::ios_base::trunc | std::ios_base::in);
-    if (file.fail())
+static bool FileExists(const std::string &strPath) {
+    return GetFileAttributesA(strPath.c_str()) != INVALID_FILE_ATTRIBUTES;
+}
+
+static std::string GetBackupPath(const std::string &strPath, int iNumber) {
+    return strPath + ".bak" + (iNumber > 1 ? std::to_string(iNumber) : "");
+}
+
+// Makes the given file the newest backup, shifting the older ones and removing those above the limit.
+static bool RotateBackups(const std::string &strPath, const std::string &strNewBackup, int iBackups) {
+    for (int i = iBackups + 1; FileExists(GetBackupPath(strPath, i)); i++)
+        DeleteFileA(GetBackupPath(strPath, i).c_str());
+
+    int iLast = 1;
+    while (iLast < iBackups && FileExists(GetBackupPath(strPath, iLast)))
+        iLast++;
+    for (int i = iLast; i > 1; i--) {
+        if (!MoveFileExA(GetBackupPath(strPath, i - 1).c_str(), GetBackupPath(strPath, i).c_str(), MOVEFILE_REPLACE_EXISTING))
+            return false;
+    }
+    return MoveFileExA(strNewBackup.c_str(), GetBackupPath(strPath, 1).c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+
+// Replaces the file without ever leaving a partially written one under the target name: the data goes to
+// a temporary file next to it, is flushed to disk, and only then takes the place of the original.
+static bool WriteFileAtomically(const std::string &strPath, const std::string &strContent, int iBackups) {
+    const std::string strTempPath = strPath + ".tmp";
+    HANDLE hFile = CreateFileA(strTempPath.c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (hFile == INVALID_HANDLE_VALUE)
+        return false;
+
+    DWORD dwWritten = 0;
+    bool bOk = WriteFile(hFile, strContent.data(), (DWORD) strContent.size(), &dwWritten, NULL)
+               && dwWritten == strContent.size()
+               && FlushFileBuffers(hFile);
+    bOk = CloseHandle(hFile) && bOk;
+
+    // The current version stays under its own name until the swap. It only gets a second name (or a copy on
+    // file systems without hard links), and older backups aren't touched until the new version is in place.
+    const std::string strNewBackup = strPath + ".bak.tmp";
+    const bool bBackup = bOk && iBackups > 0 && FileExists(strPath);
+    bool bBackupOk = true;
+    DeleteFileA(strNewBackup.c_str()); // may be left over from an interrupted or failed save
+    if (bBackup) {
+        bBackupOk = CreateHardLinkA(strNewBackup.c_str(), strPath.c_str(), NULL)
+                    || CopyFileA(strPath.c_str(), strNewBackup.c_str(), TRUE);
+    }
+
+    if (bOk) {
+        // antivirus or indexing software may hold either file open for a moment
+        for (int i = 0; i < 10; i++) {
+            bOk = MoveFileExA(strTempPath.c_str(), strPath.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+            if (bOk)
+                break;
+            DWORD dwError = GetLastError();
+            if (dwError != ERROR_SHARING_VIOLATION && dwError != ERROR_ACCESS_DENIED)
+                break;
+            Sleep(50);
+        }
+    }
+
+    if (!bOk)
+        DeleteFileA(strTempPath.c_str());
+
+    if (bBackup) {
+        if (bOk && bBackupOk)
+            bBackupOk = RotateBackups(strPath, strNewBackup, iBackups);
+        if (!bOk || !bBackupOk)
+            DeleteFileA(strNewBackup.c_str());
+        if (!bBackupOk)
+            GV->Console->Printf("~r~Unable to back up the previous version of ~y~%s~r~.~w~", strPath.c_str());
+    }
+    return bOk;
+}
+
+void WWD::Parser::CompileToFile(const char *pszFilename, bool pbWithActualDate, int piBackups) {
+    if (pszFilename[0] == '\0')
         throw WWD_EXCEPTION(Error_SaveAccess);
+
+    // compile in memory first, so that an error here doesn't touch the disk at all
+    std::stringstream data(std::ios_base::binary | std::ios_base::out | std::ios_base::in);
     char datecopy[64];
     if (pbWithActualDate) {
         strncpy(datecopy, m_Header.m_szDate, 64);
         UpdateDate();
     }
-    CompileToStream(&file);
-    file.close();
+    CompileToStream(&data);
     if (pbWithActualDate)
         strncpy(m_Header.m_szDate, datecopy, 64);
+
+    if (data.fail() || !WriteFileAtomically(pszFilename, data.str(), piBackups))
+        throw WWD_EXCEPTION(Error_SaveAccess);
 }
 
 void WWD::Parser::CompileToStream(std::iostream *psDestination) {

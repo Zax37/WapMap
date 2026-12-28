@@ -384,6 +384,8 @@ public:
 
     bool bAutoUpdate, bAlphaHigherPlanes, bSmoothZoom, bStartMaximized;
 
+    int iKeepBackups;
+
     jmp_buf jmp_env;
     int jmp_val;
 
@@ -432,6 +434,7 @@ public:
     std::set<std::string> vstrNANIImagesets;
 
     bool anyMapLoaded = false;
+    bool bPromptingExit = false;
 
     std::string szLastInputDialogText;
 

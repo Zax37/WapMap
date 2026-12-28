@@ -1684,20 +1684,24 @@ int State::cObjectProp::getNumberOfElements() {
     return GV->vstrClawLogics.size();
 }
 
+void State::cObjectProp::Dismiss() {
+    if (window->isVisible())
+        butCancel->simulatePress();
+    else {
+        window->setVisible(true);
+        winisPick->setVisible(false);
+        window->setPosition(hge->System_GetState(HGE_SCREENWIDTH) / 2 - window->getWidth() / 2,
+                                    hge->System_GetState(HGE_SCREENHEIGHT) / 2 - window->getHeight() / 2);
+        window->getParent()->requestFocus();
+    }
+}
+
 void State::cObjectProp::keyPressed(KeyEvent &keyEvent) {
     if (keyEvent.isConsumed()) return;
     Key key = keyEvent.getKey();
 
     if (key.getValue() == Key::ESCAPE) {
-        if (window->isVisible())
-            butCancel->simulatePress();
-        else {
-            window->setVisible(true);
-            winisPick->setVisible(false);
-            window->setPosition(hge->System_GetState(HGE_SCREENWIDTH) / 2 - window->getWidth() / 2,
-                                        hge->System_GetState(HGE_SCREENHEIGHT) / 2 - window->getHeight() / 2);
-            window->getParent()->requestFocus();
-        }
+        Dismiss();
     }
     // else if (key.getValue() == Key::ENTER) {
     //     butSave->simulatePress();
