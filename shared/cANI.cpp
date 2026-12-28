@@ -17,7 +17,7 @@ namespace ANI {
 
     void Animation::Load(std::istream *src) {
         src->seekg(0);
-        byte b;
+        byte b = 0;
         src->RBYTE(b);
         if (b != 32) {
             bBadBit = true;

@@ -10,8 +10,16 @@
 #define CONST_IMGSETBROWSER_LISTSETH 90
 #define CONST_IMGSETBROWSER_FRAMEICOSIZE 100
 #define CONST_IMGSETBROWSER_ISLISTW  310
+#define CONST_IMGSETBROWSER_FRAMEROWH (CONST_IMGSETBROWSER_FRAMEICOSIZE + 20)
+#define CONST_IMGSETBROWSER_GROUPLABELH 28
+#define CONST_IMGSETBROWSER_GROUPSPACE 16
 
 extern HGE *hge;
+
+static int GetGroupHeight(int framesCount, int framesPerRow) {
+    return CONST_IMGSETBROWSER_GROUPLABELH + CONST_IMGSETBROWSER_GROUPSPACE
+        + ((framesCount - 1) / framesPerRow + 1) * CONST_IMGSETBROWSER_FRAMEROWH;
+}
 
 winImageSetBrowser::winImageSetBrowser() : cWindow(GETL2S("Win_ImageSetBrowser", "WinCaption"), 950, 600) {
     iSelectedImageSet = iSelectedFrame = 0;
@@ -232,7 +240,7 @@ void winImageSetBrowser::Think() {
                 if (vtGroups[i].size() > 0) {
                     int drawX = tilePickX + borderoffset,
                             drawY = tilePickY + 10 - scroll + ypos;
-                    int hl = MouseHandleGroup(vtGroups[i], drawX, drawY + 20, tilesPerRow);
+                    int hl = MouseHandleGroup(vtGroups[i], drawX, drawY + CONST_IMGSETBROWSER_GROUPLABELH, tilesPerRow);
                     if (hl != -1) {
                         cSprBankAssetIMG *t = vtGroups[i][hl];
                         for (int i = 0; i < ts->GetSpritesCount(); i++)
@@ -241,7 +249,7 @@ void winImageSetBrowser::Think() {
                                 break;
                             }
                     }
-                    ypos += 20 + (vtGroups[i].size() / tilesPerRow + 1) * 80;
+                    ypos += GetGroupHeight(vtGroups[i].size(), tilesPerRow);
                 }
         }
     } else {
@@ -377,12 +385,14 @@ void winImageSetBrowser::Draw(int piCode) {
                     if (i == 0) label = GETL2S("Win_ImageSetBrowser", "GroupREZ");
                     else if (i == 1) label = GETL2S("Win_ImageSetBrowser", "GroupClaw");
                     else if (i == 2) label = GETL2S("Win_ImageSetBrowser", "GroupCustom");
-                    hge->Gfx_RenderLine(drawX, drawY + 15, drawX + tilePickW - borderOffset * 2, drawY + 15,
+                    // from the left edge of the first frame to the right edge of the last one in a row
+                    hge->Gfx_RenderLine(drawX + 4, drawY + 22,
+                                        drawX + tilesPerRow * CONST_IMGSETBROWSER_FRAMEICOSIZE - 4, drawY + 22,
                                         SETA(0xFFe1e1e1, alpha));
                     GV->fntMyriad16->SetColor(SETA(0xFFFFFFFF, alpha));
-                    GV->fntMyriad16->Render(drawX, drawY, HGETEXT_LEFT, label, 0);
-                    RenderFrameGroup(vtGroups[i], drawX, drawY + 20);
-                    yPos += 20 + (vtGroups[i].size() / tilesPerRow + 1) * 80;
+                    GV->fntMyriad16->Render(drawX + 3, drawY, HGETEXT_LEFT, label, 0);
+                    RenderFrameGroup(vtGroups[i], drawX, drawY + CONST_IMGSETBROWSER_GROUPLABELH);
+                    yPos += GetGroupHeight(vtGroups[i].size(), tilesPerRow);
                 }
         }
     }
@@ -522,12 +532,12 @@ void winImageSetBrowser::Synchronize() {
 
     int tperrow = (myWin.getWidth() - (CONST_IMGSETBROWSER_ISLISTW + 15) - 16) / CONST_IMGSETBROWSER_FRAMEICOSIZE;
     if (bSingleGroup) {
-        conFrames->setHeight((hSingleGroup->size() / tperrow + 1) * (CONST_IMGSETBROWSER_FRAMEICOSIZE + 20) + 20);
+        conFrames->setHeight(((hSingleGroup->size() - 1) / tperrow + 1) * CONST_IMGSETBROWSER_FRAMEROWH + 20);
     } else {
-        int len = 0;
+        int len = 10;
         for (const auto & vtGroup : vtGroups)
             if (!vtGroup.empty()) {
-                len += (vtGroup.size() / tperrow + 1) * (CONST_IMGSETBROWSER_FRAMEICOSIZE + 20) + 20;
+                len += GetGroupHeight(vtGroup.size(), tperrow);
             }
         conFrames->setHeight(len);
     }
@@ -691,7 +701,7 @@ int winImageSetBrowser::MouseHandleGroup(std::vector<cSprBankAssetIMG *> tiles, 
         int dx = (mx - x) / CONST_IMGSETBROWSER_FRAMEICOSIZE,
                 dy = (my - y) / (CONST_IMGSETBROWSER_FRAMEICOSIZE + 20);
         int imousetile = (dy * tilesPerRow) + dx;
-        if (imousetile < GV->editState->SprBank->GetAssetByIterator(iSelectedImageSet)->GetSpritesCount() &&
+        if (imousetile < tiles.size() &&
             mx > (x + dx * CONST_IMGSETBROWSER_FRAMEICOSIZE + 5) &&
             mx < (x + (dx + 1) * CONST_IMGSETBROWSER_FRAMEICOSIZE - 10) &&
             my > (y + dy * (CONST_IMGSETBROWSER_FRAMEICOSIZE + 20) + 5))

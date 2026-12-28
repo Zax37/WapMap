@@ -306,35 +306,25 @@ namespace State {
                             strcpy(imgset, idreplace);
                         delete[] idreplace;
                     }
-                    if (m_hOwn->SprBank->GetAssetByID(imgset) == NULL) {
-                        char *pch;
-                        pch = strrchr(imgset, '_');
-                        int lastpos = pch - imgset;
-                        char *testcpy = new char[lastpos + 1];
-                        testcpy[lastpos] = '\0';
-                        strncpy(testcpy, imgset, lastpos);
-                        if (m_hOwn->SprBank->GetAssetByID(testcpy) != NULL)
-                            imgset[lastpos] = '\0';
-                        delete[] testcpy;
+                    // try without the last part, then (in Gruntz) with a direction before it
+                    auto imageSetExists = [&](const std::string &name) {
+                        return m_hOwn->SprBank->GetAssetByID(name.c_str()) != NULL;
+                    };
+                    std::string found = imgset;
+                    const size_t lastPart = found.rfind('_');
+                    if (!imageSetExists(found) && lastPart != std::string::npos) {
+                        const std::string prefix = found.substr(0, lastPart);
+                        if (imageSetExists(prefix)) {
+                            found = prefix;
+                        } else if (m_hOwn->hParser->GetGame() == WWD::Game_Gruntz) {
+                            std::string directional = prefix + "_SOUTH" + found.substr(lastPart);
+                            if (!imageSetExists(directional))
+                                directional.pop_back();
+                            if (imageSetExists(directional))
+                                found = directional;
+                        }
                     }
-                    if (m_hOwn->SprBank->GetAssetByID(imgset) == NULL &&
-                        m_hOwn->hParser->GetGame() == WWD::Game_Gruntz) {
-                        char *pch;
-                        pch = strrchr(imgset, '_');
-                        int lastpos = pch - imgset;
-                        char *workingcopy = new char[strlen(imgset) + 7], *rest = new char[strlen(imgset) - lastpos +
-                                                                                           1];
-                        ZeroMemory(&workingcopy, strlen(imgset) + 7);
-                        ZeroMemory(&rest, strlen(imgset) - lastpos + 1);
-                        strncpy(workingcopy, imgset, lastpos);
-                        strcpy(rest, (imgset + lastpos));
-                        sprintf(imgset, "%s_SOUTH%s", workingcopy, rest);
-                        delete[] workingcopy;
-                        delete[] rest;
-                        if (m_hOwn->SprBank->GetAssetByID(imgset) == NULL)
-                            imgset[strlen(imgset) - 1] = '\0';
-                    }
-                    m_hOwn->tfdbAniImageSet->setText(imgset);
+                    m_hOwn->tfdbAniImageSet->setText(found);
                 }
             } else if (actionEvent.getSource() == m_hOwn->slimsScale) {
                 char text[128];

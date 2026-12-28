@@ -123,7 +123,7 @@ bool State::EditingWW::TileThink(bool pbConsumed) {
         } else if (hge->Input_GetKeyState(HGEK_LBUTTON)) {
             if (iActiveTool == EWW_TOOL_PIPETTE) {
                 lockDrawing = 1;
-                if (!PipetteThink(hx, hy)) return 0;
+                if (!PipetteThink()) return 0;
             } else if (iActiveTool == EWW_TOOL_FILL) {
                 if (hge->Input_GetKeyState(HGEK_LBUTTON))
                     FloodFill(hx, hy, tilePicked);
@@ -285,23 +285,10 @@ void State::EditingWW::WriteIDThink(int hx, int hy) {
     }
 }
 
-bool State::EditingWW::PipetteThink(int hx, int hy) {
-    int pipTile;
-    if (GetActivePlane()->GetTile(hx, hy)->IsFilled())
-        pipTile = EWW_TILE_FILL;
-    else if (GetActivePlane()->GetTile(hx, hy)->IsInvisible())
-        pipTile = EWW_TILE_ERASE;
-    else {
-        cTileImageSet *set = hTileset->GetSet(GetActivePlane()->GetImageSet(0));
-        if (!set) return 0;
-        for (int z = 0; z < set->GetTilesCount(); z++)
-            if (set->GetTileByIterator(z)->GetID() == GetActivePlane()->GetTile(hx, hy)->GetID()) {
-                pipTile = z;
-                break;
-            }
-    }
-    if (hge->Input_GetKeyState(HGEK_LBUTTON))
-        MDI->GetActiveDoc()->iTilePicked[MDI->GetActiveDoc()->iTileSlot] = pipTile;
+bool State::EditingWW::PipetteThink() {
+    // nothing to pick outside of the plane or when the tile is missing from the tileset
+    if (iPipetteTileHL == EWW_TILE_NONE) return 0;
+    MDI->GetActiveDoc()->iTilePicked[MDI->GetActiveDoc()->iTileSlot] = iPipetteTileHL;
     hwinTilePicker->Rebuild();
     return 1;
 }

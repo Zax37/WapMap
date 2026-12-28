@@ -3,7 +3,7 @@
 #include "states/editing_ww.h"
 
 cServerIPC::cServerIPC() {
-    hMailslot = CreateMailslot(WM_MAILSLOT, MAX_PATH + 1, 0, NULL);
+    hMailslot = CreateMailslot(WM_MAILSLOT, 0, 0, NULL);
     if (hMailslot == INVALID_HANDLE_VALUE) {
         GV->Console->Printf("~r~Failed to create mailslot: ~y~%d~r~.", GetLastError());
         bOk = 0;

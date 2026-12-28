@@ -46,7 +46,7 @@ namespace ANI {
     class Animation {
     private:
         std::vector<Frame *> m_vFrames;
-        char *m_szImageset;
+        char *m_szImageset = nullptr;
 
         void Load(std::istream *src);
 

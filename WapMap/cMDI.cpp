@@ -252,7 +252,7 @@ void cMDI::RebuildContext(bool bForceRebuildBase) {
         } else {
             sprIcon = GV->sprGamesSmall[icon];
         }
-        hContextClosed->AddElement(i, file, sprIcon);
+        hContextClosed->AddElement(i, cMDI::ShortenFileName(file, MENU_FILENAME_MAX_WIDTH).c_str(), sprIcon);
         delete[] file;
     }
     hContextClosed->adjustSize();
@@ -435,8 +435,8 @@ void cMDI::PrepareDocToSave(int i) {
 
 bool cMDI::CanBeClosed(int i) {
     if (!m_vhDoc[i]->bSaved) {
-        char text[256];
-        sprintf(text, GETL2S("Various", "FileUnsavedPrompt"), m_vhDoc[i]->szFileName);
+        char text[1024];
+        snprintf(text, sizeof(text), GETL2S("Various", "FileUnsavedPrompt"), m_vhDoc[i]->szFileName);
         switch (State::MessageBox(PRODUCT_NAME, text, ST_DIALOG_ICON_WARNING, ST_DIALOG_BUT_YESNOCANCEL)) {
             case RETURN_YES:
                 if (strlen(m_vhDoc[i]->hParser->GetFilePath()) == 0) {
@@ -529,6 +529,16 @@ void cMDI::ReportSaveError(const WWD::Exception &exc, const char *pszPath) {
     State::MessageBox(PRODUCT_NAME, text, ST_DIALOG_ICON_ERROR);
 }
 
+void cMDI::UpdateWindowTitle(const char *pszFileName, bool bSaved) {
+    const std::string suffix = std::string(bSaved ? "" : "*") + " - " + WA_TITLEBAR;
+    std::string name(pszFileName);
+    // HGE keeps the title in a 256 bytes long buffer
+    const size_t maxLength = 255 - suffix.length();
+    if (name.length() > maxLength)
+        name = name.substr(0, maxLength - 3) + "...";
+    hge->System_SetState(HGE_TITLE, (name + suffix).c_str());
+}
+
 void cMDI::SaveCurrent() {
     if (strlen(GV->editState->hParser->GetFilePath()) == 0) {
         GV->editState->SaveAs();
@@ -540,11 +550,9 @@ void cMDI::SaveCurrent() {
             GV->editState->hParser->CompileToFile(GV->editState->hParser->GetFilePath(), true, GV->iKeepBackups);
             GetActiveDoc()->bSaved = true;
 
-            char tmp[128];
             char *filename = SHR::GetFile(GV->editState->hParser->GetFilePath());
-            sprintf(tmp, "%s - %s", filename, WA_TITLEBAR);
+            UpdateWindowTitle(filename, true);
             delete[] filename;
-            hge->System_SetState(HGE_TITLE, tmp);
         }
         catch (WWD::Exception &exc) {
             ReportSaveError(exc, GV->editState->hParser->GetFilePath());
@@ -612,12 +620,29 @@ int cTabMDI::GetWidth() {
     return std::min(int(GV->fntMyriad16->GetStringWidth(desc.c_str()) + 55), MaxTabWidth);
 }
 
+std::string cMDI::ShortenFileName(const std::string &name, int maxWidth, bool bSaved) {
+    const std::string mark = bSaved ? "" : "*";
+    if (GV->fntMyriad16->GetStringWidth((name + mark).c_str()) <= maxWidth) return name + mark;
+
+    const std::string suffix = "..." + mark;
+    size_t fits = 0, tooLong = name.length();
+    while (fits + 1 < tooLong) {
+        const size_t mid = (fits + tooLong) / 2;
+        if (GV->fntMyriad16->GetStringWidth((name.substr(0, mid) + suffix).c_str()) <= maxWidth)
+            fits = mid;
+        else
+            tooLong = mid;
+    }
+    // don't split a multibyte UTF-8 character
+    while (fits > 0 && (name[fits] & 0xC0) == 0x80) --fits;
+    return name.substr(0, fits) + suffix;
+}
+
 int cTabMDI::Render(int x, int y, bool bdisabled, bool bselected) {
     bSelected = bselected;
-    std::string desc(dd->szFileName);
-    if (!dd->bSaved) desc.push_back('*');
-    int sw = GV->fntMyriad16->GetStringWidth(desc.c_str());
     int tabWidth = GetWidth();
+    // 31 pixels for the icon on the left, 22 for the close button on the right
+    const std::string desc = cMDI::ShortenFileName(dd->szFileName, tabWidth - 31 - 22, dd->bSaved);
 
     if (bselected || fTimer > 0) {
         SHR::SetQuad(&q, 0xFFFFFFFF, x, y, x + GetWidth(), y + LAY_MDI_H);

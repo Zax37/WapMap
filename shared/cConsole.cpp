@@ -359,7 +359,7 @@ void SHR::cConsole::Printf(const char *pszFormat, ...) {
     char buffer[1024];
     va_list args;
     va_start(args, pszFormat);
-    vsprintf(buffer, pszFormat, args);
+    vsnprintf(buffer, sizeof(buffer), pszFormat, args);
     va_end(args);
     Print(buffer);
 }

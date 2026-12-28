@@ -64,13 +64,10 @@ namespace State {
             if (m_hOwn->dbAssetsAni->getSelected() == -1) return "";
             ANI::Animation *ani = m_hOwn->hAniBank->GetAssetByIterator(m_hOwn->dbAssetsAni->getSelected())->GetAni();
             if (i < 0 || i >= ani->GetFramesCount()) return "";
-            char tmp[64];
+            std::string ret = std::string(GETL2("WinDatabase", Lang_Db_Frame)) + " #" + std::to_string(i + 1);
             if (ani->GetFrame(i)->GetKeyFrameName() != NULL)
-                sprintf(tmp, "%s #%d (%s)", GETL2("WinDatabase", Lang_Db_Frame), i + 1,
-                        ani->GetFrame(i)->GetKeyFrameName());
-            else
-                sprintf(tmp, "%s #%d", GETL2("WinDatabase", Lang_Db_Frame), i + 1);
-            return tmp;
+                ret += std::string(" (") + ani->GetFrame(i)->GetKeyFrameName() + ")";
+            return ret;
         } else if (m_iType == LMODEL_IMAGESETS) {
             if (m_hOwn->hParser == NULL) return "";
             std::string ret = m_hOwn->hParser->GetImageSet(i);

@@ -786,7 +786,7 @@ namespace State {
 
         void WriteIDThink(int hx, int hy);
 
-        bool PipetteThink(int hx, int hy);
+        bool PipetteThink();
 
         void PencilPointThink(int *hx, int *hy, int hxUnwrapped, int hyUnwrapped);
 

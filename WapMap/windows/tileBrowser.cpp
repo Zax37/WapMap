@@ -7,7 +7,8 @@
 #include "../states/dialog.h"
 #include <algorithm>
 
-#define TILES_GROUP_SPACE 32
+#define TILES_GROUP_SPACE 16
+#define TILES_GROUP_LABEL_H 33
 #define WIN_TILE_BROWSER_WIDTH 850
 
 winTileBrowser::winTileBrowser() : cWindow(GETL2S("Win_TileBrowser", "WinCaption"), WIN_TILE_BROWSER_WIDTH, 600) {
@@ -36,6 +37,7 @@ winTileBrowser::winTileBrowser() : cWindow(GETL2S("Win_TileBrowser", "WinCaption
     conTiles->setWidth(saTiles->getChildrenArea().width);
 
     butImportTileSet = MakeButton(L"ImportTileset", Icon16_Add, 3, 560, 145 + 74, 20);
+    butImportTileSet->setEnabled(false);
 
     int x = 230, y = 15, caplen = 0;
 
@@ -65,6 +67,7 @@ winTileBrowser::winTileBrowser() : cWindow(GETL2S("Win_TileBrowser", "WinCaption
     x = WIN_TILE_BROWSER_WIDTH - 155;
 
     butAddTiles = MakeButton(L"AddTiles", Icon16_Add, x, y);
+    butAddTiles->setEnabled(false);
     butRenameTileSet = MakeButton(L"RenameTileset", Icon16_Pencil, x, y + 20);
     butDeleteTileSet = MakeButton(L"DeleteTileset", Icon16_Trash, x, y + 40);
 
@@ -115,6 +118,7 @@ winTileBrowser::winTileBrowser() : cWindow(GETL2S("Win_TileBrowser", "WinCaption
     butChangeTileID = MakeButton(L"ChangeID", Icon16_WriteID, x, y);
     butBrowseFolder = MakeButton(L"BrowseDirectory", Icon16_Open, x, y + 20);
     butImageDetails = MakeButton(L"ImageDetails", Icon16_Flip, x, y + 40);
+    butImageDetails->setEnabled(false);
     butDeleteTile = MakeButton(L"DeleteTile", Icon16_Trash, x, y + 60);
 
     vpTileBrowser = new WIDG::Viewport(this, 0);
@@ -190,7 +194,7 @@ void winTileBrowser::Think() {
                     yPos += TILES_GROUP_SPACE;
                     int drawX = tilePickX + borderOffset,
                         drawY = tilePickY + borderOffset - scroll + yPos;
-                    int hl = MouseHandleGroup(vtGroup, drawX, drawY + borderOffset * 3, tilesPerRow);
+                    int hl = MouseHandleGroup(vtGroup, drawX, drawY + TILES_GROUP_LABEL_H, tilesPerRow);
                     if (hl != -1 && hl < vtGroup.size()) {
                         cTile *t = vtGroup[hl];
                         for (int j = 0; j < ts->GetTilesCount(); j++)
@@ -199,7 +203,7 @@ void winTileBrowser::Think() {
                                 break;
                             }
                     }
-                    yPos += borderOffset * 4 + ((vtGroup.size() - 1) / tilesPerRow + 1) * 80;
+                    yPos += borderOffset + TILES_GROUP_LABEL_H + ((vtGroup.size() - 1) / tilesPerRow + 1) * 80;
                 }
         }
     } else {
@@ -328,10 +332,13 @@ void winTileBrowser::Draw(int piCode) {
                 if (i == 0) label = GETL2S("Win_TileBrowser", "GroupREZ");
                 else if (i == 1) label = GETL2S("Win_TileBrowser", "GroupClaw");
                 else if (i == 2) label = GETL2S("Win_TileBrowser", "GroupCustom");
+                // from the left edge of the first tile to the right edge of the last one in a row
+                hge->Gfx_RenderLine(drawX + 4, drawY + 27, drawX + tilesPerRow * 60 - 6, drawY + 27,
+                                    SETA(0xFFe1e1e1, alpha));
                 GV->fntMyriad16->SetColor(col);
-                GV->fntMyriad16->Render(drawX + 3, drawY, HGETEXT_LEFT, label, 0);
-                RenderTileGroup(vtGroups[i], drawX, drawY + borderOffset * 3);
-                yPos += borderOffset * 4 + ((vtGroups[i].size() - 1) / tilesPerRow + 1) * 80;
+                GV->fntMyriad16->Render(drawX + 3, drawY + 5, HGETEXT_LEFT, label, 0);
+                RenderTileGroup(vtGroups[i], drawX, drawY + TILES_GROUP_LABEL_H);
+                yPos += borderOffset + TILES_GROUP_LABEL_H + ((vtGroups[i].size() - 1) / tilesPerRow + 1) * 80;
             }
     }
 }
@@ -458,7 +465,7 @@ void winTileBrowser::Synchronize() {
         int len = borderOffset - TILES_GROUP_SPACE;
         for (auto & vtGroup : vtGroups)
             if (!vtGroup.empty()) {
-                len += borderOffset * 4 + ((vtGroup.size() - 1) / tilesPerRow + 1) * 80 + TILES_GROUP_SPACE;
+                len += borderOffset + TILES_GROUP_LABEL_H + ((vtGroup.size() - 1) / tilesPerRow + 1) * 80 + TILES_GROUP_SPACE;
             }
         conTiles->setHeight(len);
     }
@@ -595,6 +602,7 @@ void winTileBrowser::ChangeTileID(cTileImageSet* ts) {
     }
     auto *tile = ts->GetTileByIterator(iSelectedTile);
     int iInitID = tile->GetID();
+    cFile file = tile->GetFile();
     char szInitID[16];
     sprintf(szInitID, "%d", tile->GetID());
     int ret = State::InputNumericalDialog(GETL(Lang_WM), GETL2SV("Win_TileBrowser", L"ChangeID"), ST_DIALOG_BUT_OKCANCEL, szInitID, 5);
@@ -602,7 +610,6 @@ void winTileBrowser::ChangeTileID(cTileImageSet* ts) {
     if (ret != RETURN_OK || !strcmp(szInitID, GV->szLastInputDialogText.c_str()))
         return;
 
-    std::string root = GV->editState->hDataCtrl->GetFeed(DB_FEED_CUSTOM)->GetAbsoluteLocation() + "/TILES/" + ts->GetName() + "/";
     std::string newID = GV->szLastInputDialogText;
 
     if (newID.empty()) {
@@ -611,6 +618,8 @@ void winTileBrowser::ChangeTileID(cTileImageSet* ts) {
     }
 
     int iNewID = std::stoi(newID);
+    if (iNewID == iInitID)
+        return;
 
     if (iNewID >= (1 << 15) - 1 || iNewID < 0) {
         State::MessageBox(GETL(Lang_Error), GETL2SV("Win_TileBrowser", L"ChangeIDErrorInvalid"), ST_DIALOG_ICON_ERROR);
@@ -642,9 +651,20 @@ void winTileBrowser::ChangeTileID(cTileImageSet* ts) {
         delete [] info;
     }
 
-    int format = tile->GetImageInfo().iType;
-    std::string ext = format == 0 ? ".PID" : format == 1 ? ".BMP" : format == 2 ? ".PCX" : "";
-    std::filesystem::path newPath = root + newID + ext;
+    // only the number in the file name changes, keep its length if it's padded with zeros
+    std::filesystem::path curPath = file.hFeed->GetAbsoluteLocation() + "/" + file.strPath;
+    std::string fileName = curPath.filename().string();
+    size_t numPos = fileName.find_first_of("0123456789");
+    if (numPos == std::string::npos) {
+        State::MessageBox(GETL(Lang_Error), GETL2SV("Win_TileBrowser", L"ChangeIDErrorFilesystem"), ST_DIALOG_ICON_ERROR);
+        return;
+    }
+    size_t numLen = std::min(fileName.find_first_not_of("0123456789", numPos), fileName.length()) - numPos;
+    newID = std::to_string(iNewID);
+    if (fileName[numPos] == '0' && newID.length() < numLen)
+        newID.insert(0, numLen - newID.length(), '0');
+    fileName.replace(numPos, numLen, newID);
+    std::filesystem::path newPath = curPath.parent_path() / fileName;
 
     if (std::filesystem::exists(newPath)) {
         State::MessageBox(GETL(Lang_Error), GETL2SV("Win_TileBrowser", L"ChangeIDErrorExists"), ST_DIALOG_ICON_ERROR);
@@ -652,7 +672,6 @@ void winTileBrowser::ChangeTileID(cTileImageSet* ts) {
     }
 
     std::error_code ec;
-    std::filesystem::path curPath = root + std::to_string(iInitID) + ext;
     std::filesystem::rename(curPath, newPath, ec);
     if (ec) {
         State::MessageBox(GETL(Lang_Error), GETL2SV("Win_TileBrowser", L"ChangeIDErrorFilesystem"), ST_DIALOG_ICON_ERROR);
