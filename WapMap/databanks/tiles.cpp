@@ -289,14 +289,10 @@ void cBankTile::ReloadBrushes() {
                     while (true) {
                         tmp = new cBrush(fileName, hDC, vszLayers);
                         if (tmp->GetStatus() == BrushLuaError || tmp->GetStatus() == BrushOtherError) {
-                            char desc[256];
-                            if (tmp->GetStatus() == BrushLuaError) {
-                                sprintf(desc, "%s\n%s", GETL(Lang_BrushLuaError), tmp->GetErrorInfo());
-                            } else {
-                                sprintf(desc, "%s\n%s", GETL(Lang_BrushOtherError), tmp->GetErrorInfo());
-                            }
+                            const std::string desc = std::string(GETL(tmp->GetStatus() == BrushLuaError ? Lang_BrushLuaError
+                                                                              : Lang_BrushOtherError)) + '\n' + tmp->GetErrorInfo();
                             delete tmp;
-                            int r = State::MessageBox(PRODUCT_NAME, desc, ST_DIALOG_ICON_ERROR, ST_DIALOG_BUT_RETRYSKIP);
+                            int r = State::MessageBox(PRODUCT_NAME, desc.c_str(), ST_DIALOG_ICON_ERROR, ST_DIALOG_BUT_RETRYSKIP);
                             if (r == RETURN_SKIP) {
                                 GV->Console->Printf("~r~Error loading brush; skipping~w~ (~y~%s~w~)", fileName);
                                 break;

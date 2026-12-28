@@ -630,7 +630,7 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
         else stableId = "untitled-" + std::to_string(reinterpret_cast<std::uintptr_t>(doc));
         auto title = std::string(doc->szFileName);
         if (!doc->bSaved) title.push_back('*');
-        if (doc->assetLoading) title += " (loading assets...)";
+        if (doc->assetLoading) title += std::string(" (") + GETL2S("MDI", "LoadingAssets") + ")";
         if (doc->bImGuiDocked) {
             // Tabs have no room for an icon of their own.
             const float space = std::max(1.f, ImGui::CalcTextSize(" ").x);
