@@ -93,7 +93,7 @@ function hasFlag(flags, flag)
 end
 
 flags = {
-    draw = { noDraw = 1, mirror = 2 },
+    draw = { noDraw = 1, mirror = 2, invert = 4 },
     dynamic = { noHit = 1, alwaysActive = 2, safe = 4, autoHitDamage = 8 },
 }
 
