@@ -42,9 +42,32 @@ corner of the tile, `z`, and `imageSets` by tile.
 A tile that was painted, solid, climbable or deadly isn't erased to make a better match, only the "Remove" brush does that.
 When a shape never appears in the original there may be no matching corner; place it by hand.
 
-Tile files are made by `tools/claw-brushes/gen.py` in the source code. For another game write `level<N>tiles.lua` with the
+Tile files are made by `tools/brushes/claw.py` in the source code. For another game write `level<N>tiles.lua` with the
 same fields: `kinds` (`solid`, `edge`, `back`, `fringe`, `climb`, `death`), `right` and `below` (`[tile] = { neighbour,
 count, ... }`).
+
+A level file may also return the brushes themselves, for games whose tiles follow other rules: a list of tables with
+`name`, `name_PL`, `icon`, `layer`, `placed(plane, x, y)` and optionally `settings()`. Gruntz and Get Medieval do so.
+
+### Gruntz
+
+`terrain.lua` keeps the ground as corners of tiles: each one is ground, second ground, water or a pit, and is low or up a
+hill. `corners.lua` says which corners each tile has, and `area<N>tiles.lua` (made by `tools/brushes/gruntz.py`) which
+variants lie next to each other in the original maps. All areas have the same brushes.
+
+* Where two kinds of edges would meet on one tile, the one that was painted stays and the other steps back.
+* "Hill" raises the ground, and "Ground" lowers it again. Water, pits and the second ground stay as high as what's around.
+* "Narrow" in sizes changes a single corner: edges on both sides with nothing between them.
+* "Ramp up a hill" works in the middle of three straight tiles of a slope.
+* Bridges are painted over water or a pit. On a shore they make the end of a bridge.
+* Areas 4, 5 and 8 have empty tiles in pits, with the plane behind them visible. In the others fill a new map with ground
+  first.
+
+### Get Medieval
+
+All dungeons share `dungeon.lua`. In the original maps a tile follows from its neighbours, and `dungeontiles.lua` (made by
+`tools/brushes/getmedieval.py`) says which. "Floor" makes walls around itself where the map is empty; "Wall" removes
+floor, doors and tables. Brushes don't add objects.
 
 ## Your own scripts
 

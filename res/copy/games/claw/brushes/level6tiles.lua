@@ -1,4 +1,4 @@
--- Made from the original map by tools/claw-brushes: which tiles lie next to each other there, and how often.
+-- Made from the original map by tools/brushes/claw.py: which tiles lie next to each other there, and how often.
 -- -2 is an empty tile, -1 a filled one; -9 in stamps leaves what's on the map.
 return {
     kinds = {

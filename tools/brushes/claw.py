@@ -1,6 +1,6 @@
 # Writes games/claw/brushes/level<N>tiles.lua: which tiles lie next to each other in the original maps, and how often.
 #
-#   gen.py <maps> <tiles> <output directory>
+#   claw.py <maps> <tiles> <output directory>
 #
 # maps   path of the original maps with %d for the level, e.g. "CLAW/Assets/LEVEL%d/WORLDS/WORLD.WWD"
 # tiles  directory with LEVEL<N>/ACTION.png and ACTION.json (atlases of Zax37/Claw2, bin/BaseAssets/TILES)
@@ -76,7 +76,7 @@ for l in range(1,15):
     for t in sorted(c):
         if t>=0:k[kind(at,t,a.get(t))].append(t)
     f=open('%s/level%dtiles.lua'%(out,l),'w',newline='\n')
-    f.write("-- Made from the original map by tools/claw-brushes: which tiles lie next to each other there, and how often.\n")
+    f.write("-- Made from the original map by tools/brushes/claw.py: which tiles lie next to each other there, and how often.\n")
     f.write("-- -2 is an empty tile, -1 a filled one; -9 in stamps leaves what's on the map.\nreturn {\n    kinds = {\n")
     for n in sorted(k): f.write('        %s = { %s },\n'%(n,', '.join(map(str,k[n]))))
     f.write('    },\n')
