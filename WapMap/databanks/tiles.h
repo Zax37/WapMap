@@ -138,6 +138,7 @@ private:
 
 public:
     explicit cBankTile(cDataController *hDC) : cAssetBank<cTileImageSet>(hDC) {}
+    ~cBankTile() override;
 
     cTile *GetTile(const char *pszSet, short piID);
 

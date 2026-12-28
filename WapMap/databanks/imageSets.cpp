@@ -18,6 +18,13 @@ bool cSprBank_SortAssetImages(cSprBankAssetIMG *a, cSprBankAssetIMG *b) {
     return (a->GetID() < b->GetID());
 }
 
+cBankImageSet::~cBankImageSet() {
+    // Sprite destructors unregister from the atlas, so destroy them while the
+    // derived bank (and its atlas member) is still alive.
+    for (auto* asset : m_vAssets) delete asset;
+    m_vAssets.clear();
+}
+
 cSprBankAsset::~cSprBankAsset() {
     for (auto & m_vSprite : m_vSprites) {
         delete m_vSprite;

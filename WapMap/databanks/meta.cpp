@@ -1,5 +1,6 @@
 #include "meta.h"
 #include "../globals.h"
+#include "../cParallelLoop.h"
 
 static const std::string prefix = "LEVEL";
 
@@ -34,6 +35,7 @@ std::string cBankMeta::GetMountPointForFile(std::string strFilePath, std::string
 
 void cBankMeta::BatchProcessEnd() {
     for (auto & m_vAsset : m_vAssets) {
+        if (hDC->GetLooper()) hDC->GetLooper()->Tick();
         m_vAsset->hAsset->SetPackage(hPackage);
         m_vAsset->Load();
     }

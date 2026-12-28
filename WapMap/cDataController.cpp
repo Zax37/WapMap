@@ -25,7 +25,7 @@ bool _cDC_SortMountEntries(cDC_MountEntry a, cDC_MountEntry b) {
     return (a.strMountPoint < b.strMountPoint);
 }
 
-cDataController::cDataController(WWD::Parser* hParser, std::string strGD, std::string strFD, std::string strFN) : hParser(hParser) {
+cDataController::cDataController(WWD::Parser* hParser, std::string strGD, std::string strFD, std::string strFN, bool mountFeeds) : hParser(hParser) {
     hLooper = 0;
     strGameDir = strGD;
     strFileDir = strFD;
@@ -38,6 +38,12 @@ cDataController::cDataController(WWD::Parser* hParser, std::string strGD, std::s
         strFileDir[pos] = '/';
         pos = strFileDir.find('\\');
     }
+
+    hREZ = nullptr;
+    hDisc = hCustom = nullptr;
+    hPalette = hDefaultPalette = new PID::Palette();
+    if (!mountFeeds) return;
+    feedsMounted = true;
 
     std::string tmp = strGameDir;
     switch (hParser->GetGame()) {
@@ -73,6 +79,7 @@ cDataController::cDataController(WWD::Parser* hParser, std::string strGD, std::s
         hDisc = 0;
         GV->Console->Printf("~r~Error mounting disc assets directory (~y~%s~r~)!", tmp.c_str());
     } else {
+        FindClose(hFind);
         hDisc = new cDiscFeed(tmp);
     }
 
@@ -88,7 +95,6 @@ cDataController::cDataController(WWD::Parser* hParser, std::string strGD, std::s
         GV->Console->Printf("~r~Unable to mount custom assets directory due to virtual document.");
     }
 
-    hPalette = new PID::Palette();
 }
 
 cDataController::~cDataController() {
@@ -99,6 +105,7 @@ cDataController::~cDataController() {
     delete hCustom;
     delete hDisc;
     delete hREZ;
+    delete hDefaultPalette;
 }
 
 cFileFeed *cDataController::GetFeed(int i) {
@@ -451,6 +458,7 @@ std::vector<cFile> cDataController::GetFilesList(std::string strPath, int iLoadP
     if (sourcefeed != 0) {
         vFiles = sourcefeed->GetDirectoryContents(strPath.c_str(), 1);
         while (!vFiles.empty()) {
+            if (GetLooper()) GetLooper()->Tick();
             cFile n;
             n.hFeed = sourcefeed;
             n.strPath = vFiles.front();
@@ -462,6 +470,7 @@ std::vector<cFile> cDataController::GetFilesList(std::string strPath, int iLoadP
     if (iLoadPolicy == cDC_STANDARD && hREZ != 0) {
         vFiles = hREZ->GetDirectoryContents(strPath.c_str(), 1);
         while (!vFiles.empty()) {
+            if (GetLooper()) GetLooper()->Tick();
             /*std::string lcase = vFiles.front();
             std::transform(lcase.begin(), lcase.end(), lcase.begin(), ::tolower);
             bool bFound = 0;
@@ -495,6 +504,7 @@ void cDataController::UpdateAllPackages() {
             vhPackage->Update(vhBank);
         }
         for (auto & vMountEntry : vMountEntries) {
+            if (GetLooper()) GetLooper()->Tick();
             if (!vMountEntry.hAsset && !strncmp(vhBank->GetFolderName().c_str(), vMountEntry.strMountPoint.c_str() + 1, vhBank->GetFolderName().length())) {
                 cAsset *as = vhBank->AllocateAssetForMountPoint(vMountEntry);
                 if (!as)
@@ -552,6 +562,7 @@ void cAssetPackage::Update(cAssetBank<cAsset> *hBank) {
     std::vector<cFile> vFiles = hParent->GetFilesList(strSetPath, iLoadPolicy);
 
     for (auto & vFile : vFiles) {
+        if (hParent->GetLooper()) hParent->GetLooper()->Tick();
         std::string strmntpath = hBank->GetMountPointForFile(vFile.strPath, GetPrefix());
         if (!strmntpath.empty()) {
             std::string n = strSetPath;
@@ -667,6 +678,7 @@ int cDataController::GetMountPointID(std::string strMountPoint) {
 }
 
 void cDataController::Think() {
+    if (!feedsMounted) return;
     for (size_t i = 0; i < vhBanks.size(); i++) {
         vhBanks[i]->_bModFlag = 0;
     }

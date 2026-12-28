@@ -2,6 +2,8 @@
 #include "../globals.h"
 #include "../langID.h"
 #include "../states/editing_ww.h"
+#include "../cDocumentAssets.h"
+#include "../cMDI.h"
 #include "../../shared/commonFunc.h"
 #include "../cInterfaceSheet.h"
 #include "../../shared/gcnWidgets/wIconListbox.h"
@@ -436,7 +438,17 @@ void winOptions::action(const ActionEvent &actionEvent) {
         if (ddoptLang->getSelected() < 0 || ddoptLang->getSelected() >= lmLang->getNumberOfElements() ||
             ddoptGameRes->getSelected() < 0 || ddoptGameRes->getSelected() >= ddoptGameRes->getListModel()->getNumberOfElements()) return;
         for (WWD::GAME i = WWD::Games_First; i <= WWD::Games_Last; ++i) {
-            GV->gamePaths[(WWD::GAME)i] = pathTextFields[i - WWD::Games_First]->getText();
+            const std::string path = pathTextFields[i - WWD::Games_First]->getText();
+            const bool changed = GV->gamePaths[i] != path;
+            GV->gamePaths[i] = path;
+            if (changed) {
+                auto* mdi = GV->editState->MDI;
+                for (int doc = 0; doc < mdi->GetDocsCount(); ++doc) {
+                    auto* document = mdi->GetDocByIt(doc);
+                    if (document->hParser->GetGame() == i)
+                        StartDocumentAssetLoading(document);
+                }
+            }
             GV->ini->SetValue("Paths", WWD::GAME_NAMES[i], GV->gamePaths[i].c_str());
         }
 

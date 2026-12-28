@@ -42,6 +42,8 @@ public:
 
     void UpdateObject(WWD::Object *obj);
 
+    void SetBank(cBankImageSet* bank) { m_hBank = bank; }
+
     void DeleteObject(WWD::Object *obj);
 
     int GetContainerCellWidth();

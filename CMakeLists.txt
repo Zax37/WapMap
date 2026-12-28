@@ -271,6 +271,7 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/WapMap/states/imageDetails.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/imageImport.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/imageImportNative.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/cDocumentAssets.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/loadmap.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/mapshot.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/objpropImGui.cpp

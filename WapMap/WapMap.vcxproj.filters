@@ -216,6 +216,9 @@
     <ClCompile Include="states\imageImportNative.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="cDocumentAssets.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="states\loadmap.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

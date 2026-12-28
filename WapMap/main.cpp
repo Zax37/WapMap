@@ -4,6 +4,8 @@
 #include "states/editing_ww.h"
 #include "windows/about.h"
 #include "cDataController.h"
+#include "cMDI.h"
+#include "cDocumentAssets.h"
 #include "../shared/commonFunc.h"
 #include <tlhelp32.h>
 #include <direct.h>
@@ -30,7 +32,22 @@ bool FrameFunc() {
         }
     }
 
-    if (GV->anyMapLoaded && GV->editState->hDataCtrl) {
+    // One job per frame keeps the total asset budget independent of tab count.
+    static size_t nextAssetDocument = 0;
+    auto* mdi = GV->editState->MDI;
+    if (mdi && mdi->GetDocsCount()) {
+        const size_t count = mdi->GetDocsCount();
+        for (size_t i = 0; i < count; ++i) {
+            nextAssetDocument %= count;
+            auto* document = mdi->GetDocByIt(static_cast<int>(nextAssetDocument++));
+            if (document->assetLoading) {
+                AdvanceDocumentAssetLoading(document);
+                break;
+            }
+        }
+    }
+    if (GV->anyMapLoaded && GV->editState->hDataCtrl &&
+        !mdi->GetActiveDoc()->assetLoading) {
         GV->editState->hDataCtrl->Think();
     }
 

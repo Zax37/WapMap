@@ -77,15 +77,18 @@ struct stLocation {
     WWD::Object *Object = NULL;
 };
 
+class DocumentAssetLoading;
+
 struct DocumentData {
-    cBankImageSet *hSprBank;
-    cBankSound *hSndBank;
-    cBankAni *hAniBank;
-    cBankTile *hTilesBank;
-    cBankLogic *hCustomLogicBank;
-    cBankMeta* hMetaBank;
+    DocumentAssetLoading* assetLoading = nullptr;
+    cBankImageSet *hSprBank = nullptr;
+    cBankSound *hSndBank = nullptr;
+    cBankAni *hAniBank = nullptr;
+    cBankTile *hTilesBank = nullptr;
+    cBankLogic *hCustomLogicBank = nullptr;
+    cBankMeta* hMetaBank = nullptr;
     cBankPalettes* hPalettesBank;
-    cDataController *hDataCtrl;
+    cDataController *hDataCtrl = nullptr;
 
     cTabMDI *hTab;
     State::Viewport *hViewport = nullptr;

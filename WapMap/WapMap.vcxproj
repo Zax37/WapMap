@@ -545,6 +545,7 @@
     <ClCompile Include="states\imageDetails.cpp" />
     <ClCompile Include="states\imageImport.cpp" />
     <ClCompile Include="states\imageImportNative.cpp" />
+    <ClCompile Include="cDocumentAssets.cpp" />
     <ClCompile Include="states\loadmap.cpp" />
     <ClCompile Include="states\mapshot.cpp" />
     <ClCompile Include="states\objpropImGui.cpp" />

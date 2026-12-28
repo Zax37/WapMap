@@ -8,6 +8,7 @@
 #include "io/cWWDx.h"
 #include "version.h"
 #include "states/loadmap.h"
+#include "cDocumentAssets.h"
 #include "states/dialog.h"
 #include <algorithm>
 #include <cmath>
@@ -314,16 +315,12 @@ void cMDI::DeleteDocByIt(int i) {
         --m_vhDoc[i]->hTab->index;
     }
 
+    CancelDocumentAssetLoading(dd);
     cIO_WWDx *meta = (cIO_WWDx *) dd->hParser->GetCustomMetaSerializer();
     delete meta;
     delete dd->hTab;
     delete dd->hViewport;
-    delete dd->hTilesBank;
-    delete dd->hSprBank;
-    delete dd->hSndBank;
-    delete dd->hAniBank;
-    delete dd->hCustomLogicBank;
-    delete dd->hDataCtrl;
+    DeleteDocumentAssets(dd);
 
     for (int pl = 0; pl < dd->hParser->GetPlanesCount(); pl++) {
         if (!dd->hPlaneData[pl]->ObjectData.bEmpty) {
@@ -634,6 +631,7 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
         else stableId = "untitled-" + std::to_string(reinterpret_cast<std::uintptr_t>(doc));
         auto title = LegacyText::ToUtf8(doc->szFileName, codePage);
         if (!doc->bSaved) title.push_back('*');
+        if (doc->assetLoading) title += " (loading assets...)";
         title += "###MapView-" + stableId;
 
         ImGui::PushID(stableId.c_str());

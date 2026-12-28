@@ -2,19 +2,13 @@
 #include "dialog.h"
 #include "editing_ww.h"
 #include "../../shared/commonFunc.h"
-#include "../databanks/tiles.h"
 #include "../langID.h"
 #include "../cMDI.h"
 #include "../io/cWWDx.h"
-#include "../databanks/imageSets.h"
-#include "../databanks/sounds.h"
-#include "../databanks/anims.h"
-#include "../databanks/logics.h"
-#include "../databanks/meta.h"
-#include "../databanks/palettes.h"
 #include "../version.h"
 #include <cstdint>
 #include <cstdio>
+#include "../cDocumentAssets.h"
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../imguiTheme.h"
 #include "../legacyText.h"
@@ -242,92 +236,8 @@ bool State::LoadMap::Think() {
             GV->Console->Printf("~g~WWD loaded.~w~");
 
 
-            GV->Console->Printf("~w~Mounting VFS...");
-
-            dd->hDataCtrl = new cDataController(dd->hParser, GV->gamePaths[dd->hParser->GetGame()],
-                                                std::string(szDir ? szDir : ""), std::string(szFilename));
-            GV->Console->Printf(" ~y~REZ file:       ~g~%s", !dd->hDataCtrl->GetFeed(DB_FEED_REZ)
-                ? "~r~[not mounted]" : dd->hDataCtrl->GetFeed(DB_FEED_REZ)->GetAbsoluteLocation().c_str());
-            GV->Console->Printf(" ~y~Disc directory: ~g~%s", !dd->hDataCtrl->GetFeed(DB_FEED_DISC)
-                ? "~r~[not mounted]" : dd->hDataCtrl->GetFeed(DB_FEED_DISC)->GetAbsoluteLocation().c_str());
-            cFileFeed* customFileFeed = dd->hDataCtrl->GetFeed(DB_FEED_CUSTOM);
-            GV->Console->Printf(" ~y~Custom dir:     ~g~%s", !customFileFeed
-                ? "~r~[not mounted]" : customFileFeed->GetAbsoluteLocation().c_str());
-            dd->hTilesBank = new cBankTile(dd->hDataCtrl);
-            dd->hSprBank = new cBankImageSet(dd->hDataCtrl);
-            dd->hSndBank = new cBankSound(dd->hDataCtrl);
-            dd->hAniBank = new cBankAni(dd->hDataCtrl);
-            dd->hCustomLogicBank = new cBankLogic(dd->hDataCtrl);
-            dd->hPalettesBank = new cBankPalettes(dd->hDataCtrl, dd->hSprBank, dd->hTilesBank);
-
-            dd->hDataCtrl->RegisterAssetBank(dd->hPalettesBank);
-            dd->hDataCtrl->RegisterAssetBank(dd->hTilesBank);
-            dd->hDataCtrl->RegisterAssetBank(dd->hSprBank);
-            dd->hDataCtrl->RegisterAssetBank(dd->hSndBank);
-            dd->hDataCtrl->RegisterAssetBank(dd->hAniBank);
-            dd->hDataCtrl->RegisterAssetBank(dd->hCustomLogicBank);
-
-            // auto game = dd->hParser->GetGame();
-            // if (game != WWD::Game_Gruntz) {
-            //     char palettePath[256];
-            //     const char* dataSourceName = game == WWD::Game_GetMedieval ? "DUNGEON" : "LEVEL";
-            //     sprintf(palettePath, "%s%d/PALETTES/MAIN.PAL", dataSourceName, dd->hParser->GetBaseLevel());
-            //     if (!dd->hDataCtrl->SetPalette(palettePath, false)) {
-            //         GV->Console->Printf("~r~Error loading palette: '~y~%s~r~'!", palettePath);
-            //     } else {
-            //         GV->Console->Printf("~g~Palette loaded: '~y~%s~g~'.", palettePath);
-            //     }
-            // }
-
-            GV->Console->Printf("Creating packages...");
-            if (dd->hDataCtrl->GetFeed(DB_FEED_REZ) != 0)
-                dd->hDataCtrl->GetFeed(DB_FEED_REZ)->ReadingStart();
-            dd->hDataCtrl->CreatePackage("GAME", "GAME", cDC_STANDARD);
-            char dataSourceName[64];
-            switch (dd->hParser->GetGame()) {
-            case WWD::Game_Claw:
-            case WWD::Game_Claw2: {
-                dd->hDataCtrl->CreatePackage("CLAW", "CLAW", cDC_STANDARD);
-                sprintf(dataSourceName, "LEVEL%d", dd->hParser->GetBaseLevel());
-                auto levelPackage = dd->hDataCtrl->CreatePackage(dataSourceName, "LEVEL", cDC_STANDARD);
-
-                if (customFileFeed) {
-                    dd->hMetaBank = new cBankMeta(dd->hDataCtrl, levelPackage, dd->hSprBank, dd->hSndBank, dd->hAniBank);
-                    dd->hDataCtrl->RegisterAssetBank(dd->hMetaBank);
-                }
-                break;
-            }
-            case WWD::Game_GetMedieval:
-                dd->hDataCtrl->CreatePackage("ENEMIES", "ENEMIES", cDC_STANDARD);
-                dd->hDataCtrl->CreatePackage("PLAYERS", "PLAYERS", cDC_STANDARD);
-                sprintf(dataSourceName, "DUNGEON%d", dd->hParser->GetBaseLevel());
-                dd->hDataCtrl->CreatePackage(dataSourceName, "DUNGEON", cDC_STANDARD);
-                break;
-            case WWD::Game_Gruntz:
-                dd->hDataCtrl->CreatePackage("GRUNTZ", "GRUNTZ", cDC_STANDARD);
-                sprintf(dataSourceName, "AREA%d", dd->hParser->GetBaseLevel());
-                dd->hDataCtrl->CreatePackage(dataSourceName, "LEVEL", cDC_STANDARD);
-                break;
-            }
-            dd->hDataCtrl->CreatePackage("", "CUSTOM", cDC_CUSTOM);
-
-            GV->Console->Printf("Updating packages...");
-            dd->hDataCtrl->UpdateAllPackages();
-            if (dd->hDataCtrl->GetFeed(DB_FEED_REZ) != 0)
-                dd->hDataCtrl->GetFeed(DB_FEED_REZ)->ReadingStop();
-
-            /*dd->hDataCtrl->RegisterAssetBank(dd->hSndBank);
-            dd->hDataCtrl->RegisterAssetBank(dd->hAniBank);*/
-
-            /*for (int i = 0; i < dd->hSprBank->getNumberOfElements(); i++) {
-                cSprBankAsset *as = dd->hSprBank->GetAssetByIterator(i);
-                for (int x = 0; x < as->GetSpritesCount(); x++) {
-                    if (as->GetIMGByIterator(x)->GetSprite() == 0) {
-                        GV->Console->Printf("%s: %s (%s) null", as->GetID(), as->GetIMGByIterator(x)->GetName(),
-                                            as->GetIMGByIterator(x)->GetFile().strPath.c_str());
-                    }
-                }
-            }*/
+            InitializeEmptyDocumentAssets(dd, szDir ? szDir : "", szFilename);
+            StartDocumentAssetLoading(dd);
 
             GV->Console->Printf("~g~Map loaded ~w~(~y~%s~w~ by ~y~%s~w~, base level %d).", dd->hParser->GetName(),
                 dd->hParser->GetAuthor(), dd->hParser->GetBaseLevel());

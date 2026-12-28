@@ -43,6 +43,12 @@ void cTilesetTexture::CalculateDimension(int iTileNum, int tileW, int tileH, int
     iTexH = txh;
 }
 
+cBankTile::~cBankTile() {
+    for (auto* asset : m_vAssets) delete asset;
+    m_vAssets.clear();
+    for (auto* texture : vTexes) delete texture;
+}
+
 void cBankTile::BatchProcessStart() {
     GV->Console->Printf("Loading tiles...");
     _ghProgressInfo.iGlobalProgress = 5;
@@ -68,12 +74,12 @@ void cBankTile::BatchProcessEnd() {
         }
     }
     if (bReloadBrushes) {
-        if (GV->editState->iActiveTool == EWW_TOOL_BRUSH) {
+        if (GV->editState->hDataCtrl == hDC && GV->editState->iActiveTool == EWW_TOOL_BRUSH) {
             GV->editState->HandleBrushSwitch(GV->editState->iTilePicked, EWW_TILE_NONE);
             GV->editState->iTilePicked = EWW_TILE_NONE;
         }
         ReloadBrushes();
-        if (GV->editState->iActiveTool == EWW_TOOL_BRUSH) {
+        if (GV->editState->hDataCtrl == hDC && GV->editState->iActiveTool == EWW_TOOL_BRUSH) {
             GV->editState->RebuildTilePicker();
         }
     }

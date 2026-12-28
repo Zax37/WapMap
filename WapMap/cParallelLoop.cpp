@@ -17,7 +17,7 @@ cParallelLoop::~cParallelLoop() {
 
 void cParallelLoop::SetFPS(int i) {
     if (i <= 0)
-        fDeltaTreshold = 0.001f;
+        fDeltaTreshold = 0.f;
     else
         fDeltaTreshold = (1.0f / float(i));
 }
@@ -31,7 +31,7 @@ void cParallelLoop::Tick() {
      printf("TICK @ %d", t);
      printf(" [MAX %d]\n", highest);
     }*/
-    if (hge->Timer_GetDelta() > fDeltaTreshold) { //TODO: Check!!!
+    if (fDeltaTreshold == 0.f || hge->Timer_GetDelta() > fDeltaTreshold) {
         //printf("   MAINLOOP\n");
         //hge->System_DoManualMainLoop();
         if (hCallback != 0)

@@ -105,6 +105,7 @@ private:
     friend class cSprBankAssetIMG;
 public:
     explicit cBankImageSet(cDataController *hDC) : cAssetBank<cSprBankAsset>(hDC) {}
+    ~cBankImageSet() override;
 
     cSprBankAsset *GetAssetByID(const char *pszID);
 

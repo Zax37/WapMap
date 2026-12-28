@@ -63,8 +63,10 @@ void cTextureAtlaser::AddSprite(hgeSprite *spr) {
 void cTextureAtlaser::DeleteSprite(hgeSprite *spr) {
     for (size_t i = 0; i < vAtlases.size(); i++)
         if (vAtlases[i]->DeleteSprite(spr)) {
-            if (vAtlases[i]->GetSpritesCount() == 0)
+            if (vAtlases[i]->GetSpritesCount() == 0 && vAtlases.size() > 1) {
+                delete vAtlases[i];
                 vAtlases.erase(vAtlases.begin() + i);
+            }
             return;
         }
 }

@@ -208,6 +208,8 @@ private:
     cDiscFeed *hDisc, *hCustom;
     std::vector<cAssetBank<cAsset> *> vhBanks;
     PID::Palette *hPalette;
+    PID::Palette *hDefaultPalette;
+    bool feedsMounted = false;
     cParallelLoop *hLooper;
     float fFeedRefreshTime;
     WWD::Parser* hParser;
@@ -219,7 +221,7 @@ private:
     void _SortMountEntry(size_t id);
 
 public:
-    cDataController(WWD::Parser* hParser, std::string strGD, std::string strFD, std::string strFN);
+    cDataController(WWD::Parser* hParser, std::string strGD, std::string strFD, std::string strFN, bool mountFeeds = true);
 
     ~cDataController();
 
