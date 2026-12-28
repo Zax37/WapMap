@@ -1864,7 +1864,8 @@ void State::EditingWW::Init() {
     if (!GV->szCmdLine.compare(0, 14, "-updateCleanup")) {
         GV->Console->Printf("Cleaning up after update.");
         unlink("updatetmp/Updater.exe");
-        rmdir("updatetmp");
+        std::error_code ec; // only removes it when empty
+        std::filesystem::remove("updatetmp", ec);
     }
 
     GV->Console->Print("~w~Creating inventory controller...");
