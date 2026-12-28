@@ -38,7 +38,8 @@ private:
     std::vector<gcn::Widget*> widgetsToDelete;
     std::vector<SHR::Container*> optionsForCategory;
     std::vector<SHR::TextField*> pathTextFields;
-    SHR::Lab *labChangesLang, *labLang, *labGameRes, *labCrazyHookSettings, *labVersion;
+    SHR::Lab *labChangesLang, *labLang, *labGameRes, *labCrazyHookSettings, *labVersion, *labKeepBackups;
+    SHR::TextField *tfKeepBackups;
     SHR::But *butPath[WWD::Games_Count], *butSave;
     SHR::DropDown *ddoptLang, *ddoptGameRes;
     SHR::CBox *cbOptionsAlfaHigherPlanes, *cboptCrazyHookGodMode, *cboptCrazyHookArmor, *cboptCrazyHookDebugInfo,

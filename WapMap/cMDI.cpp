@@ -441,9 +441,17 @@ bool cMDI::CanBeClosed(int i) {
             case RETURN_YES:
                 if (strlen(m_vhDoc[i]->hParser->GetFilePath()) == 0) {
                     GV->editState->SaveAs();
+                    if (i == GetActiveDocIt() && !m_vhDoc[i]->bSaved)
+                        return false; // cancelled or failed
                 } else {
-                    PrepareDocToSave(i);
-                    m_vhDoc[i]->hParser->CompileToFile(m_vhDoc[i]->hParser->GetFilePath());
+                    try {
+                        PrepareDocToSave(i);
+                        m_vhDoc[i]->hParser->CompileToFile(m_vhDoc[i]->hParser->GetFilePath(), true, GV->iKeepBackups);
+                    }
+                    catch (WWD::Exception &exc) {
+                        ReportSaveError(exc, m_vhDoc[i]->hParser->GetFilePath());
+                        return false;
+                    }
                 }
                 break;
             case RETURN_CANCEL:
@@ -500,11 +508,26 @@ void cMDI::SetActiveDocIt(int it) {
     GV->editState->DocumentSwitched();
 }
 
+void cMDI::ReportSaveError(const WWD::Exception &exc, const char *pszPath) {
+#ifdef BUILD_DEBUG
+    GV->Console->Printf("~r~WWD exception: ~y~%d ~w~(~y~%s~w~:~y~%d~w~)", exc.iErrorCode, exc.szFile, exc.iLine);
+#else
+    GV->Console->Printf("~r~WWD exception ~y~%d", exc.iErrorCode);
+#endif
+    char text[1024];
+    snprintf(text, sizeof(text), GETL2S("Various", "UnableToSave"), pszPath);
+    State::MessageBox(PRODUCT_NAME, text, ST_DIALOG_ICON_ERROR);
+}
+
 void cMDI::SaveCurrent() {
+    if (strlen(GV->editState->hParser->GetFilePath()) == 0) {
+        GV->editState->SaveAs();
+        return;
+    }
     if (!GetActiveDoc()->bSaved) {
         try {
             PrepareDocToSave(GetActiveDocIt());
-            GV->editState->hParser->CompileToFile(GV->editState->hParser->GetFilePath());
+            GV->editState->hParser->CompileToFile(GV->editState->hParser->GetFilePath(), true, GV->iKeepBackups);
             GetActiveDoc()->bSaved = true;
 
             char tmp[128];
@@ -514,11 +537,7 @@ void cMDI::SaveCurrent() {
             hge->System_SetState(HGE_TITLE, tmp);
         }
         catch (WWD::Exception &exc) {
-#ifdef BUILD_DEBUG
-            GV->Console->Printf("~r~WWD exception: ~y~%d ~w~(~y~%s~w~:~y~%d~w~)", exc.iErrorCode, exc.szFile, exc.iLine);
-#else
-            GV->Console->Printf("~r~WWD exception ~y~%d", exc.iErrorCode);
-#endif
+            ReportSaveError(exc, GV->editState->hParser->GetFilePath());
         }
     }
 }

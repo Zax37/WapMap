@@ -2674,20 +2674,18 @@ void State::EditingWW::SaveAs() {
     ofn.lpstrDefExt = "wwd";
     ofn.lpstrInitialDir = GV->szLastSavePath;
     if (GetSaveFileName(&ofn)) {
+        const std::string strPrevPath = hParser->GetFilePath();
         hParser->SetFilePath((const char *) szFileopen);
         bool ok = false;
         try {
             MDI->PrepareDocToSave(MDI->GetActiveDocIt());
-            hParser->CompileToFile(szFileopen, true);
+            hParser->CompileToFile(szFileopen, true, GV->iKeepBackups);
             hDataCtrl->RelocateDocument(szFileopen);
             ok = true;
         }
         catch (WWD::Exception &exc) {
-#ifdef BUILD_DEBUG
-            GV->Console->Printf("~r~WWD exception: ~y~%d ~w~(~y~%s~w~:~y~%d~w~)", exc.iErrorCode, exc.szFile, exc.iLine);
-#else
-            GV->Console->Printf("~r~WWD exception ~y~%d", exc.iErrorCode);
-#endif
+            hParser->SetFilePath(strPrevPath.c_str());
+            MDI->ReportSaveError(exc, szFileopen);
         }
         if (ok) {
             char *fl = SHR::GetFile(hParser->GetFilePath());

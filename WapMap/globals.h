@@ -384,6 +384,8 @@ public:
 
     bool bAutoUpdate, bAlphaHigherPlanes, bSmoothZoom, bStartMaximized;
 
+    int iKeepBackups;
+
     jmp_buf jmp_env;
     int jmp_val;
 

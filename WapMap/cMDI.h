@@ -158,6 +158,8 @@ public:
 
     void SaveCurrent();
 
+    void ReportSaveError(const WWD::Exception &exc, const char *pszPath);
+
     bool CanBeClosed(int i);
 
     bool CloseDocByIt(int i);
