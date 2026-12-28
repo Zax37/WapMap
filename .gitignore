@@ -3,4 +3,4 @@
 bin
 build
 cmake-build-debug
-obj
+obj__pycache__/
