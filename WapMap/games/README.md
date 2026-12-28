@@ -4,8 +4,8 @@ Everything specific to a game is meant to live in `games/<id>/game.lua` next to 
 is supported when its directory exists, and removing the directory removes the support. `game.h` is the editor's side of
 this interface; it doesn't depend on the rest of WapMap, so scripts can be tested without it (`tests/games`).
 
-This is work in progress: the editor doesn't use these scripts yet, and most of Claw's "easy edit" windows are still only
-in C++. `res/copy/games/claw/editors.lua` lists them.
+This is work in progress: parts of the editor still have Claw built in, including the "easy edit" windows listed in
+`res/copy/games/claw/editors.lua`.
 
 ## Adding a game
 
@@ -50,7 +50,8 @@ Functions get the object as `obj`, with fields named like in object properties: 
 A rectangle is a table `{ x1, y1, x2, y2 }` with these names as keys. Reading one gives a copy: to change it, assign a whole
 one. `obj` can only be used during the call, and only changed where noted.
 
-`ctx` holds `level`, `x`, `y`, `planeWidth`, `planeHeight`, `bounds` (of the drawn object) and the function `hasImageSet(name)`.
+`ctx` holds `level`, `x`, `y`, `planeWidth`, `planeHeight`, `bounds` (of the drawn object), `firstSound` and the functions
+`hasImageSet(name)` and `hasSound(name)`.
 
 ## Types
 
@@ -89,9 +90,26 @@ the values of the fields.
 - `save(obj, v, ctx)` stores the values in the object.
 - `next(obj, v, ctx)` prepares the values for another object placed after this one.
 
-A field is `{ kind, id, label, min, max, enabled, options, forNext }`. Kinds: `label`, `separator`, `checkbox`, `number`,
-`text`, `choice`, `imageChoice`, `point` (`{ x, y }`), `area` (`{ x1, y1, x2, y2 }`), `items` (list of ids, at most `max`)
-and `button`. Options of a choice are `{ value, label, imageSet, index }`.
+A field is a table with these keys, most of them optional:
+
+| Key | Meaning |
+| --- | --- |
+| `kind` | One of the kinds below. |
+| `id` | Name of its value in `v`. |
+| `label` | Text next to it. |
+| `enabled` | `false` greys it out. |
+| `invalid` | `true` marks the value as wrong; the object can't be saved until it's corrected. |
+| `min`, `max` | Range of a number, or `max` as the number of slots of `items`. |
+| `options` | List of `{ value, label, icon, imageSet, index, hint }` to choose from. Without `index` the image is animated. |
+| `forNext` | The field is only used by "add next". |
+| `pickHeight` | A number that can be picked on the map as the height above the object. |
+| `mirrored` | A vector that points right for a negative x. |
+| `imageSet`, `frame` | What marks a point on the map. For `items`, drawn next to the first `count` slots. |
+| `unusable` | Items that can be put in but do nothing. |
+
+Kinds: `label`, `separator`, `checkbox`, `number`, `text`, `choice`, `imageChoice`, `point` (`{ x, y }`), `vector` (`{ x, y }`
+from the object, an arrow on the map), `area` (`{ x1, y1, x2, y2 }`), `items` (list of ids, 0 for an empty slot), `sound`
+(a name from the sound bank) and `button`.
 
 The script says what the fields are, and the editor decides how they look and how to pick a point or an area on the map.
 

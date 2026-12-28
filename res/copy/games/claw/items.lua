@@ -72,6 +72,20 @@ function findItem(id)
     return known[id] and id
 end
 
+-- The image set of an item that is the same on every level.
+function itemImageSet(id)
+    for _, item in ipairs(items) do
+        if item.id == id then return item.imageSet end
+    end
+end
+
+-- A random item. The special ones are at the end of the list; a map piece or a gem is never drawn.
+function randomItem(special)
+    local index
+    repeat index = math.random(1, special and #items - 1 or 32) until items[index].id ~= 31
+    return items[index].id
+end
+
 return function(level)
     local result = {}
     for i, item in ipairs(items) do

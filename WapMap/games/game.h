@@ -27,7 +27,8 @@ namespace Games {
         int x = 0, y = 0;
         int planeWidth = 0, planeHeight = 0;
         Rect bounds; // of the drawn object, on the map
-        std::function<bool(const std::string &)> hasImageSet;
+        std::string firstSound; // of the loaded ones, for objects that must have some
+        std::function<bool(const std::string &)> hasImageSet, hasSound;
     };
 
     struct Package {
@@ -100,13 +101,17 @@ namespace Games {
     using Value = std::variant<std::monostate, bool, int, std::string, std::vector<int>>;
 
     struct Field {
-        // The value of a Point is {x, y}, of an Area {x1, y1, x2, y2}, of Items a list of item ids.
-        enum Kind { Label, Separator, Checkbox, Number, Text, Choice, ImageChoice, Point, Area, Items, Button } kind = Label;
+        // The value of a Point is {x, y}, of an Area {x1, y1, x2, y2}, of Items a list of item ids where 0 is an empty
+        // slot. A Vector is {x, y} from the object, shown as an arrow that can be dragged. A Sound is a name in the
+        // sound bank.
+        enum Kind {
+            Label, Separator, Checkbox, Number, Text, Choice, ImageChoice, Point, Area, Vector, Items, Sound, Button
+        } kind = Label;
 
         struct Option {
             Value value;
-            std::string label, imageSet;
-            int index = 0; // of the image in the set
+            std::string label, icon, imageSet, hint;
+            int index = -1; // of the image in the set, -1 to play all of them
         };
 
         std::string id, label;
@@ -114,7 +119,15 @@ namespace Games {
         std::vector<Option> options;
         int min = 0, max = 0; // of a number, no limit when both are 0; for Items max is the number of slots
         bool enabled = true;
+        bool invalid = false; // marked, and the object can't be saved
         bool forNext = false; // used by "add next", shown next to its button
+        bool pickHeight = false; // a number that can be picked on the map, as the height above the object
+        bool mirrored = false; // a vector pointing right for a negative x
+        // The image a point is marked with on the map, or drawn next to the first "count" slots of Items.
+        std::string imageSet;
+        int frame = -1; // id of the image in the set, -1 for the first one
+        int count = 0;
+        std::vector<int> unusable; // items that can be put in but do nothing
     };
 
     class Game;
@@ -133,7 +146,8 @@ namespace Games {
         // Fails when there is no such field or the value has a wrong type or range.
         bool Set(const std::string &field, const Value &value);
 
-        // Applies the values to the object.
+        // Applies the values to the object. Fails while there are invalid fields.
+        bool CanSave() const;
         bool Save();
 
         // Whether the script knows how to prepare an object placed right after this one ("add next").

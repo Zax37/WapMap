@@ -33,6 +33,7 @@ levels = {
         enemies = { rat, robberThief, cutThroat },
         elevator = "LEVEL_ELEVATOR1",
         crumblingPeg = "LEVEL_CRUMBLINPEG1",
+        crumblingPegs = { "LEVEL_CRUMBLINPEG2", "LEVEL_CRUMBLINPEG1" },
         spikes = { "LEVEL_FLOORSPIKES1", "LEVEL_FLOORSPIKES2" },
     },
     [4] = {

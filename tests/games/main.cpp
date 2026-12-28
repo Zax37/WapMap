@@ -1,7 +1,7 @@
 // Compares the game scripts with what the editor did when support for games was built into it. legacy.txt was printed by
 // that code itself (IsEditableObject, CreateObjectWithEasyEdit, LogicInfo and others, taken from commit 9fb9ccf).
 #include "game.h"
-#include <cstdio>
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -277,9 +277,267 @@ namespace {
         Check(form->Set("imageSet", Value(std::string("GAME_BOSSWARP"))) && form->GetObject().logic == "BossWarp", "boss warp");
         Equal(Fields(*form), std::string("imageSet - destination "), "fields of a boss warp");
 
-        Object enemy;
-        enemy.logic = "Officer";
-        Check(claw.HasEditor(enemy) && !claw.OpenEditor(enemy, context), "editors not written yet are left to the editor");
+        Object elevator;
+        elevator.logic = "Elevator";
+        Check(claw.HasEditor(elevator) && !claw.OpenEditor(elevator, context), "editors not written yet are left to the editor");
+    }
+
+    Context OnLevel(int level) {
+        Context context;
+        context.level = level;
+        context.planeWidth = 6400;
+        context.planeHeight = 3200;
+        context.firstSound = "AMBIENT_1";
+        context.hasImageSet = [](const std::string &) { return true; };
+        context.hasSound = [](const std::string &name) { return name != "MISSING" && !name.empty(); };
+        return context;
+    }
+
+    using Numbers = std::vector<int>;
+
+    void Pickups(Game &claw) {
+        Object o;
+        o.logic = "TreasurePowerup";
+        o.imageSet = "GAME_TREASURE_COINS";
+        auto form = claw.OpenEditor(o, OnLevel(1));
+        Check(form && form->GetFields()[0].options.size() == 31 && Get(*form, "item") == Value(33), "treasures");
+        Check(form->Set("item", 1) && form->GetObject().imageSet == "GAME_TREASURE_GOLDBARS" && Get(*form, "glitter") == Value(true) &&
+              form->GetObject().logic == "TreasurePowerup" && form->GetObject().params[ParamZ] == 1000, "gold bars glitter");
+        Check(form->Set("item", 33) && form->GetObject().logic == "GlitterlessPowerup", "coins don't");
+        o.imageSet = "UNKNOWN";
+        form = claw.OpenEditor(o, OnLevel(1));
+        Check(form->GetObject().imageSet == "GAME_TREASURE_COINS" && form->GetObject().logic == "TreasurePowerup", "unknown treasure");
+
+        o.logic = "HealthPowerup";
+        form = claw.OpenEditor(o, OnLevel(1));
+        const auto supply = [&](int id) { Check(form->Set("item", id), "supply"); return form->GetObject().logic; };
+        Check(supply(20) == "AmmoPowerup" && supply(34) == "SpecialPowerup" && supply(30) == "MagicPowerup" &&
+              supply(25) == "HealthPowerup", "logics of supplies");
+        Check(form->GetFields()[0].options[0].hint == "EditObj_Inventory.E_24", "effect of an item");
+
+        o = {};
+        o.logic = "SpecialPowerup";
+        form = claw.OpenEditor(o, OnLevel(1));
+        Check(Get(*form, "item") == Value(55) && !form->Set("time", 5) && !form->Set("dontDisappear", true), "extra life has no time");
+        Check(form->Set("item", 57) && form->Set("time", 5000) && form->Set("dontDisappear", true) && form->Save() &&
+              form->GetObject().params[ParamSmarts] == 5000 && form->GetObject().params[ParamDamage] == 1, "sword");
+        Check(form->Set("item", 22) && form->Save() && form->GetObject().logic == "HealthPowerup" &&
+              form->GetObject().params[ParamDamage] == 0, "catnip");
+
+        o.logic = "CursePowerup";
+        form = claw.OpenEditor(o, OnLevel(1));
+        Check(form->GetObject().imageSet == "GAME_CURSES_FREEZE" && form->Set("imageSet", std::string("GAME_CURSES_MAGIC")) &&
+              form->GetObject().imageSet == "GAME_CURSES_MAGIC", "curse");
+    }
+
+    void Containers(Game &claw) {
+        Object o;
+        o.logic = "BehindCrate";
+        o.imageSet = "LEVEL_CRATES";
+        o.params[ParamHealth] = 500;
+        auto form = claw.OpenEditor(o, OnLevel(1));
+        const auto object = [&]() -> const Object & { return form->GetObject(); };
+        Check(object().params[ParamPowerup] == 33 && object().params[ParamZ] == 1100 && Get(*form, "durability") == Value(2) &&
+              Get(*form, "alignment") == Value(std::string("behind")), "crate's defaults");
+        Check(form->Set("items", Numbers{33, 1}) && object().logic == "BackStackedCrates" && object().params[ParamZ] == 1000 &&
+              object().userRects[0] == Rect{1, 0, 0, 0} && !form->Set("durability", 1), "two crates");
+        Check(form->Set("items", Numbers{33, 0, 5}) && object().userRects[0] == Rect{5, 0, 0, 0}, "no gaps in a stack");
+        Check(!form->Set("items", Numbers{1, 1, 1, 1, 1}), "too many items");
+        Check(form->Save() && object().params[ParamHealth] == 0, "a stack has no durability");
+        Check(form->Set("items", Numbers{33}) && object().logic == "BehindCrate" && object().params[ParamZ] == 1100, "one crate again");
+        Check(!form->Set("destination", Numbers{5, 6}) && form->Set("items", Numbers{32}) && object().logic == "BackStackedCrates" &&
+              form->Set("destination", Numbers{5, 6}) && object().params[ParamSpeedY] == 6, "crate with a warp");
+        Check(form->Set("alignment", std::string("custom")) && form->Set("customZ", 4500) && object().logic == "FrontStackedCrates" &&
+              object().params[ParamZ] == 4500, "crate with its own Z");
+        for (int i = 0; i < 200; ++i) {
+            form->Set("special", i % 2 == 0);
+            Check(form->Set("randomize", {}), "randomize");
+            const auto contents = claw.GetContents(object());
+            Check(!contents.empty() && contents.size() <= 9 && std::count(contents.begin(), contents.end(), 31) == 0, "random contents");
+        }
+        form = claw.OpenEditor(o, OnLevel(11));
+        Check(form->Set("items", Numbers{0}) && object().params[ParamPowerup] == 33 && !form->Set("items", Numbers{1, 2}) &&
+              object().logic == "BehindCrate", "crates of level 11 don't stack");
+
+        o = {};
+        o.logic = "FrontStatue";
+        form = claw.OpenEditor(o, OnLevel(2));
+        Check(object().params[ParamZ] == 5000 && form->Set("alignment", std::string("behind")) && object().params[ParamZ] == 1010 &&
+              object().logic == "BehindStatue", "statue");
+        Check(form->Set("items", Numbers{0, 0, 7}) && form->Save() && object().userRects[0] == Rect{0, 7, 0, 0}, "gaps stay in a statue");
+        Check(form->Set("durability", 999) && object().params[ParamHealth] == 999, "durability");
+
+        o = {};
+        o.logic = "CrabNest";
+        o.params[ParamPowerup] = 0;
+        o.userRects[0] = {0, 5, 0, 7};
+        form = claw.OpenEditor(o, OnLevel(11));
+        Check(Get(*form, "count") == Value(3) && form->Set("count", 0) && form->Set("area", Numbers{1, 2, 3, 4}) && form->Save() &&
+              object().userValues[0] == -1 && object().params[ParamPowerup] == 5 && object().userRects[0] == Rect{7, 0, 0, 0} &&
+              object().params[ParamMaxY] == 4, "crab nest");
+        Check(form->Set("area", Numbers{5, 2, 3, 4}) && !form->CanSave() && !form->Save(), "reversed area");
+        Check(form->Set("area", Numbers{0, 0, 0, 0}) && form->CanSave(), "no area");
+    }
+
+    void Enemies(Game &claw) {
+        Object o;
+        o.logic = "Officer";
+        o.imageSet = "LEVEL_OFFICER";
+        o.dynamicFlags = 2 | 4;
+        o.params[ParamMinX] = 10;
+        o.params[ParamMaxX] = 20;
+        auto form = claw.OpenEditor(o, OnLevel(1));
+        const auto object = [&]() -> const Object & { return form->GetObject(); };
+        Check(Get(*form, "type") == Value(2) && Get(*form, "behaviour") == Value(std::string("safe")) && object().params[ParamZ] == 4010 &&
+              form->CanSave(), "officer");
+        Check(form->Set("patrol", false) && object().params[ParamMaxX] == 0 && !form->Set("area", Numbers{1, 2, 3, 4}) &&
+              form->Set("patrol", true) && object().params[ParamMaxX] == 20, "patrol");
+        Check(!form->Set("destination", Numbers{1, 2}) && form->Set("items", Numbers{5, 32}) && !form->CanSave() &&
+              form->Set("destination", Numbers{100, 200}) && form->Save() && object().params[ParamPowerup] == 32 &&
+              object().userRects[0].x1 == 5 && object().params[ParamSpeedX] == 100, "warp goes first");
+        Check(object().dynamicFlags == 6 && form->Set("behaviour", std::string("noHit")) && form->Save() && object().dynamicFlags == 3, "flags");
+        Check(form->Set("type", 1) && object().logic == "Rat" && object().params[ParamZ] == 4005 && object().params[ParamPowerup] == 0 &&
+              form->Save() && object().params[ParamSpeedX] == 0, "rats carry nothing");
+        form = claw.OpenEditor(o, OnLevel(2));
+        Check(form->Set("type", 4) && object().logic == "Raux" && !form->CanSave() && form->Set("destination", Numbers{100, 6400}) &&
+              !form->CanSave() && form->Set("destination", Numbers{100, 300}) && form->Save(), "boss's gem must land on the map");
+        Check(form->Set("type", 1) && Get(*form, "patrol") == Value(false) && !form->Set("patrol", true) && form->Save() &&
+              object().userValues[0] == 1, "cannon rats don't move");
+    }
+
+    void Hazards(Game &claw) {
+        Object o;
+        o.logic = "TProjectile";
+        o.params[ParamDirection] = 6;
+        o.params[ParamSpeedX] = -50;
+        auto form = claw.OpenEditor(o, OnLevel(5));
+        const auto object = [&]() -> const Object & { return form->GetObject(); };
+        Check(object().params[ParamDirection] == 4 && object().userValues[0] == 2 && Get(*form, "speed") == Value(50) &&
+              !form->CanSave(), "negative speed turns a projectile around");
+        Check(form->Set("area", Numbers{1, 1, 5, 5}) && form->Set("direction", 8) && object().anim == "LEVEL_SHOOTERS_PUFFDARTUP" &&
+              form->Save() && object().params[ParamSpeedY] == 50 && object().params[ParamSpeedX] == 0 &&
+              object().params[ParamSpeed] == 500 && object().params[ParamDamage] == 5, "projectile");
+        o.params[ParamDirection] = 0;
+        form = claw.OpenEditor(o, OnLevel(14));
+        Check(!form->Set("direction", 8) && form->Set("direction", 4) && object().imageSet == "LEVEL_SHOOTERS_LAUNCHRIGHT", "level 14");
+
+        o = {};
+        o.logic = "TowerCannonLeft";
+        o.imageSet = "LEVEL_TOWERCANNONLEFT";
+        o.params[ParamX] = 100;
+        o.params[ParamSpeedX] = 300;
+        o.params[ParamSpeedY] = 400;
+        form = claw.OpenEditor(o, OnLevel(5));
+        Check(Get(*form, "linearSpeed") == Value(500) && Get(*form, "angle") == Value(53) && form->GetFields()[1].mirrored, "cannon");
+        Check(form->Set("right", true) && object().params[ParamX] == 149 && object().logic == "TowerCannonRight" &&
+              form->Set("right", true) && object().params[ParamX] == 149, "cannon turned around");
+        Check(form->Set("angle", -90) && Get(*form, "angle") == Value(270) && Get(*form, "speed") == Value(Numbers{0, -500}) &&
+              form->Save() && object().params[ParamSpeedY] == -500, "angle");
+        Check(form->Set("speed", Numbers{0, 7}) && Get(*form, "speedY") == Value(7) && Get(*form, "angle") == Value(90), "arrow");
+        o = {};
+        o.logic = "SkullCannon";
+        o.drawFlags = 8;
+        form = claw.OpenEditor(o, OnLevel(9));
+        Check(Get(*form, "right") == Value(true) && form->Set("right", false) && object().drawFlags == 10 && form->Set("right", true) &&
+              object().drawFlags == 8 && object().params[ParamX] == 0, "skull cannon");
+
+        o = {};
+        o.logic = "LavaHand";
+        form = claw.OpenEditor(o, OnLevel(13));
+        Check(!form->CanSave() && form->Set("area", Numbers{1, 2, 3, 4}) && form->Save() && object().params[ParamSmarts] == 1, "lava hand");
+        o.logic = "Laser";
+        form = claw.OpenEditor(o, OnLevel(9));
+        Check(form->Set("timeOff", 300) && form->Save() && object().params[ParamCounter] == 300 && object().params[ParamDamage] == 1, "laser");
+        o.logic = "Shake";
+        form = claw.OpenEditor(o, OnLevel(9));
+        Check(!form->CanSave() && form->Set("area", Numbers{1, 2, 3, 4}) && object().attackRect == Rect{1, 2, 3, 4}, "shake");
+        o.logic = "Stalactite";
+        form = claw.OpenEditor(o, OnLevel(13));
+        Check(form->Set("area", Numbers{1, 2, 3, 4}) && object().userRects[0] == Rect{1, 2, 3, 4}, "stalactite");
+        o.logic = "GroundBlower";
+        form = claw.OpenEditor(o, OnLevel(6));
+        Check(object().params[ParamZ] == 1 && Get(*form, "height") == Value(450) && form->Set("height", 0) &&
+              object().params[ParamMaxY] == 450, "ground blower");
+        o.logic = "CrumblingPeg";
+        form = claw.OpenEditor(o, OnLevel(3));
+        Check(object().imageSet == "LEVEL_CRUMBLINPEG2" && form->Set("noRespawn", true) && object().logic == "CrumblingPegNoRespawn", "peg");
+        Equal(Fields(*claw.OpenEditor(o, OnLevel(1))), std::string("noRespawn "), "pegs of other levels");
+        o.logic = "Checkpoint";
+        form = claw.OpenEditor(o, OnLevel(3));
+        Check(form->Set("kind", std::string("BossStager")) && object().drawFlags == 1 && object().imageSet == "GAME_SOUNDICON" &&
+              form->Set("kind", std::string("SecondSuperCheckpoint")) && object().drawFlags == 0, "checkpoint");
+    }
+
+    void Sounds(Game &claw) {
+        Object o;
+        o.logic = "SoundTrigger";
+        auto form = claw.OpenEditor(o, OnLevel(1));
+        const auto object = [&]() -> const Object & { return form->GetObject(); };
+        Check(object().anim == "LEVEL_TRIGGER_1000" && Get(*form, "useOther") == Value(false), "default voice");
+        Check(!form->Set("times", 5) && form->Set("activation", std::string("times")) && form->Set("times", 5) && form->Save() &&
+              object().params[ParamSmarts] == 5, "number of times");
+        Check(form->Set("size", 4) && form->Set("dialog", true) && object().logic == "ClawDialogBigSoundTrigger" && form->Save() &&
+              object().params[ParamSmarts] == 0, "dialog");
+        Check(form->Set("useOther", true) && !form->CanSave() && form->Set("other", std::string("MISSING")) && !form->CanSave() &&
+              object().anim == "LEVEL_TRIGGER_1000" && form->Set("other", std::string("CLAW_1062")) && form->CanSave() &&
+              form->Set("useOther", false) && Get(*form, "voice") == Value(std::string("CLAW_1062")), "other sounds");
+        o.anim = "MISSING";
+        form = claw.OpenEditor(o, OnLevel(1));
+        Check(Get(*form, "useOther") == Value(true) && !form->CanSave(), "missing sound");
+
+        o = {};
+        o.logic = "GlobalAmbientSound";
+        form = claw.OpenEditor(o, OnLevel(1));
+        Check(object().anim == "AMBIENT_1" && Get(*form, "global") == Value(true) && form->CanSave() && form->Save() &&
+              object().params[ParamDamage] == 0, "global sound");
+        Check(form->Set("global", false) && object().logic == "SpotAmbientSound" && form->Set("useArea1", true) && !form->CanSave() &&
+              form->Set("area1", Numbers{1, 2, 3, 4}) && object().logic == "AmbientSound" && object().params[ParamMaxY] == 4 &&
+              form->CanSave(), "sound in an area");
+        Check(form->Set("useArea2", true) && !form->CanSave() && form->Set("area2", Numbers{5, 6, 7, 8}) &&
+              object().attackRect == Rect{5, 6, 7, 8} && form->Set("useArea1", false) && object().attackRect == Rect{} &&
+              form->CanSave(), "second area");
+        Check(form->Set("interval", true) && !form->CanSave() && form->Set("maxOn", 5) && form->Set("minOff", 2) && form->Set("maxOff", 9) &&
+              form->Save() && object().moveRect == Rect{0, 2, 5, 9}, "interval");
+    }
+
+    // Opens every editor on every level and tries each field; none of it may end with a script error.
+    void EveryEditor(Game &claw) {
+        std::set<std::string> opened, missing;
+        for (const auto &logic : claw.GetInfo().logics)
+            for (const char *imageSet : {"", "GAME_WARP", "GAME_DYNAMITE", "LEVEL_ROPE"})
+                for (int level = 0; level <= 15; ++level) {
+                    Object o;
+                    o.logic = logic;
+                    o.imageSet = imageSet;
+                    if (!claw.HasEditor(o)) break;
+                    const auto &editor = claw.GetType(o)->editor;
+                    const auto form = claw.OpenEditor(o, OnLevel(level));
+                    if (!form) {
+                        missing.insert(editor);
+                        break;
+                    }
+                    opened.insert(editor);
+                    const auto fields = form->GetFields();
+                    for (const auto &field : fields) {
+                        for (const auto &option : field.options) {
+                            Check(!option.value.index() || form->GetFields().size(), "layout");
+                            form->Set(field.id, option.value);
+                        }
+                        if (field.kind == Field::Checkbox) form->Set(field.id, !std::get<bool>(field.value));
+                        if (field.kind == Field::Items) form->Set(field.id, Numbers{32});
+                        if (field.kind == Field::Items) form->Set(field.id, Numbers{});
+                        if (field.kind == Field::Number) form->Set(field.id, -7);
+                        if (field.kind == Field::Button) form->Set(field.id, {});
+                        if (field.kind == Field::Area) form->Set(field.id, Numbers{1, 2, 3, 4});
+                        if (field.kind == Field::Point || field.kind == Field::Vector) form->Set(field.id, Numbers{0, 0});
+                    }
+                    form->Save();
+                    form->PrepareNext();
+                }
+        std::string left;
+        for (const auto &editor : missing) left += editor + ' ';
+        Equal(left, std::string("decoration elevator pathElevator "), "editors still in C++ ");
+        Equal(opened.size(), size_t(24), "scripted editors");
     }
 
     void Overlays(Game &claw) {
@@ -428,7 +686,7 @@ int main(int argc, char **argv) {
     Manifests(games);
     Legacy(games, argv[2]);
     Editors(*games.Find("claw"));
-    Overlays(*games.Find("claw"));
+    for (auto test : {Pickups, Containers, Enemies, Hazards, Sounds, EveryEditor, Overlays}) test(*games.Find("claw"));
     for (const auto &m : messages) std::cerr << m << '\n';
     Check(messages.empty(), "scripts run without errors");
     Mistakes();

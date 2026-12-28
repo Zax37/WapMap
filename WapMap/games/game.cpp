@@ -4,6 +4,7 @@
 #include <climits>
 #include <cstring>
 #include <fstream>
+#include <random>
 #include <iterator>
 #include <system_error>
 
@@ -269,6 +270,14 @@ namespace Games {
             return 1;
         }
 
+        static int LuaHasSound(lua_State *L) {
+            Host *host = From(L);
+            const char *name = luaL_checkstring(L, 1);
+            if (!host->context) return luaL_error(L, "hasSound can only be used during the call it was passed to");
+            lua_pushboolean(L, host->context->hasSound && host->context->hasSound(name));
+            return 1;
+        }
+
         // Pushes the compiled file, or an error message.
         bool PushFile(const std::string &directory, const char *file) {
             const auto name = directory + "/" + file;
@@ -343,6 +352,11 @@ namespace Games {
                 lua_pushnil(L);
                 lua_setglobal(L, name);
             }
+            lua_getglobal(L, LUA_MATHLIBNAME); // the same numbers every time in Lua 5.1
+            lua_getfield(L, -1, "randomseed");
+            lua_pushinteger(L, static_cast<int>(std::random_device{}() & 0x7FFFFFFF));
+            lua_call(L, 1, 0);
+            lua_pop(L, 1);
             RegisterFunction("print", LuaLog);
             RegisterFunction("include", LuaInclude);
             RegisterFunction("inherit", LuaInherit);
@@ -367,7 +381,7 @@ namespace Games {
         }
 
         void PushContext(const Context &c) {
-            lua_createtable(L, 0, 7);
+            lua_createtable(L, 0, 9);
             const std::pair<const char *, int> numbers[] = {
                 {"level", c.level}, {"x", c.x}, {"y", c.y}, {"planeWidth", c.planeWidth}, {"planeHeight", c.planeHeight}
             };
@@ -380,6 +394,11 @@ namespace Games {
             lua_pushlightuserdata(L, this);
             lua_pushcclosure(L, LuaHasImageSet, 1);
             lua_setfield(L, -2, "hasImageSet");
+            lua_pushlightuserdata(L, this);
+            lua_pushcclosure(L, LuaHasSound, 1);
+            lua_setfield(L, -2, "hasSound");
+            lua_pushlstring(L, c.firstSound.data(), c.firstSound.size());
+            lua_setfield(L, -2, "firstSound");
         }
 
         // function(object, context), or function(object, values, context) with a reference to values.
@@ -797,6 +816,7 @@ namespace Games {
             {"label", Field::Label}, {"separator", Field::Separator}, {"checkbox", Field::Checkbox},
             {"number", Field::Number}, {"text", Field::Text}, {"choice", Field::Choice},
             {"imageChoice", Field::ImageChoice}, {"point", Field::Point}, {"area", Field::Area},
+            {"vector", Field::Vector}, {"sound", Field::Sound},
             {"items", Field::Items}, {"button", Field::Button}
         };
         std::vector<Field> result;
@@ -813,12 +833,25 @@ namespace Games {
                 return;
             }
             field.kind = found->second;
+            h.CheckKeys("field", {
+                "kind", "id", "label", "min", "max", "enabled", "invalid", "forNext", "pickHeight", "mirrored", "imageSet",
+                "frame", "count", "unusable", "options"
+            });
             field.id = GetString(L, -1, "id");
             field.label = GetString(L, -1, "label");
             field.min = GetInt(L, -1, "min");
             field.max = GetInt(L, -1, "max");
             field.enabled = GetBool(L, -1, "enabled", true);
+            field.invalid = GetBool(L, -1, "invalid", false);
             field.forNext = GetBool(L, -1, "forNext", false);
+            field.pickHeight = GetBool(L, -1, "pickHeight", false);
+            field.mirrored = GetBool(L, -1, "mirrored", false);
+            field.imageSet = GetString(L, -1, "imageSet");
+            field.frame = GetInt(L, -1, "frame", -1);
+            field.count = GetInt(L, -1, "count");
+            GetRaw(L, -1, "unusable");
+            ForEach(L, -1, [&] { field.unusable.push_back(ToInt(lua_tonumber(L, -1))); });
+            lua_pop(L, 1);
             GetRaw(L, -1, "options");
             ForEach(L, -1, [&] {
                 if (!lua_istable(L, -1)) return;
@@ -827,8 +860,10 @@ namespace Games {
                 option.value = ToValue(L, -1);
                 lua_pop(L, 1);
                 option.label = GetString(L, -1, "label");
+                option.icon = GetString(L, -1, "icon");
                 option.imageSet = GetString(L, -1, "imageSet");
-                option.index = GetInt(L, -1, "index");
+                option.hint = GetString(L, -1, "hint");
+                option.index = GetInt(L, -1, "index", -1);
                 field.options.push_back(std::move(option));
             });
             lua_pop(L, 1);
@@ -857,6 +892,7 @@ namespace Games {
                 break;
             }
             case Field::Text:
+            case Field::Sound:
                 if (!std::holds_alternative<std::string>(value)) return false;
                 break;
             case Field::Choice:
@@ -867,12 +903,13 @@ namespace Games {
             case Field::Button:
                 break;
             case Field::Point:
+            case Field::Vector:
             case Field::Area:
             case Field::Items: {
                 const auto *list = std::get_if<std::vector<int>>(&value);
                 if (!list) return false;
                 if (field->kind == Field::Items ? static_cast<int>(list->size()) > field->max
-                                                : list->size() != (field->kind == Field::Point ? 2u : 4u)) return false;
+                                                : list->size() != (field->kind == Field::Area ? 4u : 2u)) return false;
                 break;
             }
             default:
@@ -888,8 +925,12 @@ namespace Games {
         return Layout() && ok;
     }
 
+    bool Form::CanSave() const {
+        return std::none_of(fields.begin(), fields.end(), [](const Field &f) { return f.invalid && f.enabled; });
+    }
+
     bool Form::Save() {
-        return game.host->CallWithObject(save, object, true, context, 0, values);
+        return CanSave() && game.host->CallWithObject(save, object, true, context, 0, values);
     }
 
     bool Form::PrepareNext() {
