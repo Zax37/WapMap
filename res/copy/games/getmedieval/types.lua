@@ -28,7 +28,7 @@ local function spawnerOverlay(obj)
 end
 
 local function teleporterOverlay(obj)
-    if obj.speedX == 0 and obj.speedY == 0 then return {} end
+    if obj.speedX == 0 and obj.speedY == 0 or obj.speedX == obj.x and obj.speedY == obj.y then return {} end
     return { { kind = "arrow", x1 = obj.x, y1 = obj.y, x2 = obj.speedX, y2 = obj.speedY } }
 end
 

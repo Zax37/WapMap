@@ -6,6 +6,7 @@ local enemies = {
     { logic = "Spider", name = "Spider" },
     { logic = "Lycanthrope", name = "Lycanthrope" },
     { logic = "Rat", name = "Rat", noSpawner = true },
+    { logic = "RobberThief", name = "Thief", noSpawner = true },
     { logic = "Bat2", name = "Bat 2" },
     { logic = "Spider2", name = "Spider 2" },
     { logic = "Goblin", name = "Goblin" },
