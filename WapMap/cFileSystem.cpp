@@ -279,7 +279,7 @@ std::vector<std::string> cDiscFeed::GetDirectoryContents(const char *path, bool 
             continue;
         std::string entry = fdata.cFileName;
         r.push_back(entry);
-        if (bRecursive) {
+        if (bRecursive && fdata.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
             std::string np(path);
             np += '/';
             np += entry;
@@ -289,6 +289,7 @@ std::vector<std::string> cDiscFeed::GetDirectoryContents(const char *path, bool 
                 r.push_back(entry + fileName);
         }
     } while (FindNextFile(hFind, &fdata) != 0);
+    FindClose(hFind);
     return r;
 }
 
@@ -319,7 +320,7 @@ bool cRezFeed::FileExists(const char *path) {
     return el && el->IsFile();
 }
 
-unsigned char * cRezFeed::GetFileContent(const char *path, unsigned int &oiDataLength, unsigned int iReadStart, unsigned int iReadEnd) {
+unsigned char * cRezFeed::GetFileContent(const char *path, unsigned int &oiDataLength, unsigned int iReadStart, unsigned int iReadLen) {
     REZ::Element *el = hREZ->GetRoot()->GetElement(path);
     if (!el || !el->IsFile()) {
         oiDataLength = 0;
@@ -327,7 +328,7 @@ unsigned char * cRezFeed::GetFileContent(const char *path, unsigned int &oiDataL
     };
     auto *file = (REZ::File *) el;
     int dl = 0;
-    unsigned char *p = (unsigned char *) file->GetData(&dl);
+    unsigned char *p = (unsigned char *) file->GetData(&dl, iReadStart, iReadLen);
     oiDataLength = dl;
     return p;
 }
@@ -363,13 +364,8 @@ std::vector<std::string> cRezFeed::GetDirectoryContents(const char *path, bool b
             npath.append("/");
             npath.append(dir->GetElement(i)->GetName());
             std::vector<std::string> x = GetDirectoryContents(npath.c_str(), true);
-            while (!x.empty()) {
-                std::string pn = tempstr;
-                pn.append("/");
-                pn.append(x.front());
-                r.push_back(pn);
-                x.erase(x.begin());
-            }
+            for (const auto & fileName : x)
+                r.push_back(tempstr + '/' + fileName);
         }
     }
     return r;
