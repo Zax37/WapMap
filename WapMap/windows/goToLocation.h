@@ -71,9 +71,10 @@ class winLocationsBrowser : public cWindow {
 
         const char* getStr(const wchar_t* str);
         
-        void RefreshLists();
 
     public:
+        void RefreshLists();
+
         winLocationsBrowser();
 
         void AddFavLocation(int x, int y);

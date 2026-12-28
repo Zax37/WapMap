@@ -323,6 +323,9 @@ void cMDI::DeleteDocByIt(int i) {
         --m_vhDoc[i]->hTab->index;
     }
 
+    // the list may still point to the locations of the closed map
+    GV->editState->hwinLocationsBrowser->RefreshLists();
+
     CancelDocumentAssetLoading(dd);
     cIO_WWDx *meta = (cIO_WWDx *) dd->hParser->GetCustomMetaSerializer();
     delete meta;

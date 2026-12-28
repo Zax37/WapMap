@@ -401,7 +401,7 @@ cTilesetTexture::cTilesetTexture(int w, int h, int tw, int th) {
 }
 
 cTilesetTexture::~cTilesetTexture() {
-    delete hSlots;
+    delete[] hSlots;
     hge->Texture_Free(hTex);
 }
 
