@@ -50,10 +50,6 @@ namespace SHR {
 
     int RoundTo2Power(int i);
 
-    char *GetClipboard();
-
-    int SetClipboard(const char *str);
-
     bool CompareStrings(const char *str1, const char *str2);
 
     bool CompareStringsIntSupport(const char *str1, const char *str2);

@@ -9,6 +9,7 @@
 #include <direct.h>
 #include <filesystem>
 #include "states/editing_ww.h"
+#include "platform/platform.h"
 
 extern HGE *hge;
 cDataController *_ghDataController = 0;
@@ -832,9 +833,9 @@ void cDataController::OpenCodeEditor(std::string logicName, bool nonExisting) {
             file << "function main(self)\n\nend\n";
         }
     }
-    ShellExecute(hge->System_GetState(HGE_HWND), "open", filepath.c_str(), NULL, NULL, SW_SHOWNORMAL);
+    Platform::OpenPath(filepath);
 }
 
 void cDataController::OpenCodeEditor(cCustomLogic *logic) {
-    ShellExecute(hge->System_GetState(HGE_HWND), "open", logic->GetPath().c_str(), NULL, NULL, SW_SHOWNORMAL);
+    Platform::OpenPath(logic->GetPath());
 }

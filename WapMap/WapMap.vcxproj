@@ -457,6 +457,7 @@
     <ClCompile Include="cFileSystem.cpp" />
     <ClCompile Include="cInventoryController.cpp" />
     <ClCompile Include="cMDI.cpp" />
+    <ClCompile Include="platform\platform.cpp" />
     <ClCompile Include="cModeMenuBar.cpp" />
     <ClCompile Include="cMRUList.cpp" />
     <ClCompile Include="cNativeController.cpp" />
@@ -734,6 +735,9 @@
     <ClInclude Include="hgecompat\include\rgbaImage.h" />
     <ClInclude Include="hgecompat\src\hge_internal.h" />
     <ClInclude Include="hgecompat\src\win32.h" />
+    <ClInclude Include="platform\platform.h" />
+    <ClInclude Include="platform\cursorImages.h" />
+    <ClInclude Include="platform\codePages.h" />
     <ClInclude Include="hgecompat\src\imguiPointerCapture.h" />
     <ClInclude Include="third_party\stb_image.h" />
     <ClInclude Include="windows\mapShotImageWriter.h" />

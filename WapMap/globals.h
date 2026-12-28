@@ -413,7 +413,6 @@ public:
     State::EditingWW *editState;
     int iScreenW, iScreenH;
 
-    HCURSOR cursors[CURSORS_COUNT];
 
     void SetCursor(APP_CURSOR cursor);
 
