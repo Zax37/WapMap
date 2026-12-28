@@ -46,6 +46,7 @@ private:
     int m_iTileMaxID;
     WWD::Parser *m_hParser;
     std::string strHash;
+    bool m_bHashValid = false;
     int tileWidth, tileHeight;
 
     std::vector<cTile *> m_vTiles;
@@ -89,9 +90,9 @@ public:
         strcpy(m_szName, str);
     };
 
-    void UpdateHash();
+    void UpdateHash() { m_bHashValid = false; }
 
-    std::string GetHash() { return strHash; }
+    std::string GetHash();
 
     void Load() override {}
 
@@ -175,6 +176,8 @@ public:
     void BatchProcessStart() override;
 
     void BatchProcessEnd() override;
+
+    void PrepareFiles(const std::vector<cFile> &vFiles) override { hDC->PrepareImages(vFiles); }
 
     std::string GetMountPointForFile(std::string strFilePath, std::string strPrefix) override;
 

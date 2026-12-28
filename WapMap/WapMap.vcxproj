@@ -397,7 +397,9 @@
     <ClInclude Include="..\shared\cPID.h" />
     <ClInclude Include="..\shared\cPieChart.h" />
     <ClInclude Include="..\shared\cProgressInfo.h" />
+    <ClInclude Include="..\shared\cRandomAccessFile.h" />
     <ClInclude Include="..\shared\cREZ.h" />
+    <ClInclude Include="..\shared\parallelFor.h" />
     <ClInclude Include="..\shared\cSFS.h" />
     <ClInclude Include="..\shared\cStateMgr.h" />
     <ClInclude Include="..\shared\cWMD.h" />

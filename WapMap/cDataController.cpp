@@ -3,6 +3,7 @@
 #include "../shared/cPID.h"
 #include "globals.h"
 #include "../shared/HashLib/hashlibpp.h"
+#include "../shared/parallelFor.h"
 #include "cParallelLoop.h"
 #include "databanks/imageSets.h"
 #include "databanks/logics.h"
@@ -119,19 +120,16 @@ void cAsset::Reload() {
 
 void cAsset::SetFile(cFile nFile) {
     _hFile = nFile;
-    if (_hFile.hFeed == 0) {
-        _iFileSize = 0;
-        _strHash = "";
-        return;
+    _strHash.clear();
+}
+
+std::string cAsset::GetHash() {
+    if (_strHash.empty() && _hFile.hFeed != 0) {
+        unsigned int len;
+        std::unique_ptr<unsigned char[]> data(_hFile.hFeed->GetFileContent(_hFile.strPath.c_str(), len));
+        if (data) _strHash = md5wrapper().getHashFromData(data.get(), len);
     }
-    _iFileSize = _hFile.hFeed->GetFileSize(_hFile.strPath.c_str());
-    hashwrapper *hasher = new md5wrapper();
-    unsigned int len;
-    unsigned char *ptr = GetFile().hFeed->GetFileContent(GetFile().strPath.c_str(), len);
-    _strHash = hasher->getHashFromData(ptr, len);
-    delete[] ptr;
-    delete hasher;
-    _iLoadedDate = _hFile.hFeed->GetFileModTime(_hFile.strPath.c_str());
+    return _strHash;
 }
 
 cAssetPackage *cDataController::CreatePackage(std::string strPath, std::string strPref, int iLoadPolicy) {
@@ -185,86 +183,203 @@ void cDataController::DeletePackage(cAssetPackage *ptr) {
 //     return 1;
 // }
 
-byte *cDataController::GetImageRaw(cFile hFile, int *pW, int *pH, PID::Palette** pal) {
-    byte *ret = 0;
-    const char* dot = strrchr(hFile.strPath.c_str(), '.');
-    if (!dot) return 0;
+// Neither of the functions below touches any shared state, they're called from many threads.
 
-    if (!cBankImageSet::canReadExtension(dot + 1)) return 0;
+static std::string GetLowerExtension(const std::string &strPath) {
+    size_t dot = strPath.rfind('.'), slash = strPath.rfind('/');
+    if (dot == std::string::npos || (slash != std::string::npos && dot < slash)) return "";
+    std::string strExt = strPath.substr(dot);
+    std::ranges::transform(strExt, strExt.begin(), ::tolower);
+    return strExt;
+}
 
-    unsigned int len;
-    unsigned char *ptr = hFile.hFeed->GetFileContent(hFile.strPath.c_str(), len);
-    if (!ptr || len == 0) return 0;
-    if (ptr[0] == 'B' && ptr[1] == 'M') {
-        int pixeldata = *(int *) (ptr + 10),
-                headerlen = *(int *) (ptr + 14),
-                width = *(int *) (ptr + 18),
-                height = *(int *) (ptr + 22);
-        int compressiontype = 0;
-        if (headerlen > 12) compressiontype = (*(int *) (ptr + 30));
-        int padding = 4 - (width % 4);
-        if (padding == 4) padding = 0;
+static unsigned int GetImageHeaderSize(const std::string &strExt) {
+    if (strExt == ".pid") return 32;
+    if (strExt == ".bmp") return 34;
+    if (strExt == ".pcx") return 16;
+    return 0;
+}
 
-        ret = new byte[width * height];
+// buf has to contain at least GetImageHeaderSize bytes
+static bool ReadImageInfo(const std::string &strExt, const unsigned char *buf, cImageInfo *inf) {
+    if (strExt == ".pid") {
+        PID::HeaderInfo pidinf(buf);
+        inf->iWidth = pidinf.GetWidth();
+        inf->iHeight = pidinf.GetHeight();
+        inf->iFlags = pidinf.GetFlags();
+        inf->iOffsetX = pidinf.GetOffsetX();
+        inf->iOffsetY = pidinf.GetOffsetY();
+        inf->iUser1 = pidinf.GetUserValue(2);
+        inf->iUser2 = pidinf.GetUserValue(3);
+        inf->iType = cImageInfo::PID;
+        return true;
+    }
+
+    inf->iFlags = (PID::FLAGS) 0;
+    inf->iOffsetX = inf->iOffsetY = 0;
+    inf->iUser1 = inf->iUser2 = 0;
+    if (strExt == ".bmp") {
+        int headerlen = *(int *) (buf + 14);
+        short colordepth = (headerlen == 12 ? *(short *) (buf + 24)
+                                            : *(short *) (buf + 28));
+        int compression = 0;
+        if (headerlen > 12) compression = (*(int *) (buf + 30));
+        if (buf[0] != 'B' || buf[1] != 'M' || colordepth != 8 || compression != 0)
+            return false;
+        inf->iWidth = *(int *) (buf + 18);
+        inf->iHeight = *(int *) (buf + 22);
+        inf->iType = cImageInfo::BMP;
+        return true;
+    }
+    if (strExt == ".pcx") {
+        if (buf[0] != 10 || buf[2] != 1 || buf[3] != 8)
+            return false;
+        inf->iWidth = *(unsigned short *) (buf + 8) - *(unsigned short *) (buf + 4) + 1;
+        inf->iHeight = *(unsigned short *) (buf + 10) - *(unsigned short *) (buf + 6) + 1;
+        inf->iType = cImageInfo::PCX;
+        return true;
+    }
+    return false;
+}
+
+static byte *DecodeImage(const std::string &strExt, const unsigned char *ptr, unsigned int len, int *pW, int *pH,
+                         PID::Palette **pal) {
+    const int MAX_DIMENSION = 1 << 14; // anything bigger is a broken file
+    auto validSize = [&](int w, int h) { return w > 0 && h > 0 && w <= MAX_DIMENSION && h <= MAX_DIMENSION; };
+    const unsigned char *end = ptr + len;
+    *pal = 0;
+
+    if (len >= 34 && ptr[0] == 'B' && ptr[1] == 'M') {
+        unsigned int pixeldata = *(unsigned int *) (ptr + 10);
+        int width = *(int *) (ptr + 18), height = *(int *) (ptr + 22);
+        if (!validSize(width, height)) return 0;
+        unsigned int stride = (width + 3) / 4 * 4;
+        if (pixeldata > len || len - pixeldata < stride * (height - 1) + width) return 0;
+
+        byte *ret = new byte[width * height];
+        for (int y = 0; y < height; y++)
+            memcpy(ret + (height - 1 - y) * width, ptr + pixeldata + y * stride, width);
         *pW = width;
         *pH = height;
+        return ret;
+    }
 
-        int srcpos = 0;
-        unsigned char *pixelptr = ptr + pixeldata;
-        for (int y = 1; y <= height; y++) {
-            for (int x = 0; x < width; x++) {
-                ret[(height - y) * width + x] = pixelptr[srcpos];
-                srcpos++;
-            }
-            srcpos += padding;
-        }
-    } else if (dot[2] == 'C' || dot[2] == 'c') {
-        unsigned char *pixelptr = ptr + 128,
-                bitsPerPixel = *(unsigned char *) (ptr + 3),
-                colorPlanes = *(unsigned char *) (ptr + 65);
+    if (strExt == ".pcx") {
+        if (len < 128 || ptr[3] != 8 || ptr[65] != 1) return 0; // unsupported
+        int w = *(unsigned short *) (ptr + 8) - *(unsigned short *) (ptr + 4) + 1,
+            h = *(unsigned short *) (ptr + 10) - *(unsigned short *) (ptr + 6) + 1;
+        if (!validSize(w, h)) return 0;
 
-        if (bitsPerPixel != 8 || colorPlanes != 1) {
-            delete[] ptr;
-            return 0; // unsupported
-        }
-
-        unsigned short xMin = *(unsigned short *) (ptr + 4),
-                yMin = *(unsigned short *) (ptr + 6),
-                xMax = *(unsigned short *) (ptr + 8),
-                yMax = *(unsigned short *) (ptr + 10);
-
-        int w = xMax - xMin + 1, h = yMax - yMin + 1;
-
-        ret = new byte[w * h];
-        *pW = w;
-        *pH = h;
-
-        int destpos = 0;
-        while (1) {
-            if (destpos >= w * h) break;
-            unsigned char value = *pixelptr;
-            unsigned char repeat = 1;
+        int size = w * h, destpos = 0;
+        byte *ret = new byte[size]();
+        const unsigned char *src = ptr + 128;
+        while (destpos < size && src < end) {
+            unsigned char value = *src++;
+            int repeat = 1;
             if (value >= 192) {
-                repeat = value - 192;
-                value = *(pixelptr + 1);
-                pixelptr++;
+                if (src == end) break;
+                repeat = std::min(value - 192, size - destpos);
+                value = *src++;
             }
-            for (int i = 0; i < repeat; i++) {
-                ret[(destpos / w) * w + (destpos % w) + i] = 255 - value;
-            }
-            pixelptr++;
+            memset(ret + destpos, 255 - value, repeat);
             destpos += repeat;
         }
-    } else {
-        PID::Image *pid = new PID::Image(ptr, len, GetPalette(), 0, 0, hge);
-        ret = pid->StealDataPtr();
-        *pW = pid->GetWidth();
-        *pH = pid->GetHeight();
-        *pal = pid->StealPalettePtr();
-        delete pid;
+        *pW = w;
+        *pH = h;
+        return ret;
     }
-    delete[] ptr;
-    return ret;
+
+    if (strExt == ".pid") {
+        if (len < 32) return 0;
+        PID::HeaderInfo header(ptr);
+        int w = header.GetWidth(), h = header.GetHeight();
+        if (!validSize(w, h)) return 0;
+        if (header.GetFlags() & PID::Flag_OwnPalette) {
+            if (len < 32 + 768) return 0;
+            *pal = new PID::Palette(end - 768, 768);
+        }
+
+        int size = w * h, destpos = 0;
+        byte *ret = new byte[size]();
+        const unsigned char *src = ptr + 32;
+        const bool compressed = header.GetFlags() & PID::Flag_Compression;
+        while (destpos < size && src < end) {
+            int num = *src++;
+            if (compressed) {
+                if (num > 128) { // transparent run, already zeroed
+                    destpos += num - 128;
+                } else {
+                    num = std::min({num, size - destpos, int(end - src)});
+                    memcpy(ret + destpos, src, num);
+                    src += num;
+                    destpos += num;
+                }
+            } else if (num > 192) {
+                if (src == end) break;
+                num = std::min(num - 192, size - destpos);
+                memset(ret + destpos, *src++, num);
+                destpos += num;
+            } else {
+                ret[destpos++] = num;
+            }
+        }
+        *pW = w;
+        *pH = h;
+        return ret;
+    }
+    return 0;
+}
+
+static std::string GetPreparedImageKey(const cFile &hFile) {
+    return std::to_string(reinterpret_cast<uintptr_t>(hFile.hFeed)) + '|' + hFile.strPath;
+}
+
+cPreparedImage *cDataController::_GetPreparedImage(const cFile &hFile) {
+    if (mapPreparedImages.empty()) return 0;
+    auto it = mapPreparedImages.find(GetPreparedImageKey(hFile));
+    return it == mapPreparedImages.end() ? 0 : &it->second;
+}
+
+void cDataController::PrepareImages(const std::vector<cFile> &vFiles) {
+    std::vector<cPreparedImage *> vImages;
+    for (auto & file : vFiles)
+        vImages.push_back(&mapPreparedImages[GetPreparedImageKey(file)]);
+
+    SHR::ParallelFor(vFiles.size(), [&](size_t i) {
+        const cFile &file = vFiles[i];
+        cPreparedImage &image = *vImages[i];
+        const std::string strExt = GetLowerExtension(file.strPath);
+        const unsigned int headerSize = GetImageHeaderSize(strExt);
+        if (headerSize == 0) return;
+
+        unsigned int len;
+        std::unique_ptr<unsigned char[]> data(file.hFeed->GetFileContent(file.strPath.c_str(), len));
+        if (!data || len < headerSize) return;
+
+        image.bLoadable = ReadImageInfo(strExt, data.get(), &image.info);
+        if (!image.bLoadable) return;
+        PID::Palette *pal;
+        image.pixels.reset(DecodeImage(strExt, data.get(), len, &image.iWidth, &image.iHeight, &pal));
+        image.palette.reset(pal);
+    });
+}
+
+byte *cDataController::GetImageRaw(cFile hFile, int *pW, int *pH, PID::Palette** pal) {
+    *pal = 0;
+    if (cPreparedImage *prepared = _GetPreparedImage(hFile); prepared && prepared->pixels) {
+        *pW = prepared->iWidth;
+        *pH = prepared->iHeight;
+        *pal = prepared->palette.release();
+        return prepared->pixels.release();
+    }
+
+    const std::string strExt = GetLowerExtension(hFile.strPath);
+    if (GetImageHeaderSize(strExt) == 0) return 0;
+
+    unsigned int len;
+    std::unique_ptr<unsigned char[]> data(hFile.hFeed->GetFileContent(hFile.strPath.c_str(), len));
+    if (!data) return 0;
+    return DecodeImage(strExt, data.get(), len, pW, pH, pal);
 }
 
 bool cDataController::RenderImageRaw(byte *hData, HTEXTURE texDest, int iRx, int iRy, int iRowSpan, int w, int h,
@@ -291,81 +406,23 @@ bool cDataController::RenderImageRaw(byte *hData, HTEXTURE texDest, int iRx, int
 }
 
 bool cDataController::IsLoadableImage(cFile hFile, cImageInfo *inf, cImageInfo::Level iInfoLevel) {
-    std::string strFileName;
-    size_t cutpos = hFile.strPath.rfind('/');
-    strFileName = (cutpos == std::string::npos ? hFile.strPath
-                                               : hFile.strPath.substr(cutpos));
-    size_t dot = strFileName.rfind('.');
-    if (dot == std::string::npos) return 0;
-    std::string strExt = strFileName.substr(dot);
-    std::transform(strExt.begin(), strExt.end(), strExt.begin(), ::tolower);
-    if (strExt.compare(".pid") == 0) {
-        if (inf != 0) {
-            unsigned int l;
-            unsigned char *buf = hFile.hFeed->GetFileContent(hFile.strPath.c_str(), l, 0, 32);
-            if (buf == 0 || l == 0) {
-                //printf("---DataCtrl error checking loadable image %s.\n", hFile.strPath.c_str());
-                return 0;
-            }
-            PID::HeaderInfo pidinf(buf);
-            delete[] buf;
-            inf->iWidth = pidinf.GetWidth();
-            inf->iHeight = pidinf.GetHeight();
-            inf->iFlags = pidinf.GetFlags();
-            inf->iOffsetX = pidinf.GetOffsetX();
-            inf->iOffsetY = pidinf.GetOffsetY();
-            inf->iUser1 = pidinf.GetUserValue(2);
-            inf->iUser2 = pidinf.GetUserValue(3);
-            inf->iType = cImageInfo::PID;
-        }
-        return 1;
-    } else if (strExt.compare(".bmp") == 0) {
-        unsigned int l;
-        unsigned char *buf = hFile.hFeed->GetFileContent(hFile.strPath.c_str(), l, 0, 34);
-        if (!buf) return 0;
-        int headerlen = *(int *) (buf + 14);
-        short colordepth = (headerlen == 12 ? *(short *) (buf + 24)
-                                            : *(short *) (buf + 28));
-        int compression = 0;
-        if (headerlen > 12) compression = (*(int *) (buf + 30));
-        if (buf == 0 || l != 34 || buf[0] != 'B' || buf[1] != 'M' || colordepth != 8 || compression != 0) {
-            delete[] buf;
-            return 0;
-        }
-        if (inf != 0) {
-            inf->iWidth = *(int *) (buf + 18);
-            inf->iHeight = *(int *) (buf + 22);
-            inf->iFlags = (PID::FLAGS) 0;
-            inf->iOffsetX = inf->iOffsetY = 0;
-            inf->iUser1 = inf->iUser2 = 0;
-            inf->iType = cImageInfo::BMP;
-        }
-        delete[] buf;
-        return 1;
-    } else if (strExt.compare(".pcx") == 0) {
-        unsigned int l;
-        unsigned char *buf = hFile.hFeed->GetFileContent(hFile.strPath.c_str(), l, 0, 16);
-        if (!buf || l != 16 || buf[0] != 10 || buf[2] != 1 || buf[3] != 8) {
-            delete[] buf;
-            return 0;
-        }
-
-        if (inf != 0) {
-            unsigned short xMin = *(unsigned short *) (buf + 4),
-                    yMin = *(unsigned short *) (buf + 6),
-                    xMax = *(unsigned short *) (buf + 8),
-                    yMax = *(unsigned short *) (buf + 10);
-            inf->iWidth = xMax - xMin + 1;
-            inf->iHeight = yMax - yMin + 1;
-            inf->iFlags = (PID::FLAGS) 0;
-            inf->iOffsetX = inf->iOffsetY = 0;
-            inf->iUser1 = inf->iUser2 = 0;
-            inf->iType = cImageInfo::PCX;
-        }
-        delete[] buf;
-        return 1;
+    if (cPreparedImage *prepared = _GetPreparedImage(hFile)) {
+        if (inf != 0 && prepared->bLoadable) *inf = prepared->info;
+        return prepared->bLoadable;
     }
-    return 0;
+
+    const std::string strExt = GetLowerExtension(hFile.strPath);
+    const unsigned int headerSize = GetImageHeaderSize(strExt);
+    if (headerSize == 0) return 0;
+
+    unsigned int len;
+    std::unique_ptr<unsigned char[]> header(hFile.hFeed->GetFileContent(hFile.strPath.c_str(), len, 0, headerSize));
+    if (!header || len != headerSize) return 0;
+
+    cImageInfo info;
+    if (!ReadImageInfo(strExt, header.get(), &info)) return 0;
+    if (inf != 0) *inf = info;
+    return 1;
 }
 
 bool cDataController::RenderImage(cFile hFile, HTEXTURE texDest, int iRx, int iRy, int iRowSpan) {
@@ -444,42 +501,14 @@ std::vector<cFile> cDataController::GetFilesList(std::string strPath, int iLoadP
     cFileFeed *sourcefeed;
     std::vector<cFile> vR;
     sourcefeed = (iLoadPolicy == cDC_STANDARD ? hDisc : hCustom);
-    std::vector<std::string> vFiles;
     if (sourcefeed != 0) {
-        vFiles = sourcefeed->GetDirectoryContents(strPath.c_str(), 1);
-        while (!vFiles.empty()) {
-            cFile n;
-            n.hFeed = sourcefeed;
-            n.strPath = vFiles.front();
-            vFiles.erase(vFiles.begin());
-            vR.push_back(n);
-        }
+        for (auto & strFile : sourcefeed->GetDirectoryContents(strPath.c_str(), 1))
+            vR.push_back({sourcefeed, strFile});
     }
 
     if (iLoadPolicy == cDC_STANDARD && hREZ != 0) {
-        vFiles = hREZ->GetDirectoryContents(strPath.c_str(), 1);
-        while (!vFiles.empty()) {
-            /*std::string lcase = vFiles.front();
-            std::transform(lcase.begin(), lcase.end(), lcase.begin(), ::tolower);
-            bool bFound = 0;
-            for(size_t i=0;i<vR.size();i++){
-             std::string lcase2 = vR[i].strPath;
-             std::transform(lcase2.begin(), lcase2.end(), lcase2.begin(), ::tolower);
-             if( lcase.compare(lcase2) == 0 ){
-              bFound = 1;
-              break;
-             }
-            }
-            if( bFound ){
-             vFiles.erase(vFiles.begin());
-            }else{*/
-            cFile n;
-            n.hFeed = hREZ;
-            n.strPath = vFiles.front();
-            vR.push_back(n);
-            vFiles.erase(vFiles.begin());
-            //}
-        }
+        for (auto & strFile : hREZ->GetDirectoryContents(strPath.c_str(), 1))
+            vR.push_back({hREZ, strFile});
     }
     return vR;
 }
@@ -491,8 +520,16 @@ void cDataController::UpdateAllPackages() {
         for (auto & vhPackage : vhPackages) {
             vhPackage->Update(vhBank);
         }
+        auto needsAsset = [&](const cDC_MountEntry &entry) {
+            return !entry.hAsset && !strncmp(vhBank->GetFolderName().c_str(), entry.strMountPoint.c_str() + 1,
+                                             vhBank->GetFolderName().length());
+        };
+        std::vector<cFile> vNewFiles;
+        for (auto & vMountEntry : vMountEntries)
+            if (needsAsset(vMountEntry)) vNewFiles.push_back(vMountEntry.vFiles[0]);
+        vhBank->PrepareFiles(vNewFiles);
         for (auto & vMountEntry : vMountEntries) {
-            if (!vMountEntry.hAsset && !strncmp(vhBank->GetFolderName().c_str(), vMountEntry.strMountPoint.c_str() + 1, vhBank->GetFolderName().length())) {
+            if (needsAsset(vMountEntry)) {
                 cAsset *as = vhBank->AllocateAssetForMountPoint(vMountEntry);
                 if (!as)
                     GV->Console->Printf("~r~Error loading asset for mount point ~y~%s~r~!",
@@ -579,6 +616,7 @@ void cDataController::UnmountFile(std::string strMountPoint, cFile hFile) {
                             ap->UnregisterAsset(vMountEntries[i].hAsset);
                         }
                         vMountEntries.erase(vMountEntries.begin() + i);
+                        _RebuildMountIndex();
                     }
                     return;
                 }
@@ -589,21 +627,17 @@ void cDataController::UnmountFile(std::string strMountPoint, cFile hFile) {
 
 bool cDataController::MountFile(std::string strMountPoint, cFile f) {
     std::ranges::transform(strMountPoint, strMountPoint.begin(), ::toupper);
-    for (size_t i = 0; i < vMountEntries.size(); i++)
-        if (vMountEntries[i].strMountPoint == strMountPoint) {
-            for (auto & vFile : vMountEntries[i].vFiles)
-                if (vFile.hFeed == f.hFeed && vFile.strPath == f.strPath)
-                    return false;
+    auto [it, bNew] = mapMountEntries.try_emplace(strMountPoint, vMountEntries.size());
+    if (!bNew) {
+        for (auto & vFile : vMountEntries[it->second].vFiles)
+            if (vFile.hFeed == f.hFeed && vFile.strPath == f.strPath)
+                return false;
 
-            vMountEntries[i].vFiles.push_back(f);
-            //GV->Console->Printf("%d files mounted @ %s", int(vMountEntries[i].vFiles.size()), strMountPoint.c_str());
-            _SortMountEntry(i);
-            /*for(int z=0;z<vMountEntries[i].vFiles.size();z++){
-             printf("%d", GetFeedPriority(vMountEntries[i].vFiles[z].hFeed));
-             printf(": %s\n", vMountEntries[i].vFiles[z].strPath.c_str());
-            }*/
-            return false;
-        }
+        vMountEntries[it->second].vFiles.push_back(f);
+        _SortMountEntry(it->second);
+        return false;
+    }
+
     cDC_MountEntry n;
     n.vFiles.push_back(f);
     n.hAsset = 0;
@@ -615,6 +649,13 @@ bool cDataController::MountFile(std::string strMountPoint, cFile f) {
 
 void cDataController::_SortMountEntries() {
     std::ranges::sort(vMountEntries, _cDC_SortMountEntries);
+    _RebuildMountIndex();
+}
+
+void cDataController::_RebuildMountIndex() {
+    mapMountEntries.clear();
+    for (size_t i = 0; i < vMountEntries.size(); i++)
+        mapMountEntries[vMountEntries[i].strMountPoint] = i;
 }
 
 void cDataController::_SortMountEntry(size_t id) {
@@ -648,19 +689,14 @@ int cDataController::GetFeedPriority(cFileFeed *hFeed) {
 }
 
 cDC_MountEntry* cDataController::GetMountEntry(const std::string& strMountPoint) {
-    for (auto & vMountEntry : vMountEntries) {
-        if (strMountPoint == vMountEntry.strMountPoint)
-            return &vMountEntry;
-    }
-    return 0;
+    auto it = mapMountEntries.find(strMountPoint);
+    return it == mapMountEntries.end() ? 0 : &vMountEntries[it->second];
 }
 
 int cDataController::GetMountPointID(std::string strMountPoint) {
     std::ranges::transform(strMountPoint, strMountPoint.begin(), ::toupper);
-    for (size_t i = 0; i < vMountEntries.size(); i++)
-        if (strMountPoint == vMountEntries[i].strMountPoint)
-            return i;
-    return -1;
+    auto it = mapMountEntries.find(strMountPoint);
+    return it == mapMountEntries.end() ? -1 : it->second;
 }
 
 void cDataController::Think() {

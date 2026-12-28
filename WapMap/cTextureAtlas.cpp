@@ -71,10 +71,11 @@ void cTextureAtlaser::DeleteSprite(hgeSprite *spr) {
 
 void cTextureAtlaser::Pack() {
     sort(vPendingSprites.begin(), vPendingSprites.end(), cTextureAtlaser_SortY);
-    while (!vPendingSprites.empty()) {
-        if (vAtlases.back()->AddSprite(vPendingSprites.front()))
-            vPendingSprites.erase(vPendingSprites.begin());
+    for (size_t i = 0; i < vPendingSprites.size();) {
+        if (vAtlases.back()->AddSprite(vPendingSprites[i]))
+            i++;
         else
             vAtlases.push_back(new cTextureAtlas());
     }
+    vPendingSprites.clear();
 }
