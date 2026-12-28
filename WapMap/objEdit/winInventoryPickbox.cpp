@@ -3,6 +3,8 @@
 #include "../langID.h"
 #include "../states/editing_ww.h"
 #include "../databanks/imageSets.h"
+#include <cwchar>
+#include <iterator>
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "nativeInventoryUi.h"
 #include "../legacyText.h"
@@ -140,7 +142,7 @@ namespace ObjEdit {
                                     GETL2S("EditObj_Inventory", "ItemID"),
                                     pickedid);
             wchar_t tmp[32];
-            wsprintfW(tmp, L"E_%d", pickedid);
+            swprintf(tmp, std::size(tmp), L"E_%d", pickedid);
             if (pickedid == 32 && isWarpNotFunctional) {
                 tmp[4] = 'B';
                 tmp[5] = 0;

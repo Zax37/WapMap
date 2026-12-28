@@ -8,6 +8,8 @@
 #include "planeGeometry.h"
 #include "coordinateNavigation.h"
 #include <cstdio>
+#include <cwchar>
+#include <iterator>
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../imguiTheme.h"
 #include "../legacyText.h"
@@ -94,10 +96,10 @@ winNewMap::winNewMap()
         if (levels) {
             if (separateLevelIcons) {
                 wchar_t tmp[16];
-                MultiByteToWideChar(CP_UTF8, 0, WWD::GAME_NAMES[game], -1, tmp, 16);
+                swprintf(tmp, std::size(tmp), L"%hs", WWD::GAME_NAMES[game]);
                 wchar_t* end = tmp + strlen(WWD::GAME_NAMES[game]);
                 for (int i = 1; i <= levels; ++i) {
-                    wsprintfW(end, L"_%d", i);
+                    swprintf(end, tmp + std::size(tmp) - end, L"_%d", i);
                     folder->AddElement(std::make_shared<SHR::TreeElement>(GETL2SV("NewMap", tmp),
                             GV->sprLevelsMicro16[game - WWD::Games_First][i - 1]));
                 }

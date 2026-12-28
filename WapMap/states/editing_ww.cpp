@@ -22,8 +22,11 @@
 #include "../databanks/tiles.h"
 #include "../databanks/imageSets.h"
 #include "../cBrush.h"
+#include "../platform/platform.h"
 #include <cstdint>
 #include <filesystem>
+#include <cwchar>
+#include <iterator>
 
 // cuts the beginning of the path, so that the file name and extension stay visible
 static std::string ShortenPath(std::string path, int maxWidth) {
@@ -841,7 +844,7 @@ void State::EditingWW::Init() {
 
     for (int i = 0; i < 3; i++) {
         wchar_t ident[64];
-        wsprintfW(ident, L"Show_%d", i + 1);
+        swprintf(ident, std::size(ident), L"Show_%d", i + 1);
         rbdbisShow[i] = new SHR::RadBut(GV->hGfxInterface, GETL2SV("WinDatabase", ident), "db_is_show");
         rbdbisShow[i]->adjustSize();
         condbImages->add(rbdbisShow[i], 10 + i * 100, 520);
@@ -2428,8 +2431,7 @@ void State::EditingWW::GainFocus(const ReturnCode& code, bool bFlipped) {
 #endif
                 winMapShot->setVisible(false);
                 if (cbmsOpenFileDirectory->isSelected()) {
-                    const auto arguments = std::string("/select,\"") + tfmsSaveAs->getText() + "\"";
-                    ShellExecuteA(hge->System_GetState(HGE_HWND), "open", "explorer.exe", arguments.c_str(), nullptr, SW_SHOWNORMAL);
+                    Platform::RevealFile(tfmsSaveAs->getText());
                 }
             }
         break;
@@ -2734,55 +2736,22 @@ void State::EditingWW::SwitchPlane() {
 }
 
 bool State::EditingWW::OpenDocuments() {
-    char szFileopen[1024] = "\0";
-    OPENFILENAME ofn;
-    ZeroMemory((&ofn), sizeof(OPENFILENAME));
-    ofn.lStructSize = sizeof(OPENFILENAME);
-    ofn.hwndOwner = hge->System_GetState(HGE_HWND);
-    ofn.lpstrFilter = "WapWorld Document (*.WWD)\0*.wwd\0Wszystkie pliki (*.*)\0*.*\0\0";
-    ofn.lpstrFile = szFileopen;
-    ofn.nMaxFile = 1024;
-    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER | OFN_ALLOWMULTISELECT;
-    ofn.lpstrDefExt = "wwd";
-    ofn.lpstrInitialDir = GV->szLastOpenPath;
-    if (GetOpenFileName(&ofn) && ofn.lpstrFile) {
-        char* str = ofn.lpstrFile;
-        std::string dir(str);
+    const auto files = Platform::OpenFiles({{"WapWorld Document (*.wwd)", "wwd"}, {"Wszystkie pliki (*.*)", "*"}},
+                                           GV->szLastOpenPath, true);
+    if (files.empty()) return false;
 
-        if (!std::filesystem::is_directory(dir)) {
-            const char* actualDir = SHR::GetDir(dir.c_str());
-            vstrMapsToLoad = { dir };
-            GV->SetLastOpenPath(actualDir);
-            delete[] actualDir;
-        }
-        else {
-            GV->SetLastOpenPath(str);
-            dir.push_back('\\');
-            str += dir.length();
-            while (*str) {
-                std::string filename(str);
-                str += (filename.length() + 1);
-                vstrMapsToLoad.push_back(dir + filename);
-            }
-        }
-
-        return true;
-    }
-    return false;
+    GV->SetLastOpenPath(Platform::NarrowPath(files.front().parent_path()).c_str());
+    for (const auto &file : files)
+        vstrMapsToLoad.push_back(Platform::NarrowPath(file));
+    return true;
 }
 
 void State::EditingWW::SaveAs() {
-    OPENFILENAME ofn;
-    char szFileopen[512] = "\0";
-    ZeroMemory((&ofn), sizeof(OPENFILENAME));
-    ofn.lStructSize = sizeof(OPENFILENAME);
-    ofn.hwndOwner = hge->System_GetState(HGE_HWND);
-    ofn.lpstrFilter = "WapWorld Document (*.wwd)\0*.wwd\0Wszystkie pliki (*.*)\0*.*\0\0";
-    ofn.lpstrFile = szFileopen;
-    ofn.nMaxFile = sizeof(szFileopen);
-    ofn.lpstrDefExt = "wwd";
-    ofn.lpstrInitialDir = GV->szLastSavePath;
-    if (GetSaveFileName(&ofn)) {
+    const auto file = Platform::SaveFile({{"WapWorld Document (*.wwd)", "wwd"}, {"Wszystkie pliki (*.*)", "*"}},
+                                         GV->szLastSavePath);
+    if (file) {
+        const std::string strFile = Platform::NarrowPath(*file);
+        const char *szFileopen = strFile.c_str();
         const std::string strPrevPath = hParser->GetFilePath();
         hParser->SetFilePath((const char *) szFileopen);
         bool ok = false;
@@ -2807,30 +2776,18 @@ void State::EditingWW::SaveAs() {
             delete[] fl;
             MDI->UpdateCrashList();
         }
-        char *lastSave = SHR::GetDir(szFileopen);
-        GV->SetLastSavePath(lastSave);
-        delete[] lastSave;
+        GV->SetLastSavePath(Platform::NarrowPath(file->parent_path()).c_str());
     }
 }
 
 void State::EditingWW::Export() {
-    OPENFILENAME ofn;
-    char szFileopen[512] = "\0";
-    ZeroMemory((&ofn), sizeof(OPENFILENAME));
-    ofn.lStructSize = sizeof(OPENFILENAME);
-    ofn.hwndOwner = hge->System_GetState(HGE_HWND);
-    ofn.lpstrFilter = "Wszystkie pliki (*.*)\0*.*\0\0";
-    ofn.lpstrFile = szFileopen;
-    ofn.nMaxFile = sizeof(szFileopen);
-    ofn.lpstrInitialDir = GV->szLastSavePath;
-    if (GetSaveFileName(&ofn)) {
-        std::ofstream ofs(szFileopen, std::ofstream::out);
+    const auto file = Platform::SaveFile({{"Wszystkie pliki (*.*)", "*"}}, GV->szLastSavePath);
+    if (file) {
+        std::ofstream ofs(*file, std::ofstream::out);
         WMD::ExportTileProperties(hParser, ofs);
         ofs.close();
 
-        char *lastSave = SHR::GetDir(szFileopen);
-        GV->SetLastSavePath(lastSave);
-        delete[] lastSave;
+        GV->SetLastSavePath(Platform::NarrowPath(file->parent_path()).c_str());
     }
 }
 

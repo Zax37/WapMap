@@ -6,10 +6,10 @@
 #include "guichan/graphics.hpp"
 #include "guichan/platform.hpp"
 #include "guichan/widget.hpp"
+#include "../platformTypes.h"
 
 #ifndef byte
 typedef unsigned char byte;
-typedef unsigned long DWORD;
 #endif
 
 using namespace gcn;

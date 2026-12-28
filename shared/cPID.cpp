@@ -1,5 +1,6 @@
 #include "cPID.h"
 
+#include <cstring>
 #include <fstream>
 #include <sstream>
 #include <algorithm>
@@ -223,7 +224,7 @@ void PID::Image::Load(std::istream *pisSource, bool pbForceUsing, bool pbForceTr
             pisSource->RBYTE(num);
             if (num > 128) {
                 num -= 128;
-                ZeroMemory(ptr, num);
+                memset(ptr, 0, num);
                 ptr += num;
             } else {
                 pisSource->read(ptr, num);

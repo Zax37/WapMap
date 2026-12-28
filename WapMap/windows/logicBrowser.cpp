@@ -131,7 +131,7 @@ void winLogicBrowser::DrawImGui() {
             label(L"LogicName", selected->GetName(), 36);
             ImGui::PushID(1); label(L"FilePath", selected->GetPath(), 62); ImGui::PopID();
             const auto& file = selected->GetFile();
-            char* formatted = SHR::FormatSize(file.hFeed ? file.hFeed->GetFileSize(file.strPath.c_str()) : selected->GetFileSize());
+            char* formatted = SHR::FormatSize(file.hFeed ? file.hFeed->GetFileSize(file.strPath.c_str()) : 0);
             ImGui::PushID(2); label(L"FileSize", formatted, 88); ImGui::PopID();
             delete[] formatted;
             ImGui::PushID(3); label(L"FileChecksum", selected->GetHash(), 114); ImGui::PopID();

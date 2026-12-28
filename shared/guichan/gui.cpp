@@ -46,6 +46,8 @@
  */
 
 #include "guichan/gui.hpp"
+
+#include <cmath>
 #include "guichan/basiccontainer.hpp"
 #include "guichan/exception.hpp"
 #include "guichan/focushandler.hpp"

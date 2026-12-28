@@ -1,10 +1,10 @@
 #include "cREZ.h"
 
-#include <conio.h>
 #include <fstream>
 #include <cmath>
 #include <algorithm>
 #include "commonFunc.h"
+#include "fileUtils.h"
 
 const char* emptyString = "";
 
@@ -70,16 +70,25 @@ REZ::Parser::~Parser() {
     }
 }
 
-void *REZ::File::GetData(int *oiDataSize) {
-    std::istream *stream = m_hOwner->GetSourceStream();
-    unsigned int pos = stream->tellg();
+void *REZ::File::GetData(int *oiDataSize, unsigned int iStart, unsigned int iLen) {
+    *oiDataSize = 0;
+    if (iStart > m_uiLen || iLen > m_uiLen - iStart) return NULL;
+    if (iLen == 0) iLen = m_uiLen - iStart;
 
-    stream->seekg(m_uiOffset);
-    void *data = new char[m_uiLen];
-    *oiDataSize = m_uiLen;
-    stream->LLEN(data, m_uiLen);
+    // the archive is kept open only while loading a map
+    cRandomAccessFile temporary;
+    const cRandomAccessFile *file = &m_hOwner->m_hDataFile;
+    if (!file->IsOpen()) {
+        temporary.Open(m_hOwner->strFilePath.c_str());
+        file = &temporary;
+    }
 
-    stream->seekg(pos);
+    char *data = new char[iLen];
+    if (!file->Read(m_uiOffset + iStart, data, iLen)) {
+        delete[] data;
+        return NULL;
+    }
+    *oiDataSize = iLen;
     return data;
 }
 
@@ -222,6 +231,7 @@ bool REZ::Parser::AttachFile(bool bForceReload) {
         return 0;
 
     m_isSource = new std::ifstream(strFilePath.c_str(), std::ifstream::binary | std::ifstream::in);
+    m_hDataFile.Open(strFilePath.c_str());
 
     unsigned int iNewRead = GetActualModTime();
 
@@ -237,12 +247,11 @@ bool REZ::Parser::AttachFile(bool bForceReload) {
 }
 
 unsigned int REZ::Parser::GetActualModTime() {
-    WIN32_FILE_ATTRIBUTE_DATA fileAttrData = {0};
-    GetFileAttributesEx(strFilePath.c_str(), GetFileExInfoStandard, &fileAttrData);
-    return SHR::WinFileTimeToUnix(fileAttrData.ftLastWriteTime);
+    return (unsigned int) SHR::GetFileModificationTime(strFilePath);
 }
 
 void REZ::Parser::DetachFile() {
+    m_hDataFile.Close();
     if (m_isSource != 0) {
         ((std::ifstream *) m_isSource)->close();
         delete m_isSource;
@@ -370,7 +379,7 @@ REZ::Element *REZ::Dir::GetElement(const char *pszName) {
         }
     } else {
         for (size_t i = 0; i < m_vElements.size(); i++) {
-            if (!strcmpi(filepath, m_vElements[i]->GetName())) {
+            if (SHR::CompareNoCase(filepath, m_vElements[i]->GetName()) == 0) {
                 if (buf != 0)
                     delete[] buf;
                 return m_vElements[i];

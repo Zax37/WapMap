@@ -23,6 +23,8 @@ typedef unsigned char byte;
 #include <cstdio>
 #include <vector>
 #include <istream>
+#include <string>
+#include "cRandomAccessFile.h"
 
 namespace REZ {
 
@@ -105,7 +107,8 @@ namespace REZ {
 
         virtual bool IsFile() { return 1; };
 
-        void *GetData(int *oiDataSize);
+        // Safe to call from many threads at once. Returns NULL if the range doesn't fit in the file.
+        void *GetData(int *oiDataSize, unsigned int iStart = 0, unsigned int iLen = 0);
 
         void *GetDataChunk(int iSize);
     };
@@ -152,6 +155,7 @@ namespace REZ {
     private:
         Dir m_hRoot;
         std::istream *m_isSource;
+        cRandomAccessFile m_hDataFile;
         bool m_bFromFile, m_bInited;
         char m_szEditor[60], m_szComment[60];
         int m_iVersion;

@@ -1,6 +1,7 @@
 #ifndef H_C_SPRBANK
 #define H_C_SPRBANK
 
+#include <map>
 #include <vector>
 #include "hgeSprite.h"
 #include "../shared/cWWD.h"
@@ -30,6 +31,9 @@ public:
 
     void RenderToTexture();
 
+    // creates the sprite and queues it for packing into a texture
+    bool CreateSprite();
+
     int GetID() { return m_iID; };
 
     int GetIt() { return m_iIT; };
@@ -48,6 +52,7 @@ public:
 class cSprBankAsset : public cAsset {
 protected:
     std::string strHash;
+    bool m_bHashValid = false;
     std::vector<cSprBankAssetIMG *> m_vSprites;
     int m_iSize = 0;
     int m_iMaxID = 0;
@@ -88,11 +93,11 @@ public:
         return -1;
     };
 
-    std::string GetHash() { return strHash; };
+    std::string GetHash();
 
     void SortAndFixIterators();
 
-    void UpdateHash();
+    void UpdateHash() { m_bHashValid = false; }
 
     void Load() override {}
 
@@ -102,6 +107,7 @@ public:
 class cBankImageSet : public cAssetBank<cSprBankAsset> {
 private:
     cTextureAtlaser atlaser;
+    std::map<std::string, cSprBankAsset *, std::less<>> mapAssets;
     friend class cSprBankAssetIMG;
 public:
     explicit cBankImageSet(cDataController *hDC) : cAssetBank<cSprBankAsset>(hDC) {}

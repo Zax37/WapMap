@@ -21,6 +21,7 @@
 #include "../../databanks/imageSets.h"
 #include "../../windows/window.h"
 #include "../../version.h"
+#include "../../platform/platform.h"
 #include <cstdint>
 
 extern HGE *hge;
@@ -64,7 +65,7 @@ namespace State {
             cCustomLogic *logic = m_hOwn->hCustomLogics->GetAssetByIterator(m_hOwn->lbbrlLogicList->getSelected());
             std::filesystem::path path = logic->GetPath();
             path.remove_filename();
-            ShellExecute(hge->System_GetState(HGE_HWND), "explore", "", "", path.generic_string().c_str(), SW_SHOWNORMAL);
+            Platform::OpenPath(path);
         } else if (actionEvent.getSource() == m_hOwn->butbrlNew) {
             if (strlen(GV->editState->hParser->GetFilePath()) == 0) {
                 State::MessageBox(PRODUCT_NAME, GETL2S("Win_LogicBrowser", "NewLogicDocumentSave"),
@@ -152,10 +153,7 @@ namespace State {
         } else if (actionEvent.getSource() == m_hOwn->welcomeScreenOptions[OpenExisting]) {
             GV->editState->OpenDocuments();
         } else if (actionEvent.getSource() == m_hOwn->welcomeScreenOptions[WhatsNew]) {
-            char tmp[256];
-            sprintf(tmp, "Changelog.html", GV->Lang->GetCode());
-            printf(tmp);
-            ShellExecute(hge->System_GetState(HGE_HWND), "open", tmp, NULL, NULL, SW_SHOWNORMAL);
+            Platform::OpenPath("Changelog.html");
         } else if (actionEvent.getSource() == m_hOwn->lbpmPlanes) {
             m_hOwn->SyncPlaneProperties();
         } else if (m_hOwn->FirstRun_data && actionEvent.getSource() == m_hOwn->FirstRun_data->win) {
@@ -203,30 +201,16 @@ namespace State {
                     m_hOwn->vstrMapsToLoad.push_back(temp);
             remove("runtime.tmp");
         } else if (actionEvent.getSource() == m_hOwn->butmsSaveAs) {
-            OPENFILENAME ofn;
-            char szFileopen[512] = "\0";
-            char *fname = SHR::GetFile(m_hOwn->tfmsSaveAs->getText().c_str()), *fnext = SHR::GetFileWithoutExt(fname);
-            sprintf(szFileopen, "%s", fnext);
-            delete[] fname;
-            delete[] fnext;
-            ZeroMemory((&ofn), sizeof(OPENFILENAME));
-            ofn.lStructSize = sizeof(OPENFILENAME);
-            ofn.hwndOwner = hge->System_GetState(HGE_HWND);
-            ofn.lpstrFilter = "Plik PNG (*.PNG)\0*.png\0Plik JPEG (*.JPG)\0*.jpg\0Plik GIF (*.GIF)\0*.gif\0Wszystkie pliki (*.*)\0*.*\0\0";
-            ofn.lpstrFile = szFileopen;
-            ofn.nMaxFile = sizeof(szFileopen);
-            //((Menu*)Herculo.GameState)->ofn->Flags = OFN_FILEMUSTEXIST; // | OFN_NOCHANGEDIR
-            ofn.lpstrDefExt = "png";
-            if (strlen(m_hOwn->hParser->GetFilePath()) > 0)
-                ofn.lpstrInitialDir = SHR::GetDir(m_hOwn->hParser->GetFilePath());
-            else {
-                char exe_name[MAX_PATH + 1];
-                exe_name[MAX_PATH] = '\0';
-                ::GetModuleFileName(NULL, exe_name, MAX_PATH);
-                ofn.lpstrInitialDir = SHR::GetDir(exe_name);
-            }
-            if (GetSaveFileName(&ofn))
-                m_hOwn->tfmsSaveAs->setText(szFileopen, 1);
+            const char *mapPath = m_hOwn->hParser->GetFilePath();
+            const std::filesystem::path directory = strlen(mapPath) > 0
+                                                    ? std::filesystem::path(mapPath).parent_path()
+                                                    : Platform::ApplicationDirectory();
+            const auto name = std::filesystem::path(m_hOwn->tfmsSaveAs->getText()).stem();
+            const auto file = Platform::SaveFile({{"Plik PNG (*.png)", "png"}, {"Plik JPEG (*.jpg)", "jpg"},
+                                                  {"Plik GIF (*.gif)", "gif"}, {"Wszystkie pliki (*.*)", "*"}},
+                                                 directory / name);
+            if (file)
+                m_hOwn->tfmsSaveAs->setText(Platform::NarrowPath(*file), 1);
         } else if (actionEvent.getSource() == m_hOwn->hmbTile->ddActivePlane && m_hOwn->hParser != NULL) {
             m_hOwn->SwitchPlane();
         } else if (actionEvent.getSource() == m_hOwn->buttpfcShow) {

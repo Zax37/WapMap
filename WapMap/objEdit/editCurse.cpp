@@ -5,6 +5,8 @@
 #include "../databanks/imageSets.h"
 #include "../cObjectUserData.h"
 #include <cstdio>
+#include <cwchar>
+#include <iterator>
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../imguiTheme.h"
 #include "../windows/assetBrowserUi.h"
@@ -42,7 +44,7 @@ namespace ObjEdit {
             char tmp[2 * sizeof(void*) + 3];
             std::snprintf(tmp, sizeof(tmp), "%p", static_cast<void*>(this));
             wchar_t tmp2[32];
-            wsprintfW(tmp2, L"Curse%d", i);
+            swprintf(tmp2, std::size(tmp2), L"Curse%d", i);
             rbCurses[i] = new SHR::RadBut(GV->hGfxInterface, GETL2SV("EditObj_Curse", tmp2), tmp,
                                           !(strcmp(obj->GetImageSet(), CURSES[i])));
             rbCurses[i]->adjustSize();
@@ -122,7 +124,7 @@ namespace ObjEdit {
         wchar_t tmp[64];
         for (int i = 0; i < 6; i++)
             if (rbCurses[i]->isSelected()) {
-                wsprintfW(tmp, L"CurseDesc%d", i);
+                swprintf(tmp, std::size(tmp), L"CurseDesc%d", i);
                 break;
             }
         GV->fntMyriad16->printf(dx + 15, dy + 132, HGETEXT_LEFT, "%s: ~y~%s~l~", 0,

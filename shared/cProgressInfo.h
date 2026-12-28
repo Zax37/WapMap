@@ -1,8 +1,7 @@
 #ifndef H_C_PROGRESSINFO
 #define H_C_PROGRESSINFO
 
-#include <windows.h>
-#include <process.h>
+#include <mutex>
 #include <string>
 
 struct structProgressInfo {
@@ -16,7 +15,7 @@ struct structProgressInfo {
 class cProgressInfo {
 private:
     structProgressInfo piInfo;
-    CRITICAL_SECTION cs;
+    std::recursive_mutex cs;
     bool bLocked;
 public:
     cProgressInfo();

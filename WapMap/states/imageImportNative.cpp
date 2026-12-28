@@ -5,6 +5,7 @@
 #include "../langID.h"
 #include "../imguiTheme.h"
 #include "../legacyText.h"
+#include "../platform/platform.h"
 #include "../windows/assetBrowserUi.h"
 #include "../windows/imageImportData.h"
 #include "../windows/imageImportFiles.h"
@@ -15,7 +16,6 @@
 #include <memory>
 #include <unordered_map>
 #include <cstdio>
-#include <commdlg.h>
 
 extern HGE* hge;
 namespace State {
@@ -130,18 +130,9 @@ bool ImageImport::ThinkNative() {
     if(n.browse) {
         n.browse=false;
         n.error.clear();
-        std::vector<wchar_t> selected(65536);
-        OPENFILENAMEW dialog{};
-        dialog.lStructSize=sizeof(dialog); dialog.hwndOwner=hge->System_GetState(HGE_HWND);
-        dialog.lpstrFilter=L"Images (*.pid;*.pcx;*.png;*.bmp;*.jpg;*.jpeg;*.gif)\0*.pid;*.pcx;*.png;*.bmp;*.jpg;*.jpeg;*.gif\0\0";
-        dialog.lpstrFile=selected.data(); dialog.nMaxFile=static_cast<DWORD>(selected.size());
-        dialog.Flags=OFN_ALLOWMULTISELECT|OFN_EXPLORER|OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;
-        if(GetOpenFileNameW(&dialog)) {
-            const std::filesystem::path first(selected.data());
-            auto* p=selected.data()+wcslen(selected.data())+1;
-            if(!*p) n.dropped.push_back(Utf8(first));
-            else for(;*p;p+=wcslen(p)+1) n.dropped.push_back(Utf8(first/p));
-        } else if(const auto code=CommDlgExtendedError()) n.error="File dialog error: "+std::to_string(code);
+        for(const auto& file:Platform::OpenFiles({{"Images (*.pid;*.pcx;*.png;*.bmp;*.jpg;*.jpeg;*.gif)","pid;pcx;png;bmp;jpg;jpeg;gif"}},{},true,&n.error))
+            n.dropped.push_back(Utf8(file));
+        if(!n.error.empty()) n.error="File dialog error: "+n.error;
     }
     ImageImportData::Palette palette{};
     for(int i=0;i<256;++i) palette[i]=e.hDataCtrl->GetPalette()->GetColor(i);

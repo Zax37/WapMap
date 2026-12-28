@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <hge.h>
 #include "globals.h"
+#include "platform/platform.h"
 #include <filesystem>
 
 extern HGE *hge;
@@ -134,49 +135,52 @@ void cNativeController::SetDebugInfo(bool b) {
 void cNativeController::RunGame(std::string strMap, int iPosX, int iPosY) {
     if (game == WWD::Game_Unknown) return;
 
-    std::string exePath = GV->gamePaths[game] + "\\";
+    std::filesystem::path exePath = GV->gamePaths[game];
     switch (game) {
         case WWD::Game_Claw:
-            exePath += "CLAW.EXE";
+            exePath /= "CLAW.EXE";
             break;
         case WWD::Game_GetMedieval:
-            exePath += "MEDIEVAL.EXE";
+            exePath /= "MEDIEVAL.EXE";
             break;
         case WWD::Game_Gruntz:
-            exePath += "GRUNTZ.EXE";
+            exePath /= "GRUNTZ.EXE";
             break;
         case WWD::Game_Claw2:
-            exePath += "CLAW2.EXE";
+            exePath /= "CLAW2.EXE";
             break;
         default:
             return;
     }
 
-    std::string strParams;
+    std::vector<std::string> params;
 
     if (game == WWD::Game_Claw) {
         if (!bValid) return;
         GV->Console->Printf("Running map '~y~%s~w~'.", strMap.c_str());
         if (IsCrazyHookAvailable()) {
-            strParams += "CL:\"" + strMap + "\"";
+            params.push_back("CL:\"" + Platform::GamePath(strMap) + "\"");
             char tmp[64];
             if (iDisplayW != -1 && iDisplayH != -1) {
                 sprintf(tmp, "%dx%d", iDisplayW, iDisplayH);
-                strParams += " RES:\"" + std::string(tmp) + "\"";
+                params.push_back(std::string("RES:\"") + tmp + "\"");
             }
             if (iPosX != -1 && iPosY != -1) {
                 sprintf(tmp, "%dx%d", iPosX, iPosY);
-                strParams += " POS:\"" + std::string(tmp) + "\"";
-                strParams += " -NOALIGN";
+                params.push_back(std::string("POS:\"") + tmp + "\"");
+                params.push_back("-NOALIGN");
             }
-            if (bDebug) strParams += " -DEBUGINFOS";
-            if (bGod) strParams += " -GOD";
-            if (bArmor) strParams += " -ARMOR";
+            if (bDebug) params.push_back("-DEBUGINFOS");
+            if (bGod) params.push_back("-GOD");
+            if (bArmor) params.push_back("-ARMOR");
         }
+        std::string strParams;
+        for (const auto &param : params)
+            (strParams += strParams.empty() ? "" : " ") += param;
         GV->Console->Printf("Command line is: '~y~%s~w~'.", strParams.c_str());
     }
 
-    ShellExecute(0, "open", exePath.c_str(), (strParams.length() > 0 ? strParams.c_str() : 0), GV->gamePaths[game].c_str(), SW_SHOWNORMAL);
+    Platform::RunGame(exePath, params);
 }
 
 void cNativeController::GetDisplayResolution(int *w, int *h) {

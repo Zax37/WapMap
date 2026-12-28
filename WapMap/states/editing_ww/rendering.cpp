@@ -19,6 +19,8 @@
 #include "../../cBrush.h"
 #include "../../cInventoryController.h"
 #include <algorithm>
+#include <cwchar>
+#include <iterator>
 
 bool State::ObjSortCoordX(WWD::Object *a, WWD::Object *b) {
     if (GetUserDataFromObj(a)->GetX() == GetUserDataFromObj(b)->GetX())
@@ -1040,9 +1042,9 @@ void State::EditingWW::DrawViewport() {
                     }
 
                     wchar_t szRectID[3][32];
-                    wsprintfW(szRectID[0], L"SoundRect_1");
-                    wsprintfW(szRectID[1], L"SoundRect_2");
-                    wsprintfW(szRectID[2], L"SoundRect_3");
+                    swprintf(szRectID[0], std::size(szRectID[0]), L"SoundRect_1");
+                    swprintf(szRectID[1], std::size(szRectID[1]), L"SoundRect_2");
+                    swprintf(szRectID[2], std::size(szRectID[2]), L"SoundRect_3");
                     for (int i = 1; i >= 0; i--)
                         if (!r[i].x1 || !r[i].y1 || !r[i].x2 || !r[i].y2) {
                             r[i] = r[i + 1];

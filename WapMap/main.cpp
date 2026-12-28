@@ -6,6 +6,7 @@
 #include "cDataController.h"
 #include "cMDI.h"
 #include "cDocumentAssets.h"
+#include "platform/platform.h"
 #include "../shared/commonFunc.h"
 #include <tlhelp32.h>
 #include <direct.h>
@@ -214,8 +215,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR cmdline, int) {
 #ifndef BUILD_DEBUG
     char *fn = SHR::GetFile(tmp);
     if (strcmp(fn, EXENAME) != 0) {
-        MessageBox(NULL, "This installation of WapMap is broken. Please download and install fresh version.",
-                   PRODUCT_NAME, MB_OK | MB_ICONERROR);
+        Platform::ShowErrorBox(PRODUCT_NAME, "This installation of WapMap is broken. Please download and install fresh version.");
         return 1;
     }
     delete[] fn;
@@ -244,7 +244,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR cmdline, int) {
                         _sleep(2000);
                     }
 
-                    MessageBox(NULL, "WapMap is already running.", PRODUCT_NAME, MB_OK | MB_ICONERROR);
+                    Platform::ShowErrorBox(PRODUCT_NAME, "WapMap is already running.");
                     return 1;
                 } else break;
             }
@@ -303,7 +303,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR cmdline, int) {
         GV->StateMgr->Push(new State::EditingWW());
         hge->System_Start();
     } else {
-        MessageBox(NULL, hge->System_GetErrorMessage(), PRODUCT_NAME, MB_OK | MB_ICONERROR | MB_APPLMODAL);
+        Platform::ShowErrorBox(PRODUCT_NAME, hge->System_GetErrorMessage());
     }
     GV->Console->Printf("~w~Application shutdown.");
     delete GV;

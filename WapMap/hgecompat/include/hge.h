@@ -212,6 +212,7 @@ public:
     bool HGE_CALL System_GetState(hgeBoolState state);
     hgeCallback HGE_CALL System_GetState(hgeFuncState state);
     HWND HGE_CALL System_GetState(hgeHwndState state);
+    struct SDL_Window* HGE_CALL System_GetWindow();
     int HGE_CALL System_GetState(hgeIntState state);
     const char* HGE_CALL System_GetState(hgeStringState state);
 

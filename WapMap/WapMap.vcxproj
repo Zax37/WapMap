@@ -355,6 +355,7 @@
     <ClCompile Include="..\shared\cPieChart.cpp" />
     <ClCompile Include="..\shared\cProgressInfo.cpp" />
     <ClCompile Include="..\shared\cREZ.cpp" />
+    <ClCompile Include="..\shared\fileUtils.cpp" />
     <ClCompile Include="..\shared\cSFS.cpp" />
     <ClCompile Include="..\shared\cStateMgr.cpp" />
     <ClCompile Include="..\shared\cWMD.cpp" />
@@ -457,6 +458,7 @@
     <ClCompile Include="cFileSystem.cpp" />
     <ClCompile Include="cInventoryController.cpp" />
     <ClCompile Include="cMDI.cpp" />
+    <ClCompile Include="platform\platform.cpp" />
     <ClCompile Include="cModeMenuBar.cpp" />
     <ClCompile Include="cMRUList.cpp" />
     <ClCompile Include="cNativeController.cpp" />
@@ -575,7 +577,11 @@
     <ClInclude Include="..\shared\cPID.h" />
     <ClInclude Include="..\shared\cPieChart.h" />
     <ClInclude Include="..\shared\cProgressInfo.h" />
+    <ClInclude Include="..\shared\cRandomAccessFile.h" />
     <ClInclude Include="..\shared\cREZ.h" />
+    <ClInclude Include="..\shared\parallelFor.h" />
+    <ClInclude Include="..\shared\fileUtils.h" />
+    <ClInclude Include="..\shared\platformTypes.h" />
     <ClInclude Include="..\shared\cSFS.h" />
     <ClInclude Include="..\shared\cStateMgr.h" />
     <ClInclude Include="..\shared\cWMD.h" />
@@ -734,6 +740,9 @@
     <ClInclude Include="hgecompat\include\rgbaImage.h" />
     <ClInclude Include="hgecompat\src\hge_internal.h" />
     <ClInclude Include="hgecompat\src\win32.h" />
+    <ClInclude Include="platform\platform.h" />
+    <ClInclude Include="platform\cursorImages.h" />
+    <ClInclude Include="platform\codePages.h" />
     <ClInclude Include="hgecompat\src\imguiPointerCapture.h" />
     <ClInclude Include="third_party\stb_image.h" />
     <ClInclude Include="windows\mapShotImageWriter.h" />

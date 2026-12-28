@@ -79,7 +79,7 @@ void winMediaBrowser::Select(cAsset* asset, bool autoPlay) {
     metadata.emplace_back(text(L"Name"), asset->GetName());
     metadata.emplace_back(GETL2S("Win_ImageSetBrowser", "FrameFilePath"), asset->GetFile().strPath);
     metadata.emplace_back(GETL2S("Win_ImageSetBrowser", "FrameChecksum"), asset->GetHash());
-    metadata.emplace_back(text(L"FileSize"), std::to_string(asset->GetFileSize()) + " B");
+    metadata.emplace_back(text(L"FileSize"), std::to_string(AssetBrowserUi::FileSize(asset)) + " B");
     auto* feed = asset->GetFile().hFeed;
     if (feed) {
         char* date = SHR::FormatTimeFromUnix(feed->GetFileModTime(asset->GetFile().strPath.c_str()));
@@ -177,7 +177,7 @@ void winMediaBrowser::DrawImGui() {
                 if (selectedName == asset->GetName() || ImGui::IsItemHovered() || ImGui::IsItemFocused())
                     draw->AddRectFilled(p, {p.x + ImGui::GetContentRegionAvail().x, p.y + rowHeight}, selectedName == asset->GetName() ? IM_COL32(23, 150, 255, 51) : IM_COL32(161, 161, 161, 51));
                 hgeSprite* thumbnail = sounds ? GV->sprIcons[Icon_Sound] : GV->sprSmiley;
-                std::string detail = std::to_string(asset->GetFileSize()) + " B";
+                std::string detail = std::to_string(AssetBrowserUi::FileSize(asset)) + " B";
                 if (!sounds && asset->IsLoaded()) {
                     auto* ani = static_cast<cAniBankAsset*>(asset)->GetAni();
                     if (ani && ani->Valid()) {

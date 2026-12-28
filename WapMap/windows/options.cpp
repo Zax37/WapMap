@@ -8,6 +8,7 @@
 #include "../cInterfaceSheet.h"
 #include "../../shared/gcnWidgets/wIconListbox.h"
 #include "../cNativeController.h"
+#include "../platform/platform.h"
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../imguiTheme.h"
 #include "../legacyText.h"
@@ -398,43 +399,31 @@ void winOptions::SyncWithExe() {
 }
 
 void winOptions::PickAndSetGameLocation(WWD::GAME game) {
-    OPENFILENAME ofn;
-    char szFileopen[512] = "\0";
-    ZeroMemory((&ofn), sizeof(OPENFILENAME));
-    ofn.lStructSize = sizeof(OPENFILENAME);
-    ofn.hwndOwner = hge->System_GetState(HGE_HWND);
-    const char* filter;
+    const char *name;
     switch (game) {
     case WWD::Game_Claw:
-        filter = "CLAW.EXE\0claw.exe\0\0";
+        name = "CLAW.EXE";
         break;
     case WWD::Game_GetMedieval:
-        filter = "MEDIEVAL.EXE\0medieval.exe\0\0";
+        name = "MEDIEVAL.EXE";
         break;
     case WWD::Game_Gruntz:
-        filter = "GRUNTZ.EXE\0gruntz.exe\0\0";
+        name = "GRUNTZ.EXE";
         break;
     case WWD::Game_Claw2:
-        filter = "CLAW2.EXE\0claw2.exe\0\0";
+        name = "CLAW2.EXE";
         break;
     default:
         return;
     }
-    ofn.lpstrFilter = filter;
-
-    ofn.lpstrFile = szFileopen;
-    ofn.nMaxFile = sizeof(szFileopen);
-    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-    ofn.lpstrDefExt = "exe";
-    ofn.lpstrInitialDir = GV->szLastOpenPath;
-    if (GetOpenFileName(&ofn) != 0) {
-        char *path = SHR::GetDir(szFileopen);
+    const auto files = Platform::OpenFiles({{name, "exe"}}, GV->szLastOpenPath, false);
+    if (!files.empty()) {
+        const std::string path = Platform::NarrowPath(files.front().parent_path());
         pathTextFields[game - WWD::Games_First]->setText(path, true);
 #ifdef WAPMAP_ENABLE_IMGUI
         if (nativeOpen) UpdateNativePath(game - WWD::Games_First);
 #endif
-        GV->SetLastOpenPath(path);
-        delete[] path;
+        GV->SetLastOpenPath(path.c_str());
     }
 }
 

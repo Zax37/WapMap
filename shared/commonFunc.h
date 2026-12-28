@@ -6,21 +6,19 @@
 #include "hgefont.h"
 #endif
 
+#include "platformTypes.h"
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
+#include <filesystem>
 #include <vector>
 
 #ifdef COMMON_SFS
 #include "cSFS.h"
 #endif
 
-#ifndef DWORD
-typedef unsigned long DWORD;
-typedef unsigned short WORD;
-typedef unsigned char BYTE;
-#endif
-
-#include <filesystem>
+#include "fileUtils.h"
 
 namespace SHR {
     struct DisplayMode {
@@ -50,9 +48,8 @@ namespace SHR {
 
     int RoundTo2Power(int i);
 
-    char *GetClipboard();
-
-    int SetClipboard(const char *str);
+    // like strcmp, but ignores the case of ASCII letters
+    int CompareNoCase(const char *str1, const char *str2);
 
     bool CompareStrings(const char *str1, const char *str2);
 
@@ -62,17 +59,15 @@ namespace SHR {
     void SetQuad(hgeQuad *q, DWORD col, float x1, float y1, float x2, float y2, float z = 1.0f);
 #endif
 
+#ifdef _WIN32
+
     std::vector<DisplayMode> GetDisplayModes();
+
+#endif
 
     char *GetLine(const char *source, char *ptr);
 
-    unsigned int WinFileTimeToUnix(FILETIME ft);
-
     char *FormatTimeFromUnix(time_t tim);
-
-    void CopyDirR(const char *szSource, const char *szDest);
-
-    void RemoveDirR(const std::filesystem::path& path);
 };
 
 #endif

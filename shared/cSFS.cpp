@@ -1,9 +1,5 @@
 #include "cSFS.h"
 
-#ifdef DEBUG
-#include <conio.h>
-#endif
-
 #include <iostream>
 #include <fstream>
 #include <sstream>

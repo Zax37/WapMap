@@ -6,6 +6,7 @@
 #include "../cColorPicker.h"
 #include "../imguiTheme.h"
 #include "../legacyText.h"
+#include "../platform/platform.h"
 #include "../langID.h"
 #include "../states/dialog.h"
 #include <filesystem>
@@ -34,21 +35,12 @@ void winMapShotOptions::Think() {
     if (!e._isOnTop()) return;
     if (browseRequested) {
         browseRequested = false;
-        auto initial = std::filesystem::u8path(path.data()).wstring();
-        std::array<wchar_t, 4097> selected{};
-        std::copy_n(initial.begin(), std::min(initial.size(), selected.size() - 1), selected.begin());
-        OPENFILENAMEW dialog{};
-        dialog.lStructSize = sizeof(dialog);
-        dialog.hwndOwner = hge->System_GetState(HGE_HWND);
-        dialog.lpstrFilter = L"PNG (*.png)\0*.png\0JPEG (*.jpg;*.jpeg)\0*.jpg;*.jpeg\0\0";
-        dialog.lpstrFile = selected.data(); dialog.nMaxFile = static_cast<DWORD>(selected.size());
-        dialog.lpstrDefExt = L"png";
-        dialog.Flags = OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | OFN_OVERWRITEPROMPT;
         busy = true;
-        const bool picked = GetSaveFileNameW(&dialog);
+        const auto file = Platform::SaveFile({{"PNG (*.png)", "png"}, {"JPEG (*.jpg;*.jpeg)", "jpg;jpeg"}},
+                                             std::filesystem::u8path(path.data()));
         busy = false;
-        if (picked) {
-            const auto utf8 = std::filesystem::path(selected.data()).u8string();
+        if (file) {
+            const auto utf8 = file->u8string();
             std::snprintf(path.data(), path.size(), "%s", reinterpret_cast<const char*>(utf8.c_str()));
             if (const auto encoded = LegacyText::FromUtf8(path.data(), CP_ACP, 4096)) e.tfmsSaveAs->setText(*encoded, true);
         }

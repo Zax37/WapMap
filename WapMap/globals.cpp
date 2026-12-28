@@ -11,6 +11,8 @@
 #include "globlua.h"
 #include "resources.h"
 #include <sstream>
+#include "legacyText.h"
+#include "platform/platform.h"
 #include <process.h>
 #include <string>
 
@@ -170,6 +172,9 @@ cGlobals::cGlobals() {
 
     Console->Printf("~g~Loaded language '~y~%s~g~'.", lang);
 
+#ifndef _WIN32
+    LegacyText::ansiCodePage = LegacyText::CodePage(Lang->GetCode());
+#endif
     if (!strcmp(Lang->GetCode(), "RU")) {
         Console->Printf("~y~Detected russian, switching to CP1251.");
         setlocale(LC_ALL, "Russian_Russia.1251");
@@ -188,7 +193,9 @@ cGlobals::cGlobals() {
             if (w != horizontal || h != vertical) {
                 w = horizontal;
                 h = vertical;
-                MessageBoxA(0, GETL(Lang_SmallScreenWarning_Message), GETL(Lang_SmallScreenWarning_Title), 0);
+                const UINT codePage = LegacyText::CodePage(Lang->GetCode());
+                Platform::ShowErrorBox(LegacyText::ToUtf8(GETL(Lang_SmallScreenWarning_Title), codePage).c_str(),
+                                       LegacyText::ToUtf8(GETL(Lang_SmallScreenWarning_Message), codePage).c_str());
             }
         } else {
             int smallw = 10000, smallh = 10000;
@@ -308,16 +315,6 @@ void cGlobals::Init() {
 #ifdef SHOWMEMUSAGE
     StartMemUsageUpdate();
 #endif
-
-    HINSTANCE instance = GetModuleHandle(NULL);
-
-    cursors[DEFAULT] = LoadCursor(NULL, IDC_ARROW);
-    cursors[TEXT] = LoadCursor(NULL, IDC_IBEAM);
-    cursors[DRAG] = LoadCursor(NULL, IDC_SIZEALL);
-    cursors[HAND] = LoadCursor(instance, MAKEINTRESOURCE(HAND_CURSOR));
-    cursors[GRAB] = LoadCursor(instance, MAKEINTRESOURCE(GRAB_CURSOR));
-    cursors[ZOOM_IN] = LoadCursor(instance, MAKEINTRESOURCE(ZOOM_IN_CURSOR));
-    cursors[ZOOM_OUT] = LoadCursor(instance, MAKEINTRESOURCE(ZOOM_OUT_CURSOR));
 
     editState = NULL;
     char exe_name[MAX_PATH + 1];
@@ -935,7 +932,7 @@ void cGlobals::RenderLogoWithVersion(int x, int y, int alpha) {
 }
 
 void cGlobals::SetCursor(APP_CURSOR cursor) {
-    ::SetCursor(cursors[cursor]);
+    Platform::SetCursor(static_cast<Platform::Cursor>(cursor));
 }
 
 void cGlobals::SliderDrawBar(int dx, int dy, bool orient, int size, int type, DWORD col) {
