@@ -3,7 +3,7 @@
 
 #include <map>
 #include <vector>
-#include "hgeSprite.h"
+#include "hgesprite.h"
 #include "../shared/cWWD.h"
 
 #include "../cDataController.h"

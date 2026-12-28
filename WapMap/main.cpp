@@ -8,8 +8,10 @@
 #include "cDocumentAssets.h"
 #include "platform/platform.h"
 #include "../shared/commonFunc.h"
+#include <filesystem>
+#ifdef _WIN32
 #include <tlhelp32.h>
-#include <direct.h>
+#endif
 
 #ifdef WAPMAP_ENABLE_IMGUI
 #include <imgui.h>
@@ -114,7 +116,7 @@ bool ExitFunc() {
         return true;
 
     if (GV->bPromptingExit) { // already asking
-        MessageBeep(MB_ICONWARNING);
+        Platform::Beep();
         return false;
     }
 
@@ -168,6 +170,37 @@ bool AppToggleFullscreenFunc() {
     return false;
 }
 
+#ifndef _WIN32
+#include <SDL3/SDL_hints.h>
+#include <unistd.h>
+
+static int RunEditor(const char *cmdline);
+
+int main(int argc, char *argv[]) {
+    // Wayland doesn't tell where windows are, which moving the window and the detached panels rely on.
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11,wayland");
+
+    std::string command;
+    if (argc > 1) {
+        std::error_code ec;
+        command = argv[1];
+        if (command[0] != '-') // the editor changes its working directory
+            command = std::filesystem::absolute(command, ec).string();
+    }
+    return RunEditor(command.c_str());
+}
+
+static int RunEditor(const char *cmdline) {
+    {
+        cClientIPC client;
+        if (client.IsConnected()) {
+            if (cmdline[0] && cmdline[0] != '-' && client.RemoteOpenMap(cmdline)) return 0;
+            Platform::ShowErrorBox(PRODUCT_NAME, "WapMap is already running.");
+            return 1;
+        }
+    }
+    const long procid = getpid();
+#else
 int main(int argc, char *argv[]) {
     std::string command;
     for (int i = 1; i < argc; i++) {
@@ -252,15 +285,16 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR cmdline, int) {
     }
     CloseHandle(snapshot);
 
-    char *myDIR = SHR::GetDir(tmp);
-    _chdir(myDIR);
-    delete[] myDIR;
+#endif
+
+    std::error_code ec;
+    std::filesystem::current_path(Platform::ApplicationDirectory(), ec);
 
     GV = new cGlobals();
     GV->dwProcID = procid;
     GV->szCmdLine = std::string(cmdline);
     GV->Console->Printf(GV->szCmdLine.length() > 0 ? "~w~CMD is `~y~%s~w~`." : "~w~CMD is empty.", cmdline);
-    GV->Console->Printf("~w~Process ID: ~y~%ld", procid);
+    GV->Console->Printf("~w~Process ID: ~y~%ld", long(procid));
 
     hge = hgeCreate(HGE_VERSION);
 #ifdef BUILD_DEBUG
@@ -285,7 +319,6 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR cmdline, int) {
     hge->System_SetState(HGE_USESOUND, true);
     hge->System_SetState(HGE_SHOWSPLASH, false);
     hge->System_SetState(HGE_DONTSUSPEND, true);
-    hge->System_SetState(HGE_ICON, MAKEINTRESOURCE(100));
     hge->System_SetState(HGE_TEXTUREFILTER, false);
     //hge->System_SetState(HGE_FPS, 60);
     hge->System_SetState(HGE_WINDOWCAPTION, false);

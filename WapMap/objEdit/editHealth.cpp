@@ -173,7 +173,7 @@ namespace ObjEdit {
             ImGui::PopID();
         }
         wchar_t key[32];
-        wsprintfW(key, L"E_%d", hState->hInvCtrl->GetItemByID(iHealthID[preview]).second);
+        swprintf(key, std::size(key), L"E_%d", hState->hInvCtrl->GetItemByID(iHealthID[preview]).second);
         const std::string effect = std::string(GETL2S("EditObj_Inventory", "Effect")) + ": " + GETL2SV("EditObj_Inventory", key);
         const auto origin = ImGui::GetWindowPos();
         WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), *hge, *GV->fntMyriad16,

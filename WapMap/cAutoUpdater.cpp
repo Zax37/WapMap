@@ -44,6 +44,7 @@ size_t writeToMemory(void *ptr, size_t size, size_t nmemb, const char *data) {
 
 void cAUAL::action(const gcn::ActionEvent &actionEvent) {
     if (actionEvent.getSource() == m_hOwn->butYes) {
+#ifdef _WIN32
         if (m_hOwn->hUpdatePackage) {
             std::stringbuf sb(std::string(m_hOwn->hUpdatePackage, m_hOwn->downloadedBytes), std::ios_base::in);
             std::istream is(&sb);
@@ -105,6 +106,7 @@ void cAUAL::action(const gcn::ActionEvent &actionEvent) {
                 GV->Console->Print("~r~Couldn't create updater executable! (no write access?)");
             }
         } else m_hOwn->TransformToDownload();
+#endif
     } else if (actionEvent.getSource() == m_hOwn->butNo) {
         m_hOwn->bKill = 1;
     }

@@ -105,18 +105,9 @@ winOptions::winOptions() : cWindow(GETL(Lang_Options)) {
         ddoptLang->adjustHeight();
         conWapMap->add(ddoptLang, xOffset + labLang->getWidth() + 8, yOffset - 2);
 
-        HANDLE hFind = INVALID_HANDLE_VALUE;
-        WIN32_FIND_DATA fdata;
-        hFind = FindFirstFile("lang/*", &fdata);
-        if (hFind != INVALID_HANDLE_VALUE) {
-            do {
-                if (fdata.cFileName[0] != '.') {
-                    std::string filen = fdata.cFileName;
-                    filen = filen.substr(0, filen.rfind('.'));
-                    lmLang->Add(filen);
-                }
-            } while (FindNextFile(hFind, &fdata) != 0);
-            FindClose(hFind);
+        for (const auto &file : SHR::ListDirectory("lang")) {
+            if (file.strName[0] != '.')
+                lmLang->Add(file.strName.substr(0, file.strName.rfind('.')));
         }
 
         yOffset += 22;
@@ -507,7 +498,7 @@ void winOptions::action(const ActionEvent &actionEvent) {
         GV->ini->SetValue("CrazyHook", "ArmorMode", tmp);
         GV->editState->hNativeController->SetArmorMode(cboptCrazyHookArmor->isSelected());
 
-        GV->ini->SaveFile("settings.cfg");
+        GV->SaveSettings();
         Close();
     } else if (actionEvent.getSource() == pathTextFields[WWD::Game_Claw - WWD::Games_First]) {
         UpdatedClawExePath();

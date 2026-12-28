@@ -1,6 +1,6 @@
 #include "tiles.h"
 #include <algorithm>
-#include <sys\stat.h>
+#include <sys/stat.h>
 #include "../globals.h"
 #include "../langID.h"
 #include "../../shared/commonFunc.h"
@@ -223,11 +223,8 @@ void cBankTile::ReloadBrushes() {
     for (auto & m_vhSet : m_vAssets)
         m_vhSet->m_vBrushes.clear();
 
-    HANDLE hFind = INVALID_HANDLE_VALUE;
-    WIN32_FIND_DATA fdata;
-    hFind = FindFirstFile("brush/*", &fdata);
-
-    if (hFind == INVALID_HANDLE_VALUE) {
+    const auto files = SHR::ListDirectory("brush");
+    if (files.empty()) {
         GV->Console->Printf("~r~No brushes found (unable to access 'brush' directory).");
         return;
     }
@@ -245,23 +242,24 @@ void cBankTile::ReloadBrushes() {
     for (auto & m_vhSet : m_vAssets) {
         vszLayers.emplace_back(m_vhSet->m_szName);
     }
-    do {
-        if (fdata.cFileName[0] == '.' || fdata.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+    for (const auto &file : files) {
+        const char *fileName = file.strName.c_str();
+        if (fileName[0] == '.' || file.bDirectory)
             continue;
 
         struct stat StatBuffer;
         char temp[256];
-        sprintf(temp, "brush/%s", fdata.cFileName);
+        sprintf(temp, "brush/%s", fileName);
         stat(temp, &StatBuffer);
         if (!(StatBuffer.st_mode & S_IFDIR)) {
-            char *ext = SHR::GetExtension(fdata.cFileName);
+            char *ext = SHR::GetExtension(fileName);
             char *lext = SHR::ToLower(ext);
             delete[] ext;
-            if ((fdata.cFileName[0] == sign && !strcmp("lua", lext)) || !strcmp("wbp", lext)) {
+            if ((fileName[0] == sign && !strcmp("lua", lext)) || !strcmp("wbp", lext)) {
                 cBrush *tmp = NULL;
                 if (!strcmp("lua", lext))
                     while (true) {
-                        tmp = new cBrush(fdata.cFileName, hDC, vszLayers);
+                        tmp = new cBrush(fileName, hDC, vszLayers);
                         if (tmp->GetStatus() == BrushLuaError || tmp->GetStatus() == BrushOtherError) {
                             char desc[256];
                             if (tmp->GetStatus() == BrushLuaError) {
@@ -272,10 +270,10 @@ void cBankTile::ReloadBrushes() {
                             delete tmp;
                             int r = State::MessageBox(PRODUCT_NAME, desc, ST_DIALOG_ICON_ERROR, ST_DIALOG_BUT_RETRYSKIP);
                             if (r == RETURN_SKIP) {
-                                GV->Console->Printf("~r~Error loading brush; skipping~w~ (~y~%s~w~)", fdata.cFileName);
+                                GV->Console->Printf("~r~Error loading brush; skipping~w~ (~y~%s~w~)", fileName);
                                 break;
                             } else if (r == RETURN_RETRY) {
-                                GV->Console->Printf("~r~Error loading brush; retrying~w~ (~y~%s~w~)", fdata.cFileName);
+                                GV->Console->Printf("~r~Error loading brush; retrying~w~ (~y~%s~w~)", fileName);
                                 continue;
                             }
                         } else if (tmp->GetStatus() == BrushOK) {
@@ -284,14 +282,14 @@ void cBankTile::ReloadBrushes() {
                             set->m_vBrushes.push_back(tmp);
                             break;
                         } else {
-                            GV->Console->Printf("~r~Rejected brush ~y~%s~r~.", fdata.cFileName);
+                            GV->Console->Printf("~r~Rejected brush ~y~%s~r~.", fileName);
                             delete tmp;
                             break;
                         }
                     }
                 else {
                     char tmpch[128];
-                    sprintf(tmpch, "brush/%s", fdata.cFileName);
+                    sprintf(tmpch, "brush/%s", fileName);
                     FILE *f = fopen(tmpch, "rb");
                     if (!f) continue;
                     fread(&tmpch, 4, 1, f);
@@ -300,7 +298,7 @@ void cBankTile::ReloadBrushes() {
                     fread(&filesc, 4, 1, f);
 
                     if (filesc == 0) continue;
-                    GV->Console->Printf("Parsing ~y~%s ~w~package...", fdata.cFileName);
+                    GV->Console->Printf("Parsing ~y~%s ~w~package...", fileName);
 
                     for (int i = 0; i < filesc; i++) {
                         fread(&tmpch, 64, 1, f);
@@ -325,14 +323,14 @@ void cBankTile::ReloadBrushes() {
                             set->m_vBrushes.push_back(tmp);
                         }
                     }
-                    GV->Console->Printf("End of ~y~%s ~w~package.", fdata.cFileName);
+                    GV->Console->Printf("End of ~y~%s ~w~package.", fileName);
 
                     fclose(f);
                 }
             }
             delete[] lext;
         }
-    } while (FindNextFile(hFind, &fdata) != 0);
+    }
     GV->Console->Printf("~g~Brushes reloaded for ~y~%d ~g~image sets.", int(m_vAssets.size()));
 }
 
@@ -378,7 +376,7 @@ cTile *cBankTile::GetTile(const char *pszSet, short piID) {
 cTileImageSet *cBankTile::GetSet(const char *pszSet, bool bCaseSensitive) {
     if (pszSet == NULL) return NULL;
     for (auto & m_vhSet : m_vAssets) {
-        if (bCaseSensitive ? !strcmp(pszSet, m_vhSet->m_szName) : !strcmpi(pszSet, m_vhSet->m_szName)) {
+        if (bCaseSensitive ? !strcmp(pszSet, m_vhSet->m_szName) : !SHR::CompareNoCase(pszSet, m_vhSet->m_szName)) {
             return m_vhSet;
         }
     }

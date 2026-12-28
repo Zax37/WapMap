@@ -1,5 +1,9 @@
 #include "mapShotImageWriter.h"
+#ifdef _WIN32
 #include <Windows.h>
+#else
+#include "../../shared/fileUtils.h"
+#endif
 #include <zlib.h>
 #include <algorithm>
 #include <cstdlib>
@@ -56,6 +60,9 @@ bool MapShotImageWriter::Save(const RgbaImage& image, const std::filesystem::pat
         encoded = stbi_write_jpg_to_func(write, &output, image.width, image.height, 4, image.bytes.data(), std::clamp(option, 1, 100));
     }
     if (!encoded || output.failed || output.bytes.empty()) return false;
+#ifndef _WIN32
+    return SHR::WriteFileAtomically(path.string(), {output.bytes.begin(), output.bytes.end()}, 0);
+#else
     // Encode before touching the destination; commit only a completely written
     // sibling file, preserving an existing image if writing/renaming fails.
     std::filesystem::path temporary;
@@ -80,4 +87,5 @@ bool MapShotImageWriter::Save(const RgbaImage& image, const std::filesystem::pat
     if (success) success = MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
     if (!success) DeleteFileW(temporary.c_str());
     return success;
+#endif
 }

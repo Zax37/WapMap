@@ -52,7 +52,7 @@ void cCustomLogic::DeleteFile() {
 }
 
 std::string cCustomLogic::GetPath() {
-    return GetFile().hFeed->GetAbsoluteLocation() + '\\' + GetFile().strPath;
+    return GetFile().hFeed->GetAbsoluteLocation() + '/' + GetFile().strPath;
 }
 
 void cBankLogic::SetGlobalScript(cCustomLogic *h) {

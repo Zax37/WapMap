@@ -168,7 +168,7 @@ namespace ObjEdit {
             }
             ImGui::PopID();
         }
-        wchar_t key[32]; wsprintfW(key, L"CurseDesc%d", preview);
+        wchar_t key[32]; swprintf(key, std::size(key), L"CurseDesc%d", preview);
         const std::string effect = std::string(GETL2S("EditObj_Curse", "CurseEffect")) + ": " + GETL2SV("EditObj_Curse", key);
         const auto origin = ImGui::GetWindowPos();
         WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), *hge, *GV->fntMyriad16,

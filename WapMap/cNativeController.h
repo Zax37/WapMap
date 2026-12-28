@@ -2,7 +2,7 @@
 #define H_C_NATIVECTRL
 
 #include <string>
-#include <windows.h>
+#include <filesystem>
 #include "../shared/cWWD.h"
 
 /**
@@ -17,7 +17,7 @@ private:
     bool bValid;
     int iVersion[3];
     float fExeCheckTimer;
-    FILETIME ftExeModification;
+    std::filesystem::file_time_type ftExeModification;
     bool bGod, bArmor, bDebug;
     int iDisplayW, iDisplayH;
     WWD::GAME game;

@@ -35,9 +35,9 @@ public:
 	hgeFont(char *data, int datasize, HTEXTURE tex, bool pbDeleteTex, int iOffX, int iOffY);
 	~hgeFont();
 
-	void		Render(float x, float y, int align, const char *string, BOOL pbDisableColors = 0);
-	void		printf(float x, float y, int align, const char *format, BOOL pbDisableColors = 0, ...);
-	void		printfb(float x, float y, float w, float h, int align, BOOL pbDisableColors, const char *format, ...);
+	void		Render(float x, float y, int align, const char *string, int pbDisableColors = 0);
+	void		printf(float x, float y, int align, const char *format, int pbDisableColors = 0, ...);
+	void		printfb(float x, float y, float w, float h, int align, int pbDisableColors, const char *format, ...);
 
 	void		SetColor(DWORD col);
 	void		SetZ(float z);

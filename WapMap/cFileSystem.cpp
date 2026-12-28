@@ -1,5 +1,8 @@
 #include "cFileSystem.h"
 #include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <map>
 #include <utility>
 #include <sys/stat.h>
 #include "../shared/commonFunc.h"
@@ -8,7 +11,9 @@ cDiscFeed::cDiscFeed(std::string strPath) {
     strAbsoluteLocation = std::move(strPath);
     myType = Feed_HardDrive;
     bIsHDD = (strAbsoluteLocation.empty());
+#ifdef _WIN32
     hDirToWatch = INVALID_HANDLE_VALUE;
+#endif
     stop = false;
     retrying = false;
     if (!bIsHDD) {
@@ -23,15 +28,18 @@ cDiscFeed::~cDiscFeed() {
 void cDiscFeed::Remount(std::string nPath) {
     strAbsoluteLocation = nPath;
     bIsHDD = (strAbsoluteLocation.empty());
-    if (hDirToWatch != INVALID_HANDLE_VALUE) {
-        _DeleteWatchdog();
-        stop = false;
-    }
+    _DeleteWatchdog();
+    stop = false;
     if (!bIsHDD) {
         _CreateWatchdog();
     }
 }
 
+std::string cDiscFeed::_GetPath(const char *path) {
+    return SHR::FindPath(bIsHDD ? path : strAbsoluteLocation + '/' + path);
+}
+
+#ifdef _WIN32
 bool cDiscFeed::_CreateWatchdog() {
     hDirToWatch = CreateFile(strAbsoluteLocation.c_str(), FILE_LIST_DIRECTORY | GENERIC_READ,
                              FILE_SHARE_READ | FILE_SHARE_DELETE | FILE_SHARE_WRITE, NULL, OPEN_EXISTING,
@@ -146,20 +154,70 @@ void cDiscFeed::_WatchdogProc() {
     }
 }
 
+#else
+// Compares the directory with its previous state, because every system has its own way to get notified about changes.
+bool cDiscFeed::_CreateWatchdog() {
+    watchdog = std::async(std::launch::async, &cDiscFeed::_WatchdogProc, this);
+    return true;
+}
+
+void cDiscFeed::_RetryCreateWatchdog() {}
+
+void cDiscFeed::_WatchdogProc() {
+    namespace fs = std::filesystem;
+    using State = std::map<std::string, std::pair<fs::file_time_type, std::uintmax_t>>;
+    const auto scan = [this] {
+        State state;
+        const fs::path root = strAbsoluteLocation;
+        std::error_code ec, ignored;
+        for (fs::recursive_directory_iterator it(root, ec), end; !stop && !ec && it != end; it.increment(ec)) {
+            if (it->is_directory(ignored)) continue;
+            state[it->path().lexically_relative(root).generic_string()] =
+                {it->last_write_time(ignored), it->file_size(ignored)};
+        }
+        return state;
+    };
+
+    State previous = scan();
+    std::unique_lock<std::mutex> lock(cmutex);
+    while (!stop) {
+        cv.wait_for(lock, std::chrono::seconds(1));
+        if (stop) break;
+        lock.unlock();
+        State current = scan();
+        lock.lock();
+        if (stop) break; // the scan may be incomplete
+
+        for (const auto &[name, state] : current) {
+            const auto it = previous.find(name);
+            if (it == previous.end()) vNewFiles.push_back(name);
+            else if (it->second != state) vModFiles.push_back(name);
+        }
+        for (const auto &[name, state] : previous)
+            if (!current.contains(name)) vDelFiles.push_back(name);
+        previous = std::move(current);
+    }
+}
+#endif
+
 void cDiscFeed::_DeleteWatchdog() {
-    stop = true;
+    {
+        std::unique_lock<std::mutex> lock(cmutex);
+        stop = true;
+    }
+    cv.notify_all();
     if (retrying) {
-        cv.notify_all();
         retry.wait();
-    } else {
-        cv.notify_all();
+    } else if (watchdog.valid()) {
         watchdog.wait();
     }
 
+#ifdef _WIN32
     if (hDirToWatch != INVALID_HANDLE_VALUE) {
         CloseHandle(hDirToWatch);
         hDirToWatch = INVALID_HANDLE_VALUE;
     }
+#endif
 }
 
 void cDiscFeed::UpdateModificationFlag() {
@@ -167,17 +225,19 @@ void cDiscFeed::UpdateModificationFlag() {
 }
 
 bool cDiscFeed::GetModificationFlag() {
+    std::unique_lock<std::mutex> lock(cmutex);
     return (!vNewFiles.empty() || !vModFiles.empty() || !vDelFiles.empty());
 }
 
 void cDiscFeed::ResetModificationFlag() {
+    std::unique_lock<std::mutex> lock(cmutex);
     vNewFiles.clear();
     vModFiles.clear();
     vDelFiles.clear();
 }
 
 time_t cDiscFeed::GetFileModTime(const char *path) {
-    std::string filePath = (bIsHDD ? path : strAbsoluteLocation + '/' + path);
+    const std::string filePath = _GetPath(path);
     struct stat fileStatus {};
     if (stat(filePath.c_str(), &fileStatus) >= 0)
         return fileStatus.st_mtime;
@@ -185,8 +245,7 @@ time_t cDiscFeed::GetFileModTime(const char *path) {
 }
 
 bool cDiscFeed::FileExists(const char *path) {
-    std::string filePath = (bIsHDD ? path
-                                   : strAbsoluteLocation + '/' + path);
+    const std::string filePath = _GetPath(path);
     FILE *f = fopen(filePath.c_str(), "rb");
     if (!f) return false;
     fclose(f);
@@ -194,8 +253,7 @@ bool cDiscFeed::FileExists(const char *path) {
 }
 
 void cDiscFeed::SetFileContent(const char *path, const std::string& strContent) {
-    std::string filePath = (bIsHDD ? path
-                                   : strAbsoluteLocation + '/' + path);
+    const std::string filePath = _GetPath(path);
     FILE *f = fopen(filePath.c_str(), "wb");
     if (!f) return;
     fwrite(strContent.c_str(), strContent.length(), 1, f);
@@ -204,7 +262,7 @@ void cDiscFeed::SetFileContent(const char *path, const std::string& strContent) 
 
 unsigned char *cDiscFeed::GetFileContent(const char *path, unsigned int &oiDataLength, unsigned int iReadStart,
                                          unsigned int iReadLen) {
-    std::string filePath(bIsHDD ? path : strAbsoluteLocation + '/' + path);
+    const std::string filePath = _GetPath(path);
     FILE *f = fopen(filePath.c_str(), "rb");
     if (!f) {
         oiDataLength = 0;
@@ -247,8 +305,7 @@ std::vector<std::string> cDiscFeed::GetNewFiles() {
 }
 
 int cDiscFeed::GetFileSize(const char *path) {
-    std::string filePath = (bIsHDD ? path
-                                   : strAbsoluteLocation + '/' + path);
+    const std::string filePath = _GetPath(path);
     struct stat fileStatus {};
     if (stat(filePath.c_str(), &fileStatus) >= 0)
         return fileStatus.st_size;
@@ -256,40 +313,18 @@ int cDiscFeed::GetFileSize(const char *path) {
 }
 
 bool cDiscFeed::DirectoryExists(const char *path) {
-    std::string abspath = (bIsHDD ? std::string(path)
-                                  : strAbsoluteLocation + '/' + path);
-    HANDLE hFind;
-    WIN32_FIND_DATA fdata;
-    hFind = FindFirstFile(abspath.c_str(), &fdata);
-    return hFind != INVALID_HANDLE_VALUE;
+    return SHR::PathExists(_GetPath(path));
 }
 
 std::vector<std::string> cDiscFeed::GetDirectoryContents(const char *path, bool bRecursive) {
-    std::string abspath = (bIsHDD ? std::string(path)
-                                  : strAbsoluteLocation + '/' + path) + "/*";
-    std::vector<std::string> r = {};
-    HANDLE hFind = INVALID_HANDLE_VALUE;
-    WIN32_FIND_DATA fdata;
-    hFind = FindFirstFile(abspath.c_str(), &fdata);
-    if (hFind == INVALID_HANDLE_VALUE) return r;
-
-    do {
-        if (fdata.cFileName[0] == '.' &&
-            ((fdata.cFileName[1] == '.' && fdata.cFileName[2] == '\0') || fdata.cFileName[1] == '\0'))
-            continue;
-        std::string entry = fdata.cFileName;
-        r.push_back(entry);
-        if (bRecursive && fdata.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-            std::string np(path);
-            np += '/';
-            np += entry;
-            std::vector<std::string> r2 = GetDirectoryContents(np.c_str(), true);
-            entry += '/';
-            for (const auto & fileName : r2)
-                r.push_back(entry + fileName);
+    std::vector<std::string> r;
+    for (const auto &entry : SHR::ListDirectory(_GetPath(path))) {
+        r.push_back(entry.strName);
+        if (bRecursive && entry.bDirectory) {
+            for (const auto &fileName : GetDirectoryContents((std::string(path) + '/' + entry.strName).c_str(), true))
+                r.push_back(entry.strName + '/' + fileName);
         }
-    } while (FindNextFile(hFind, &fdata) != 0);
-    FindClose(hFind);
+    }
     return r;
 }
 

@@ -37,7 +37,7 @@ char *SHR::GetDir(const char *filepath) {
     pch = strchr(filepath, '/');
     int location = 0;
     while (pch != NULL) {
-        location = pch - filepath;
+        location = pch - filepath + 1;
         pch = strchr(pch + 1, '/');
     }
     pch = strchr(filepath, '\\');
@@ -51,9 +51,11 @@ char *SHR::GetDir(const char *filepath) {
         len = location;
     if (location2 > location)
         len = location2;
-    dir = new char[len];
+    // without the separator
+    if (len > 0) len--;
+    dir = new char[len + 1];
     strncpy(dir, filepath, len);
-    dir[len - 1] = '\0';
+    dir[len] = '\0';
     return dir;
 }
 
@@ -63,7 +65,7 @@ char *SHR::GetFile(const char *filepath) {
     pch = strchr(filepath, '/');
     int location = 0;
     while (pch != NULL) {
-        location = pch - filepath;
+        location = pch - filepath + 1;
         pch = strchr(pch + 1, '/');
     }
     pch = strchr(filepath, '\\');
@@ -288,6 +290,17 @@ std::vector<SHR::DisplayMode> SHR::GetDisplayModes() {
         vec.push_back(n);
         i++;
     }
+    return vec;
+}
+
+#elif defined(WAP_MAP)
+
+// The editor runs in a window, so it can have any size; these are the ones to choose from.
+std::vector<SHR::DisplayMode> SHR::GetDisplayModes() {
+    std::vector<DisplayMode> vec;
+    for (const auto &[w, h] : {std::pair{1024, 768}, {1280, 720}, {1280, 800}, {1280, 1024}, {1366, 768}, {1440, 900},
+                               {1600, 900}, {1680, 1050}, {1920, 1080}, {1920, 1200}, {2560, 1440}, {3840, 2160}})
+        vec.push_back({w, h, 32, 60});
     return vec;
 }
 

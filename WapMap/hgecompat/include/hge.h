@@ -8,13 +8,21 @@
 #ifndef WAPMAP_HGE_COMPAT_H
 #define WAPMAP_HGE_COMPAT_H
 
+#ifdef _WIN32
 #include <Windows.h>
+#else
+#include "../../../shared/platformTypes.h"
+#endif
 #include <memory>
 #include <string>
 #include <vector>
 
 #define HGE_VERSION 0x182
+#ifdef _WIN32
 #define HGE_CALL __stdcall
+#else
+#define HGE_CALL
+#endif
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846f
@@ -84,10 +92,12 @@ enum hgeFuncState {
     HGE_FULLSCREENTOGGLEFUNC = 37
 };
 
+#ifdef _WIN32
 enum hgeHwndState {
     HGE_HWND = 15,
     HGE_HWNDPARENT = 16
 };
+#endif
 
 enum hgeIntState {
     HGE_SCREENWIDTH = 17,
@@ -206,12 +216,14 @@ public:
 
     void HGE_CALL System_SetState(hgeBoolState state, bool value);
     void HGE_CALL System_SetState(hgeFuncState state, hgeCallback value);
+#ifdef _WIN32
     void HGE_CALL System_SetState(hgeHwndState state, HWND value);
+    HWND HGE_CALL System_GetState(hgeHwndState state);
+#endif
     void HGE_CALL System_SetState(hgeIntState state, int value);
     void HGE_CALL System_SetState(hgeStringState state, const char* value);
     bool HGE_CALL System_GetState(hgeBoolState state);
     hgeCallback HGE_CALL System_GetState(hgeFuncState state);
-    HWND HGE_CALL System_GetState(hgeHwndState state);
     struct SDL_Window* HGE_CALL System_GetWindow();
     int HGE_CALL System_GetState(hgeIntState state);
     const char* HGE_CALL System_GetState(hgeStringState state);

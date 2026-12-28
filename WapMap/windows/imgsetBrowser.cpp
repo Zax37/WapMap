@@ -3,6 +3,7 @@
 #include "../langID.h"
 #include "../states/editing_ww.h"
 #include "../../shared/commonFunc.h"
+#include "../platform/platform.h"
 #include "../states/imageImport.h"
 #include "../states/imageDetails.h"
 #include "../databanks/imageSets.h"
@@ -582,14 +583,7 @@ void winImageSetBrowser::action(const ActionEvent &actionEvent) {
             cFile f = GV->editState->SprBank->GetAssetByIterator(iSelectedImageSet)->GetIMGByIterator(
                 iSelectedFrame)->GetFile();
             std::string filepath = f.hFeed->GetAbsoluteLocation() + "/" + f.strPath;
-            size_t pos = filepath.find('/');
-            while (pos != std::string::npos) {
-                filepath[pos] = '\\';
-                pos = filepath.find('/');
-            }
-            char buf[1024];
-            sprintf(buf, "Explorer.exe /select,%s", filepath.c_str());
-            system(buf);
+            Platform::RevealFile(filepath);
         }
     } else if (actionEvent.getSource() == butAddFrames) {
         if (iSelectedImageSet != -1) {

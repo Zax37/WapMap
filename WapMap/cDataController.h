@@ -5,7 +5,7 @@
 #include "../shared/cPID.h"
 #include "cFileSystem.h"
 #include <hge.h>
-#include <hgeSprite.h>
+#include <hgesprite.h>
 #include <functional>
 #include <memory>
 #include <unordered_map>

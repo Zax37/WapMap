@@ -1,13 +1,34 @@
 #include "cNativeController.h"
 
+#include <array>
 #include <cstdio>
-#include <windows.h>
 #include <hge.h>
 #include "globals.h"
 #include "platform/platform.h"
+#include "../shared/fileUtils.h"
 #include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <optional>
+#include <string_view>
 
 extern HGE *hge;
+
+namespace {
+    // The version that Windows shows in the properties of the file, read from its resources.
+    std::optional<std::array<int, 3>> ReadFileVersion(const std::string &path) {
+        std::ifstream file(path, std::ios::binary);
+        const std::string content{std::istreambuf_iterator<char>(file), {}};
+        constexpr char header[] = "\xBD\x04\xEF\xFE\0\0\1"; // signature and version of VS_FIXEDFILEINFO
+        const size_t position = content.find(std::string_view(header, 8));
+        if (position == std::string::npos || position + 16 > content.size()) return {};
+        const auto word = [&](size_t offset) {
+            return static_cast<unsigned char>(content[position + offset]) |
+                   static_cast<unsigned char>(content[position + offset + 1]) << 8;
+        };
+        return std::array{word(10), word(8), word(14)};
+    }
+}
 
 cNativeController::cNativeController() {
     bValid = 0;
@@ -30,7 +51,7 @@ bool cNativeController::IsValid() {
 }
 
 bool cNativeController::SetPath(std::string strPath) {
-    std::string exepath = strPath + "/claw.exe";
+    const std::string exepath = SHR::FindPath(strPath + "/claw.exe");
     if (strPath.empty() || !std::filesystem::is_regular_file(exepath)) {
         strVersion = "";
         strNativePath = "";
@@ -38,35 +59,14 @@ bool cNativeController::SetPath(std::string strPath) {
         return 0;
     }
 
-    bool obtained = 0;
-
-    DWORD verHandle = NULL;
-    UINT size = 0;
-    LPBYTE lpBuffer = NULL;
-    DWORD verSize = GetFileVersionInfoSize(exepath.c_str(), &verHandle);
-    if (verSize != NULL) {
-        LPSTR verData = new char[verSize];
-        if (GetFileVersionInfo(exepath.c_str(), verHandle, verSize, verData)) {
-            if (VerQueryValue(verData, "\\", (VOID FAR *FAR *) &lpBuffer, &size)) {
-                if (size) {
-                    VS_FIXEDFILEINFO *verInfo = (VS_FIXEDFILEINFO *) lpBuffer;
-                    if (verInfo->dwSignature == 0xfeef04bd) {
-                        iVersion[0] = HIWORD(verInfo->dwFileVersionMS);
-                        iVersion[1] = LOWORD(verInfo->dwFileVersionMS);
-                        iVersion[2] = HIWORD(verInfo->dwFileVersionLS);
-                        obtained = 1;
-                    }
-                }
-            }
-        }
-        delete[] verData;
-    }
-    if (!obtained) {
+    const auto version = ReadFileVersion(exepath);
+    if (!version) {
         strVersion = "";
         strNativePath = "";
         bValid = 0;
         return 0;
     }
+    std::copy(version->begin(), version->end(), iVersion);
 
     strNativePath = strPath;
     char tmp[256];
@@ -74,11 +74,7 @@ bool cNativeController::SetPath(std::string strPath) {
     strVersion = tmp;
     bValid = 1;
 
-    //WIN32_FILE_ATTRIBUTE_DATA fileAttrData = {0};
-    //if( GetFileAttributesEx(exepath.c_str(), GetFileExInfoStandard, &fileAttrData) == 0 ){
-    ftExeModification.dwHighDateTime = ftExeModification.dwLowDateTime = 0;
-    //}else
-    // ftExeModification = fileAttrData.ftLastWriteTime;
+    ftExeModification = {};
     return 1;
 }
 
@@ -98,19 +94,10 @@ bool cNativeController::ExecutableChanged() {
         return 0;
     fExeCheckTimer -= 2.5f;
 
-    FILETIME nTime;
-
-    std::string exepath = strNativePath + "/claw.exe";
-
-    WIN32_FILE_ATTRIBUTE_DATA fileAttrData = {0};
-    if (GetFileAttributesEx(exepath.c_str(), GetFileExInfoStandard, &fileAttrData) == 0)
-        return 0;
-    nTime = fileAttrData.ftLastWriteTime;
-    bool change;
-    if (ftExeModification.dwHighDateTime == 0 && ftExeModification.dwLowDateTime == 0)
-        change = 1;
-    else
-        change = (CompareFileTime(&ftExeModification, &nTime) == -1);
+    std::error_code ec;
+    const auto nTime = std::filesystem::last_write_time(SHR::FindPath(strNativePath + "/claw.exe"), ec);
+    if (ec) return 0;
+    const bool change = ftExeModification < nTime || ftExeModification == std::filesystem::file_time_type{};
     ftExeModification = nTime;
     return change;
 }
@@ -135,19 +122,19 @@ void cNativeController::SetDebugInfo(bool b) {
 void cNativeController::RunGame(std::string strMap, int iPosX, int iPosY) {
     if (game == WWD::Game_Unknown) return;
 
-    std::filesystem::path exePath = GV->gamePaths[game];
+    std::string exePath = GV->gamePaths[game];
     switch (game) {
         case WWD::Game_Claw:
-            exePath /= "CLAW.EXE";
+            exePath += "/CLAW.EXE";
             break;
         case WWD::Game_GetMedieval:
-            exePath /= "MEDIEVAL.EXE";
+            exePath += "/MEDIEVAL.EXE";
             break;
         case WWD::Game_Gruntz:
-            exePath /= "GRUNTZ.EXE";
+            exePath += "/GRUNTZ.EXE";
             break;
         case WWD::Game_Claw2:
-            exePath /= "CLAW2.EXE";
+            exePath += "/CLAW2.EXE";
             break;
         default:
             return;
@@ -180,7 +167,7 @@ void cNativeController::RunGame(std::string strMap, int iPosX, int iPosY) {
         GV->Console->Printf("Command line is: '~y~%s~w~'.", strParams.c_str());
     }
 
-    Platform::RunGame(exePath, params);
+    Platform::RunGame(SHR::FindPath(exePath), params);
 }
 
 void cNativeController::GetDisplayResolution(int *w, int *h) {

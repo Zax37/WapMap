@@ -68,7 +68,7 @@ void SHR::cConsole::ParseCommand(const char *pszCommand) {
     char **argv = new char *[argc];
     for (int i = 0; i < argc; i++) {
         argv[i] = new char[128];
-        ZeroMemory(argv[i], 128);
+        memset(argv[i], 0, 128);
     }
     int offset = strlen(cmdName) + 1;
     for (int i = 0; i < argc; i++) {
@@ -188,7 +188,7 @@ void SHR::cConsole::Render() {
 void SHR::cConsole::Help(int argc, char **argv) {
     if (argc == 0) {
         char list[1024];
-        ZeroMemory(&list, 1024);
+        memset(&list, 0, 1024);
         strcat(list, "~y~Available commands:~w~");
         for (int i = 0; i < m_vCmds.size(); i++) {
             strcat(list, " ");
@@ -321,7 +321,7 @@ void SHR::cConsole::Print(const char *pszValue) {
     char **argv = new char *[argc];
     for (int i = 0; i < argc; i++) {
         argv[i] = new char[lens[i]];
-        ZeroMemory(argv[i], lens[i]);
+        memset(argv[i], 0, lens[i]);
     }
 
     offset = 0;
@@ -428,7 +428,7 @@ void SHR::cConsole::ListVars() {
     int fntWidth = m_fnt->GetStringWidth("W");
     int scrWidth = hge->System_GetState(HGE_SCREENWIDTH);
     char *tmpstr = new char[int(scrWidth / fntWidth)];
-    ZeroMemory(&tmpstr, int(scrWidth / fntWidth));
+    memset(&tmpstr, 0, int(scrWidth / fntWidth));
     int len = 0;
     for (int i = 0; i < m_vVars.size(); i++) {
         char tmp[32];
@@ -438,7 +438,7 @@ void SHR::cConsole::ListVars() {
         if (len + 18 > int(scrWidth / fntWidth)) {
             Printf(tmpstr);
             len = 0;
-            ZeroMemory(&tmpstr, int(scrWidth / fntWidth));
+            memset(&tmpstr, 0, int(scrWidth / fntWidth));
         }
     }
     if (tmpstr[0] != '\0')

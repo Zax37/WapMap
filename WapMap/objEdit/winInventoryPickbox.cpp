@@ -237,7 +237,7 @@ namespace ObjEdit {
                 const auto origin = ImGui::GetWindowPos();
                 const std::string info = std::string(GETL2S("EditObj_Inventory", "Effect")) + ": (" + GETL2S("EditObj_Inventory", "ItemID") + " #" + std::to_string(preview) + ")";
                 WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), *hge, *GV->fntMyriad16, {origin.x + 5, origin.y + 312}, info.c_str());
-                wchar_t key[32]; wsprintfW(key, isWarpNotFunctional && preview == 32 ? L"E_%dB" : L"E_%d", preview);
+                wchar_t key[32]; swprintf(key, std::size(key), isWarpNotFunctional && preview == 32 ? L"E_%dB" : L"E_%d", preview);
                 ImGui::SetCursorPos({5, 332});
                 WapMapImGui::WrappedBitmapText(*hge, *GV->fntMyriad16, GETL2SV("EditObj_Inventory", key), 244);
             }

@@ -7,7 +7,6 @@
 #include "../cDataController.h"
 #include "../databanks/tiles.h"
 #include "../databanks/imageSets.h"
-#include <direct.h>
 #include "../langID.h"
 #include "../version.h"
 #include "dialog.h"

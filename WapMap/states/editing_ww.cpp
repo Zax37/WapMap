@@ -17,7 +17,6 @@
 #include "../windows/options.h"
 #include "../windows/about.h"
 #include "../windows/tilePicker.h"
-#include <direct.h>
 #include "../databanks/logics.h"
 #include "../databanks/tiles.h"
 #include "../databanks/imageSets.h"
@@ -130,7 +129,11 @@ void State::EditingWW::FoldLogicBrowser() {
 }
 
 void State::EditingWW::Init() {
+#ifdef _WIN32
     hAU = GV->bAutoUpdate ? new cAutoUpdater() : nullptr;
+#else
+    hAU = nullptr; // releases only have the Windows version
+#endif
     bWindowFocused = true;
     iManipulatedGuide = -1;
     bShowGuideLines = true;
@@ -2105,8 +2108,7 @@ bool State::EditingWW::Think() {
     hge->Input_GetMousePos(&mx, &my);
 
     if (bDragWindow) {
-        POINT mouse;
-        GetCursorPos(&mouse);
+        const Platform::Point mouse = Platform::CursorPosition();
 
         if (!hge->Input_GetKeyState(HGEK_LBUTTON)) {
             bDragWindow = false;
@@ -2124,11 +2126,10 @@ bool State::EditingWW::Think() {
                     float oldW = hge->System_GetState(HGE_SCREENWIDTH);
                     ToggleFullscreen();
                     iWindowDragX *= GV->iScreenW / oldW;
-                    windowDragStartRect.left *= GV->iScreenW / oldW;
+                    windowDragStart.x *= GV->iScreenW / oldW;
                 }
             } else {
-                SetWindowPos(hge->System_GetState(HGE_HWND), NULL, windowDragStartRect.left + dmx,
-                             windowDragStartRect.top + dmy, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
+                Platform::MoveWindow({windowDragStart.x + dmx, windowDragStart.y + dmy});
             }
         }
     }
@@ -2853,21 +2854,14 @@ SHR::But *State::EditingWW::MakeButton(int x, int y, Gfx32Icons icon, SHR::Conta
 void State::EditingWW::ToggleFullscreen() {
     bMaximized = !bMaximized;
 
-    tagMONITORINFO monitorInfo;
-    monitorInfo.cbSize = sizeof(tagMONITORINFO);
-    HMONITOR monitor = MonitorFromWindow(hge->System_GetState(HGE_HWND), MONITOR_DEFAULTTOPRIMARY);
-    GetMonitorInfoA(monitor, &monitorInfo);
-
+    const Platform::Rectangle area = Platform::WorkArea();
     if (bMaximized) {
         hge->System_SetState(HGE_BORDER_WIDTH, 0);
-        ::SetWindowPos(hge->System_GetState(HGE_HWND), NULL, monitorInfo.rcWork.left, monitorInfo.rcWork.top,
-                monitorInfo.rcWork.right - monitorInfo.rcWork.left, monitorInfo.rcWork.bottom - monitorInfo.rcWork.top, SWP_SHOWWINDOW);
+        Platform::SetWindowBounds(area);
     } else {
         hge->System_SetState(HGE_BORDER_WIDTH, 5);
-        const auto scr_width = monitorInfo.rcWork.right - monitorInfo.rcWork.left;
-        const auto scr_height = monitorInfo.rcWork.bottom - monitorInfo.rcWork.top;
-        ::SetWindowPos(hge->System_GetState(HGE_HWND), NULL, monitorInfo.rcWork.left + (scr_width - GV->iScreenW) / 2,
-                     monitorInfo.rcWork.top + (scr_height - GV->iScreenH) / 2, GV->iScreenW, GV->iScreenH, SWP_SHOWWINDOW);
+        Platform::SetWindowBounds({area.x + (area.width - GV->iScreenW) / 2, area.y + (area.height - GV->iScreenH) / 2,
+                                   GV->iScreenW, GV->iScreenH});
     }
     FixInterfacePositions();
 }
@@ -3123,9 +3117,11 @@ void State::EditingWW::SyncLogicBrowser() {
             path[50] = '\0';
             path.resize(50);
         }
+#ifdef _WIN32
         for (auto &it : path) {
             if (it == '/') it = '\\';
         }
+#endif
         labbrlFilePathV->setCaption(path);
         char *szFileSize = SHR::FormatSize(f.hFeed->GetFileSize(f.strPath.c_str()));
         labbrlFileSizeV->setCaption(szFileSize);
@@ -3313,13 +3309,10 @@ void State::EditingWW::DocumentSwitched() {
     if (strlen(hParser->GetFilePath()) > 0) {
         path = SHR::GetDir(hParser->GetFilePath());
     } else {
-        char exe_name[MAX_PATH + 1];
-        exe_name[MAX_PATH] = '\0';
-        ::GetModuleFileName(NULL, exe_name, MAX_PATH);
-        path = SHR::GetDir(exe_name);
+        path = SHR::GetDir(Platform::NarrowPath(Platform::ApplicationDirectory()).c_str());
     }
     filewithoutex = SHR::GetFileWithoutExt(filename);
-    const std::string pathtemp = std::string(path) + "\\" + filewithoutex + ".jpg";
+    const std::string pathtemp = Platform::NarrowPath(std::filesystem::path(path) / (std::string(filewithoutex) + ".jpg"));
     delete[] path;
     delete[] filename;
     delete[] filewithoutex;
@@ -3413,25 +3406,12 @@ void State::EditingWW::ApplicationStartup() {
         } else if (GV->szCmdLine[0] == '-') {
             if (!GV->szCmdLine.compare("-clearBrush")) {
                 GV->Console->Print("Cleaning brushes dir...");
-                HANDLE hFind = INVALID_HANDLE_VALUE;
-                WIN32_FIND_DATA fdata;
-                hFind = FindFirstFile("brush/*", &fdata);
-                if (hFind != INVALID_HANDLE_VALUE) {
-                    do {
-                        if (fdata.cFileName[0] != '.') {
-                            char *ext = SHR::GetExtension(fdata.cFileName);
-                            char *extl = SHR::ToLower(ext);
-                            delete[] ext;
-                            if (!strcmp(extl, "lua")) {
-                                char *path = new char[7 + strlen(fdata.cFileName)];
-                                sprintf(path, "brush/%s", fdata.cFileName);
-                                unlink(path);
-                                delete[] path;
-                                GV->Console->Printf("- Deleted ~y~%s~w~", fdata.cFileName);
-                            }
-                            delete[] extl;
-                        }
-                    } while (FindNextFile(hFind, &fdata) != 0);
+                for (const auto &file : SHR::ListDirectory("brush")) {
+                    const std::string path = "brush/" + file.strName;
+                    std::string extension = std::filesystem::path(path).extension().string();
+                    std::transform(extension.begin(), extension.end(), extension.begin(), ::tolower);
+                    if (extension == ".lua" && remove(path.c_str()) == 0)
+                        GV->Console->Printf("- Deleted ~y~%s~w~", file.strName.c_str());
                 }
             }
         } else {

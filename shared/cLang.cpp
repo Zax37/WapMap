@@ -1,4 +1,6 @@
 #include "cLang.h"
+#include "../WapMap/legacyText.h"
+#include <algorithm>
 #include <locale>
 #include <codecvt>
 #include <cwchar>
@@ -19,19 +21,16 @@ std::string SHR::cLanguage::ws2s(const std::wstring& wstr)
 {
     int length = wstr.length();
     std::string str(length, 0);
-    int code;
-    switch (szCode[0]) {
-    case 'P':
-        code = 1250;
-    break;
-    case 'R':
-        code = 1251;
-    break;
-    default:
-        code = 1252;
-    break;
-    }
+    const UINT code = LegacyText::CodePage(szCode.c_str());
+#ifdef _WIN32
     WideCharToMultiByte(code, 0, wstr.c_str(), length, &str[0], length, nullptr, nullptr);
+#else
+    const auto table = LegacyText::Table(code);
+    std::transform(wstr.begin(), wstr.end(), str.begin(), [table](wchar_t c) {
+        const int byte = LegacyText::Encode(c, table);
+        return static_cast<char>(byte < 0 ? '?' : byte);
+    });
+#endif
     return str;
 }
 
@@ -77,7 +76,7 @@ SHR::cLanguage::cLanguage(const char *pszName, int piLang) {
         throw -1;
     }
     delete[] path;
-    int lver = _wtoi(hINI->GetValue(L"Info", L"Version", L"0"));
+    int lver = wcstol(hINI->GetValue(L"Info", L"Version", L"0"), nullptr, 10);
     if (lver != piLang)
         throw -2;
     std::wstring code = hINI->GetValue(L"Info", L"Code", L"EN");

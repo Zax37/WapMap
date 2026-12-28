@@ -1,11 +1,12 @@
 #include "funcConsole.h"
 #include "globals.h"
+#include "platform/platform.h"
 
-#if defined(BUILD_DEBUG) || defined(SHOWMEMUSAGE)
+#if defined(_WIN32) && (defined(BUILD_DEBUG) || defined(SHOWMEMUSAGE))
 #include <psapi.h>
 #endif
 
-#include <direct.h>
+#include <filesystem>
 
 void ConMoo(int argc, char *argv[]) {
     GV->Console->Print("                            ..---.");
@@ -97,16 +98,14 @@ void ConLuaGetBuf(int argc, char *argv[]) {
 }
 
 void ConCWD(int argc, char *argv[]) {
-    char tmp[MAX_PATH];
-    _getcwd(tmp, MAX_PATH);
-    GV->Console->Printf("CWD: ~y~%s~w~", tmp);
+    GV->Console->Printf("CWD: ~y~%s~w~", Platform::NarrowPath(std::filesystem::current_path()).c_str());
 }
 
 void ConShader(int argc, char *argv[]) {
     GV->StateMgr->ReloadShader();
 }
 
-#if defined(BUILD_DEBUG) || defined(SHOWMEMUSAGE)
+#if defined(_WIN32) && (defined(BUILD_DEBUG) || defined(SHOWMEMUSAGE))
 void ConMemInfo(int argc, char * argv[])
 {
     HANDLE hProcess = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, GV->dwProcID);

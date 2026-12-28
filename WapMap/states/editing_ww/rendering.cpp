@@ -1574,7 +1574,7 @@ void State::EditingWW::DrawViewport() {
                             }
                         } else do { // other
                             bool closed = false;
-                            std::vector<POINT> travelPoints;
+                            std::vector<Platform::Point> travelPoints;
 
                             int x = obj->GetX(), y = obj->GetY();
                             int width = maxX - minX;
@@ -1620,7 +1620,7 @@ void State::EditingWW::DrawViewport() {
                             updateXY();
 
                             int scrStartX = Wrd2ScrX(GetActivePlane(), x), scrStartY = Wrd2ScrY(GetActivePlane(), y);
-                            travelPoints.emplace_back(POINT{scrStartX, scrStartY});
+                            travelPoints.emplace_back(Platform::Point{scrStartX, scrStartY});
 
                             int speedX = obj->GetParam(WWD::Param_SpeedX),
                                 speedY = obj->GetParam(WWD::Param_SpeedY);
@@ -1659,11 +1659,11 @@ void State::EditingWW::DrawViewport() {
                                         break;
                                     }
                                 }*/
-                                travelPoints.emplace_back(POINT{scrX, scrY});
+                                travelPoints.emplace_back(Platform::Point{scrX, scrY});
                                 if (scrX == travelPoints[0].x && scrY == travelPoints[0].y) break;
                             }
 
-                            const POINT* pp = NULL;
+                            const Platform::Point* pp = NULL;
                             spr->SetColor(0x77FFFFFF);
                             for (const auto& p : travelPoints) {
                                 spr->RenderEx(p.x, p.y, 0, fZoom);

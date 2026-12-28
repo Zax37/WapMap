@@ -9,6 +9,7 @@
 
 #include "../../include/hgesprite.h"
 #include <cmath>
+#include <cstring>
 
 
 HGE* hgeSprite::hge_ = nullptr;

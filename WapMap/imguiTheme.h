@@ -3,6 +3,7 @@
 #ifdef WAPMAP_ENABLE_IMGUI
 #include <imgui.h>
 #include <hgefont.h>
+#include "legacyText.h"
 #include <algorithm>
 #include <string>
 #include <vector>
@@ -194,8 +195,12 @@ inline ImFont* ImportBitmapFont(HGE& renderer, const hgeFont& source, UINT codeP
     for (int code = 32; code < 256; ++code) {
         const char byte = static_cast<char>(code);
         wchar_t unicode{};
-        if (MultiByteToWideChar(codePage, 0, &byte, 1, &unicode, 1) != 1 ||
-            unicode < 32 || (unicode >= 127 && unicode < 160)) continue;
+#ifdef _WIN32
+        if (MultiByteToWideChar(codePage, 0, &byte, 1, &unicode, 1) != 1) continue;
+#else
+        unicode = code < 0x80 ? code : LegacyText::Table(codePage)[code - 0x80];
+#endif
+        if (unicode < 32 || (unicode >= 127 && unicode < 160)) continue;
         // The custom-rect API discards an existing glyph before replacement.
         // ImGui forbids discarding its cached fallback and ellipsis glyphs.
         if (unicode == font->FallbackChar || unicode == font->EllipsisChar) continue;

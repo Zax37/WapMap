@@ -24,7 +24,7 @@ char hgeFont::buffer_[1024];
 hgeFont::hgeFont(const char* font, const bool mipmap) {
     DWORD size;
     char linebuf[256];
-    char buf[MAX_PATH], *pbuf;
+    char buf[1024], *pbuf;
     int i, x, y, w, h, a, c;
 
     // Setup variables
@@ -44,10 +44,10 @@ hgeFont::hgeFont(const char* font, const bool mipmap) {
     blend_ = BLEND_COLORMUL | BLEND_ALPHABLEND | BLEND_NOZWRITE;
     col_ = 0xFFFFFFFF;
 
-    ZeroMemory( &letters_, sizeof(letters_) );
-    ZeroMemory( &realw_, sizeof(realw_) );
-    ZeroMemory( &pre_, sizeof(pre_) );
-    ZeroMemory( &post_, sizeof(post_) );
+    memset(&letters_, 0, sizeof(letters_));
+    memset(&realw_, 0, sizeof(realw_));
+    memset(&pre_, 0, sizeof(pre_));
+    memset(&post_, 0, sizeof(post_));
 
     // Load font description
 
@@ -169,7 +169,7 @@ hgeFont::~hgeFont() {
     hge_->Release();
 }
 
-void hgeFont::Render(const float x, float y, int align, const char* string, BOOL pbDisableColors) {
+void hgeFont::Render(const float x, float y, int align, const char* string, int pbDisableColors) {
     DWORD renderColor = col_;
     float fx = x;
 
@@ -283,10 +283,10 @@ void hgeFont::Render(const float x, float y, int align, const char* string, BOOL
 }
 
 void hgeFont::printf(const float x, const float y, const int align, 
-                     const char* format, BOOL pbDisableColors, ...) {
+                     const char* format, int pbDisableColors, ...) {
     va_list args;
     va_start(args, pbDisableColors);
-    _vsnprintf(buffer_, sizeof(buffer_) - 1, format, args);
+    vsnprintf(buffer_, sizeof(buffer_) - 1, format, args);
     va_end(args);
     buffer_[sizeof(buffer_) - 1] = 0;
 
@@ -294,11 +294,11 @@ void hgeFont::printf(const float x, const float y, const int align,
 }
 
 void hgeFont::printfb(const float x, const float y, const float w, const float h,
-                      const int align, BOOL pbDisableColors, const char* format, ...) {
+                      const int align, int pbDisableColors, const char* format, ...) {
     auto lines = 0;
     va_list args;
     va_start(args, format);
-    _vsnprintf(buffer_, sizeof(buffer_) - 1, format, args);
+    vsnprintf(buffer_, sizeof(buffer_) - 1, format, args);
     va_end(args);
     buffer_[sizeof(buffer_) - 1] = 0;
 
@@ -487,10 +487,10 @@ hgeFont::hgeFont(char *data, int datasize, HTEXTURE tex, bool pbDeleteTex, int i
     blend_ = BLEND_COLORMUL | BLEND_ALPHABLEND | BLEND_NOZWRITE;
     col_ = 0xFFFFFFFF;
 
-    ZeroMemory( &letters_, sizeof(letters_) );
-    ZeroMemory( &pre_, sizeof(pre_) );
-    ZeroMemory( &post_, sizeof(post_) );
-    ZeroMemory( &realw_, sizeof(realw_) );
+    memset(&letters_, 0, sizeof(letters_));
+    memset(&pre_, 0, sizeof(pre_));
+    memset(&post_, 0, sizeof(post_));
+    memset(&realw_, 0, sizeof(realw_));
 
     char* pdesc = _get_line(data, buffer_);
     if (!strncmp(buffer_, "<?xml", 5)) {

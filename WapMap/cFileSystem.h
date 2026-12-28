@@ -2,8 +2,13 @@
 #define H_C_FILESYSTEM
 
 #include "../shared/cREZ.h"
+#include <atomic>
+#include <condition_variable>
 #include <future>
+#include <mutex>
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 enum enFeedType {
     Feed_Unknown = 0,
@@ -83,8 +88,12 @@ private:
     std::mutex cmutex;
     std::condition_variable cv;
     std::future<void> watchdog, retry;
+#ifdef _WIN32
     HANDLE hDirToWatch;
+#endif
     std::vector<std::string> vNewFiles, vModFiles, vDelFiles;
+
+    std::string _GetPath(const char *path);
 
     bool _CreateWatchdog();
 

@@ -7,6 +7,7 @@
 #include "../imguiTheme.h"
 #include "../legacyText.h"
 #include "../platform/platform.h"
+#include "../../shared/fileUtils.h"
 #include "../langID.h"
 #include "../states/dialog.h"
 #include <filesystem>
@@ -52,7 +53,7 @@ void winMapShotOptions::Think() {
         if (!encoded || encoded->empty() || plane < 0 || plane >= e.hParser->GetPlanesCount() || !e.butmsSave->isLocallyEnabled()) return;
         auto* selectedPlane = e.hParser->GetPlane(plane);
         if (!MapShotValidation::CanSave(*encoded) || !MapShotValidation::Dimensions(selectedPlane->GetPlaneWidthPx(), selectedPlane->GetPlaneHeightPx(), e.slimsScale->getValue())) return;
-        if (GetFileAttributesA(encoded->c_str()) != INVALID_FILE_ATTRIBUTES) {
+        if (SHR::PathExists(*encoded)) {
             busy = true;
             const int result = State::MessageBox(GETL(Lang_MapShot), GETL2S("MapshotNative", "Overwrite"), ST_DIALOG_ICON_QUESTION, ST_DIALOG_BUT_YESNO);
             busy = false;

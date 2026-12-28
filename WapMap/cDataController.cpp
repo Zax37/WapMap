@@ -7,7 +7,6 @@
 #include "cParallelLoop.h"
 #include "databanks/imageSets.h"
 #include "databanks/logics.h"
-#include <direct.h>
 #include <filesystem>
 #include "states/editing_ww.h"
 #include "platform/platform.h"
@@ -63,6 +62,7 @@ cDataController::cDataController(WWD::Parser* hParser, std::string strGD, std::s
             tmp.append("/_UNKNOWN_GAME");
             break;
     }
+    tmp = SHR::FindPath(tmp);
     FILE *f = fopen(tmp.c_str(), "rb");
     if (!f) {
         hREZ = 0;
@@ -74,14 +74,10 @@ cDataController::cDataController(WWD::Parser* hParser, std::string strGD, std::s
 
     tmp = strGameDir;
     tmp.append("/Assets");
-    HANDLE hFind = INVALID_HANDLE_VALUE;
-    WIN32_FIND_DATA fdata;
-    hFind = FindFirstFile(tmp.c_str(), &fdata);
-    if (hFind == INVALID_HANDLE_VALUE) {
+    if (!SHR::PathExists(tmp)) {
         hDisc = 0;
         GV->Console->Printf("~r~Error mounting disc assets directory (~y~%s~r~)!", tmp.c_str());
     } else {
-        FindClose(hFind);
         hDisc = new cDiscFeed(tmp);
     }
 
@@ -466,11 +462,8 @@ void cDataController::RelocateDocument(std::string strDocPath) {
     delete[] htmp;
     GV->Console->Printf("Relocating document assets to '~y~%s~w~'.", strNewDiscDir.c_str());
 
-    mkdir(strNewDiscDir.c_str());
-    HANDLE hFind = INVALID_HANDLE_VALUE;
-    WIN32_FIND_DATA fdata;
-    hFind = FindFirstFile(strNewDiscDir.c_str(), &fdata);
-    if (hFind == INVALID_HANDLE_VALUE) {
+    SHR::MakeDirectory(strNewDiscDir);
+    if (!SHR::PathExists(strNewDiscDir)) {
         if (hCustom != 0) {
             delete hCustom;
             hCustom = 0;
@@ -493,16 +486,16 @@ void cDataController::FixCustomDir() {
     char *htmp = SHR::GetFileWithoutExt(strFilename.c_str());
     std::string strCustomPath = strFileDir + "/" + htmp;
     delete[] htmp;
-    mkdir(strCustomPath.c_str());
+    SHR::MakeDirectory(strCustomPath);
     GV->Console->Printf("Fixing custom directory: '%s'.", strCustomPath.c_str());
     std::string tmp = strCustomPath + "/" + "LOGICS";
-    mkdir(tmp.c_str());
+    SHR::MakeDirectory(tmp);
     tmp = strCustomPath + "/" + "IMAGES";
-    mkdir(tmp.c_str());
+    SHR::MakeDirectory(tmp);
     tmp = strCustomPath + "/" + "SOUNDS";
-    mkdir(tmp.c_str());
+    SHR::MakeDirectory(tmp);
     tmp = strCustomPath + "/" + "TILES";
-    mkdir(tmp.c_str());
+    SHR::MakeDirectory(tmp);
     hCustom = new cDiscFeed(strCustomPath);
 }
 
@@ -729,10 +722,7 @@ void cDataController::Think() {
             char *htmp = SHR::GetFileWithoutExt(strFilename.c_str());
             std::string strCustomPath = strFileDir + "/" + htmp;
             delete[] htmp;
-            HANDLE hFind = INVALID_HANDLE_VALUE;
-            WIN32_FIND_DATA fdata;
-            hFind = FindFirstFile(strCustomPath.c_str(), &fdata);
-            if (hFind != INVALID_HANDLE_VALUE) {
+            if (SHR::PathExists(strCustomPath)) {
                 hCustom = new cDiscFeed(strCustomPath);
             }
         }

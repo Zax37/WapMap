@@ -4,6 +4,7 @@
 #include <hgefont.h>
 #include "guichan/hge/hgeimagefont.hpp"
 #include "../shared/commonFunc.h"
+#include <cstring>
 
 namespace SHR {
     Lab::Lab() {

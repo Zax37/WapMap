@@ -353,7 +353,7 @@ void winLocationsBrowser::action(const ActionEvent &actionEvent) {
             const int result = lmLocs[Locs::Favourites]->addLocation(GV->szLastInputDialogText, location->X, location->Y);
             if (result == LocName_Success) GV->editState->MarkUnsaved();
             else {
-                wchar_t key[32]; wsprintfW(key, L"DialogInputNameError_%d", result);
+                wchar_t key[32]; swprintf(key, std::size(key), L"DialogInputNameError_%d", result);
                 State::MessageBox(GETL(Lang_Error), getStr(key), ST_DIALOG_ICON_ERROR);
             }
         }
@@ -493,7 +493,7 @@ void winLocationsBrowser::DrawImGui() {
         auto* draw = ImGui::GetWindowDrawList();
         float tabX = 0;
         for (int i = 0; i < Locs::COUNT; ++i) {
-            wchar_t key[32]; wsprintfW(key, L"Tab_%d", i); const char* caption = getStr(key);
+            wchar_t key[32]; swprintf(key, std::size(key), L"Tab_%d", i); const char* caption = getStr(key);
             const float width = GV->fntMyriad16->GetStringWidth(caption) + 8.f;
             ImGui::PushID(i); position(tabX, 8);
             if (ImGui::InvisibleButton("##tab", {width, 25}, ImGuiButtonFlags_EnableNav) && m_selectedTab != i) {

@@ -1,8 +1,9 @@
 #ifndef H_C_AUTOUPDATER
 #define H_C_AUTOUPDATER
 
+#ifdef _WIN32
 #include <windows.h>
-#include <process.h>
+#endif
 #include "../shared/gcnWidgets/wContainer.h"
 #include "../shared/gcnWidgets/wWin.h"
 #include "../shared/gcnWidgets/wButton.h"
