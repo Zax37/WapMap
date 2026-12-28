@@ -118,6 +118,7 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/shared/cStateMgr.cpp
 	${PROJECT_SOURCE_DIR}/shared/cWMD.cpp
 	${PROJECT_SOURCE_DIR}/shared/cWWD.cpp
+	${PROJECT_SOURCE_DIR}/shared/jsonMap.cpp
 	${PROJECT_SOURCE_DIR}/shared/fileUtils.cpp
 	${PROJECT_SOURCE_DIR}/shared/ZipLib/detail/EndOfCentralDirectoryBlock.cpp
 	${PROJECT_SOURCE_DIR}/shared/ZipLib/detail/ZipCentralDirectoryFileHeader.cpp
@@ -214,6 +215,7 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/WapMap/cDataController.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cFileSystem.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cInventoryController.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/cMapGraphics.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cMDI.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cModeMenuBar.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cMRUList.cpp

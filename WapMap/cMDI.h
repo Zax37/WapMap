@@ -256,6 +256,12 @@ public:
 
     void CloseAllDocs() { hContext->EmulateClickID(MDI_CONTEXT_CLOSEALL); };
 
+    // Shows another room of the active document. Changes made in the current one stay.
+    void OpenRoom(int room);
+
+    // For the tab: the file without its extension and, when there are many, the room.
+    static std::string GetDocName(WWD::Parser &parser);
+
     void UnlockMapReload() { bReloadingMap = 0; };
 
     void ReloadActiveDoc();

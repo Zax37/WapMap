@@ -75,6 +75,10 @@ namespace Games {
     static_assert(static_cast<int>(ParamsCount) == OBJ_PARAMS_CNT);
     static_assert(static_cast<int>(ParamMoveResY) == static_cast<int>(WWD::Param_MoveResY));
 
+    Room ToScript(const WWD::MapFormat::Room &room, int number) {
+        return {room.name, number, room.width, room.height, room.logics};
+    }
+
     Object ToScript(WWD::Object &object) {
         Object result;
         result.name = object.GetName();

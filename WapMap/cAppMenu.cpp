@@ -123,6 +123,11 @@ cAppMenu::cAppMenu() {
     workcon->AddElement(APPMEN_GO_PREV_WARP, GETL2S("AppMenu", "Go_Prev_Warp"), GV->sprIcons16[Icon16_Warp]);
     workcon->AddElement(APPMEN_GO_LOCATION, GETL2S("AppMenu", "Go_Location"), GV->sprIcons16[Icon16_Location]);
     workcon->AddElement(APPMEN_GO_COORDS, GETL2S("AppMenu", "Go_Coords"), GV->sprIcons16[Icon16_Coords]);
+    workcon->AddElement(APPMEN_GO_ROOM, GETL2S("AppMenu", "Go_Room"), GV->sprIcons16[Icon16_Map]);
+    conRooms = new SHR::Context(&GV->gcnParts, GV->fntMyriad16);
+    conRooms->hide();
+    conRooms->addActionListener(this);
+    GV->editState->conMain->add(conRooms, 400, 400);
     workcon->adjustSize();
 
     workcon = hEntries[AppMenu_Tools]->GetContext();
@@ -183,6 +188,7 @@ void cAppMenu::SyncDocumentSwitched() {
         GV->editState->winWorld->setVisible(false);
     } else {
         SyncPlanes();
+        SyncRooms();
         hEntries[AppMenu_Tools]->GetContext()->GetElementByID(APPMEN_TOOLS_PLAY)->SetEnabled(
                 strlen(GV->editState->hParser->GetFilePath()) > 0);
     }
@@ -295,6 +301,25 @@ void cAppMenu::SyncPlanes() {
         conPlanesVisibilityList->GetElementByID(i)->SetCascade(conPlaneVisibility);
     }
     conPlanesVisibilityList->adjustSize();
+}
+
+void cAppMenu::SyncRooms() {
+    conRooms->ClearElements();
+    auto *parser = GV->editState->hParser;
+    auto *game = GV->games.FindByWwdGame(parser->GetGame());
+    if (auto *format = parser->GetFormat()) {
+        const auto rooms = format->GetRooms();
+        for (int i = 0; i < static_cast<int>(rooms.size()); ++i) {
+            const auto label = game ? Games::GetText(game->GetRoomLabel(Games::ToScript(rooms[i], i))) : rooms[i].name;
+            conRooms->AddElement(i, label.c_str());
+            if (i == format->GetRoom()) conRooms->GetElementByID(i)->SetIcon(GV->sprIcons16[Icon16_Applied], 1);
+        }
+        conRooms->adjustSize();
+    }
+    auto *entry = hEntries[AppMenu_Navigation]->GetContext()->GetElementByID(APPMEN_GO_ROOM);
+    const bool any = conRooms->GetElementsCount() > 1;
+    entry->SetEnabled(any);
+    entry->SetCascade(any ? conRooms : NULL);
 }
 
 void cAppMenu::switchTo(int i) {
@@ -694,6 +719,11 @@ void cAppMenu::action(const gcn::ActionEvent &actionEvent) {
                 GV->editState->NavigateToPoint(warpX, warpY);
             iOpened = AppMenu_Navigation;
         }
+    } else if (actionEvent.getSource() == conRooms) {
+        const int room = conRooms->GetSelectedID();
+        conRooms->setVisible(false);
+        hEntries[AppMenu_Navigation]->GetContext()->setVisible(false);
+        GV->editState->MDI->OpenRoom(room);
     } else if (actionEvent.getSource() == conPlanesVisibilityList) {
         int id = conPlanesVisibilityList->GetSelectedID();
         GV->editState->hPlaneData[id]->bDraw = !GV->editState->hPlaneData[id]->bDraw;

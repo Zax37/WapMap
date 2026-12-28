@@ -1,6 +1,7 @@
 #include "../shared/commonFunc.h"
 #include "games/editor.h"
 #include "cDataController.h"
+#include "cMapGraphics.h"
 #include "../shared/cPID.h"
 #include "globals.h"
 #include "../shared/HashLib/hashlibpp.h"
@@ -47,10 +48,18 @@ cDataController::cDataController(WWD::Parser* hParser, std::string strGD, std::s
     if (!mountFeeds) return;
     feedsMounted = true;
 
-    const auto &archive = Games::GetInfo(hParser->GetGame()).archive;
+    const auto &info = Games::GetInfo(hParser->GetGame());
+    const auto &archive = info.archive;
     std::string tmp = SHR::FindPath(strGameDir + '/' + (archive.empty() ? "_UNKNOWN_GAME" : archive));
-    FILE *f = fopen(tmp.c_str(), "rb");
-    if (!f) {
+    FILE *f = info.describesAssets ? nullptr : fopen(tmp.c_str(), "rb");
+    if (info.describesAssets) {
+        if (auto graphics = cMapGraphics::Load(*hParser, strFileDir)) {
+            vMapLogics = graphics->GetLogics();
+            hREZ = graphics.release();
+        } else {
+            GV->Console->Printf("~r~There are no graphics of the game next to the map (~y~%s~r~)!", strFileDir.c_str());
+        }
+    } else if (!f) {
         hREZ = 0;
         GV->Console->Printf("~r~Error mounting REZ archive (~y~%s~r~)!", tmp.c_str());
     } else {
@@ -98,6 +107,15 @@ cDataController::~cDataController() {
     delete hDisc;
     delete hREZ;
     delete hDefaultPalette;
+}
+
+const std::vector<std::string> &cDataController::GetLogics() {
+    return vMapLogics.empty() ? Games::GetInfo(GetGame()).logics : vMapLogics;
+}
+
+bool cDataController::HasPropertiesOfAllTiles(const char *tileSet) {
+    auto *main = hParser->GetMainPlane();
+    return hParser->GetFormat() && main && main->GetImageSetsCount() && !strcmp(main->GetImageSet(0), tileSet);
 }
 
 cFileFeed *cDataController::GetFeed(int i) {
@@ -457,7 +475,9 @@ void cDataController::RelocateDocument(std::string strDocPath) {
     delete[] htmp;
     GV->Console->Printf("Relocating document assets to '~y~%s~w~'.", strNewDiscDir.c_str());
 
-    SHR::MakeDirectory(strNewDiscDir);
+    if (!hCustom || SHR::PathExists(strOldCustomPath) || !hParser->GetFormat()) SHR::MakeDirectory(strNewDiscDir);
+    else hCustom->Remount(strNewDiscDir); // there's nothing to copy and the game doesn't use the directory
+    if (hCustom && hParser->GetFormat() && !SHR::PathExists(strNewDiscDir)) return;
     if (!SHR::PathExists(strNewDiscDir)) {
         if (hCustom != 0) {
             delete hCustom;

@@ -353,7 +353,11 @@ void WWD::Parser::CompileToFile(const char *pszFilename, bool pbWithActualDate, 
 
 void WWD::Parser::CompileToStream(std::iostream *psDestination) {
     if (m_hFormat) {
-        *psDestination << m_hFormat->Write(*this);
+        try {
+            *psDestination << m_hFormat->Write(*this);
+        } catch (const std::exception &) {
+            throw WWD_EXCEPTION(Error_SaveAccess);
+        }
         return;
     }
 

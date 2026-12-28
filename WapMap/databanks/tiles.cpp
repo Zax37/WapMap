@@ -62,7 +62,7 @@ void cBankTile::BatchProcessStart() {
 void cBankTile::BatchProcessEnd() {
     for (auto & m_vhSet : m_vAssets) {
         m_vhSet->Sort();
-        if (!m_vhSet->isActionTileset) 
+        if (!m_vhSet->isActionTileset && !hDC->HasPropertiesOfAllTiles(m_vhSet->m_szName))
             continue;
         int tileAttribsCount = hDC->GetTileAttribsCount();
         if (tileAttribsCount <= m_vhSet->m_iTileMaxID)

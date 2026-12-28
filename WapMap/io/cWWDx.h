@@ -32,6 +32,11 @@ public:
     virtual void DeserializeFrom(std::istream *hStream);
 
     unsigned int getSize() override { return m_metaSize; }
+
+    // Guide lines and favourite places for maps that keep them as JSON.
+    std::string GetEditorData() override;
+
+    void SetEditorData(const std::string &json) override;
 };
 
 /*

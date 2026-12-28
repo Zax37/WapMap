@@ -270,6 +270,12 @@
     <ClCompile Include="..\shared\cWWD.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\shared\jsonMap.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="cMapGraphics.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\shared\gcnwidgets\cTooltip.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -855,6 +861,15 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\shared\cWWD.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shared\jsonMap.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shared\third_party\json.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="cMapGraphics.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\shared\SimpleIni.h">

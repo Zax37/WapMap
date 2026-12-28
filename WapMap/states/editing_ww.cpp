@@ -2711,7 +2711,7 @@ void State::EditingWW::SwitchPlane() {
 }
 
 bool State::EditingWW::OpenDocuments() {
-    const auto files = Platform::OpenFiles({{"WapWorld Document (*.wwd)", "wwd"}, {"Wszystkie pliki (*.*)", "*"}},
+    const auto files = Platform::OpenFiles({{"WapWorld Document (*.wwd, *.map.json)", "wwd;json"}, {"Wszystkie pliki (*.*)", "*"}},
                                            GV->szLastOpenPath, true);
     if (files.empty()) return false;
 
@@ -2722,8 +2722,26 @@ bool State::EditingWW::OpenDocuments() {
 }
 
 void State::EditingWW::SaveAs() {
-    const auto file = Platform::SaveFile({{"WapWorld Document (*.wwd)", "wwd"}, {"Wszystkie pliki (*.*)", "*"}},
-                                         GV->szLastSavePath);
+    // Maps aren't converted, each one stays in the format it was opened in.
+    const bool json = hParser->GetFormat() != nullptr;
+    auto file = Platform::SaveFile({json ? Platform::FileFilter{"Map (*.map.json)", "json"}
+                                         : Platform::FileFilter{"WapWorld Document (*.wwd)", "wwd"},
+                                    {"Wszystkie pliki (*.*)", "*"}}, GV->szLastSavePath);
+    if (file && json != WWD::IsJsonMap(Platform::NarrowPath(*file))) {
+        if (json) {
+            if (file->extension() == ".json") file->replace_extension();
+            if (file->extension() == ".map") file->replace_extension();
+            *file += ".map.json";
+        } else {
+            *file += ".wwd";
+        }
+        if (std::error_code error; std::filesystem::exists(*file, error)) { // the dialog asked about another name
+            char text[1024];
+            snprintf(text, sizeof(text), GETL2S("Various", "UnableToSave"), Platform::NarrowPath(*file).c_str());
+            State::MessageBox(PRODUCT_NAME, text, ST_DIALOG_ICON_ERROR);
+            return;
+        }
+    }
     if (file) {
         const std::string strFile = Platform::NarrowPath(*file);
         const char *szFileopen = strFile.c_str();
@@ -2741,14 +2759,11 @@ void State::EditingWW::SaveAs() {
             MDI->ReportSaveError(exc, szFileopen);
         }
         if (ok) {
-            char *fl = SHR::GetFile(hParser->GetFilePath());
+            const auto name = cMDI::GetDocName(*hParser);
             delete[] MDI->GetActiveDoc()->szFileName;
-            int size = strlen(fl) - 3;
-            MDI->GetActiveDoc()->szFileName = new char[size];
-            strncpy(MDI->GetActiveDoc()->szFileName, fl, size - 1);
-            MDI->GetActiveDoc()->szFileName[size - 1] = 0;
+            MDI->GetActiveDoc()->szFileName = new char[name.size() + 1];
+            strcpy(MDI->GetActiveDoc()->szFileName, name.c_str());
             MDI->GetActiveDoc()->bSaved = true;
-            delete[] fl;
             MDI->UpdateCrashList();
         }
         GV->SetLastSavePath(Platform::NarrowPath(file->parent_path()).c_str());

@@ -213,7 +213,7 @@ private:
     std::vector<cAssetPackage *> vhPackages;
     std::vector<cAsset *> vhAllAssets;
     std::string strGameDir, strFileDir, strFilename;
-    cRezFeed *hREZ;
+    cFileFeed *hREZ; // the archive of the game, or what stands for one
     cDiscFeed *hDisc, *hCustom;
     std::vector<cAssetBank<cAsset> *> vhBanks;
     PID::Palette *hPalette;
@@ -222,6 +222,7 @@ private:
     cParallelLoop *hLooper;
     float fFeedRefreshTime;
     WWD::Parser* hParser;
+    std::vector<std::string> vMapLogics;
 
     std::vector<cDC_MountEntry> vMountEntries;
     std::unordered_map<std::string, size_t> mapMountEntries; // mount point -> position in vMountEntries
@@ -265,6 +266,12 @@ public:
     void RegisterAssetBank(cAssetBank<T> *hPtr) {
         vhBanks.push_back((cAssetBank<cAsset>*) hPtr);
     }
+
+    // Whether every tile of the set can have its own properties, and not only those from the file.
+    bool HasPropertiesOfAllTiles(const char *tileSet);
+
+    // Suggested for the objects: those that this very map can have, or all of the game.
+    const std::vector<std::string> &GetLogics();
 
     WWD::GAME GetGame() { return hParser->GetGame(); }
     int GetBaseLevel() { return hParser->GetBaseLevel(); }

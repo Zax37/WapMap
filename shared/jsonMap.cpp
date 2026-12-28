@@ -259,12 +259,32 @@ namespace WWD {
             NumberTiles();
         }
 
-        std::vector<std::string> GetRooms() const override {
-            std::vector<std::string> names;
-            if (room >= 0)
-                for (const auto &each : doc["rooms"]) names.push_back(Text(Find(each, "name")));
-            return names;
+        std::vector<Room> GetRooms() const override {
+            std::vector<Room> result;
+            if (room < 0) return result;
+            for (const auto &each : doc["rooms"]) {
+                Room info{Text(Find(each, "name"))};
+                std::set<std::string> logics;
+                const auto *layers = Find(each, "layers");
+                if (layers && layers->is_array())
+                    for (const auto &layer : *layers) {
+                        if (Bool(Find(layer, "main")) || layers->size() == 1) {
+                            const auto *rows = HasTiles(layer) ? Find(layer, "tiles") : nullptr;
+                            if (rows && rows->is_array() && !rows->empty()) {
+                                info.width = static_cast<int>((*rows)[0].size());
+                                info.height = static_cast<int>(rows->size());
+                            } else std::tie(info.width, info.height) = EmptySize(layer);
+                        }
+                        if (const auto *objects = Find(layer, "objects"); objects && objects->is_array())
+                            for (const auto &object : *objects) logics.insert(Text(Find(object, "type")));
+                    }
+                info.logics.assign(logics.begin(), logics.end());
+                result.push_back(std::move(info));
+            }
+            return result;
         }
+
+        std::string RoomName() const { return Text(Find(doc["rooms"][room], "name")); }
 
         int GetRoom() const override { return std::max(room, 0); }
 
@@ -481,12 +501,12 @@ namespace WWD {
 
         const Json *EditorOfRoom(const Json &editor) const {
             const auto *rooms = Find(editor, "rooms");
-            return rooms ? Find(*rooms, GetRooms()[room].c_str()) : nullptr;
+            return rooms ? Find(*rooms, RoomName().c_str()) : nullptr;
         }
 
         bool StartsHere(const Json &start) const {
             const auto *name = Find(start, "room");
-            return room < 0 || (name ? Text(name) == GetRooms()[room] : room == 0);
+            return room < 0 || (name ? Text(name) == RoomName() : room == 0);
         }
 
         Plane *ReadLayer(const Json &layer, int index) {
@@ -540,8 +560,10 @@ namespace WWD {
                         else if (number != EmptyTile) tile.SetID(static_cast<short>(info.numbers.ToId(number)));
                     }
                 }
-            // The parser knows one set, see NumberTiles.
-            plane->AddImageSet(info.numbers.sets.empty() ? "TILES" : info.numbers.sets.front().c_str());
+            // The parser knows one set, see NumberTiles. The editor has names in upper case.
+            std::string set = info.numbers.sets.empty() ? "TILES" : info.numbers.sets.front();
+            for (char &c : set) c = static_cast<char>(toupper(static_cast<unsigned char>(c)));
+            plane->AddImageSet(set.c_str());
 
             if (const auto *objects = Find(layer, "objects")) {
                 if (!objects->is_array()) Fail("objects: expected a list");
@@ -648,7 +670,7 @@ namespace WWD {
             const bool here = start && StartsHere(*start);
             if (here ? x == Number(Find(*start, "x")) && y == Number(Find(*start, "y")) : !x && !y) return;
             Json place = {{"x", x}, {"y", y}};
-            if (room >= 0) place["room"] = GetRooms()[room];
+            if (room >= 0) place["room"] = RoomName();
             doc["start"] = std::move(place);
         }
 
@@ -667,7 +689,7 @@ namespace WWD {
             if (room < 0) {
                 merge(editor);
             } else if (!data.empty() || EditorOfRoom(editor)) {
-                const auto name = GetRooms()[room];
+                const auto name = RoomName();
                 merge(editor["rooms"][name]);
                 if (editor["rooms"][name].empty()) editor["rooms"].erase(name);
                 if (editor["rooms"].empty()) editor.erase("rooms");

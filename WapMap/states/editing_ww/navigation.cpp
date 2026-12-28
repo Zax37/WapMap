@@ -1,9 +1,20 @@
 #include "../editing_ww.h"
+#include "../../games/editor.h"
 
 void State::EditingWW::NavigateToStartLocation()
 {
-    fCamX = hParser->GetStartX() - (vPort->GetWidth() / 2 / fZoom);
-    fCamY = hParser->GetStartY() - (vPort->GetHeight() / 2 / fZoom);
+    int x = hParser->GetStartX(), y = hParser->GetStartY();
+    if (const auto &logic = Games::GetInfo(hParser->GetGame()).startLogic; !logic.empty()) {
+        auto *plane = hParser->GetMainPlane();
+        for (int i = 0; i < plane->GetObjectsCount(); ++i)
+            if (auto *object = plane->GetObjectByIterator(i); logic == object->GetLogic()) {
+                x = object->GetX();
+                y = object->GetY();
+                break;
+            }
+    }
+    fCamX = x - (vPort->GetWidth() / 2 / fZoom);
+    fCamY = y - (vPort->GetHeight() / 2 / fZoom);
 }
 
 void State::EditingWW::NavigateToEndLocation()

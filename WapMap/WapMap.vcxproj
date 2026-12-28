@@ -360,6 +360,8 @@
     <ClCompile Include="..\shared\cStateMgr.cpp" />
     <ClCompile Include="..\shared\cWMD.cpp" />
     <ClCompile Include="..\shared\cWWD.cpp" />
+    <ClCompile Include="..\shared\jsonMap.cpp" />
+    <ClCompile Include="cMapGraphics.cpp" />
     <ClCompile Include="..\shared\gcnwidgets\cTooltip.cpp" />
     <ClCompile Include="..\shared\gcnwidgets\wButton.cpp" />
     <ClCompile Include="..\shared\gcnwidgets\wCheckbox.cpp" />
@@ -561,6 +563,9 @@
     <ClInclude Include="..\shared\cStateMgr.h" />
     <ClInclude Include="..\shared\cWMD.h" />
     <ClInclude Include="..\shared\cWWD.h" />
+    <ClInclude Include="..\shared\jsonMap.h" />
+    <ClInclude Include="..\shared\third_party\json.hpp" />
+    <ClInclude Include="cMapGraphics.h" />
     <ClInclude Include="..\shared\gcnwidgets\cTooltip.h" />
     <ClInclude Include="..\shared\gcnwidgets\wButton.h" />
     <ClInclude Include="..\shared\gcnwidgets\wCheckbox.h" />

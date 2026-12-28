@@ -35,6 +35,7 @@ namespace Games {
         std::function<std::vector<int>(const std::string &)> images; // ids of the images in a set
         std::function<int(const std::string &, int)> imageWidth;
         std::function<std::string(const std::string &)> text; // from the language file
+        std::function<std::optional<Object>(int)> object; // of the map, by its id
     };
 
     struct Package {
@@ -95,6 +96,60 @@ namespace Games {
         int frame = 0, z = 0;
     };
 
+    // What the game keeps under its own names in objects of a *.map.json, and the fields of an object that show it.
+    struct Property {
+        std::string name;
+        std::vector<std::string> fields; // more than one for a list
+        bool list = false;
+        bool reference = false; // the id of another object
+        std::string flagProperty; // has a bit set together with the reference
+        int flag = 0;
+    };
+
+    // One of the kinds of ground the game has in place of clear, solid, ground, climb and death.
+    struct Collision {
+        int value = 0;
+        std::string label;
+        std::uint32_t color = 0; // ARGB
+        // What part of the tile is colored: from these heights at its left and right edge down to the bottom, in
+        // hundredths of the tile.
+        int left = 0, right = 0;
+    };
+
+    // One room of a map that has many.
+    struct Room {
+        std::string name;
+        int number = 0; // from 0
+        int width = 0, height = 0; // in tiles
+        std::vector<std::string> logics; // of its objects, each one once
+    };
+
+    // The map that a script lists the graphics for.
+    struct MapInfo {
+        std::string name, resources; // the second one is JSON
+        Room room;
+        std::vector<std::string> tileSets;
+        std::function<std::optional<std::string>(const std::string &)> readFile; // that is next to the map
+    };
+
+    // A rectangle of an 8-bit PNG next to the map, or in the directory of the game's script when "own" is set.
+    struct ImagePart {
+        std::string file;
+        std::string palette; // another PNG with colors in a row, the file's own ones when empty
+        int row = 0;
+        bool own = false;
+        int x = 0, y = 0, width = 0, height = 0; // everything when the size is 0
+        int offsetX = 0, offsetY = 0; // of the upper left corner from the object
+        bool flipX = false, flipY = false;
+    };
+
+    // What the map uses, for games that don't keep graphics in an archive.
+    struct MapAssets {
+        std::map<std::string, ImagePart> tileSets; // tiles in rows, all sets of a map have the same size of tiles
+        std::map<std::string, std::map<int, std::vector<ImagePart>>> images; // parts drawn one over another
+        std::vector<std::string> logics; // that this map can have, instead of all of the game
+    };
+
     // Texts are either "Section.Key" of the language file or a literal; the editor resolves them.
     struct Info {
         std::string id, name;
@@ -107,6 +162,7 @@ namespace Games {
         int transparentIndex = -1;              // palette index, or
         std::optional<std::uint32_t> transparentColor; // 0xRRGGBB
         StartMarker startMarker;
+        std::string startLogic; // the player starts where this object is, and not at the place from the map's header
         std::vector<std::string> logics; // suggestions for object properties
         std::string levelName; // "%d" stands for the level number
         NewMap newMap;
@@ -117,7 +173,11 @@ namespace Games {
         std::vector<Treasure> treasures;
         Launch launch;
         std::vector<InstallKey> installKeys;
+        std::vector<Property> properties;
+        std::vector<Collision> collisions;
+        bool describesAssets = false; // the script lists the graphics of each map
 
+        const Collision *GetCollision(int value) const;
         std::string GetLevelName(int level) const;
         std::string GetTilesPath(int level) const;
     };
@@ -132,6 +192,7 @@ namespace Games {
         friend class Game;
         std::vector<std::string> logics, imageSets, exceptImageSets;
         std::string logicContains;
+        bool anyLogic = false;
         int sprite = -1, contents = -1, overlay = -1; // registry references
     };
 
@@ -329,6 +390,12 @@ namespace Games {
         std::unique_ptr<Form> OpenEditor(const Object &object, const Context &context); // the form must not outlive the game
 
         MovedArea GetMovedArea(const Object &object);
+
+        // The graphics of a map, when Info::describesAssets is set. Nothing when the script fails.
+        std::optional<MapAssets> GetAssets(const MapInfo &map);
+
+        // How a room is called in the menu.
+        std::string GetRoomLabel(const Room &room);
 
         // Command line arguments for testing a map, for example CL:"map.wwd".
         std::vector<std::string> GetLaunchArguments(const std::string &map, const std::map<std::string, Value> &options);

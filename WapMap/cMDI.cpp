@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <memory>
 #ifdef WAPMAP_ENABLE_IMGUI
 #include <imgui.h>
 #include "nativeContextMenu.h"
@@ -127,8 +128,9 @@ DocumentData *cMDI::AddDocument(DocumentData *dd) {
         dd->szFileName[size - 1] = 0;
     }
     else {
-        dd->szFileName = SHR::GetFile(dd->hParser->GetFilePath());
-        strrchr(dd->szFileName, '.')[0] = 0;
+        const auto name = GetDocName(*dd->hParser);
+        dd->szFileName = new char[name.size() + 1];
+        strcpy(dd->szFileName, name.c_str());
     }
 
     auto it = std::ranges::find(m_vhAutoFixedMaps, dd->hParser);
@@ -961,6 +963,39 @@ void cMDI::ReloadActiveDoc() {
     m_iContextMenuFocusedDoc = m_iActiveDoc;
     bReloadingMap = true;
     GV->StateMgr->Push(new State::LoadMap(GetActiveDoc()->hParser->GetFilePath()));
+}
+
+void cMDI::OpenRoom(int room) {
+    auto *document = GetActiveDoc();
+    auto *format = document ? document->hParser->GetFormat() : nullptr;
+    if (!format || room == format->GetRoom() || room < 0 || room >= static_cast<int>(format->GetRooms().size())) return;
+    GV->editState->SetTool(EWW_TOOL_NONE); // what is being edited goes back to the map
+    auto next = std::make_unique<DocumentData>();
+    next->iWapMapBuild = document->iWapMapBuild;
+    next->iMapBuild = document->iMapBuild;
+    next->strMapVersion = document->strMapVersion;
+    auto serializer = std::make_unique<cIO_WWDx>(next.get());
+    try {
+        next->hParser = format->OpenRoom(*document->hParser, room, serializer.get());
+    } catch (const std::exception &error) {
+        State::MessageBox(PRODUCT_NAME, error.what(), ST_DIALOG_ICON_ERROR);
+        return;
+    }
+    serializer.release();
+    if (!document->bSaved) m_vhAutoFixedMaps.insert(next->hParser);
+    m_iContextMenuFocusedDoc = m_iActiveDoc;
+    bReloadingMap = true;
+    GV->StateMgr->Push(new State::LoadMap(next.release()));
+}
+
+std::string cMDI::GetDocName(WWD::Parser &parser) {
+    char *file = SHR::GetFile(parser.GetFilePath());
+    std::string name(file);
+    delete[] file;
+    name.resize(name.size() - WWD::GetExtensionLength(name));
+    if (auto *format = parser.GetFormat())
+        if (const auto rooms = format->GetRooms(); rooms.size() > 1) name += " [" + rooms[format->GetRoom()].name + ']';
+    return name;
 }
 
 void cMDI::UpdateMaxTabSize() {

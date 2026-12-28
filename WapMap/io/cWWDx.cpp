@@ -1,6 +1,7 @@
 #include "cWWDx.h"
 #include "../cMDI.h"
 #include "../legacyText.h"
+#include "../../shared/third_party/json.hpp"
 
 #include <fstream>
 #include <sstream>
@@ -231,4 +232,38 @@ void cIO_WWDx::DeserializeFrom(std::istream *hStream) {
         if (iPos != iBlockPos + iBlockSize)
             hStream->seekg(iBlockPos + iBlockSize - iPos, std::ios_base::cur);
     }
+}
+
+std::string cIO_WWDx::GetEditorData() {
+    auto data = nlohmann::ordered_json::object();
+    for (const auto &guide : hDocumentData->vGuides)
+        data["guides"].push_back({{guide.bOrient ? "y" : "x", guide.iPos}});
+    for (const auto &place : hDocumentData->vFavLocations)
+        data["places"].push_back({{"name", place.Name}, {"x", place.X}, {"y", place.Y}});
+    return data.dump();
+}
+
+void cIO_WWDx::SetEditorData(const std::string &json) {
+    const auto data = nlohmann::json::parse(json, nullptr, false);
+    const auto number = [](const nlohmann::json &item, const char *key) {
+        const auto found = item.find(key);
+        return found != item.end() && found->is_number_integer() ? found->get<int>() : 0;
+    };
+    const auto each = [&](const char *key, auto &&f) {
+        const auto list = data.is_object() ? data.find(key) : data.end();
+        if (!data.is_object() || list == data.end() || !list->is_array()) return;
+        for (const auto &item : *list) if (item.is_object()) f(item);
+    };
+    each("guides", [&](const nlohmann::json &item) {
+        const bool horizontal = item.contains("y");
+        hDocumentData->vGuides.push_back({number(item, horizontal ? "y" : "x"), horizontal});
+    });
+    each("places", [&](const nlohmann::json &item) {
+        stLocation place;
+        const auto name = item.find("name");
+        if (name != item.end() && name->is_string()) place.Name = name->get<std::string>();
+        place.X = number(item, "x");
+        place.Y = number(item, "y");
+        hDocumentData->vFavLocations.push_back(place);
+    });
 }

@@ -239,8 +239,15 @@ namespace WWD {
         // The whole file, with the current state of the parser.
         virtual std::string Write(Parser &parser) = 0;
 
-        // The parser shows one room at a time. Maps without rooms have none.
-        virtual std::vector<std::string> GetRooms() const = 0;
+        struct Room {
+            std::string name;
+            int width = 0, height = 0; // of its main layer, in tiles
+            std::vector<std::string> logics; // of its objects, each one once
+        };
+
+        // The parser shows one room at a time. Maps without rooms have none. What was changed in the parser since the
+        // map was opened or saved isn't taken into account.
+        virtual std::vector<Room> GetRooms() const = 0;
 
         virtual int GetRoom() const = 0;
 
