@@ -799,6 +799,7 @@ void cGlobals::Init() {
     bAutoUpdate = atoi(ini->GetValue("WapMap", "AutoUpdate", "1"));
     bAlphaHigherPlanes = atoi(ini->GetValue("WapMap", "AlphaOverlapping", "0"));
     bStartMaximized = atoi(ini->GetValue("WapMap", "StartMaximized", "1"));
+    iKeepBackups = std::max(0, atoi(ini->GetValue("WapMap", "KeepBackups", "1")));
 
     bool enableConsole = atoi(ini->GetValue("WapMap", "Console", "0"));
     Console->Enable(enableConsole);

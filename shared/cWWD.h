@@ -854,7 +854,8 @@ namespace WWD {
 
         void CompileToStream(std::iostream *psDestination);
 
-        void CompileToFile(const char *pszFilename, bool pbWithActualDate = 1);
+        // piBackups is how many previous versions of the file to keep next to it (.bak is the newest, then .bak2, .bak3...)
+        void CompileToFile(const char *pszFilename, bool pbWithActualDate = 1, int piBackups = 0);
 
         TileAttrib *GetTileAttribs(int piTile) {
             if (piTile < 0 || piTile >= int(m_hTileAttribs.size())) return NULL;

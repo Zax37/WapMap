@@ -2679,7 +2679,7 @@ void State::EditingWW::SaveAs() {
         bool ok = false;
         try {
             MDI->PrepareDocToSave(MDI->GetActiveDocIt());
-            hParser->CompileToFile(szFileopen, true);
+            hParser->CompileToFile(szFileopen, true, GV->iKeepBackups);
             hDataCtrl->RelocateDocument(szFileopen);
             ok = true;
         }

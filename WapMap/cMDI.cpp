@@ -446,7 +446,7 @@ bool cMDI::CanBeClosed(int i) {
                 } else {
                     try {
                         PrepareDocToSave(i);
-                        m_vhDoc[i]->hParser->CompileToFile(m_vhDoc[i]->hParser->GetFilePath());
+                        m_vhDoc[i]->hParser->CompileToFile(m_vhDoc[i]->hParser->GetFilePath(), true, GV->iKeepBackups);
                     }
                     catch (WWD::Exception &exc) {
                         ReportSaveError(exc, m_vhDoc[i]->hParser->GetFilePath());
@@ -527,7 +527,7 @@ void cMDI::SaveCurrent() {
     if (!GetActiveDoc()->bSaved) {
         try {
             PrepareDocToSave(GetActiveDocIt());
-            GV->editState->hParser->CompileToFile(GV->editState->hParser->GetFilePath());
+            GV->editState->hParser->CompileToFile(GV->editState->hParser->GetFilePath(), true, GV->iKeepBackups);
             GetActiveDoc()->bSaved = true;
 
             char tmp[128];
