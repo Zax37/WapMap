@@ -179,10 +179,10 @@ namespace {
     }
 
     void Manifests(const Registry &games) {
-        Equal(games.GetGames().size(), size_t(4), "games found");
+        Equal(games.GetGames().size(), size_t(5), "games found");
         std::string order;
         for (const auto &game : games.GetGames()) order += game->GetInfo().name + ", ";
-        Equal(order, std::string("Claw, Get Medieval, Gruntz, Claw 2, "), "order of games");
+        Equal(order, std::string("Claw, Get Medieval, Gruntz, Claw 2, Lomax, "), "order of games");
 
         int level = 0;
         Equal(games.Detect("LEVEL12_TILES", level), games.Find("claw"), "Claw's tiles path");
@@ -1033,13 +1033,110 @@ namespace {
     }
 }
 
+namespace {
+    // The kinds of objects and their pictures come from files next to the map; these ones are made up.
+    void Lomax(Game &game) {
+        const auto &info = game.GetInfo();
+        Check(info.describesAssets && info.startLogic == "Start" && info.properties.size() == 3, "lomax: manifest");
+        Equal(info.properties[1].fields.size(), size_t(8), "lomax: parameters");
+        const std::vector<std::tuple<int, int, int>> grounds = {
+            {0, 0, 0}, {128, 100, 100}, {184, 100, 100}, {192, 100, 100}, {208, 50, 100}, {218, 100, 50}, {224, 0, 50},
+            {240, 0, 100}, {248, 100, 0}
+        };
+        for (const auto &[value, left, right] : grounds) {
+            const auto *ground = info.GetCollision(value);
+            Check(ground && ground->left == left && ground->right == right, "lomax: ground " + std::to_string(value));
+        }
+        Check(!info.GetCollision(1) && !info.GetCollision(200), "lomax: numbers that aren't ground");
+
+        MapInfo map;
+        map.name = "TEST";
+        map.resources = R"({"world": "TEST.json"})";
+        map.room = {"2", 2, 10, 5, {"Start"}};
+        map.tileSets = {"TEST-tiles-1", "other"};
+        map.readFile = [](const std::string &name) -> std::optional<std::string> {
+            if (name != "TEST.json") return {};
+            return R"({"kinds": [
+                {"name": "Thing", "params": 2, "motions": [{"parts": [[7, 1, -5, 3, 8], [7, 2, 0, 0, 144], [7, 1, 1, 1, 128]]}]},
+                {"name": "Thing", "params": 0, "motions": [{"parts": [[7, 9, 0, 0, 128]]}]},
+                {"name": "Big thing", "params": 0, "motions": [{"parts": [[7, 1, 0, 0, 128]]}]},
+                {"name": "Start", "params": 0, "motions": []}
+            ], "pictures": {"7": {"palette": 3, "frames": [[10, 20, 30, 40, 2, 4], [1, 2, 3, 4, 0, 0]]}}})";
+        };
+        const auto assets = game.GetAssets(map);
+        Check(assets.has_value(), "lomax: graphics are listed");
+        if (!assets) return;
+        Check(assets->logics == std::vector<std::string>{"Thing", "Thing 2", "Big thing", "Start"}, "lomax: kinds");
+        Equal(assets->tileSets.size(), size_t(1), "lomax: sheets of tiles");
+        if (const auto tiles = assets->tileSets.find("TEST-tiles-1"); tiles != assets->tileSets.end()) {
+            Equal(tiles->second.file, std::string("TEST-tiles-1.png"), "lomax: sheet");
+            Equal(tiles->second.palette, std::string("TEST-palettes.png"), "lomax: palettes");
+            Equal(tiles->second.row, 21, "lomax: palette of the room");
+        }
+        const auto thing = assets->images.find("GAME_THING");
+        Check(thing != assets->images.end() && thing->second.size() == 2 && thing->second.at(1).size() == 2, "lomax: frames");
+        if (thing != assets->images.end() && thing->second.count(1)) {
+            const auto &part = thing->second.at(1)[0];
+            Check(part.file == "TEST-pictures-3.png" && part.row == 23 && part.x == 10 && part.y == 20 && part.width == 30 &&
+                  part.height == 40 && part.offsetX == -3 && part.offsetY == 7 && part.flipX && !part.flipY, "lomax: part");
+            Check(thing->second.at(1)[1].flipY && !thing->second.at(1)[1].flipX, "lomax: turned over");
+        }
+        Check(assets->images.count("GAME_BIG THING") && !assets->images.count("GAME_THING 2"), "lomax: kinds with pictures");
+        Check(game.GetRoomLabel(map.room).find("(10 x 5)") != std::string::npos, "lomax: name of a room");
+
+        Context context;
+        context.hasImageSet = [&](const std::string &set) { return assets->images.count(set) != 0; };
+        context.object = [](int id) -> std::optional<Object> {
+            if (id != 5) return {};
+            Object other;
+            other.params[ParamX] = 300;
+            return other;
+        };
+        Object object;
+        object.logic = "Thing";
+        object.params[ParamSmarts] = 1024 * 6 + 512 + 32768;
+        object.params[ParamPowerup] = 5;
+        object.userValues[0] = 11;
+        auto sprite = game.GetSprite(object, context);
+        Check(sprite && sprite->imageSet == "GAME_THING" && sprite->frame == 1, "lomax: picture");
+        const auto overlay = game.GetOverlay(object, context);
+        Check(overlay.size() == 1 && overlay[0].kind == DrawCommand::Arrow && overlay[0].rect.x2 == 300, "lomax: link");
+        if (auto form = game.OpenEditor(object, context)) {
+            const auto value = [&](const std::string &id) -> const Field * {
+                for (const auto &field : form->GetFields()) if (field.id == id) return &field;
+                return nullptr;
+            };
+            Check(value("parameter2") && !value("parameter3"), "lomax: number of parameters");
+            Check(value("depth") && value("depth")->value == Value(6), "lomax: depth");
+            Check(form->Set("depth", 1) && form->Set("dormant", true) && form->Set("parameter2", -7) && form->Save(), "lomax: saves");
+            const auto &saved = form->GetObject();
+            Equal(saved.params[ParamSmarts], 1024 + 512 + 32768 + 8192, "lomax: flags");
+            Check(saved.userValues[0] == 11 && saved.userValues[1] == -7 && saved.params[ParamPowerup] == 5, "lomax: parameters are kept");
+        } else Check(false, "lomax: window");
+
+        object.logic = "Generator";
+        object.userValues[0] = 0;
+        sprite = game.GetSprite(object, context);
+        Check(sprite && assets->images.count(sprite->imageSet) && assets->images.at(sprite->imageSet).count(sprite->frame), "lomax: marker");
+        Equal(game.GetOverlay(object, context).size(), size_t(2), "lomax: reach");
+        for (const auto &item : game.GetToolbar(1)) {
+            const auto made = game.CreateObject(item.id, context);
+            Check(made.has_value(), "lomax: button " + item.id);
+            if (!made) continue;
+            auto form = game.OpenEditor(made->object, context);
+            Check(form && form->Save(), "lomax: window of " + item.id);
+            if (form) Check(Print(form->GetObject()) == Print(made->object), "lomax: saving changes nothing in " + item.id);
+        }
+    }
+}
+
 int main(int argc, char **argv) {
     if (argc != 3) return 2;
     Registry games;
     games.Load(argv[1], [](const std::string &m) { messages.push_back(m); });
     for (const auto &m : messages) std::cerr << m << '\n';
     Check(messages.empty(), "scripts load without complaints");
-    for (const char *id : {"claw", "claw2", "gruntz", "getmedieval"})
+    for (const char *id : {"claw", "claw2", "gruntz", "getmedieval", "lomax"})
         if (!games.Find(id)) {
             std::cerr << "missing game " << id << '\n';
             return 1;
@@ -1049,7 +1146,9 @@ int main(int argc, char **argv) {
     Editors(*games.Find("claw"));
     Gruntz(*games.Find("gruntz"));
     GetMedieval(*games.Find("getmedieval"));
+    Lomax(*games.Find("lomax"));
     for (const auto &game : games.GetGames()) {
+        if (game->GetInfo().describesAssets) continue; // logics come with the map
         const auto &logics = game->GetInfo().logics;
         Check(logics.size() > 50, game->GetInfo().id + " has its own list of logics");
         Equal(std::set<std::string>(logics.begin(), logics.end()).size(), logics.size(), game->GetInfo().id + " has no logic twice");

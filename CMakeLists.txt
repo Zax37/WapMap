@@ -119,6 +119,7 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/shared/cWMD.cpp
 	${PROJECT_SOURCE_DIR}/shared/cWWD.cpp
 	${PROJECT_SOURCE_DIR}/shared/jsonMap.cpp
+	${PROJECT_SOURCE_DIR}/shared/mapFile.cpp
 	${PROJECT_SOURCE_DIR}/shared/fileUtils.cpp
 	${PROJECT_SOURCE_DIR}/shared/ZipLib/detail/EndOfCentralDirectoryBlock.cpp
 	${PROJECT_SOURCE_DIR}/shared/ZipLib/detail/ZipCentralDirectoryFileHeader.cpp

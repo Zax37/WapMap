@@ -7,6 +7,7 @@
 #include "../langID.h"
 #include "coordinateNavigation.h"
 #include "tilePropertyGeometry.h"
+#include "../games/editor.h"
 #include <cstdio>
 
 namespace {
@@ -54,7 +55,6 @@ void winTileProperties::load(int id) {
         auto* main = document->GetMainPlane();
         draft = std::make_unique<WWD::SingleTileAttrib>(main->GetTileWidth(), main->GetTileHeight(), WWD::Attrib_Clear);
     }
-    inside = std::clamp(inside, 0, 4); outside = std::clamp(outside, 0, 4);
     const auto set = [&](int i, int value) { std::snprintf(fields[i].data(), fields[i].size(), "%d", value); };
     set(0, id); set(1, draft->getWidth()); set(2, draft->getHeight());
     auto rect = draft->getType() == WWD::AttribType_Double ?
@@ -189,9 +189,31 @@ void winTileProperties::DrawImGui() {
         }
         ImGui::EndDisabled();
         type = draft->getType();
+        const auto* game = e.GetGameScript();
+        const bool ownKinds = game && !game->GetInfo().collisions.empty();
+        const auto kindLabel = [&](int value) {
+            const auto* kind = game->GetInfo().GetCollision(value);
+            return std::to_string(value) + (kind ? ": " + Games::GetText(kind->label) : "");
+        };
         const int captions[] = {Lang_PropClear, Lang_PropSolid, Lang_PropGround, Lang_PropClimb, Lang_PropDeath};
         for (int group = 0; group < (type == WWD::AttribType_Double ? 2 : 1); ++group) {
             label((std::string(GETL(group ? Lang_AttribOutside : (type == WWD::AttribType_Mask ? Lang_AttribMaskType : Lang_AttribInside))) + ':').c_str(), 8, 208.f + group * 60);
+            if (ownKinds) {
+                int& value = group ? outside : inside;
+                ImGui::PushID(40 + group); position(107, 204.f + group * 60);
+                ImGui::SetNextItemWidth(185);
+                ImGui::SetNextWindowSizeConstraints({185, 0}, {420, 400});
+                if (WapMapImGui::BeginCombo(*hge, GV->hGfxInterface->sprDropDownBarArrow, "##kind", kindLabel(value).c_str())) {
+                    for (const auto& kind : game->GetInfo().collisions) {
+                        const bool selected = kind.value == value;
+                        if (ImGui::Selectable(kindLabel(kind.value).c_str(), selected)) value = kind.value;
+                        if (selected && ImGui::IsWindowAppearing()) ImGui::SetScrollHereY();
+                    }
+                    ImGui::EndCombo();
+                }
+                ImGui::PopID();
+                continue;
+            }
             for (int i = 0; i < 5; ++i) {
                 const float x = i < 2 ? 107.f + i * 100 : 7.f + (i - 2) * 100;
                 const float y = (i < 2 ? 192.f : 222.f) + group * 60;
@@ -260,7 +282,9 @@ void winTileProperties::DrawImGui() {
                 draw->AddRectFilled({p.x + x1 * sx, p.y + y1 * sy}, {p.x + x2 * sx, p.y + y2 * sy}, color(value));
         };
         const int dw = draft->getWidth(), dh = draft->getHeight();
-        if (type == WWD::AttribType_Single) paint(0, 0, dw, dh, static_cast<WWD::SingleTileAttrib*>(draft.get())->getAttrib());
+        const auto* kind = ownKinds && type == WWD::AttribType_Single ? game->GetInfo().GetCollision(inside) : nullptr;
+        if (kind) WapMapImGui::Ground(draw, p, size, kind->color, kind->left, kind->right);
+        else if (type == WWD::AttribType_Single) paint(0, 0, dw, dh, static_cast<WWD::SingleTileAttrib*>(draft.get())->getAttrib());
         else if (type == WWD::AttribType_Double) {
             auto* a = static_cast<WWD::DoubleTileAttrib*>(draft.get()); const auto r = a->getMask();
             paint(r.x1, r.y1, r.x2 + 1, r.y2 + 1, a->getInsideAttrib());

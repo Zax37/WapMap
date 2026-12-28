@@ -136,7 +136,7 @@
     <ClCompile>
       <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;CURL_STATICLIB;NOMINMAX
 ;WIN32;BUILD_DEBUG;SFS_COMPILER;SHOWMEMUSAGE;WAP_MAP;WAP_TOOLS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\incl;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;..\..\curl\include;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\incl;..\shared;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;..\..\curl\include;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
       <WarningLevel>Level3</WarningLevel>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
@@ -175,7 +175,7 @@
     <ClCompile>
       <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;CURL_STATICLIB;NOMINMAX
 ;WIN32;BUILD_RELEASE;WAP_MAP;WAP_TOOLS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\incl;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;..\..\curl\include;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\incl;..\shared;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;..\..\curl\include;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <WarningLevel>Level3</WarningLevel>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
@@ -214,7 +214,7 @@
     <ClCompile>
       <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;CURL_STATICLIB;NOMINMAX
 ;WIN32;BUILD_RELEASE;WAP_MAP;WAP_TOOLS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\incl;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;..\..\curl\include;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\incl;..\shared;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;..\..\curl\include;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <WarningLevel>Level3</WarningLevel>
       <DebugInformationFormat>None</DebugInformationFormat>
@@ -252,7 +252,7 @@
     <ClCompile>
       <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;CURL_STATICLIB;NOMINMAX
 ;WIN32;BUILD_DEBUG;SFS_COMPILER;SHOWMEMUSAGE;WAP_MAP;WAP_TOOLS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\incl;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;$(CurlRoot)\include;$(LuaIncludeRoot);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\incl;..\shared;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;$(CurlRoot)\include;$(LuaIncludeRoot);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
       <WarningLevel>Level3</WarningLevel>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
@@ -280,7 +280,7 @@
     <ClCompile>
       <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;CURL_STATICLIB;NOMINMAX
 ;WIN32;BUILD_RELEASE;WAP_MAP;WAP_TOOLS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\incl;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;$(CurlRoot)\include;$(LuaIncludeRoot);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\incl;..\shared;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;$(CurlRoot)\include;$(LuaIncludeRoot);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <WarningLevel>Level3</WarningLevel>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
@@ -309,7 +309,7 @@
     <ClCompile>
       <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;CURL_STATICLIB;NOMINMAX
 ;WIN32;BUILD_RELEASE;WAP_MAP;WAP_TOOLS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\incl;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;$(CurlRoot)\include;$(LuaIncludeRoot);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\incl;..\shared;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;$(CurlRoot)\include;$(LuaIncludeRoot);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <WarningLevel>Level3</WarningLevel>
       <DebugInformationFormat>None</DebugInformationFormat>
@@ -361,6 +361,7 @@
     <ClCompile Include="..\shared\cWMD.cpp" />
     <ClCompile Include="..\shared\cWWD.cpp" />
     <ClCompile Include="..\shared\jsonMap.cpp" />
+    <ClCompile Include="..\shared\mapFile.cpp" />
     <ClCompile Include="cMapGraphics.cpp" />
     <ClCompile Include="..\shared\gcnwidgets\cTooltip.cpp" />
     <ClCompile Include="..\shared\gcnwidgets\wButton.cpp" />
@@ -564,7 +565,16 @@
     <ClInclude Include="..\shared\cWMD.h" />
     <ClInclude Include="..\shared\cWWD.h" />
     <ClInclude Include="..\shared\jsonMap.h" />
-    <ClInclude Include="..\shared\third_party\json.hpp" />
+    <ClInclude Include="..\shared\mapFile.h" />
+    <ClInclude Include="..\shared\engine\FormatTag.h" />
+    <ClInclude Include="..\shared\engine\map\CodePage.h" />
+    <ClInclude Include="..\shared\engine\map\Map.h" />
+    <ClInclude Include="..\shared\engine\map\MapFile.h" />
+    <ClInclude Include="..\shared\engine\map\MapJson.h" />
+    <ClInclude Include="..\shared\engine\map\MapWWD.h" />
+    <ClInclude Include="..\shared\engine\wap\WWDDocument.h" />
+    <ClInclude Include="..\shared\engine\wap\WWDFile.h" />
+    <ClInclude Include="..\incl\json.hpp" />
     <ClInclude Include="cMapGraphics.h" />
     <ClInclude Include="..\shared\gcnwidgets\cTooltip.h" />
     <ClInclude Include="..\shared\gcnwidgets\wButton.h" />

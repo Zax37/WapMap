@@ -11,9 +11,10 @@ add_library(wapcore STATIC
     cWWD.cpp
     fileUtils.cpp
     jsonMap.cpp
+    mapFile.cpp
 )
 target_compile_features(wapcore PUBLIC cxx_std_20)
-target_include_directories(wapcore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(wapcore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}/incl")
 target_link_libraries(wapcore PUBLIC ZLIB::ZLIB)
 if (WIN32)
     target_compile_definitions(wapcore PUBLIC NOMINMAX)

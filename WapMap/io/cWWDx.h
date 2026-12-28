@@ -21,6 +21,7 @@ private:
     const char m_endTag[WWDX_END_TAG_SIZE] = {'<', '/', 'w', 'm', '_', 'm', 'e', 't', 'a', '>'};
 
     int m_metaSize = 0;
+    bool bHadVersion = false, bHadBuild = false;
 
 public:
     cIO_WWDx(DocumentData *dd) {hDocumentData = dd;};

@@ -1,4 +1,5 @@
 #include "cDocumentAssets.h"
+#include "langID.h"
 #include "games/editor.h"
 #include "cMDI.h"
 #include "cooperativeTask.h"

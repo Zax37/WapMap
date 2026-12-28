@@ -1,5 +1,5 @@
 #include "jsonMap.h"
-#include "third_party/json.hpp"
+#include "mapFile.h"
 #include <algorithm>
 #include <cmath>
 #include <climits>
@@ -9,21 +9,25 @@
 #include <stdexcept>
 #include <tuple>
 
-using Json = nlohmann::ordered_json;
+using engine::map::EmptyTile;
+using engine::map::FillTile;
+using engine::map::Json;
+using engine::map::Layer;
+using engine::map::Map;
+using engine::map::Pair;
+using engine::map::Room;
+using engine::map::Size;
 
 struct WWD::JsonSource {
-    Json json;
-    int index = 0; // of a layer in its room
+    engine::map::Object object;
+    Layer layer; // without its tiles and objects
+    int index = 0; // of the layer in its room
 };
 
 namespace {
-    constexpr int Version = 2;
-    constexpr int EmptyTile = -1, FillTile = -2;
-    constexpr int MaxTiles = 16 * 1024 * 1024;
-
     std::function<std::vector<WWD::ObjectProperty>(WWD::GAME)> objectProperties;
 
-    [[noreturn]] void Fail(const std::string &what) { throw std::runtime_error("Map: " + what); }
+    [[noreturn]] void Fail(const std::string &what) { throw engine::map::Error("Map: " + what); }
 
     const Json *Find(const Json &json, const char *key) {
         if (!json.is_object()) return nullptr;
@@ -38,56 +42,11 @@ namespace {
 
     int Number(const Json *json, int usual = 0) { return json && json->is_number() ? ToInt(json->get<double>()) : usual; }
 
-    std::string Text(const Json *json) { return json && json->is_string() ? json->get<std::string>() : ""; }
-
-    bool Bool(const Json *json) { return json && json->is_boolean() && json->get<bool>(); }
-
-    // One number stands for both.
-    std::pair<double, double> Pair(const Json *json, double usual) {
-        if (json && json->is_number()) return {json->get<double>(), json->get<double>()};
-        if (json && json->is_array() && json->size() == 2 && (*json)[0].is_number() && (*json)[1].is_number())
-            return {(*json)[0].get<double>(), (*json)[1].get<double>()};
-        return {usual, usual};
-    }
-
     // Sets a key, or removes it when it only says the usual thing.
     template <class T>
     void Put(Json &json, const char *key, const T &value, const T &usual) {
         if (value == usual) json.erase(key);
         else json[key] = value;
-    }
-
-    // New keys go to their usual places. Unknown ones stay behind the others.
-    void Arrange(Json &json, std::initializer_list<const char *> order) {
-        Json result = Json::object();
-        for (const char *key : order)
-            if (const auto found = json.find(key); found != json.end()) result[key] = std::move(*found);
-        for (auto &[key, value] : json.items())
-            if (!result.contains(key)) result[key] = std::move(value);
-        json = std::move(result);
-    }
-
-    // Rows of numbers and short values take one line, so that a change of a tile or an object is a change of one line.
-    void Print(std::string &out, const Json &json, int depth) {
-        constexpr size_t LineWidth = 160;
-        const auto text = json.dump();
-        const bool numbers = json.is_array() &&
-                             std::all_of(json.begin(), json.end(), [](const Json &item) { return item.is_number(); });
-        if (json.is_primitive() || json.empty() || numbers || (depth > 0 && text.size() <= LineWidth)) {
-            out += text;
-            return;
-        }
-        const bool list = json.is_array();
-        const std::string indent((depth + 1) * 2, ' ');
-        out += list ? "[\n" : "{\n";
-        size_t left = json.size();
-        for (const auto &[key, value] : json.items()) {
-            out += indent;
-            if (!list) out += Json(key).dump() + ": ";
-            Print(out, value, depth + 1);
-            out += --left ? ",\n" : "\n";
-        }
-        out += std::string(depth * 2, ' ') + (list ? ']' : '}');
     }
 
     // --- Fields of an object, under the names from game scripts
@@ -166,29 +125,22 @@ namespace {
 
     WWD::TILE_ATTRIB ToAttribute(int value) { return static_cast<WWD::TILE_ATTRIB>(std::clamp(value, 0, 255)); }
 
-    Attribute ReadAttribute(const Json *tile, int width, int height) {
-        if (const auto *size = tile ? Find(*tile, "size") : nullptr) {
-            const auto [w, h] = Pair(size, 0);
-            if (w > 0 && h > 0 && w <= 1024 && h <= 1024) width = ToInt(w), height = ToInt(h);
+    Attribute ReadAttribute(const engine::map::Tile *tile, Size size) {
+        using Shape = engine::map::Tile::Shape;
+        if (tile && tile->size) size = *tile->size;
+        if (tile && tile->shape == Shape::Rectangle) {
+            const auto &r = tile->rectangle;
+            return std::make_unique<WWD::DoubleTileAttrib>(size.width, size.height, ToAttribute(tile->inside),
+                                                           ToAttribute(tile->collision),
+                                                           WWD::Rect(r.left, r.top, r.right, r.bottom));
         }
-        const auto *collision = tile ? Find(*tile, "collision") : nullptr;
-        if (collision && collision->is_object()) {
-            if (const auto *r = Find(*collision, "rectangle"); r && r->is_array() && r->size() == 4)
-                return std::make_unique<WWD::DoubleTileAttrib>(
-                    width, height, ToAttribute(Number(Find(*collision, "inside"))),
-                    ToAttribute(Number(Find(*collision, "outside"))),
-                    WWD::Rect(Number(&(*r)[0]), Number(&(*r)[1]), Number(&(*r)[2]), Number(&(*r)[3])));
-            if (const auto *rows = Find(*collision, "mask"); rows && rows->is_array()) {
-                auto mask = std::make_unique<WWD::MaskTileAttrib>(width, height);
-                for (int y = 0; y < height && y < static_cast<int>(rows->size()); ++y) {
-                    const auto &row = (*rows)[y];
-                    for (int x = 0; row.is_array() && x < width && x < static_cast<int>(row.size()); ++x)
-                        mask->setArea(x, y, x, y, ToAttribute(Number(&row[x])));
-                }
-                return mask;
-            }
+        if (tile && tile->shape == Shape::Mask) {
+            auto mask = std::make_unique<WWD::MaskTileAttrib>(size.width, size.height);
+            for (int y = 0; y < size.height; ++y)
+                for (int x = 0; x < size.width; ++x) mask->setArea(x, y, x, y, ToAttribute(tile->mask[y * size.width + x]));
+            return mask;
         }
-        return std::make_unique<WWD::SingleTileAttrib>(width, height, ToAttribute(Number(collision)));
+        return std::make_unique<WWD::SingleTileAttrib>(size.width, size.height, ToAttribute(tile ? tile->collision : 0));
     }
 
     // Different kinds of attributes can mean the same: a WWD fills missing ones with empty rectangles.
@@ -205,37 +157,30 @@ namespace {
         return a.getType() == b.getType() && !(a != b);
     }
 
-    void WriteAttribute(Json &tile, WWD::TileAttrib &attribute, int width, int height) {
-        tile.erase("collision");
-        tile.erase("size");
+    void WriteAttribute(engine::map::Tile &tile, WWD::TileAttrib &attribute, Size usual) {
+        using Shape = engine::map::Tile::Shape;
+        const Size size{attribute.getWidth(), attribute.getHeight()};
+        tile.shape = Shape::Whole;
+        tile.collision = tile.inside = 0;
+        tile.rectangle = {};
+        tile.mask.clear();
+        tile.size.reset();
         if (IsClear(attribute)) return;
-        if (attribute.getWidth() != width || attribute.getHeight() != height)
-            tile["size"] = {attribute.getWidth(), attribute.getHeight()};
+        if (size != usual) tile.size = size;
         if (attribute.getType() == WWD::AttribType_Single) {
-            tile["collision"] = int(static_cast<WWD::SingleTileAttrib &>(attribute).getAttrib());
+            tile.collision = static_cast<WWD::SingleTileAttrib &>(attribute).getAttrib();
         } else if (attribute.getType() == WWD::AttribType_Double) {
             auto &both = static_cast<WWD::DoubleTileAttrib &>(attribute);
             const auto mask = both.getMask();
-            Json shape = {{"rectangle", {mask.x1, mask.y1, mask.x2, mask.y2}}};
-            if (both.getInsideAttrib()) shape["inside"] = int(both.getInsideAttrib());
-            if (both.getOutsideAttrib()) shape["outside"] = int(both.getOutsideAttrib());
-            tile["collision"] = std::move(shape);
+            tile.shape = Shape::Rectangle;
+            tile.rectangle = {mask.x1, mask.y1, mask.x2, mask.y2};
+            tile.inside = both.getInsideAttrib();
+            tile.collision = both.getOutsideAttrib();
         } else {
             const auto *data = static_cast<WWD::MaskTileAttrib &>(attribute).getData();
-            Json rows = Json::array();
-            for (int y = 0; y < attribute.getHeight(); ++y) {
-                Json row = Json::array();
-                for (int x = 0; x < attribute.getWidth(); ++x) row.push_back(int(*data++));
-                rows.push_back(std::move(row));
-            }
-            tile["collision"]["mask"] = std::move(rows);
+            tile.shape = Shape::Mask;
+            for (int i = 0; i < size.width * size.height; ++i) tile.mask.push_back(static_cast<std::uint8_t>(data[i]));
         }
-        Arrange(tile, {"size", "collision"});
-    }
-
-    std::pair<int, int> TileSize(const Json &layer) {
-        const auto [width, height] = Pair(Find(layer, "tileSize"), 0);
-        return {ToInt(width), ToInt(height)};
     }
 }
 
@@ -244,64 +189,45 @@ namespace WWD {
     public:
         JsonMapInfo info;
 
-        JsonMap(Json json, int room) : doc(std::move(json)) {
-            const auto *format = Find(doc, "format");
-            const auto name = Text(format);
-            if (name != "map" && !name.ends_with("-map")) Fail("this is not a map");
-            const int version = Number(Find(doc, "version"));
-            if (version > Version) Fail("the file was made by a newer version of the program");
-            if (version != Version) Fail("unknown version");
-            if (const auto *rooms = Find(doc, "rooms")) {
-                if (!rooms->is_array() || rooms->empty()) Fail("rooms: expected a list");
-                this->room = std::clamp(room, 0, static_cast<int>(rooms->size()) - 1);
-            }
-            FindTileSize();
+        JsonMap(Map source, int room) : map(std::move(source)), room(std::clamp(room, 0, static_cast<int>(map.rooms.size()) - 1)) {
+            tileSize = engine::map::detail::usualTileSize(map);
+            if (!tileSize.width) tileSize = {64, 64};
+            if (tileSize.width > 1024 || tileSize.height > 1024) Fail("the tiles are too big");
             NumberTiles();
         }
 
-        std::vector<Room> GetRooms() const override {
-            std::vector<Room> result;
-            if (room < 0) return result;
-            for (const auto &each : doc["rooms"]) {
-                Room info{Text(Find(each, "name"))};
+        std::vector<MapFormat::Room> GetRooms() const override {
+            std::vector<MapFormat::Room> result;
+            if (map.rooms.size() < 2) return result;
+            for (const auto &each : map.rooms) {
+                MapFormat::Room info{each.name};
+                if (const auto *main = each.mainLayer()) {
+                    const auto size = main->kind == Layer::Kind::Tiles ? main->size : EmptySize(*main);
+                    info.width = size.width, info.height = size.height;
+                }
                 std::set<std::string> logics;
-                const auto *layers = Find(each, "layers");
-                if (layers && layers->is_array())
-                    for (const auto &layer : *layers) {
-                        if (Bool(Find(layer, "main")) || layers->size() == 1) {
-                            const auto *rows = HasTiles(layer) ? Find(layer, "tiles") : nullptr;
-                            if (rows && rows->is_array() && !rows->empty()) {
-                                info.width = static_cast<int>((*rows)[0].size());
-                                info.height = static_cast<int>(rows->size());
-                            } else std::tie(info.width, info.height) = EmptySize(layer);
-                        }
-                        if (const auto *objects = Find(layer, "objects"); objects && objects->is_array())
-                            for (const auto &object : *objects) logics.insert(Text(Find(object, "type")));
-                    }
+                for (const auto &layer : each.layers)
+                    for (const auto &object : layer.objects) logics.insert(object.type);
                 info.logics.assign(logics.begin(), logics.end());
                 result.push_back(std::move(info));
             }
             return result;
         }
 
-        std::string RoomName() const { return Text(Find(doc["rooms"][room], "name")); }
-
-        int GetRoom() const override { return std::max(room, 0); }
+        int GetRoom() const override { return room; }
 
         Parser *OpenRoom(Parser &parser, int next, CustomMetaSerializer *serializer) override {
             Store(parser);
-            return Open(doc, next, parser.GetFilePath(), serializer);
+            return Open(map, next, parser.GetFilePath(), serializer);
         }
 
         std::string Write(Parser &parser) override {
             Store(parser);
-            std::string text;
-            Print(text, doc, 0);
-            return text + '\n';
+            return MapFile::ToJson(map);
         }
 
-        static Parser *Open(Json json, int room, const char *path, CustomMetaSerializer *serializer) {
-            auto format = std::make_unique<JsonMap>(std::move(json), room);
+        static Parser *Open(Map map, int room, const char *path, CustomMetaSerializer *serializer) {
+            auto format = std::make_unique<JsonMap>(std::move(map), room);
             auto parser = std::make_unique<Parser>(path, serializer);
             format->Read(*parser);
             parser->m_hFormat = std::move(format);
@@ -309,277 +235,184 @@ namespace WWD {
         }
 
     private:
-        Json doc;
-        int room = -1; // in "rooms", -1 when the layers are in the map itself
-        int tileWidth = 64, tileHeight = 64; // of the main layer
+        Map map;
+        int room;
+        Size tileSize; // of the main layer
         std::vector<ObjectProperty> properties;
         std::map<std::pair<std::string, std::string>, size_t> listLengths; // by type and property
 
-        Json &CurrentRoom() { return room < 0 ? doc : doc["rooms"][room]; }
-
-        template <class F>
-        void ForEachLayer(F &&f) const {
-            const auto visit = [&](const Json &holder) {
-                const auto *layers = Find(holder, "layers");
-                if (!layers || !layers->is_array()) return;
-                for (const auto &layer : *layers) f(layer);
-            };
-            visit(doc);
-            if (room >= 0)
-                for (const auto &each : doc["rooms"]) visit(each);
-        }
-
-        static bool HasTiles(const Json &layer) {
-            const auto *type = Find(layer, "type");
-            return !type || *type == "tiles";
-        }
-
-        void FindTileSize() {
-            bool found = false, foundMain = false;
-            ForEachLayer([&](const Json &layer) {
-                if (!HasTiles(layer) || (found && !Bool(Find(layer, "main")))) return;
-                const auto [width, height] = TileSize(layer);
-                if (width <= 0 || height <= 0 || width > 1024 || height > 1024) Fail("tileSize: missing or wrong");
-                if (found && foundMain) return; // the first main layer decides, like in the engine
-                tileWidth = width, tileHeight = height;
-                found = true;
-                foundMain = Bool(Find(layer, "main"));
-            });
-        }
+        engine::map::Room &CurrentRoom() { return map.rooms[room]; }
 
         // All sets of a layer are one set of the parser.
         void NumberTiles() {
-            ForEachLayer([&](const Json &layer) {
-                const auto *sets = Find(layer, "tileSets");
-                if (sets && sets->is_array() && sets->size() > info.numbers.sets.size()) {
-                    info.numbers.sets.clear();
-                    for (const auto &set : *sets) info.numbers.sets.push_back(Text(&set));
-                }
-            });
-            info.numbers.stride = 32768 / std::max<int>(1, info.numbers.sets.size());
+            for (const auto &each : map.rooms)
+                for (const auto &layer : each.layers)
+                    if (layer.tileSets.size() > info.numbers.sets.size()) info.numbers.sets = layer.tileSets;
+            const int sets = std::max<int>(1, info.numbers.sets.size());
+            info.numbers.stride = 32768 / sets;
             const auto check = [&](int number) {
-                if (number >= 0 && ((number & 0xFFFF) >= info.numbers.stride ||
-                                    (number >> 16) >= std::max<int>(1, info.numbers.sets.size())))
+                if (number >= 0 && ((number & 0xFFFF) >= info.numbers.stride || (number >> 16) >= sets))
                     Fail("there are too many tiles for this editor");
                 return number;
             };
-            ForEachLayer([&](const Json &layer) {
-                const auto *rows = Find(layer, "tiles");
-                if (!rows || !rows->is_array()) return;
-                for (const auto &row : *rows) {
-                    if (!row.is_array()) Fail("tiles: expected rows of numbers");
-                    for (const auto &tile : row) {
-                        if (!tile.is_number_integer() || tile.get<std::int64_t>() < FillTile ||
-                            tile.get<std::int64_t>() > INT_MAX) Fail("tiles: unknown tile");
-                        check(tile.get<int>());
-                    }
-                }
-            });
-            ForEachTile([&](int number, const Json &tile) {
-                const auto *picture = Find(tile, "picture");
-                const bool flipX = Bool(Find(tile, "flipX")), flipY = Bool(Find(tile, "flipY"));
+            for (const auto &each : map.rooms)
+                for (const auto &layer : each.layers) std::for_each(layer.tiles.begin(), layer.tiles.end(), check);
+            for (const auto &[number, tile] : map.tiles) {
                 check(number);
-                if (!picture && !flipX && !flipY) return;
-                const int shown = check(Number(picture, number));
-                info.pictures.push_back({info.numbers.ToId(number), shown < 0 ? -1 : info.numbers.ToId(shown), flipX, flipY});
-            });
-            if (const auto *resources = Find(doc, "resources")) info.resources = resources->dump();
-        }
-
-        template <class F>
-        void ForEachTile(F &&f) const {
-            const auto *tiles = Find(doc, "tiles");
-            if (!tiles) return;
-            if (!tiles->is_object()) Fail("tiles: expected an object");
-            for (const auto &[key, tile] : tiles->items()) {
-                if (key.empty() || key.size() > 9 || key.find_first_not_of("0123456789") != key.npos)
-                    Fail("tiles: \"" + key + "\" is not a tile number");
-                f(std::stoi(key), tile);
+                if (!tile.picture && !tile.flipX && !tile.flipY) continue;
+                const int shown = check(tile.picture.value_or(number));
+                info.pictures.push_back({info.numbers.ToId(number), shown < 0 ? -1 : info.numbers.ToId(shown), tile.flipX, tile.flipY});
             }
+            info.resources = map.resources.dump();
         }
 
         // --- Reading
 
-        struct LayerFields {
-            std::string name;
-            int flags = 0, z = 0, moveX = 100, moveY = 100, offsetX = 0, offsetY = 0, tileWidth = 0, tileHeight = 0, fill = 0;
-        };
-
-        LayerFields ReadFields(const Json &layer) const {
-            LayerFields f;
-            f.name = Text(Find(layer, "name"));
-            if (Bool(Find(layer, "hidden"))) f.flags |= Flag_p_NoDraw;
-            if (Bool(Find(layer, "wrapX"))) f.flags |= Flag_p_XWrapping;
-            if (Bool(Find(layer, "wrapY"))) f.flags |= Flag_p_YWrapping;
-            f.z = Number(Find(layer, "z"));
-            const auto [moveX, moveY] = Pair(Find(layer, "parallax"), 1);
-            f.moveX = ToInt(std::round(moveX * 100));
-            f.moveY = ToInt(std::round(moveY * 100));
-            const auto [offsetX, offsetY] = Pair(Find(layer, "offset"), 0);
-            f.offsetX = ToInt(offsetX);
-            f.offsetY = ToInt(offsetY);
-            std::tie(f.tileWidth, f.tileHeight) = HasTiles(layer) ? TileSize(layer) : std::pair(tileWidth, tileHeight);
-            f.fill = std::clamp(Number(Find(layer, "fill")), 0, 255);
-            return f;
-        }
+        static int Percent(double value) { return ToInt(std::round(value * 100)); }
 
         // A layer without tiles can say in its properties how many of them it would have.
-        static std::pair<int, int> EmptySize(const Json &layer) {
-            const auto *more = Find(layer, "properties");
-            const auto [width, height] = Pair(more ? Find(*more, "size") : nullptr, 0);
-            return {ToInt(width), ToInt(height)};
+        static Size EmptySize(const Layer &layer) {
+            const auto *size = Find(layer.properties, "size");
+            if (!size || !size->is_array() || size->size() != 2) return {};
+            return {Number(&(*size)[0]), Number(&(*size)[1])};
         }
 
         void Read(Parser &parser) {
             memset(&parser.m_Header, 0, sizeof(WWDHeader));
             parser.m_Header.size = sizeof(WWDHeader);
             parser.m_Header.m_iFlags = Flag_w_UseZCoords | Flag_w_Compress;
-            parser.m_strMapName = Text(Find(doc, "name"));
-            parser.m_strAuthor = Text(Find(doc, "author"));
-            parser.m_strDate = Text(Find(doc, "date"));
-            if (const auto *resources = Find(doc, "resources")) {
-                parser.m_strTilesPath = Text(Find(*resources, "tiles"));
-                parser.m_strPalPath = Text(Find(*resources, "palette"));
-            }
-            if (const auto *start = Find(doc, "start"); start && StartsHere(*start)) {
-                parser.m_Header.m_iStartX = Number(Find(*start, "x"));
-                parser.m_Header.m_iStartY = Number(Find(*start, "y"));
+            parser.m_strMapName = map.name;
+            parser.m_strAuthor = map.author;
+            parser.m_strDate = map.date;
+            parser.m_strTilesPath = Resource("tiles");
+            parser.m_strPalPath = Resource("palette");
+            if (map.start && StartsHere()) {
+                parser.m_Header.m_iStartX = ToInt(map.start->x);
+                parser.m_Header.m_iStartY = ToInt(map.start->y);
             }
             parser.m_iBaseLevel = 0;
             parser.m_iGame = Game_Unknown;
             if (!parser.m_strTilesPath.empty()) parser.m_iGame = DetectGameByTilesPath(parser.m_strTilesPath, parser.m_iBaseLevel);
-            if (const auto game = FindGame(Text(Find(doc, "game"))); game != Game_Unknown) parser.m_iGame = game;
+            if (const auto game = FindGame(map.game); game != Game_Unknown) parser.m_iGame = game;
             if (objectProperties) properties = objectProperties(parser.m_iGame);
 
             int nextId = 1;
-            ForEachLayer([&](const Json &layer) {
-                const auto *objects = Find(layer, "objects");
-                if (!objects || !objects->is_array()) return;
-                for (const auto &object : *objects) {
-                    if (const int id = Number(Find(object, "id")); id >= nextId && id < INT_MAX) nextId = id + 1;
-                    const auto *own = Find(object, "properties");
-                    if (!own) continue;
-                    for (const auto &property : properties)
-                        if (const auto *list = property.list ? Find(*own, property.name.c_str()) : nullptr) {
-                            auto &length = listLengths[{Text(Find(object, "type")), property.name}];
-                            length = std::max(length, list->size());
-                        }
-                }
-            });
+            for (const auto &each : map.rooms)
+                for (const auto &layer : each.layers)
+                    for (const auto &object : layer.objects) {
+                        if (object.id >= nextId && object.id < INT_MAX) nextId = object.id + 1;
+                        for (const auto &property : properties)
+                            if (const auto *list = property.list ? Find(object.properties, property.name.c_str()) : nullptr) {
+                                auto &length = listLengths[{object.type, property.name}];
+                                length = std::max(length, list->size());
+                            }
+                    }
 
-            const auto *layers = Find(CurrentRoom(), "layers");
-            if (!layers || !layers->is_array()) Fail("layers: expected a list");
-            for (int i = 0; i < static_cast<int>(layers->size()); ++i) {
-                const auto &layer = (*layers)[i];
-                if (Text(Find(layer, "type")) == "picture") continue;
-                auto *plane = ReadLayer(layer, i);
+            const auto &layers = CurrentRoom().layers;
+            for (int i = 0; i < static_cast<int>(layers.size()); ++i) {
+                if (layers[i].kind == Layer::Kind::Picture) continue;
+                auto *plane = ReadLayer(layers[i], i);
                 plane->m_iFirstFreeID = nextId;
                 parser.m_hPlanes.push_back(plane);
-                if (Bool(Find(layer, "main")) || layers->size() == 1) {
-                    if (parser.mainPlane) Fail("only one layer can be the main one");
+                if (&layers[i] == CurrentRoom().mainLayer()) {
                     plane->m_Header.m_iFlags |= Flag_p_MainPlane;
                     parser.mainPlane = plane;
                 }
             }
             if (!parser.mainPlane) Fail("there is no main layer");
 
-            int count = 0;
-            ForEachTile([&](int number, const Json &) { count = std::max(count, info.numbers.ToId(number) + 1); });
-            parser.m_hTileAttribs.resize(count);
-            for (auto &attribute : parser.m_hTileAttribs)
-                attribute = new SingleTileAttrib(tileWidth, tileHeight, Attrib_Clear);
-            ForEachTile([&](int number, const Json &tile) {
+            parser.m_hTileAttribs.resize(map.tiles.empty() ? 0 : info.numbers.ToId(map.tiles.rbegin()->first) + 1);
+            for (auto &attribute : parser.m_hTileAttribs) attribute = ReadAttribute(nullptr, tileSize).release();
+            for (const auto &[number, tile] : map.tiles) {
                 auto &attribute = parser.m_hTileAttribs[info.numbers.ToId(number)];
                 delete attribute;
-                attribute = ReadAttribute(&tile, tileWidth, tileHeight).release();
-            });
+                attribute = ReadAttribute(&tile, tileSize).release();
+            }
 
-            if (auto *serializer = parser.hMetaSerializer)
-                if (const auto *editor = Find(doc, "editor"))
-                    if (const auto *own = room < 0 ? editor : EditorOfRoom(*editor)) serializer->SetEditorData(own->dump());
+            if (auto *serializer = parser.hMetaSerializer) {
+                Json data = map.editor;
+                data.erase("rooms");
+                if (HasRooms()) {
+                    for (const char *key : RoomEditorKeys) data.erase(key);
+                    if (const auto *own = EditorOfRoom())
+                        for (const auto &[key, value] : own->items()) data[key] = value;
+                }
+                if (!data.empty()) serializer->SetEditorData(data.dump());
+            }
         }
 
-        const Json *EditorOfRoom(const Json &editor) const {
-            const auto *rooms = Find(editor, "rooms");
-            return rooms ? Find(*rooms, RoomName().c_str()) : nullptr;
+        static constexpr const char *RoomEditorKeys[] = {"guides", "places"};
+
+        bool HasRooms() const { return map.rooms.size() > 1; }
+
+        const Json *EditorOfRoom() const {
+            const auto *rooms = Find(map.editor, "rooms");
+            const auto *own = rooms ? Find(*rooms, map.rooms[room].name.c_str()) : nullptr;
+            return own && own->is_object() ? own : nullptr;
         }
 
-        bool StartsHere(const Json &start) const {
-            const auto *name = Find(start, "room");
-            return room < 0 || (name ? Text(name) == RoomName() : room == 0);
+        std::string Resource(const char *key) const {
+            const auto *value = Find(map.resources, key);
+            return value && value->is_string() ? value->get<std::string>() : "";
         }
 
-        Plane *ReadLayer(const Json &layer, int index) {
+        bool StartsHere() const {
+            return map.startRoom.empty() ? room == 0 : map.startRoom == map.rooms[room].name;
+        }
+
+        Plane *ReadLayer(const Layer &layer, int index) {
             auto plane = std::unique_ptr<Plane, void (*)(Plane *)>(new Plane(), [](Plane *p) { delete p; });
-            const auto fields = ReadFields(layer);
             auto &header = plane->m_Header;
             plane->rowOffsets = nullptr;
             plane->m_hObjDeletionCB = nullptr;
-            plane->m_strName = fields.name;
-            header.m_iFlags = fields.flags;
-            header.m_iZCoord = fields.z;
-            header.m_iMoveX = fields.moveX;
-            header.m_iMoveY = fields.moveY;
-            header.m_iOffsetX = fields.offsetX;
-            header.m_iOffsetY = fields.offsetY;
-            header.m_iFillColor = fields.fill;
+            plane->m_strName = layer.name;
+            header.m_iFlags = (layer.hidden ? Flag_p_NoDraw : 0) | (layer.wrapX ? Flag_p_XWrapping : 0) |
+                              (layer.wrapY ? Flag_p_YWrapping : 0);
+            header.m_iZCoord = layer.z;
+            header.m_iMoveX = Percent(layer.parallax.x);
+            header.m_iMoveY = Percent(layer.parallax.y);
+            header.m_iOffsetX = ToInt(layer.offset.x);
+            header.m_iOffsetY = ToInt(layer.offset.y);
+            header.m_iFillColor = std::clamp(layer.fill, 0, 255);
 
-            const auto *rows = HasTiles(layer) ? Find(layer, "tiles") : nullptr;
-            if (HasTiles(layer) && (!rows || rows->empty() || (*rows)[0].empty())) Fail("tiles: missing");
-            std::int64_t width, height;
-            if (rows) {
-                width = (*rows)[0].size();
-                height = rows->size();
-            } else {
-                std::tie(width, height) = EmptySize(layer);
-                if (width <= 0 || height <= 0) { // enough for its objects
-                    width = height = 1;
-                    if (const auto *objects = Find(layer, "objects"); objects && objects->is_array())
-                        for (const auto &object : *objects) {
-                            width = std::max<std::int64_t>(width, Number(Find(object, "x")) / tileWidth + 1);
-                            height = std::max<std::int64_t>(height, Number(Find(object, "y")) / tileHeight + 1);
-                        }
+            const bool hasTiles = layer.kind == Layer::Kind::Tiles;
+            auto size = hasTiles ? layer.size : EmptySize(layer);
+            const auto own = hasTiles ? layer.tileSize : tileSize;
+            if (size.width <= 0 || size.height <= 0) { // enough for its objects
+                size = {1, 1};
+                for (const auto &object : layer.objects) {
+                    size.width = std::max(size.width, ToInt(object.x) / own.width + 1);
+                    size.height = std::max(size.height, ToInt(object.y) / own.height + 1);
                 }
             }
-            if (width * height > MaxTiles || width > MaxTiles || height > MaxTiles) Fail("a layer is too big");
-            header.m_iW = static_cast<int>(width);
-            header.m_iH = static_cast<int>(height);
-            plane->SetTileWidth(fields.tileWidth);
-            plane->SetTileHeight(fields.tileHeight);
-            plane->m_hTiles = new Tile[width * height];
-            plane->rowOffsets = new unsigned[height];
-            for (int y = 0; y < height; ++y) plane->rowOffsets[y] = header.m_iW * y;
-            if (rows)
-                for (int y = 0; y < height; ++y) {
-                    const auto &row = (*rows)[y];
-                    if (row.size() != static_cast<size_t>(width)) Fail("tiles: rows differ in length");
-                    for (int x = 0; x < width; ++x) {
-                        auto &tile = plane->m_hTiles[y * width + x];
-                        const int number = row[x].get<int>();
-                        if (number == FillTile) tile.SetFilled();
-                        else if (number != EmptyTile) tile.SetID(static_cast<short>(info.numbers.ToId(number)));
-                    }
-                }
+            if (std::int64_t(size.width) * size.height > engine::map::MaxTiles) Fail("a layer is too big");
+            header.m_iW = size.width;
+            header.m_iH = size.height;
+            plane->SetTileWidth(own.width);
+            plane->SetTileHeight(own.height);
+            plane->m_hTiles = new Tile[size.width * size.height];
+            plane->rowOffsets = new unsigned[size.height];
+            for (int y = 0; y < size.height; ++y) plane->rowOffsets[y] = size.width * y;
+            for (size_t i = 0; i < layer.tiles.size(); ++i) {
+                if (layer.tiles[i] == FillTile) plane->m_hTiles[i].SetFilled();
+                else if (layer.tiles[i] != EmptyTile)
+                    plane->m_hTiles[i].SetID(static_cast<short>(info.numbers.ToId(layer.tiles[i])));
+            }
             // The parser knows one set, see NumberTiles. The editor has names in upper case.
             std::string set = info.numbers.sets.empty() ? "TILES" : info.numbers.sets.front();
             for (char &c : set) c = static_cast<char>(toupper(static_cast<unsigned char>(c)));
             plane->AddImageSet(set.c_str());
 
-            if (const auto *objects = Find(layer, "objects")) {
-                if (!objects->is_array()) Fail("objects: expected a list");
-                for (const auto &json : *objects) {
-                    if (!json.is_object()) Fail("objects: expected an object");
-                    auto *object = new Object();
-                    plane->m_vObjects.push_back(object);
-                    ReadObject(json, *object);
-                    object->m_hSource = std::make_shared<const JsonSource>(JsonSource{json});
-                }
+            for (const auto &source : layer.objects) {
+                auto *object = new Object();
+                plane->m_vObjects.push_back(object);
+                ReadObject(source, *object);
+                object->m_hSource = std::make_shared<const JsonSource>(JsonSource{source});
             }
-
-            auto source = std::make_shared<JsonSource>(JsonSource{Json::object(), index});
-            for (const auto &[key, value] : layer.items())
-                if (key != "tiles" && key != "objects") source->json[key] = value;
-            plane->m_hSource = std::move(source);
+            JsonSource source{{}, layer, index};
+            source.layer.tiles.clear();
+            source.layer.objects.clear();
+            plane->m_hSource = std::make_shared<const JsonSource>(std::move(source));
             return plane.release();
         }
 
@@ -590,20 +423,19 @@ namespace WWD {
             return nullptr;
         }
 
-        void ReadObject(const Json &json, Object &object) const {
-            object.SetParam(Param_ID, Number(Find(json, "id")));
-            object.SetParam(Param_LocationX, Number(Find(json, "x")));
-            object.SetParam(Param_LocationY, Number(Find(json, "y")));
-            object.SetParam(Param_LocationZ, Number(Find(json, "z")));
-            object.SetLogic(Text(Find(json, "type")).c_str());
-            object.SetName(Text(Find(json, "name")).c_str());
-            object.SetImageSet(Text(Find(json, "image")).c_str());
-            object.SetAnim(Text(Find(json, "animation")).c_str());
-            object.SetDrawFlags(static_cast<OBJ_DRAW_FLAGS>((Bool(Find(json, "hidden")) ? Flag_dr_NoDraw : 0) |
-                                                            (Bool(Find(json, "flipX")) ? Flag_dr_Mirror : 0) |
-                                                            (Bool(Find(json, "flipY")) ? Flag_dr_Invert : 0)));
-            const auto *own = Find(json, "properties");
-            if (!own) return;
+        void ReadObject(const engine::map::Object &source, Object &object) const {
+            object.SetParam(Param_ID, source.id);
+            object.SetParam(Param_LocationX, ToInt(source.x));
+            object.SetParam(Param_LocationY, ToInt(source.y));
+            object.SetParam(Param_LocationZ, source.z);
+            object.SetLogic(source.type.c_str());
+            object.SetName(source.name.c_str());
+            object.SetImageSet(source.image.c_str());
+            object.SetAnim(source.animation.c_str());
+            object.SetDrawFlags(static_cast<OBJ_DRAW_FLAGS>((source.hidden ? Flag_dr_NoDraw : 0) |
+                                                            (source.flipX ? Flag_dr_Mirror : 0) |
+                                                            (source.flipY ? Flag_dr_Invert : 0)));
+            const auto *own = &source.properties;
             for (const auto &property : properties) {
                 const auto *value = Find(*own, property.name.c_str());
                 if (!value) continue;
@@ -622,17 +454,14 @@ namespace WWD {
         // --- Writing
 
         void Store(Parser &parser) {
-            const auto keys = doc.size();
-            const auto text = [&](Json &json, const char *key, const std::string &value) {
-                if (value != Text(Find(json, key))) Put(json, key, value, std::string());
+            map.name = parser.m_strMapName;
+            map.author = parser.m_strAuthor;
+            if (!map.date.empty()) map.date = parser.m_strDate; // some games leave it out
+            const auto resource = [&](const char *key, const std::string &value) {
+                if (value != Resource(key)) Put(map.resources, key, value, std::string());
             };
-            text(doc, "name", parser.m_strMapName);
-            text(doc, "author", parser.m_strAuthor);
-            if (doc.contains("date")) text(doc, "date", parser.m_strDate);
-            if (doc.contains("resources") || !parser.m_strTilesPath.empty() || !parser.m_strPalPath.empty()) {
-                text(doc["resources"], "tiles", parser.m_strTilesPath);
-                text(doc["resources"], "palette", parser.m_strPalPath);
-            }
+            resource("tiles", parser.m_strTilesPath);
+            resource("palette", parser.m_strPalPath);
             StoreStart(parser);
             StoreTiles(parser);
 
@@ -640,13 +469,13 @@ namespace WWD {
             for (auto *plane : parser.m_hPlanes)
                 for (auto *object : plane->m_vObjects) ids.insert(object->GetParam(Param_ID));
 
-            auto &layers = CurrentRoom()["layers"];
-            Json result = Json::array();
+            auto &layers = CurrentRoom().layers;
+            std::vector<Layer> result;
             std::vector<bool> written(layers.size());
             // Pictures aren't planes, they stay in front of the layers they were in front of.
             const auto writePictures = [&](size_t end) {
-                for (size_t i = 0; i < end; ++i)
-                    if (!written[i] && Text(Find(layers[i], "type")) == "picture") {
+                for (size_t i = 0; i < std::min(end, layers.size()); ++i)
+                    if (!written[i] && layers[i].kind == Layer::Kind::Picture) {
                         written[i] = true;
                         result.push_back(layers[i]);
                     }
@@ -659,166 +488,113 @@ namespace WWD {
             layers = std::move(result);
 
             if (auto *serializer = parser.hMetaSerializer) StoreEditorData(serializer->GetEditorData());
-            if (doc.size() > keys)
-                Arrange(doc, {"format", "version", "game", "name", "author", "date", "start", "resources", "properties",
-                              "tiles", "layers", "rooms", "editor", "wwd"});
         }
 
         void StoreStart(Parser &parser) {
             const int x = parser.m_Header.m_iStartX, y = parser.m_Header.m_iStartY;
-            const auto *start = Find(doc, "start");
-            const bool here = start && StartsHere(*start);
-            if (here ? x == Number(Find(*start, "x")) && y == Number(Find(*start, "y")) : !x && !y) return;
-            Json place = {{"x", x}, {"y", y}};
-            if (room >= 0) place["room"] = RoomName();
-            doc["start"] = std::move(place);
+            if (map.start && StartsHere() ? x == ToInt(map.start->x) && y == ToInt(map.start->y) : !x && !y) return;
+            map.start = Pair{double(x), double(y)};
+            map.startRoom = HasRooms() ? CurrentRoom().name : "";
         }
 
         void StoreEditorData(const std::string &text) {
             const Json data = text.empty() ? Json::object() : Json::parse(text);
-            const bool had = doc.contains("editor");
-            if (data.empty() && !had) return;
-            const auto merge = [&](Json &into) {
-                if (!into.is_object()) into = Json::object();
-                for (const char *key : {"guides", "places"}) {
-                    if (const auto *value = Find(data, key)) into[key] = *value;
-                    else into.erase(key);
-                }
-            };
-            auto &editor = doc["editor"];
-            if (room < 0) {
-                merge(editor);
-            } else if (!data.empty() || EditorOfRoom(editor)) {
-                const auto name = RoomName();
-                merge(editor["rooms"][name]);
-                if (editor["rooms"][name].empty()) editor["rooms"].erase(name);
-                if (editor["rooms"].empty()) editor.erase("rooms");
+            Json own = HasRooms() && EditorOfRoom() ? *EditorOfRoom() : HasRooms() ? Json::object() : map.editor;
+            for (const char *key : RoomEditorKeys) {
+                if (const auto *value = Find(data, key)) own[key] = *value;
+                else own.erase(key);
             }
-            if (editor.empty()) doc.erase("editor");
+            if (HasRooms()) {
+                const auto &name = CurrentRoom().name;
+                if (!own.empty()) map.editor["rooms"][name] = std::move(own);
+                else if (EditorOfRoom()) {
+                    map.editor["rooms"].erase(name);
+                    if (map.editor["rooms"].empty()) map.editor.erase("rooms");
+                }
+            } else map.editor = std::move(own);
+            for (const char *key : {"version", "build", "description"})
+                if (const auto *value = Find(data, key)) map.editor[key] = *value;
+                else if (std::string_view(key) == "description") map.editor.erase(key);
         }
 
         void StoreTiles(Parser &parser) {
-            Json before = doc.contains("tiles") ? doc["tiles"] : Json::object();
-            std::map<int, Json> changed;
             for (int id = 0; id < static_cast<int>(parser.m_hTileAttribs.size()); ++id) {
                 auto *attribute = parser.m_hTileAttribs[id];
                 if (!attribute) continue;
                 const int number = info.numbers.ToNumber(id);
-                const auto key = std::to_string(number);
-                const auto *source = Find(before, key.c_str());
+                const auto found = map.tiles.find(number);
+                const auto *source = found == map.tiles.end() ? nullptr : &found->second;
                 if (!source && IsClear(*attribute)) continue;
-                if (Same(*ReadAttribute(source, tileWidth, tileHeight), *attribute)) continue;
-                Json tile = source ? *source : Json::object();
-                WriteAttribute(tile, *attribute, tileWidth, tileHeight);
-                changed[number] = std::move(tile);
+                if (Same(*ReadAttribute(source, tileSize), *attribute)) continue;
+                auto &tile = map.tiles[number];
+                WriteAttribute(tile, *attribute, tileSize);
+                if (tile == engine::map::Tile{}) map.tiles.erase(number);
             }
-            if (changed.empty()) return;
-            for (auto &[key, tile] : before.items()) changed.try_emplace(std::stoi(key), std::move(tile));
-            Json tiles = Json::object();
-            for (auto &[number, tile] : changed)
-                if (!tile.empty()) tiles[std::to_string(number)] = std::move(tile);
-            if (tiles.empty()) doc.erase("tiles");
-            else doc["tiles"] = std::move(tiles);
         }
 
-        Json WriteLayer(Plane &plane, Parser &parser, const std::set<int> &ids) {
-            Json layer = plane.m_hSource ? plane.m_hSource->json : Json{{"type", "tiles"}, {"tileSize", {0, 0}}};
-            const auto old = ReadFields(layer);
+        Layer WriteLayer(Plane &plane, Parser &parser, const std::set<int> &ids) {
+            Layer layer = plane.m_hSource ? plane.m_hSource->layer : Layer{};
             const auto &header = plane.m_Header;
-            if (plane.m_strName != old.name) Put(layer, "name", plane.m_strName, std::string());
-            const auto flag = [&](const char *key, int bit, bool before) {
-                if (bool(header.m_iFlags & bit) != before) Put(layer, key, bool(header.m_iFlags & bit), false);
-            };
-            flag("hidden", Flag_p_NoDraw, old.flags & Flag_p_NoDraw);
-            flag("wrapX", Flag_p_XWrapping, old.flags & Flag_p_XWrapping);
-            flag("wrapY", Flag_p_YWrapping, old.flags & Flag_p_YWrapping);
+            layer.name = plane.m_strName;
+            layer.hidden = header.m_iFlags & Flag_p_NoDraw;
+            layer.wrapX = header.m_iFlags & Flag_p_XWrapping;
+            layer.wrapY = header.m_iFlags & Flag_p_YWrapping;
             // The only layer is the main one also without saying it.
             const bool main = &plane == parser.mainPlane;
-            if (main != Bool(Find(layer, "main")) && !(main && plane.m_hSource && parser.m_hPlanes.size() == 1))
-                Put(layer, "main", main, false);
-            if (header.m_iZCoord != old.z) Put(layer, "z", header.m_iZCoord, 0);
-            if (header.m_iMoveX != old.moveX || header.m_iMoveY != old.moveY)
-                Put(layer, "parallax", Json{Percent(header.m_iMoveX), Percent(header.m_iMoveY)}, Json{1, 1});
-            if (header.m_iOffsetX != old.offsetX || header.m_iOffsetY != old.offsetY)
-                Put(layer, "offset", Json{header.m_iOffsetX, header.m_iOffsetY}, Json{0, 0});
+            if (!main || !plane.m_hSource || CurrentRoom().layers.size() > 1) layer.main = main;
+            layer.z = header.m_iZCoord;
+            if (header.m_iMoveX != Percent(layer.parallax.x) || header.m_iMoveY != Percent(layer.parallax.y))
+                layer.parallax = {header.m_iMoveX / 100.0, header.m_iMoveY / 100.0};
+            if (header.m_iOffsetX != ToInt(layer.offset.x) || header.m_iOffsetY != ToInt(layer.offset.y))
+                layer.offset = {double(header.m_iOffsetX), double(header.m_iOffsetY)};
 
-            const int count = header.m_iW * header.m_iH;
-            bool tiles = HasTiles(layer);
-            if (!tiles) { // tiles were put on a layer that had none
-                tiles = std::any_of(plane.m_hTiles, plane.m_hTiles + count, [](Tile &tile) { return !tile.IsInvisible(); });
-                if (tiles) {
-                    layer.erase("type");
-                    layer["type"] = "tiles";
-                    if (layer.contains("properties")) {
-                        layer["properties"].erase("size");
-                        if (layer["properties"].empty()) layer.erase("properties");
-                    }
-                } else if (const auto size = EmptySize(layer); size.first > 0 && size != std::pair(header.m_iW, header.m_iH)) {
-                    layer["properties"]["size"] = {header.m_iW, header.m_iH};
+            const Size size{header.m_iW, header.m_iH};
+            const int count = size.width * size.height;
+            if (layer.kind == Layer::Kind::Objects) {
+                if (std::any_of(plane.m_hTiles, plane.m_hTiles + count, [](Tile &tile) { return !tile.IsInvisible(); })) {
+                    layer.kind = Layer::Kind::Tiles; // tiles were put on a layer that had none
+                    layer.properties.erase("size");
+                } else if (const auto old = EmptySize(layer); old.width > 0 && old != size) {
+                    layer.properties["size"] = {size.width, size.height};
                 }
             }
-            if (tiles) {
-                if (header.m_iTileW != old.tileWidth || header.m_iTileH != old.tileHeight || !layer.contains("tileSize"))
-                    layer["tileSize"] = {header.m_iTileW, header.m_iTileH};
-                if (!layer.contains("tileSets") && !info.numbers.sets.empty()) layer["tileSets"] = info.numbers.sets;
-                if (header.m_iFillColor != old.fill) Put(layer, "fill", header.m_iFillColor, 0);
-                Json rows = Json::array();
-                for (int y = 0; y < header.m_iH; ++y) {
-                    std::vector<int> row(header.m_iW);
-                    for (int x = 0; x < header.m_iW; ++x) {
-                        auto &tile = plane.m_hTiles[y * header.m_iW + x];
-                        row[x] = tile.IsInvisible() ? EmptyTile : tile.IsFilled() ? FillTile : info.numbers.ToNumber(tile.GetID());
-                    }
-                    rows.push_back(std::move(row));
+            if (layer.kind == Layer::Kind::Tiles) {
+                layer.size = size;
+                layer.tileSize = {header.m_iTileW, header.m_iTileH};
+                if (layer.tileSets.empty()) layer.tileSets = info.numbers.sets;
+                if (header.m_iFillColor != std::clamp(layer.fill, 0, 255)) {
+                    layer.fill = header.m_iFillColor;
+                    layer.fillColor.clear();
                 }
-                layer["tiles"] = std::move(rows);
+                layer.tiles.reserve(count);
+                for (int i = 0; i < count; ++i) {
+                    auto &tile = plane.m_hTiles[i];
+                    layer.tiles.push_back(tile.IsInvisible() ? EmptyTile : tile.IsFilled() ? FillTile : info.numbers.ToNumber(tile.GetID()));
+                }
             }
-            if (!plane.m_vObjects.empty()) {
-                Json objects = Json::array();
-                for (auto *object : plane.m_vObjects) objects.push_back(WriteObject(*object, ids));
-                layer["objects"] = std::move(objects);
-            }
-            Arrange(layer, {"type", "name", "main", "hidden", "wrapX", "wrapY", "z", "parallax", "offset", "scale",
-                              "opacity", "image", "properties", "wwd", "tileSize", "tileSets", "fill", "tiles", "objects"});
+            for (auto *object : plane.m_vObjects) layer.objects.push_back(WriteObject(*object, ids));
             return layer;
         }
 
-        static Json Percent(int value) { return value % 100 ? Json(value / 100.0) : Json(value / 100); }
-
-        Json WriteObject(Object &object, const std::set<int> &ids) {
-            Json json = object.m_hSource ? object.m_hSource->json : Json::object();
+        engine::map::Object WriteObject(Object &object, const std::set<int> &ids) {
+            auto result = object.m_hSource ? object.m_hSource->object : engine::map::Object{};
             Object old;
-            ReadObject(json, old);
-            const auto keys = json.size();
-            const auto number = [&](const char *key, OBJ_PARAMS param, bool always) {
-                const int value = object.GetParam(param);
-                if (value == old.GetParam(param) && (!always || json.contains(key))) return;
-                if (value || always) json[key] = value;
-                else json.erase(key);
-            };
-            number("id", Param_ID, true);
-            const auto text = [&](const char *key, const char *value, const char *before, bool always) {
-                if (!strcmp(value, before) && (!always || json.contains(key))) return;
-                if (*value || always) json[key] = value;
-                else json.erase(key);
-            };
-            text("type", object.GetLogic(), old.GetLogic(), true);
-            text("name", object.GetName(), old.GetName(), false);
-            number("x", Param_LocationX, true);
-            number("y", Param_LocationY, true);
-            number("z", Param_LocationZ, false);
-            text("image", object.GetImageSet(), old.GetImageSet(), false);
-            text("animation", object.GetAnim(), old.GetAnim(), false);
-            const auto flag = [&](const char *key, int bit) {
-                const bool value = object.GetDrawFlags() & bit;
-                if (value != bool(old.GetDrawFlags() & bit)) Put(json, key, value, false);
-            };
-            flag("flipX", Flag_dr_Mirror);
-            flag("flipY", Flag_dr_Invert);
-            flag("hidden", Flag_dr_NoDraw);
+            ReadObject(result, old);
+            result.id = object.GetParam(Param_ID);
+            result.type = object.GetLogic();
+            result.name = object.GetName();
+            result.image = object.GetImageSet();
+            result.animation = object.GetAnim();
+            // A fraction stays when the object wasn't moved.
+            if (const int x = object.GetParam(Param_LocationX); x != old.GetParam(Param_LocationX)) result.x = x;
+            if (const int y = object.GetParam(Param_LocationY); y != old.GetParam(Param_LocationY)) result.y = y;
+            result.z = object.GetParam(Param_LocationZ);
+            result.flipX = object.GetDrawFlags() & Flag_dr_Mirror;
+            result.flipY = object.GetDrawFlags() & Flag_dr_Invert;
+            result.hidden = object.GetDrawFlags() & Flag_dr_NoDraw;
 
             const bool changedType = strcmp(object.GetLogic(), old.GetLogic()) != 0;
-            Json own = json.contains("properties") ? json["properties"] : Json::object();
+            Json &own = result.properties;
             const auto put = [&](const std::string &key, int value) { Put(own, key.c_str(), value, 0); };
             for (const auto &property : properties) {
                 bool same = true;
@@ -862,12 +638,7 @@ namespace WWD {
             for (int i = 0; i < 6; ++i)
                 if (const auto r = GetRect(object, i); r != GetRect(old, i))
                     Put(own, RectNames[i], Json{r.x1, r.y1, r.x2, r.y2}, Json{0, 0, 0, 0});
-            if (own.empty()) json.erase("properties");
-            else json["properties"] = std::move(own);
-            if (json.size() != keys || !object.m_hSource)
-                Arrange(json, {"id", "type", "name", "x", "y", "z", "image", "animation", "rotation", "scale", "opacity",
-                                 "flipX", "flipY", "hidden", "properties"});
-            return json;
+            return result;
         }
     };
 
@@ -878,11 +649,7 @@ void WWD::SetObjectProperties(std::function<std::vector<ObjectProperty>(GAME)> g
 }
 
 WWD::Parser *WWD::LoadJsonMap(const std::string &text, const char *path, CustomMetaSerializer *serializer, int room) {
-    try {
-        return JsonMap::Open(Json::parse(text), room, path, serializer);
-    } catch (const nlohmann::json::exception &error) {
-        throw std::runtime_error(std::string("Map: ") + error.what());
-    }
+    return JsonMap::Open(MapFile::Read(text, 0), room, path, serializer);
 }
 
 const WWD::JsonMapInfo *WWD::GetJsonMapInfo(Parser &parser) {

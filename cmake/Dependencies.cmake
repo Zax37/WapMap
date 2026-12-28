@@ -32,6 +32,10 @@ add_library(wapmap_zlib STATIC ${zlib_sources})
 set_target_properties(wapmap_zlib PROPERTIES OUTPUT_NAME zlib)
 target_include_directories(wapmap_zlib PUBLIC "${zlib_SOURCE_DIR}")
 target_compile_definitions(wapmap_zlib PRIVATE _CRT_SECURE_NO_DEPRECATE _CRT_NONSTDC_NO_DEPRECATE)
+if (NOT WIN32)
+    # zlib's own configuration would find it; without it lseek, read and close aren't declared, an error since GCC 14
+    target_compile_definitions(wapmap_zlib PRIVATE HAVE_UNISTD_H)
+endif ()
 
 add_library(wapmap_imgui STATIC
     "${imgui_SOURCE_DIR}/imgui.cpp"

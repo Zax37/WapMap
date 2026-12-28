@@ -194,6 +194,13 @@ inline bool BeginCombo(HGE& renderer, const hgeSprite* arrow, const char* id, co
     return open;
 }
 
+// A kind of ground from the game's script on a square tile. Heights are hundredths of the tile, the color is ARGB.
+inline void Ground(ImDrawList* draw, ImVec2 position, float size, unsigned color, int left, int right) {
+    const float bottom = position.y + size, end = position.x + size;
+    draw->AddQuadFilled({position.x, bottom - size * left / 100}, {end, bottom - size * right / 100}, {end, bottom}, {position.x, bottom},
+                        IM_COL32(color >> 16 & 0xFF, color >> 8 & 0xFF, color & 0xFF, 119));
+}
+
 // The arrow of an editable dropdown, over the end of the field drawn just
 // before it. That field has to allow overlapping.
 inline bool FieldArrow(HGE& renderer, const hgeSprite* arrow, const char* id) {

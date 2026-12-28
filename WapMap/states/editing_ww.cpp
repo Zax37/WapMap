@@ -3029,7 +3029,9 @@ void State::EditingWW::SyncAttribMenuWithTile() {
         }
     }
 
-    rbtpIn[inside >= WWD::Attrib_Unknown ? 0 : inside]->setSelected(true);
+    // Games with their own kinds of ground have more of them than there are buttons.
+    if (inside >= WWD::Attrib_Unknown) for (auto *button : rbtpIn) button->setSelected(false);
+    else rbtpIn[inside]->setSelected(true);
 }
 
 std::vector<WWD::Object *> State::EditingWW::GetObjectsInArea(WWD::Plane *plane, int x, int y, int w, int h) {

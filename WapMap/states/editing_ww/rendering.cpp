@@ -75,6 +75,12 @@ void State::EditingWW::DrawTileAttributes(WWD::TileAttrib *attrib, float posX, f
         q.v[2].y = q.v[0].y + h;
         q.v[3].x = q.v[0].x;
         q.v[3].y = q.v[2].y;
+        const auto *game = GetGameScript();
+        if (const auto *collision = game ? game->GetInfo().GetCollision(a->getAttrib()) : nullptr) {
+            for (auto &vertex : q.v) vertex.col = SETA(collision->color, alpha);
+            q.v[0].y = q.v[3].y - h * collision->left / 100;
+            q.v[1].y = q.v[2].y - h * collision->right / 100;
+        }
         hge->Gfx_RenderQuad(&q);
     } else if (attrib->getType() == WWD::AttribType_Double) {
         auto a = (WWD::DoubleTileAttrib*)attrib;

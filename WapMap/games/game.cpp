@@ -1,5 +1,5 @@
 #include "game.h"
-#include "../../shared/third_party/json.hpp"
+#include "../../incl/json.hpp"
 #include <algorithm>
 #include <cctype>
 #include <climits>
