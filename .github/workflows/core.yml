@@ -1,4 +1,4 @@
-name: Core library
+name: Portable builds
 
 on:
   push:
@@ -32,3 +32,19 @@ jobs:
       - run: cmake -S . -B build -DWAPMAP_BUILD_APP=OFF ${{ matrix.flags }}
       - run: cmake --build build --config Release --parallel
       - run: ctest --test-dir build -C Release --output-on-failure
+
+  linux-editor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build liblua5.4-dev libcurl4-openssl-dev libgl-dev libx11-dev libxext-dev \
+            libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libasound2-dev
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DWAPMAP_ENABLE_IMGUI=ON
+      - run: cmake --build build
+      - run: cmake -S tests/platform -B build-platform -G Ninja -DFETCHCONTENT_SOURCE_DIR_SDL3=$PWD/build/_deps/sdl3-src
+      - run: cmake --build build-platform --target platform_tests
+      - run: ctest --test-dir build-platform --output-on-failure
+        env:
+          SDL_VIDEODRIVER: dummy

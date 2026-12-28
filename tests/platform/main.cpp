@@ -2,12 +2,16 @@
 #include "../../WapMap/legacyText.h"
 #include "../../WapMap/platform/platform.h"
 
+#ifdef _WIN32
+#include <Windows.h>
+#endif
 #include <SDL3/SDL.h>
 #define SDL_MAIN_HANDLED
 #include <SDL3/SDL_main.h>
 
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 
 HGE *hge = nullptr;
@@ -50,6 +54,27 @@ static void TestText() {
             CHECK(LegacyText::FromUtf8(LegacyText::ToUtf8(text, codePage), codePage) == text);
         }
     }
+}
+
+// The paths go to the system as they are.
+static void TestPaths() {
+#ifdef _WIN32
+    if (GetACP() != CP_UTF8) {
+        puts("skipped the paths: no manifest or an old Windows");
+        return;
+    }
+    CHECK(!Platform::FromAnsi("a\xF3").compare(0, 1, "a") && Platform::FromAnsi("a\xF3").size() > 2);
+#endif
+    const std::string name = "Za\xC5\xBC\xC3\xB3\xC5\x82\xC4\x87 \xD0\x9F.tmp";
+    const auto path = std::filesystem::temp_directory_path() / std::filesystem::u8path(name);
+    const std::string narrow = Platform::NarrowPath(path);
+    CHECK(narrow.size() > name.size() && narrow.substr(narrow.size() - name.size()) == name);
+    FILE *file = fopen(narrow.c_str(), "w");
+    CHECK(file != nullptr);
+    if (!file) return;
+    fclose(file);
+    CHECK(std::filesystem::exists(path) && std::filesystem::path(narrow) == path);
+    std::filesystem::remove(path);
 }
 
 static void TestClipboardAndCursors() {
@@ -149,6 +174,7 @@ int main(int, char **) {
     hge = &instance;
 
     TestText();
+    TestPaths();
     TestClipboardAndCursors();
     CHECK(std::filesystem::is_directory(Platform::ApplicationDirectory()));
 #ifndef _WIN32

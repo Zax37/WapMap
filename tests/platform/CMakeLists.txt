@@ -5,6 +5,9 @@ include("${ROOT}/cmake/Dependencies.cmake")
 enable_testing()
 
 add_executable(platform_tests main.cpp "${ROOT}/WapMap/platform/platform.cpp")
+if (MSVC)
+    target_sources(platform_tests PRIVATE "${ROOT}/WapMap/app.manifest")
+endif ()
 target_compile_features(platform_tests PRIVATE cxx_std_20)
 target_compile_definitions(platform_tests PRIVATE NOMINMAX)
 # hge.h from this directory stands in for the real one
