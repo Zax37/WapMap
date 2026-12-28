@@ -94,6 +94,7 @@ namespace ObjEdit {
         int _iDragOffX, _iDragOffY;
 #ifdef WAPMAP_ENABLE_IMGUI
         bool nativeWindow = false, nativePosition = true, nativeInputFocused = false, nativeBusy = false;
+        bool nativeOnScreen = false;
         bool nativeValid = true;
         float nativeHeightLimit = 0, nativeFooterY = -1;
         struct NativeInteger { std::array<char, 64> text{}; std::string legacy; };

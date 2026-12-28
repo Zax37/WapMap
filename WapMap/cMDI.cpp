@@ -562,7 +562,7 @@ void cMDI::DrawDocumentNavigation(DocumentData* doc, ImVec2 origin, ImVec2 image
             changed=true;
         }
     }
-    draw->AddRectFilled(end,{end.x+bar,end.y+bar},background);
+    draw->AddRectFilled(end,{end.x+bar,end.y+bar},ImGui::GetColorU32(ImGuiCol_ScrollbarBg));
     if(changed) {
         m_pNavigationDoc=doc;
         m_fNavigationX=camera[0]; m_fNavigationY=camera[1];

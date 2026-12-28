@@ -110,6 +110,9 @@ void winPlaneProperties::DrawImGui() {
         position(8, 40);
         ImGui::PushStyleColor(ImGuiCol_ChildBg, WapMapImGui::Grey(0x13));
         if (ImGui::BeginChild("planes", ImVec2(200.f, 235.f))) {
+            ImGui::SetCursorPos({2.f, 2.f});
+            ImGui::Indent(2.f);
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {4.f, 3.f});
             for (int i = 0; i <= planeCount; ++i) {
                 ImGui::PushID(i);
                 const char* text = i == planeCount ? GETL2S("PlaneProperties", "NewPlane") : document->GetPlane(i)->GetName();
@@ -117,6 +120,7 @@ void winPlaneProperties::DrawImGui() {
                 if (ImGui::Selectable(utf8.c_str(), selected == i)) load(i);
                 ImGui::PopID();
             }
+            ImGui::PopStyleVar();
         }
         ImGui::EndChild();
         ImGui::PopStyleColor();
@@ -132,7 +136,7 @@ void winPlaneProperties::DrawImGui() {
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
             ImVec2(5.f, std::max(0.f, (20.f - GV->fntMyriad16->GetHeight()) * 0.5f)));
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.f);
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.f);
         ImGui::PushStyleColor(ImGuiCol_FrameBg, WapMapImGui::Grey(0x23));
         for (int i = 0; i < 8; ++i) {
             ImGui::PushID(i);
@@ -151,7 +155,7 @@ void winPlaneProperties::DrawImGui() {
         const int sets = tileSets.getNumberOfElements();
         const bool validSet = tileSet >= 0 && tileSet < sets;
         const auto preview = validSet ? LegacyText::ToUtf8(tileSets.getElementAt(tileSet), cp) : std::string{};
-        if (ImGui::BeginCombo("##tileset", preview.c_str())) {
+        if (WapMapImGui::BeginCombo(*hge, GV->hGfxInterface->sprDropDownBarArrow, "##tileset", preview.c_str())) {
             for (int i = 0; i < sets; ++i) {
                 ImGui::PushID(i);
                 const auto text = LegacyText::ToUtf8(tileSets.getElementAt(i), cp);

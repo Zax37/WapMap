@@ -141,7 +141,7 @@ void winHotkeys::DrawImGui() {
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse)) {
         const auto &font = *GV->fntMyriad16;
         WapMapImGui::WindowChrome(*hge, font, GV->sprTabCloseButton, caption);
-        ImGui::SetCursorPos({0.f, 25.f});
+        ImGui::SetCursorPos({0.f, 24.f});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.f, 0.f});
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.f, 0.f});
         if (ImGui::BeginChild("hotkeys", {width - 2.f, height - 27.f}, ImGuiChildFlags_NavFlattened)) {

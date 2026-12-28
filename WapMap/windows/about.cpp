@@ -75,13 +75,14 @@ void winAbout::DrawImGui() {
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, GETL(Lang_About));
 
         const auto* font = GV->fntMyriad16;
-        const auto origin = ImGui::GetCursorScreenPos();
+        auto origin = ImGui::GetCursorScreenPos();
+        origin.y += 8.f;
         WapMapImGui::Sprite(draw, *hge, GV->sprLogoBig, ImVec2(origin.x - 4.f, origin.y + 13.f));
         WapMapImGui::BitmapText(draw, *hge, *font, ImVec2(origin.x + 92.f, origin.y + 65.f), WA_VERSTRING);
         const float width = std::max(1.f, ImGui::GetContentRegionAvail().x);
         float y = origin.y + GV->sprLogoBig->GetHeight() + 32.f;
         const auto separator = [&]() {
-            draw->AddLine(ImVec2(origin.x, y), ImVec2(origin.x + width - 2.f, y), IM_COL32(86, 86, 86, 127));
+            draw->AddLine(ImVec2(origin.x, y), ImVec2(origin.x + width - 2.f, y), IM_COL32(86, 86, 86, 255));
         };
         separator();
         y += 16.f;

@@ -262,7 +262,7 @@ void winMediaBrowser::DrawAnimation() {
     const float speedX = 343.f + GV->fntMyriad16->GetStringWidth(speedCaption);
     label(speedCaption, 335, 214); at(speedX, 208); ImGui::SetNextItemWidth(80);
     const auto speedText = std::to_string((speed + 1) * 25) + "%";
-    if (ImGui::BeginCombo("##speed", speedText.c_str())) {
+    if (WapMapImGui::BeginCombo(*hge, GV->hGfxInterface->sprDropDownBarArrow, "##speed", speedText.c_str())) {
         for (int i = 0; i < 8; ++i) {
             const auto caption = std::to_string((i + 1) * 25) + "%";
             if (ImGui::Selectable(caption.c_str(), speed == i)) speed = i;
