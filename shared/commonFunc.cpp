@@ -31,59 +31,28 @@ hgeFont *SHR::LoadFontFromSFS(cSFS_Repository *phRepo, const char *pszDesc, cons
 
 #endif
 
+// Length of the directory part of a path, including its last separator.
+static size_t DirectoryLength(const char *filepath) {
+    const size_t len = strlen(filepath);
+    for (size_t i = len; i > 0; --i)
+        if (filepath[i - 1] == '/' || filepath[i - 1] == '\\') return i;
+    return 0;
+}
+
+// A name without any directory refers to the current one.
 char *SHR::GetDir(const char *filepath) {
-    char *dir;
-    const char *pch;
-    pch = strchr(filepath, '/');
-    int location = 0;
-    while (pch != NULL) {
-        location = pch - filepath + 1;
-        pch = strchr(pch + 1, '/');
-    }
-    pch = strchr(filepath, '\\');
-    int location2 = 0;
-    while (pch != NULL) {
-        location2 = (pch - filepath + 1);
-        pch = strchr(pch + 1, '\\');
-    }
-    int len = 0;
-    if (location > location2)
-        len = location;
-    if (location2 > location)
-        len = location2;
-    // without the separator
-    if (len > 0) len--;
-    dir = new char[len + 1];
-    strncpy(dir, filepath, len);
-    dir[len] = '\0';
-    return dir;
+    const size_t len = DirectoryLength(filepath);
+    const std::string dir = len ? std::string(filepath, len - 1) : ".";
+    char *result = new char[dir.size() + 1];
+    memcpy(result, dir.c_str(), dir.size() + 1);
+    return result;
 }
 
 char *SHR::GetFile(const char *filepath) {
-    char *dir;
-    const char *pch;
-    pch = strchr(filepath, '/');
-    int location = 0;
-    while (pch != NULL) {
-        location = pch - filepath + 1;
-        pch = strchr(pch + 1, '/');
-    }
-    pch = strchr(filepath, '\\');
-    int location2 = 0;
-    while (pch != NULL) {
-        location2 = (pch - filepath + 1);
-        pch = strchr(pch + 1, '\\');
-    }
-    int len = 0;
-    if (location > location2)
-        len = location;
-    if (location2 > location)
-        len = location2;
-    dir = new char[strlen(filepath) - len + 1];
-    for (int i = len; i < strlen(filepath); i++)
-        dir[i - len] = filepath[i];
-    dir[strlen(filepath) - len] = '\0';
-    return dir;
+    const char *name = filepath + DirectoryLength(filepath);
+    char *result = new char[strlen(name) + 1];
+    strcpy(result, name);
+    return result;
 }
 
 char *SHR::Replace(const char *replacein, const char *searchfor, const char *replacefor) {

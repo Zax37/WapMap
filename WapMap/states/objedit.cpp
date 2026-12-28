@@ -290,6 +290,9 @@ namespace ObjEdit {
 	{
         win->setX(x);
         win->setY(y);
+#ifdef WAPMAP_ENABLE_IMGUI
+        nativeOnScreen = true;
+#endif
 	}
 
     void cObjEdit::HandleEscape() {
@@ -350,14 +353,15 @@ namespace ObjEdit {
         };
         const int requiredHeight = static_cast<int>(ImGui::GetFrameHeight()) + bottom(bottom, win, 0) + 4;
         if (requiredHeight > win->getHeight()) {
-            if (nativePosition) win->setY(win->getY() - (requiredHeight - win->getHeight()));
+            // Forms at the bottom of the map grow upwards.
+            if (nativePosition && !nativeOnScreen && win->getY() > 0) win->setY(win->getY() - (requiredHeight - win->getHeight()));
             win->setHeight(requiredHeight);
         }
         const auto title = LegacyText::ToUtf8(win->getCaption(), LegacyText::CodePage(GV->Lang->GetCode())) +
             "###ObjectEditor" + std::to_string(reinterpret_cast<std::uintptr_t>(this));
         if (nativePosition) {
-            const auto* viewport = ImGui::GetMainViewport();
-            ImGui::SetNextWindowPos({viewport->Pos.x + win->getX(), viewport->Pos.y + win->getY()}, ImGuiCond_FirstUseEver);
+            const auto origin = nativeOnScreen ? ImGui::GetMainViewport()->Pos : NativeInventoryUi::MapOrigin();
+            ImGui::SetNextWindowPos({origin.x + win->getX(), origin.y + win->getY()}, ImGuiCond_FirstUseEver);
             nativePosition = false;
         }
         const bool bounded = nativeHeightLimit > 0 && nativeHeightLimit < win->getHeight();
@@ -422,7 +426,7 @@ namespace ObjEdit {
                     if (i) ImGui::SameLine(0, 1);
                     ImGui::PushID(static_cast<int>(i));
                     const bool selected = segments->getSelectedEntryID() == static_cast<int>(i);
-                    if (selected) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+                    if (selected) ImGui::PushStyleColor(ImGuiCol_Button, WapMapImGui::Grey(0x13));
                     const auto caption = LegacyText::ToUtf8(entries[i].GetCaption(), LegacyText::CodePage(GV->Lang->GetCode()));
                     if (ImGui::Button(caption.c_str(), {static_cast<float>(entries[i].GetWidth()), 20})) {
                         segments->setSelectedEntryID(static_cast<int>(i)); nativeAction = segments;
@@ -441,7 +445,7 @@ namespace ObjEdit {
                 const auto caption = model && selected >= 0 && selected < model->getNumberOfElements() ? LegacyText::ToUtf8(model->getElementAt(selected), cp) : std::string();
                 ImGui::SetNextItemWidth(static_cast<float>(combo->getWidth()));
                 ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {4, std::max(0.f, (20 - GV->fntMyriad16->GetHeight()) / 2)});
-                if (ImGui::BeginCombo("##choice", caption.c_str())) {
+                if (WapMapImGui::BeginCombo(*hge, GV->hGfxInterface->sprDropDownBarArrow, "##choice", caption.c_str())) {
                     for (int i = 0; model && i < model->getNumberOfElements(); ++i) {
                         ImGui::PushID(i);
                         const auto label = LegacyText::ToUtf8(model->getElementAt(i), cp);
@@ -461,7 +465,8 @@ namespace ObjEdit {
                     std::snprintf(draft.text.data(), draft.text.size(), "%s", text.c_str());
                 }
                 ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {4, std::max(0.f, (20 - GV->fntMyriad16->GetHeight()) / 2)});
-                ImGui::SetNextItemWidth(static_cast<float>(combo->getWidth()) - 24);
+                ImGui::SetNextItemWidth(static_cast<float>(combo->getWidth()));
+                ImGui::SetNextItemAllowOverlap();
                 const bool edited = ImGui::InputText("##text", draft.text.data(), draft.text.size());
                 const auto encoded = LegacyText::FromUtf8(draft.text.data(), cp, std::max(size_t(128), combo->getText().size()));
                 if ((!encoded || combo->isMarkedInvalid()) && combo->isLocallyEnabled()) {
@@ -469,8 +474,7 @@ namespace ObjEdit {
                     ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(220, 75, 75, 255));
                 }
                 if (edited && encoded) { combo->setText(*encoded); draft.legacy = *encoded; nativeAction = combo; }
-                ImGui::SameLine(0, 0);
-                if (ImGui::ArrowButton("##list", ImGuiDir_Down)) ImGui::OpenPopup("choices");
+                if (WapMapImGui::FieldArrow(*hge, GV->hGfxInterface->sprDropDownBarArrow, "##list")) ImGui::OpenPopup("choices");
                 if (ImGui::BeginPopup("choices")) {
                     auto* model = combo->getListModel();
                     for (int i = 0; model && i < model->getNumberOfElements(); ++i) {
@@ -606,7 +610,7 @@ namespace ObjEdit {
     void cObjEdit::DrawNativeSeries(SHR::Win* panel, SHR::TextField* delay, SHR::TextField* increment) {
         const auto title = LegacyText::ToUtf8(panel->getCaption(), LegacyText::CodePage(GV->Lang->GetCode())) +
             "###ObjectEditorSeries" + std::to_string(reinterpret_cast<std::uintptr_t>(this));
-        const auto main = ImGui::GetMainViewport()->Pos;
+        const auto main = NativeInventoryUi::MapOrigin();
         ImGui::SetNextWindowPos({main.x + panel->getX(), main.y + panel->getY()}, ImGuiCond_FirstUseEver);
         const float height = std::max(static_cast<float>(panel->getHeight()),
             ImGui::GetFrameHeight() + _butAddNext->getY() + _butAddNext->getHeight() + 4);

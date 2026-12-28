@@ -17,11 +17,12 @@
 
 namespace {
 void InitializeAssets(DocumentData* dd, const std::string& gamePath,
-                      const std::string& directory, const std::string& filename, bool mountFeeds) {
+                      const std::string& directory, const std::string& filename, bool mountFeeds,
+                      cParallelLoop* loop = nullptr) {
     if (mountFeeds) GV->Console->Printf("~w~Mounting VFS...");
 
     dd->hDataCtrl = new cDataController(dd->hParser, gamePath,
-                                        directory, filename, mountFeeds);
+                                        directory, filename, mountFeeds, loop);
     if (mountFeeds) GV->Console->Printf(" ~y~REZ file:       ~g~%s", !dd->hDataCtrl->GetFeed(DB_FEED_REZ)
         ? "~r~[not mounted]" : dd->hDataCtrl->GetFeed(DB_FEED_REZ)->GetAbsoluteLocation().c_str());
     if (mountFeeds) GV->Console->Printf(" ~y~Disc directory: ~g~%s", !dd->hDataCtrl->GetFeed(DB_FEED_DISC)
@@ -106,10 +107,11 @@ public:
         loop.SetCallback(this);
         loop.SetFPS(0); // Every checkpoint, including frames with zero delta.
         task = std::make_unique<CooperativeTask>([this](CooperativeTask&) {
-            InitializeAssets(&pending, gamePath, directory, filename, true);
-            pending.hDataCtrl->SetLooper(&loop);
+            InitializeAssets(&pending, gamePath, directory, filename, true, &loop);
             pending.hDataCtrl->UpdateAllPackages();
             pending.hDataCtrl->SetLooper(nullptr);
+            // Later reads open the archive on their own, so other programs may replace it.
+            if (auto* archive = pending.hDataCtrl->GetFeed(DB_FEED_REZ)) archive->ReadingStop();
         });
     }
 

@@ -794,9 +794,9 @@ void winImageSetBrowser::DrawImGui() {
                 for (int frame = 0; frame < set->GetSpritesCount(); ++frame)
                     if (set->GetIMGByIterator(frame)->IsLoaded()) { first = set->GetIMGByIterator(frame); break; }
                 AssetBrowserUi::Preview(*hge, first && first->GetImage() ? first->GetImage() : GV->sprSmiley, {p.x + 10, p.y + 10}, 70.f, false, false);
-                WapMapImGui::BitmapText(childDraw, *hge, *GV->fntMyriad16, {p.x + 70.f + 20, p.y + 90.f / 2 - 14}, set->GetID());
+                WapMapImGui::BitmapText(childDraw, *hge, *GV->fntMyriad16, {p.x + 70.f + 20, p.y + 90.f / 2 - 26}, set->GetID());
                 const auto count = std::to_string(set->GetSpritesCount()) + " " + GETL2S("Win_ImageSetBrowser", "frames");
-                WapMapImGui::BitmapText(childDraw, *hge, *GV->fntMyriad16, {p.x + 70.f + 20, p.y + 90.f / 2}, count.c_str());
+                WapMapImGui::BitmapText(childDraw, *hge, *GV->fntMyriad16, {p.x + 70.f + 20, p.y + 90.f / 2 - 12}, count.c_str());
                 ImGui::PopID();
             }
         }
@@ -812,11 +812,12 @@ void winImageSetBrowser::DrawImGui() {
             button == butImportImageSet || (button == butAddFrames || button == butRenameImageSet ? set != nullptr : selected != nullptr))) {
             native.action = button; native.set = set; native.asset = selected;
         }
-        AssetBrowserUi::Position(area, 315.f, 269.f);
+        AssetBrowserUi::Position(area, 326.f, 269.f);
         ImGui::PushStyleColor(ImGuiCol_ChildBg, WapMapImGui::Grey(0x2f));
         cSprBankAssetIMG* picked = nullptr;
-        if (ImGui::BeginChild("assets", {629.f, 311.f}, ImGuiChildFlags_None, ImGuiWindowFlags_AlwaysVerticalScrollbar)) {
+        if (ImGui::BeginChild("assets", {618.f, 310.f}, ImGuiChildFlags_None, ImGuiWindowFlags_AlwaysVerticalScrollbar)) {
             if (native.resetGrid) { ImGui::SetScrollY(0); native.resetGrid = false; }
+            ImGui::Dummy({0, 10});
             if (selected) {
                 const char* captions[] = {GETL2S("Win_ImageSetBrowser", "GroupREZ"), GETL2S("Win_ImageSetBrowser", "GroupClaw"), GETL2S("Win_ImageSetBrowser", "GroupCustom")};
                 for (int group = 0; group < 3; ++group) if (!vtGroups[group].empty()) {

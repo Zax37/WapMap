@@ -26,8 +26,8 @@ bool _cDC_SortMountEntries(cDC_MountEntry a, cDC_MountEntry b) {
     return (a.strMountPoint < b.strMountPoint);
 }
 
-cDataController::cDataController(WWD::Parser* hParser, std::string strGD, std::string strFD, std::string strFN, bool mountFeeds) : hParser(hParser) {
-    hLooper = 0;
+cDataController::cDataController(WWD::Parser* hParser, std::string strGD, std::string strFD, std::string strFN, bool mountFeeds,
+                                 cParallelLoop *hLooper) : hLooper(hLooper), hParser(hParser) {
     strGameDir = strGD;
     strFileDir = strFD;
     strFilename = strFN;
@@ -69,7 +69,15 @@ cDataController::cDataController(WWD::Parser* hParser, std::string strGD, std::s
         GV->Console->Printf("~r~Error mounting REZ archive (~y~%s~r~)!", tmp.c_str());
     } else {
         fclose(f);
-        hREZ = new cRezFeed(tmp);
+        // reading the list of files takes a while for big archives
+        std::unique_ptr<cRezFeed> rez;
+        try {
+            _RunOnWorkers(1, [&](size_t) { rez = std::make_unique<cRezFeed>(tmp); });
+        } catch (...) { // loading may get cancelled in the meantime
+            delete hDefaultPalette;
+            throw;
+        }
+        hREZ = rez.release();
     }
 
     tmp = strGameDir;

@@ -240,7 +240,8 @@ private:
     void _SortMountEntry(size_t id);
 
 public:
-    cDataController(WWD::Parser* hParser, std::string strGD, std::string strFD, std::string strFN, bool mountFeeds = true);
+    cDataController(WWD::Parser* hParser, std::string strGD, std::string strFD, std::string strFN, bool mountFeeds = true,
+                    cParallelLoop *hLooper = nullptr);
 
     ~cDataController();
 

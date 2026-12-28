@@ -560,7 +560,7 @@ void winOptions::UpdateNativePath(int index) {
 void winOptions::DrawImGui() {
     if (!nativeOpen || busy || !GV->editState->_isOnTop()) return;
     const auto area = myWin.getChildrenArea();
-    int width = myWin.getWidth() + 8, height = myWin.getHeight();
+    int width = myWin.getWidth(), height = myWin.getHeight();
     for (auto* category : optionsForCategory)
         height = std::max(height, area.y + category->getY() + category->getHeight() + 8);
     if (positionOnOpen) {
@@ -601,7 +601,7 @@ void winOptions::DrawImGui() {
                 }
                 auto* listDraw = ImGui::GetWindowDrawList();
                 if (selected == i || ImGui::IsItemHovered() || ImGui::IsItemFocused())
-                    listDraw->AddRectFilled(p, {p.x + 140, p.y + row}, selected == i ? IM_COL32(23, 150, 255, 255) : IM_COL32(255, 255, 255, 34));
+                    listDraw->AddRectFilled(p, {p.x + 140, p.y + row}, selected == i ? IM_COL32(21, 133, 226, 255) : IM_COL32(255, 255, 255, 34));
                 WapMapImGui::Sprite(listDraw, *hge, getIcon(i), {p.x + 4, p.y + 8});
                 const auto caption = getElementAt(i);
                 WapMapImGui::BitmapText(listDraw, *hge, *GV->fntMyriad16, {p.x + 40, p.y + (row - GV->fntMyriad16->GetHeight()) / 2}, caption.c_str());
@@ -627,7 +627,7 @@ void winOptions::DrawImGui() {
             auto* model = dropdown->getListModel(); const int index = dropdown->getSelected();
             const auto preview = index >= 0 && index < model->getNumberOfElements() ? LegacyText::ToUtf8(model->getElementAt(index), cp) : std::string{};
             ImGui::BeginDisabled(!dropdown->isLocallyEnabled());
-            if (ImGui::BeginCombo("##value", preview.c_str())) {
+            if (WapMapImGui::BeginCombo(*hge, GV->hGfxInterface->sprDropDownBarArrow, "##value", preview.c_str())) {
                 for (int i = 0; i < model->getNumberOfElements(); ++i) {
                     ImGui::PushID(i); const auto text = LegacyText::ToUtf8(model->getElementAt(i), cp);
                     if (ImGui::Selectable(text.c_str(), index == i)) {
@@ -692,7 +692,7 @@ void winOptions::DrawImGui() {
             encodedPaths.push_back(LegacyText::FromUtf8(path.data(), CP_ACP, 4096));
             valid = valid && encodedPaths.back().has_value();
         }
-        ImGui::SetCursorPos({static_cast<float>(width - 108), static_cast<float>(height - 41)});
+        ImGui::SetCursorPos({static_cast<float>(width - 108), static_cast<float>(height - 39)});
         ImGui::BeginDisabled(!valid || pendingAction != nullptr);
         if (WapMapImGui::BitmapButton(*hge, *GV->fntMyriad16, *GV->hGfxInterface, butSave->getCaption().c_str(), {100, 33})) {
             for (int i = 0; i < static_cast<int>(pathTextFields.size()); ++i) pathTextFields[i]->setText(*encodedPaths[i]);

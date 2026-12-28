@@ -106,12 +106,14 @@ inline void ApplyTheme() {
     style.FramePadding = {4.f, 4.f};
     style.ItemSpacing = {6.f, 6.f};
     style.WindowRounding = style.ChildRounding = style.PopupRounding = 0.f;
-    style.FrameRounding = style.ScrollbarRounding = style.GrabRounding = style.TabRounding = 0.f;
+    style.FrameRounding = 3.f;
+    style.ScrollbarRounding = style.GrabRounding = style.TabRounding = 0.f;
     style.WindowBorderSize = style.ChildBorderSize = style.PopupBorderSize = 1.f;
     style.FrameBorderSize = 1.f;
     style.WindowTitleAlign = {0.5f, 0.5f};
     style.WindowMenuButtonPosition = ImGuiDir_None;
-    style.ScrollbarSize = 12.f;
+    style.ScrollbarSize = 14.f;
+    style.ScrollbarPadding = 0.f;
     style.DisabledAlpha = 119.f / 255.f;
     auto* colors = style.Colors;
     colors[ImGuiCol_Text] = Grey(0xe1);
@@ -122,7 +124,7 @@ inline void ApplyTheme() {
         colors[ImGuiCol_TitleBgCollapsed] = Grey(0x37);
     colors[ImGuiCol_Border] = Grey(0x58);
     colors[ImGuiCol_BorderShadow] = Grey(0x07, 0.5f);
-    colors[ImGuiCol_FrameBg] = Grey(0x27);
+    colors[ImGuiCol_FrameBg] = Grey(0x23);
     colors[ImGuiCol_FrameBgHovered] = Grey(0x3e);
     colors[ImGuiCol_FrameBgActive] = Grey(0x4d);
     colors[ImGuiCol_Button] = colors[ImGuiCol_Header] = Grey(0x3e);
@@ -130,8 +132,8 @@ inline void ApplyTheme() {
     colors[ImGuiCol_ButtonActive] = colors[ImGuiCol_HeaderActive] = Grey(0x58);
     colors[ImGuiCol_Separator] = Grey(0x56, 0.5f);
     colors[ImGuiCol_SeparatorHovered] = colors[ImGuiCol_SeparatorActive] = Grey(0x58);
-    colors[ImGuiCol_ScrollbarBg] = Grey(0x27);
-    colors[ImGuiCol_ScrollbarGrab] = Grey(0x4d);
+    colors[ImGuiCol_ScrollbarBg] = Grey(0x0b);
+    colors[ImGuiCol_ScrollbarGrab] = Grey(0x4b);
     colors[ImGuiCol_ScrollbarGrabHovered] = Grey(0x58);
     colors[ImGuiCol_ScrollbarGrabActive] = Grey(0x68);
     colors[ImGuiCol_CheckMark] = colors[ImGuiCol_SliderGrabActive] = {0x15 / 255.f, 0x85 / 255.f, 0xe2 / 255.f, 1.f};
@@ -174,6 +176,34 @@ inline void StretchSprite(ImDrawList* draw, HGE& renderer, const hgeSprite* spri
     sprite->GetTextureRect(&x, &y, &w, &h);
     draw->AddImage(static_cast<ImTextureID>(handle), minimum, maximum,
                    {x / tw, y / th}, {(x + w) / tw, (y + h) / th}, color);
+}
+
+// A dropdown with the arrow of SHR::DropDown.
+inline bool BeginCombo(HGE& renderer, const hgeSprite* arrow, const char* id, const char* preview) {
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    const float right = origin.x + ImGui::CalcItemWidth();
+    const float top = std::floor(origin.y + (ImGui::GetFrameHeight() - arrow->GetHeight()) / 2);
+    const float bottom = top + arrow->GetHeight();
+    const ImU32 tint = ImGui::GetColorU32(IM_COL32_WHITE);
+    auto* draw = ImGui::GetWindowDrawList();
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {6.f, 6.f});
+    const bool open = ImGui::BeginCombo(id, preview, ImGuiComboFlags_NoArrowButton);
+    ImGui::PopStyleVar();
+    StretchSprite(draw, renderer, arrow, {right - 16.f, open ? bottom : top},
+                  {right - 16.f + arrow->GetWidth(), open ? top : bottom}, tint);
+    return open;
+}
+
+// The arrow of an editable dropdown, over the end of the field drawn just
+// before it. That field has to allow overlapping.
+inline bool FieldArrow(HGE& renderer, const hgeSprite* arrow, const char* id) {
+    const ImVec2 minimum = ImGui::GetItemRectMin(), maximum = ImGui::GetItemRectMax();
+    ImGui::SetCursorScreenPos({maximum.x - 20.f, minimum.y});
+    const bool clicked = ImGui::InvisibleButton(id, {20.f, maximum.y - minimum.y}, ImGuiButtonFlags_EnableNav);
+    auto* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled({maximum.x - 20.f, minimum.y + 1.f}, {maximum.x - 3.f, maximum.y - 1.f}, ImGui::GetColorU32(ImGuiCol_FrameBg, 1.f / ImGui::GetStyle().Alpha));
+    Sprite(draw, renderer, arrow, {maximum.x - 16.f, std::floor(minimum.y + (maximum.y - minimum.y - arrow->GetHeight()) / 2)}, ImGui::GetColorU32(IM_COL32_WHITE));
+    return clicked;
 }
 
 // Keep the original glyph pixels AND advances in native editable ImGui fields.

@@ -375,6 +375,51 @@ void State::EditingWW::DrawNativeChrome() {
         }
         ImGui::EndPopup();
     }
+    if(draggedFilesIn) {
+        // Same list as in Render(), which the native map image would cover.
+        auto* draw=ImGui::GetForegroundDrawList(const_cast<ImGuiViewport*>(viewport));
+        const auto& font=*GV->fntMyriad16;
+        const auto& files=hge->System_GetDraggedFiles();
+        const size_t shown=std::min<size_t>(files.size(),IM_ARRAYSIZE(iDraggedFileIcon));
+        const auto text=[&](float x,float y,const char* value) {
+            WapMapImGui::BitmapText(draw,*hge,font,{viewport->Pos.x+x,viewport->Pos.y+y},value,IM_COL32_WHITE);
+        };
+        const auto centered=[&](float y,const char* value) {
+            text(static_cast<float>(width/2-static_cast<int>(font.GetStringWidth(value,false))/2),y,value);
+        };
+        draw->AddRectFilled({viewport->Pos.x,viewport->Pos.y+LAY_VIEWPORT_Y},
+                            {viewport->Pos.x+width,viewport->Pos.y+height},IM_COL32(0,0,0,0xEE));
+        float y=static_cast<float>(height/2+18);
+        if(files.empty()) centered(y,GETL(Lang_FilesDragged_Unsupported));
+        else {
+            constexpr int maximum=500;
+            int listWidth=0;
+            for(const auto& file:files)
+                listWidth=std::max(listWidth,static_cast<int>(font.GetStringWidth(file.c_str(),false)));
+            listWidth=std::min(listWidth,maximum);
+            y-=static_cast<float>(shown*9);
+            centered(y,GETL(Lang_FilesDragged_MapsToOpen));
+            y+=36;
+            const float x=static_cast<float>(width/2-listWidth/2-10);
+            for(size_t i=0;i<shown;++i,y+=18) {
+                const int icon=iDraggedFileIcon[i];
+                const hgeSprite* sprite=icon<50?GV->sprGamesSmall[icon]
+                                               :GV->sprLevelsMicro16[(icon-1)/50-1][(icon-1)%50];
+                WapMapImGui::Sprite(draw,*hge,sprite,{viewport->Pos.x+x,viewport->Pos.y+y});
+                std::string name=files[i];
+                if(font.GetStringWidth(name.c_str(),false)>maximum) {
+                    while(name.size()>5 && font.GetStringWidth(name.c_str(),false)>maximum-10) name.erase(0,5);
+                    name.insert(0,"(...)");
+                }
+                text(x+20,y,name.c_str());
+            }
+            if(files.size()>shown) {
+                char more[256];
+                std::snprintf(more,sizeof more,GETL(Lang_FilesDragged_AndMore),static_cast<int>(files.size()-shown));
+                centered(y,more);
+            }
+        }
+    }
     ImGui::PopStyleVar();
 }
 #endif

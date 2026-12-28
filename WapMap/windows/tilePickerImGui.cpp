@@ -198,7 +198,7 @@ void winTilePicker::DrawImGui() {
                 auto* model = dropdown->getListModel(); const int selected = dropdown->getSelected();
                 const auto text = model && selected >= 0 && selected < model->getNumberOfElements() ? LegacyText::ToUtf8(model->getElementAt(selected), cp) : std::string{};
                 ImGui::SetNextItemWidth(static_cast<float>(dropdown->getWidth()));
-                if (ImGui::BeginCombo("##choice", text.c_str())) {
+                if (WapMapImGui::BeginCombo(*hge, GV->hGfxInterface->sprDropDownBarArrow, "##choice", text.c_str())) {
                     for (int i = 0; model && i < model->getNumberOfElements(); ++i) { ImGui::PushID(i); const auto label = LegacyText::ToUtf8(model->getElementAt(i), cp); if (ImGui::Selectable(label.c_str(), i == selected)) dropdown->setSelected(i); ImGui::PopID(); }
                     ImGui::EndCombo();
                 }

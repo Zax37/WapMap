@@ -3209,6 +3209,8 @@ void State::EditingWW::DocumentSwitched() {
         hAppMenu->SyncDocumentSwitched();
         hNativeController->SyncDocumentSwitched();
         hDataCtrl = NULL;
+        hPalettesBank = NULL;
+        hwinPaletteBrowser->OnDocumentChange(); // the list still points to the bank of the closed map
 
         for (cWindow* win : hWindows) {
             win->Close();

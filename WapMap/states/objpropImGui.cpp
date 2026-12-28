@@ -154,7 +154,7 @@ void State::cObjectProp::DrawImGui(bool interactive) {
                 const int index = dropdown->getSelected();
                 const auto text = model && index >= 0 && index < model->getNumberOfElements() ? LegacyText::ToUtf8(model->getElementAt(index), cp) : std::string{};
                 ImGui::SetNextItemWidth(static_cast<float>(widget->getWidth()));
-                if (ImGui::BeginCombo("##value", text.c_str())) {
+                if (WapMapImGui::BeginCombo(*hge, GV->hGfxInterface->sprDropDownBarArrow, "##value", text.c_str())) {
                     for (int i = 0; model && i < model->getNumberOfElements(); ++i) {
                         ImGui::PushID(i);
                         const auto item = LegacyText::ToUtf8(model->getElementAt(i), cp);
@@ -197,7 +197,8 @@ void State::cObjectProp::DrawImGui(bool interactive) {
                         std::snprintf(draft.text.data(), draft.text.size(), "%s", utf8.c_str());
                         draft.legacy = text;
                     }
-                    ImGui::SetNextItemWidth(static_cast<float>(widget->getWidth()) - (combo ? 24.f : 0.f));
+                    ImGui::SetNextItemWidth(static_cast<float>(widget->getWidth()));
+                    if (combo) ImGui::SetNextItemAllowOverlap();
                     if (interactive && nativeFocusTarget == widget) { ImGui::SetKeyboardFocusHere(); nativeFocusTarget = nullptr; }
                     const bool edited = ImGui::InputText("##text", draft.text.data(), draft.text.size(), field && field->IsNumericalOnly() ? ImGuiInputTextFlags_CharsDecimal : ImGuiInputTextFlags_None);
                     const auto encoded = LegacyText::FromUtf8(draft.text.data(), cp, std::max(size_t(128), text.size()));
@@ -211,8 +212,7 @@ void State::cObjectProp::DrawImGui(bool interactive) {
                         draft.legacy = *encoded;
                     }
                     if (combo) {
-                        ImGui::SameLine(0, 0);
-                        if (ImGui::ArrowButton("##choices", ImGuiDir_Down)) ImGui::OpenPopup("choices");
+                        if (WapMapImGui::FieldArrow(*hge, GV->hGfxInterface->sprDropDownBarArrow, "##choices")) ImGui::OpenPopup("choices");
                         if (ImGui::BeginPopup("choices")) {
                             auto* model = combo->getListModel();
                             for (int i = 0; model && i < model->getNumberOfElements(); ++i) {

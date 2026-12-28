@@ -3,11 +3,18 @@
 #include "../imguiTheme.h"
 #include "../globals.h"
 #include "../states/editing_ww.h"
+#include "../cMDI.h"
 #include "../databanks/imageSets.h"
 extern HGE* hge;
 
 namespace NativeInventoryUi {
 inline constexpr const char* Payload = "WapMapInventoryItem";
+// The map is drawn off screen, so its viewport, from which the forms compute
+// their positions, starts at (0, 0) instead of its place in the window.
+inline ImVec2 MapOrigin() {
+    const auto* document = GV->editState->MDI->GetActiveDoc();
+    return document ? ImVec2{document->fViewportX, document->fViewportY} : ImGui::GetMainViewport()->Pos;
+}
 inline void Image(const cInventoryItem& item, ImVec2 p, float size, bool warn = false) {
     if (item.first.empty()) return;
     auto* bank = GV->editState->SprBank;
