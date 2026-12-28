@@ -3,18 +3,17 @@
 
 #include <string>
 #include <utility>
+#include <vector>
+#include "games/game.h"
 
 typedef std::pair<std::string, int> cInventoryItem;
 
 #define GetInventoryItemImageSet(x) (x.first.c_str())
 #define GetInventoryItemID(x)   (x.second)
 
-#define EndOfLevelPowerupIt 3
-#define InventoryItemsCount 58
-
 class cInventoryController {
 private:
-    cInventoryItem hElements[InventoryItemsCount];
+    std::vector<Games::Item> vItems; // of the current map's game and level
     cInventoryItem hClipboard;
     int iDragOffX, iDragOffY;
     float fAnimTimer;
@@ -26,7 +25,7 @@ public:
 
     cInventoryItem GetItemByID(int id);
 
-    cInventoryItem GetItemByIt(int i);
+    const std::vector<Games::Item> &GetItems() const { return vItems; }
 
     void SetItemInClipboard(cInventoryItem it, int offx, int offy);
 

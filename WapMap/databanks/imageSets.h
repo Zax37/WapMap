@@ -1,6 +1,9 @@
 #ifndef H_C_SPRBANK
 #define H_C_SPRBANK
 
+#include <optional>
+#include "../games/game.h"
+#include "../games/editor.h"
 #include <map>
 #include <vector>
 #include "hgesprite.h"
@@ -117,7 +120,11 @@ public:
 
     void SortAssets();
 
-    hgeSprite *GetObjectSprite(WWD::Object *obj);
+    // Game scripts can change the image and add to it; "script" is filled in then.
+    hgeSprite *GetObjectSprite(WWD::Object *obj, std::optional<Games::Sprite> *script = nullptr);
+
+    // Null when there is no such image; the first one for an id of -1.
+    hgeSprite *GetSprite(const char *asset, int id);
 
     hgeSprite *GetSpriteFromAsset(const char *asset, int frame);
 
@@ -134,9 +141,7 @@ public:
     void BatchProcessEnd() override;
 
     const std::string& GetFolderName() override {
-        static const std::string name = "IMAGES";
-        static const std::string namez = "IMAGEZ";
-        return hDC->GetGame() == WWD::Game_Gruntz ? namez : name;
+        return Games::GetInfo(hDC->GetGame()).folders.images;
     };
 
     std::string GetMountPointForFile(std::string strFilePath, std::string strPrefix) override;

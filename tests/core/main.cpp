@@ -45,8 +45,10 @@ static uint32_t Fnv1a(const std::string &data) {
     return hash;
 }
 
+constexpr auto TestGame = static_cast<WWD::GAME>(1);
+
 static std::unique_ptr<WWD::Parser> MakeMap(bool compressed) {
-    auto map = std::make_unique<WWD::Parser>(WWD::Game_Claw, 3, 40, 30);
+    auto map = std::make_unique<WWD::Parser>(TestGame, 3, 40, 30);
     map->SetFlag(WWD::Flag_w_Compress, compressed);
     map->SetName("Test map");
     map->SetAuthor("Tester");
@@ -78,6 +80,12 @@ static std::unique_ptr<WWD::Parser> LoadMap(const fs::path &path) {
     return map;
 }
 
+static WWD::GAME LoadMapGame(const fs::path &dir) {
+    const fs::path path = dir / "detected.wwd";
+    MakeMap(false)->CompileToFile(path.string().c_str());
+    return LoadMap(path)->GetGame();
+}
+
 static std::string Compile(WWD::Parser &map) {
     std::stringstream data(std::ios::binary | std::ios::in | std::ios::out);
     map.CompileToStream(&data);
@@ -85,7 +93,7 @@ static std::string Compile(WWD::Parser &map) {
 }
 
 static void CheckMap(WWD::Parser &map) {
-    CHECK(map.GetGame() == WWD::Game_Claw);
+    CHECK(map.GetGame() == TestGame);
     CHECK(map.GetBaseLevel() == 3);
     CHECK(!strcmp(map.GetName(), "Test map"));
     CHECK(map.GetPlanesCount() == 1);
@@ -105,6 +113,13 @@ static void CheckMap(WWD::Parser &map) {
 }
 
 static void TestWwd(const fs::path &dir) {
+    CHECK(LoadMapGame(dir) == WWD::Game_Unknown); // nothing is recognized without the detector
+    WWD::SetGameDetector([](std::string_view path, std::string_view extension, int &level) {
+        if (extension == "tst") return TestGame;
+        return sscanf(std::string(path).c_str(), "LEVEL%d", &level) == 1 ? TestGame : WWD::Game_Unknown;
+    });
+    CHECK(LoadMapGame(dir) == TestGame);
+    CHECK(WWD::GetGameTypeFromFile("missing.TST") == TestGame);
     for (bool compressed : {false, true}) {
         const fs::path path = dir / (compressed ? "compressed.wwd" : "plain.WWD");
         auto map = MakeMap(compressed);
@@ -113,7 +128,7 @@ static void TestWwd(const fs::path &dir) {
         CheckMap(*LoadMap(path));
 
         int level = 0;
-        CHECK(WWD::GetGameTypeFromFile(path.string().c_str(), &level) == WWD::Game_Claw && level == 3);
+        CHECK(WWD::GetGameTypeFromFile(path.string().c_str(), &level) == TestGame && level == 3);
     }
 
     // the exact bytes written by the Windows version of 0.6.0, except for the offset of the planes, which it left at 0

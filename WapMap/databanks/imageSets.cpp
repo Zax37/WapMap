@@ -1,4 +1,5 @@
 #include "imageSets.h"
+#include "../games/editor.h"
 #include "tiles.h"
 #include "../../shared/commonFunc.h"
 #include "../../shared/cProgressInfo.h"
@@ -208,28 +209,40 @@ cSprBankAssetIMG *cSprBankAsset::GetIMGByNoID(int noid) {
     return m_vSprites[0];
 }
 
-hgeSprite *cBankImageSet::GetObjectSprite(WWD::Object *obj) {
+hgeSprite *cBankImageSet::GetObjectSprite(WWD::Object *obj, std::optional<Games::Sprite> *script) {
     int i = obj->GetI();
     if (strstr(obj->GetImageSet(), "FONT") != NULL)
-        //return GetSpriteFromAsset(obj->GetImageSet(), std::max(obj->GetParam(WWD::Param_LocationI), 0));
         return GetSpriteFromAsset(obj->GetImageSet(), std::max(i, 0));
     else if (GV->editState->hTileset->GetSet(obj->GetImageSet()) != 0) {
         cTile *t = GV->editState->hTileset->GetSet(obj->GetImageSet())->GetTile(i);
         if (!t) return GV->sprSmiley;
         t->GetImage()->SetHotSpot(t->GetImage()->GetWidth() / 2, t->GetImage()->GetHeight() / 2);
         return t->GetImage();
-    } else {
-        if (!strcmp(obj->GetLogic(), "GroundBlower") && !strcmp(obj->GetImageSet(), "LEVEL_BLOWING1")) {
-            return GetSpriteFromAsset("LEVEL_BLOWING1", 4);
-        }
-        //return GetSpriteFromAsset(obj->GetImageSet(), std::max(obj->GetParam(WWD::Param_LocationI)-1, 0));
-        if (!strcmp(obj->GetLogic(), "TigerGuard") && obj->GetParam(WWD::Param_Smarts) == 1)
-            return GetSpriteFromAsset("LEVEL_TIGERWHITE", i);
-        else if (!strcmp(obj->GetLogic(), "HermitCrab") && obj->GetUserValue(0) != 0)
-            return GetSpriteFromAsset("LEVEL_BOMBERCRAB", i);
-        else
-            return GetSpriteFromAsset(obj->GetImageSet(), i);
     }
+
+    auto *sprite = GetSpriteFromAsset(obj->GetImageSet(), i);
+    auto *game = GV->editState->GetGameScript();
+    if (!game || !game->HasSprite(obj->GetLogic(), obj->GetImageSet())) return sprite;
+    Games::Context context;
+    if (sprite) {
+        float x, y;
+        sprite->SetFlip(obj->GetFlipX(), obj->GetFlipY(), true);
+        sprite->GetHotSpot(&x, &y);
+        context.hotX = x - sprite->GetWidth() / 2;
+        context.hotY = y - sprite->GetHeight() / 2;
+    }
+    auto changed = game->GetSprite(Games::ToScriptAsDrawn(*obj), context);
+    if (!changed) return sprite;
+    sprite = GetSpriteFromAsset(changed->imageSet.c_str(), changed->frame);
+    if (script) *script = std::move(changed);
+    return sprite;
+}
+
+hgeSprite *cBankImageSet::GetSprite(const char *asset, int id) {
+    auto *set = GetAssetByID(asset);
+    if (!set || set->GetSpritesCount() <= 0) return nullptr;
+    auto *image = id < 0 ? set->GetIMGByIterator(0) : set->GetIMGByID(id);
+    return image ? image->GetSprite() : nullptr;
 }
 
 hgeSprite *cBankImageSet::GetSpriteFromAsset(const char *asset, int frame) {
@@ -257,9 +270,11 @@ WWD::Rect cBankImageSet::GetSpriteRenderRect(hgeSprite *spr) {
 }
 
 WWD::Rect cBankImageSet::GetObjectRenderRect(WWD::Object *obj) {
-    hgeSprite *spr = GetObjectSprite(obj);
+    std::optional<Games::Sprite> script;
+    hgeSprite *spr = GetObjectSprite(obj, &script);
     WWD::Rect ret;
     if (!spr) spr = GV->sprSmiley;
+    spr->SetFlip(obj->GetFlipX(), obj->GetFlipY(), true); // the image could've been last used for another object
     float hsx, hsy;
     spr->GetHotSpot(&hsx, &hsy);
     ret.x2 = spr->GetWidth();
@@ -269,40 +284,16 @@ WWD::Rect cBankImageSet::GetObjectRenderRect(WWD::Object *obj) {
     hsy -= sprh;
     ret.x1 = (obj->GetX() - sprw - hsx);
     ret.y1 = (obj->GetY() - sprh - hsy);
+    if (obj->GetFlipX()) ret.x1 += 2 * hsx;
+    if (obj->GetFlipY()) ret.y1 += 2 * hsy;
 
-    if (!strcmp(obj->GetLogic(), "FrontStackedCrates") || !strcmp(obj->GetLogic(), "BackStackedCrates")) {
-        int irepeatnum = 0;
-        for (int z = 0; z < 2; z++) {
-            WWD::Rect tmprect = obj->GetUserRect(z);
-            if (tmprect.x1 != 0) irepeatnum++;
-            if (tmprect.y1 != 0) irepeatnum++;
-            if (tmprect.x2 != 0) irepeatnum++;
-            if (tmprect.y2 != 0) irepeatnum++;
-        }
-        if (!obj->GetParam(WWD::Param_Powerup)) irepeatnum--;
-        for (int z = 0; z < irepeatnum; z++) {
-            ret.y1 -= 43;
-            ret.y2 += 43;
-        }
-    } else {
-        if (obj->GetFlipX()) {
-            ret.x1 += 2 * hsx;
-        }
-
-        if (obj->GetFlipY()) {
-            ret.y1 += 2 * hsy;
-        }
-
-        if (!strcmp(obj->GetLogic(), "BreakPlank")) {
-            for (int z = 0; z < obj->GetParam(WWD::Param_Width) - 1; z++)
-                ret.x2 += 64;
-        } else if (!strcmp(obj->GetLogic(), "PunkRat")) {
-            ret.x1 -= 34;
-            ret.x2 += 49;
-            ret.y2 += 46 - (obj->GetFlipY() * 2 * hsy);
-        }
+    if (script) {
+        const int width = (script->copies - 1) * script->stepX, height = (script->copies - 1) * script->stepY;
+        ret.x1 += std::min(0, width) + script->margin.x1;
+        ret.y1 += std::min(0, height) + script->margin.y1;
+        ret.x2 += std::abs(width) + script->margin.x2 - script->margin.x1;
+        ret.y2 += std::abs(height) + script->margin.y2 - script->margin.y1;
     }
-
     return ret;
 }
 

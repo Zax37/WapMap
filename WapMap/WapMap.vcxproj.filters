@@ -78,6 +78,15 @@
     <ClCompile Include="funcConsole.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="games\editor.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="games\support.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="games\game.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="globals.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -117,85 +126,10 @@
     <ClCompile Include="io\cWWDx.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="objedit\editAmbient.cpp">
+    <ClCompile Include="objedit\editScript.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="objedit\editBreakPlank.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editCandy.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editCandyImGui.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editCheckpoint.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editCrabNest.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editCrate.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editCrumblingPeg.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editCurse.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editElevator.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editElevPath.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editEnemy.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editHealth.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editLaser.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editProjectile.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editRope.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editShake.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editSpecialPowerup.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editSpringboard.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editStalactite.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editStatue.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editText.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editTogglePeg.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editTreasure.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editWallCannon.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\editWarp.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objedit\procPickRect.cpp">
+    <ClCompile Include="objEdit\imagePicker.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="objedit\winInventoryPickbox.cpp">
@@ -259,6 +193,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="states\editing_ww\rendering.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="states\editing_ww\scriptDrawing.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="states\editing_ww\vpCallback.cpp">
@@ -582,15 +519,6 @@
     <ClCompile Include="..\shared\ZipLib\detail\ZipLocalFileHeader.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="objedit\editSoundTrigger.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objEdit\procPickXYLockable.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objEdit\editFloorSpike.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="..\shared\gcnWidgets\wIconListbox.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -652,9 +580,6 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="windows\goToLocation.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="objEdit\editLavaHand.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="states\editing_ww\navigation.cpp">
@@ -809,106 +734,16 @@
     <ClInclude Include="io\cWWDx.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="objedit\editAmbient.h">
+    <ClInclude Include="objedit\editScript.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="objedit\editBreakPlank.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editCandy.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editCheckpoint.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editCrabNest.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editCrate.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editCrumblingPeg.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editCurse.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editElevator.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editElevPath.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editEnemy.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editHealth.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editLaser.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editProjectile.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editRope.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editShake.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editSpecialPowerup.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editSpringboard.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editStalactite.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editStatue.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editText.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editTogglePeg.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editTreasure.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editWallCannon.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\editWarp.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\procPickRect.h">
+    <ClInclude Include="objedit\imagePicker.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="objedit\nativeInventoryUi.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="objedit\enemyGeometry.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\ambientTiming.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\textLayout.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="objedit\cannonGeometry.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\candySelection.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\elevatorPathGeometry.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\elevatorGeometry.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="windows\imageImportData.h">
@@ -927,9 +762,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="objedit\pickRectGeometry.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objedit\timedSeries.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="objedit\winInventoryPickbox.h">
@@ -1169,15 +1001,6 @@
     <ClInclude Include="resources.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="objedit\editSoundTrigger.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objEdit\procPickXYLockable.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objEdit\editFloorSpike.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="..\shared\gcnWidgets\wIconListbox.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1235,6 +1058,15 @@
     <ClInclude Include="hgecompat\src\win32.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="games\editor.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="games\game.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="games\gameObject.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="platform\platform.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1278,9 +1110,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="windows\tilePropertyGeometry.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="objEdit\editLavaHand.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="windows\hotkeys.h">

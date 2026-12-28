@@ -3,15 +3,15 @@
 #include "../langID.h"
 #include "../states/editing_ww.h"
 #include "../databanks/imageSets.h"
-#include <cwchar>
-#include <iterator>
+#include "../games/editor.h"
+#include <algorithm>
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "nativeInventoryUi.h"
 #include <imgui_internal.h>
 #endif
 
 namespace ObjEdit {
-    cInvPickbox::cInvPickbox(bool isWarpNotFunctional): isWarpNotFunctional(isWarpNotFunctional) {
+    cInvPickbox::cInvPickbox(std::vector<int> unusable) : vUnusable(std::move(unusable)) {
         win = new SHR::Win(&GV->gcnParts, GETL2S("EditObj_Inventory", "WinCaption"));
         win->setDimension(gcn::Rectangle(0, 0, 254, 346));
         //win->setClose(1);
@@ -19,7 +19,7 @@ namespace ObjEdit {
         //win->add(vpAdv);
         win->setVisible(0);
 
-        sli = new SHR::Slider(631);
+        sli = new SHR::Slider(std::max(0, (static_cast<int>(GV->editState->hInvCtrl->GetItems().size()) + 3) / 4 * 60 - 269));
         sli->setOrientation(SHR::Slider::VERTICAL);
         sli->setDimension(gcn::Rectangle(0, 0, 11, 271));
         win->add(sli, 240, 10);
@@ -34,6 +34,17 @@ namespace ObjEdit {
         delete vp;
         delete sli;
         delete win;
+    }
+
+    bool cInvPickbox::IsUnusable(int id) const {
+        return std::ranges::find(vUnusable, id) != vUnusable.end();
+    }
+
+    std::string cInvPickbox::GetHint(int id) const {
+        for (const auto &item : GV->editState->hInvCtrl->GetItems())
+            if (item.id == id)
+                return Games::GetText(IsUnusable(id) && !item.unusableHint.empty() ? item.unusableHint : item.hint);
+        return "";
     }
 
     void cInvPickbox::Think() {
@@ -56,9 +67,10 @@ namespace ObjEdit {
             int restx = int(mx) % 60, resty = int(my) % 60;
             if (restx > 5 && restx < 53 && resty > 5 && resty < 53) {
                 pickedid = int(my / 60) * 4 + int(mx / 60);
-                if (pickedid < InventoryItemsCount) {
+                const auto &items = GV->editState->hInvCtrl->GetItems();
+                if (pickedid < static_cast<int>(items.size())) {
                     if (hge->Input_KeyDown(HGEK_LBUTTON))
-                        GV->editState->hInvCtrl->SetItemInClipboard(GV->editState->hInvCtrl->GetItemByIt(pickedid),
+                        GV->editState->hInvCtrl->SetItemInClipboard({items[pickedid].imageSet, items[pickedid].id},
                                                                     restx - 30, resty - 30);
                 }
             }
@@ -92,21 +104,22 @@ namespace ObjEdit {
         }
         for (int i = 1; i < 4; i++)
             hge->Gfx_RenderLine(dx + 5 + i * 60 - 2, dy + 28, dx + 5 + i * 60 - 2, dy + 29 + 267, GV->colLineDark);
+        const auto &items = GV->editState->hInvCtrl->GetItems();
+        const int itemsCount = static_cast<int>(items.size());
         int startrow = off / 60;
         int endrow = startrow + 6;
-        if (endrow > 15) endrow = 15;
+        endrow = std::min(endrow, (itemsCount + 3) / 4);
         for (int y = startrow; y < endrow; y++)
             for (int x = 0; x < 4; x++) {
                 int id = y * 4 + x;
-                if (id < InventoryItemsCount) {
-                    auto item = GV->editState->hInvCtrl->GetItemByIt(id);
-                    cSprBankAsset *asset = GV->editState->SprBank->GetAssetByID(item.first.c_str());
+                if (id < itemsCount) {
+                    cSprBankAsset *asset = GV->editState->SprBank->GetAssetByID(items[id].imageSet.c_str());
                     hgeSprite* spr = GV->sprSmiley;
                     if (asset) {
                         int iframe = GV->editState->hInvCtrl->GetAnimFrame() % asset->GetSpritesCount();
                         spr = asset->GetIMGByIterator(iframe)->GetSprite();
                     }
-                    spr->SetColor(isWarpNotFunctional && item.second == 32 ? 0xFFFF5555 : 0xFFFFFFFF);
+                    spr->SetColor(IsUnusable(items[id].id) ? 0xFFFF5555 : 0xFFFFFFFF);
                     spr->SetFlip(0, 0, 1);
                     int grdim = spr->GetWidth();
                     if (spr->GetHeight() > grdim) grdim = spr->GetHeight();
@@ -127,10 +140,7 @@ namespace ObjEdit {
             int restx = int(mx) % 60, resty = int(my) % 60;
             if (restx > 5 && restx < 53 && resty > 5 && resty < 53) {
                 pickedid = int(my / 60) * 4 + int(mx / 60);
-                if (pickedid < InventoryItemsCount)
-                    pickedid = GV->editState->hInvCtrl->GetItemByIt(pickedid).second;
-                else
-                    pickedid = -1;
+                pickedid = pickedid < itemsCount ? items[pickedid].id : -1;
             }
         }
         if (pickedid != -1) {
@@ -140,15 +150,9 @@ namespace ObjEdit {
                                     GETL2S("EditObj_Inventory", "Effect"),
                                     GETL2S("EditObj_Inventory", "ItemID"),
                                     pickedid);
-            wchar_t tmp[32];
-            swprintf(tmp, std::size(tmp), L"E_%d", pickedid);
-            if (pickedid == 32 && isWarpNotFunctional) {
-                tmp[4] = 'B';
-                tmp[5] = 0;
-            }
             GV->fntMyriad16->printf(dx + 5, dy + 28 + 267 + 7 + 15, HGETEXT_LEFT,
                                     "~y~%s~w~", 0,
-                                    GETL2SV("EditObj_Inventory", tmp));
+                                    GetHint(pickedid).c_str());
         }
     }
 
@@ -193,7 +197,7 @@ namespace ObjEdit {
             "###InventoryPicker" + std::to_string(reinterpret_cast<std::uintptr_t>(this));
         if (nativePosition) {
             const auto origin = NativeInventoryUi::MapOrigin();
-            ImGui::SetNextWindowPos({origin.x + win->getX(), origin.y + win->getY()}, ImGuiCond_FirstUseEver);
+            ImGui::SetNextWindowPos({origin.x + win->getX(), origin.y + win->getY()}, ImGuiCond_Always);
             nativePosition = false;
         }
         ImGui::SetNextWindowSize({254, 376}, ImGuiCond_Always);
@@ -205,12 +209,14 @@ namespace ObjEdit {
             if (ImGui::BeginChild("items", {244, 272}, ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened)) {
                 const auto start = ImGui::GetCursorPos();
                 ImGuiListClipper clipper;
-                clipper.Begin((InventoryItemsCount + 3) / 4, 56);
+                const auto &items = GV->editState->hInvCtrl->GetItems();
+                const int itemsCount = static_cast<int>(items.size());
+                clipper.Begin((itemsCount + 3) / 4, 56);
                 while (clipper.Step()) for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row) {
                     for (int column = 0; column < 4; ++column) {
                         const int index = row * 4 + column;
-                        if (index >= InventoryItemsCount) break;
-                        const auto item = GV->editState->hInvCtrl->GetItemByIt(index);
+                        if (index >= itemsCount) break;
+                        const cInventoryItem item(items[index].imageSet, items[index].id);
                         ImGui::PushID(index);
                         ImGui::SetCursorPos({start.x + column * 56 + 1, start.y + row * 56 + 1});
                         const auto p = ImGui::GetCursorScreenPos();
@@ -219,7 +225,7 @@ namespace ObjEdit {
                         if (hovered) preview = item.second;
                         auto* draw = ImGui::GetWindowDrawList();
                         draw->AddRect(p, {p.x + 54, p.y + 54}, hovered || selection == item.second ? IM_COL32(23, 150, 255, 255) : IM_COL32(75, 75, 75, 255));
-                        NativeInventoryUi::Image(item, {p.x + 3, p.y + 3}, 48, isWarpNotFunctional && item.second == 32);
+                        NativeInventoryUi::Image(item, {p.x + 3, p.y + 3}, 48, IsUnusable(item.second));
                         if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoPreviewTooltip)) {
                             selection = -1;
                             ImGui::SetDragDropPayload(NativeInventoryUi::Payload, &item.second, sizeof(item.second));
@@ -236,9 +242,8 @@ namespace ObjEdit {
                 const auto origin = ImGui::GetWindowPos();
                 const std::string info = std::string(GETL2S("EditObj_Inventory", "Effect")) + ": (" + GETL2S("EditObj_Inventory", "ItemID") + " #" + std::to_string(preview) + ")";
                 WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), *hge, *GV->fntMyriad16, {origin.x + 5, origin.y + 312}, info.c_str());
-                wchar_t key[32]; swprintf(key, std::size(key), isWarpNotFunctional && preview == 32 ? L"E_%dB" : L"E_%d", preview);
                 ImGui::SetCursorPos({5, 332});
-                WapMapImGui::WrappedBitmapText(*hge, *GV->fntMyriad16, GETL2SV("EditObj_Inventory", key), 244);
+                WapMapImGui::WrappedBitmapText(*hge, *GV->fntMyriad16, GetHint(preview).c_str(), 244);
             }
             if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
                 selection = -1;

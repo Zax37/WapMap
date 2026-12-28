@@ -2,6 +2,7 @@
 #define H_C_ANIBANK
 
 #include "../shared/cANI.h"
+#include "../games/editor.h"
 #include "../cDataController.h"
 
 class cAniBankAsset : public cAsset {
@@ -39,9 +40,7 @@ public:
     std::string GetMountPointForFile(std::string strFilePath, std::string strPrefix) override;
 
     const std::string& GetFolderName() override {
-        static const std::string name = "ANIS";
-        static const std::string namez = "ANIZ";
-        return hDC->GetGame() == WWD::Game_Gruntz ? namez : name;
+        return Games::GetInfo(hDC->GetGame()).folders.anims;
     };
 
     void DeleteAsset(cAniBankAsset *hAsset) override;
