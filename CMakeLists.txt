@@ -296,6 +296,9 @@ if(WAPMAP_ENABLE_IMGUI)
     target_compile_definitions(WapMap PRIVATE WAPMAP_ENABLE_IMGUI)
 endif()
 
+# As in the Visual Studio project: only debug builds have a console window.
+set_target_properties(WapMap PROPERTIES WIN32_EXECUTABLE $<NOT:$<CONFIG:Debug>>)
+
 target_link_libraries(WapMap
     ${LUA_LIB}
     SDL3::SDL3-static
