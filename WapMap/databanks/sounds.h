@@ -6,7 +6,7 @@
 
 class cSndBankAsset : public cAsset {
 protected:
-    HEFFECT m_snd;
+    HEFFECT m_snd = 0;
 
     cSndBankAsset(cFile hFile, std::string id);
 
@@ -19,7 +19,11 @@ public:
 
     void Unload() override;
 
-    HEFFECT GetSound() { return m_snd; };
+    // sounds are loaded when they're needed for the first time
+    HEFFECT GetSound() {
+        if (!_bLoaded) Load();
+        return m_snd;
+    };
 };
 
 class cBankSound : public cAssetBank<cSndBankAsset> {
