@@ -1,5 +1,5 @@
 -- What the toolbar buttons are and how the objects they add start out.
-local function button(icon, text, logic, imageSet, values)
+local function button(icon, text, logic, imageSet, values, prepare)
     return {
         icon = icon,
         caption = "EditObj_GetMedieval." .. text,
@@ -8,6 +8,7 @@ local function button(icon, text, logic, imageSet, values)
             obj.logic = logic
             obj.imageSet = imageSet
             for name, value in pairs(values or {}) do obj[name] = value end
+            if prepare then prepare(obj) end
         end,
     }
 end
@@ -20,6 +21,8 @@ return {
         name = "Orc", z = 200, userRect1 = { x1 = 1, y1 = 0, x2 = 1, y2 = 1 }
     }),
     door = button("Lock", "Door", "HorzDoor", "GAME_DOORS_HORZDOOR"),
-    doorTrigger = button("TogglePeg", "DoorTrigger", "DoorTrigger", "GAME_DOORTRIGGER_IDLE1"),
-    teleporter = button("Warp", "Teleporter", "Teleporter", "GAME_TELEPORTERS"),
+    doorTrigger = button("TogglePeg", "DoorTrigger", "DoorTrigger", "GAME_DOORTRIGGER_IDLE1", { smarts = -1 }), -- no door yet
+    teleporter = button("Warp", "Teleporter", "Teleporter", "GAME_TELEPORTERS", nil, function(obj)
+        obj.speedX, obj.speedY = obj.x, obj.y -- no destination yet
+    end),
 }

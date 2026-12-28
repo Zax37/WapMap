@@ -90,8 +90,8 @@ namespace {
             ++kinds[p[0]];
             if (p[0] == "TYPE") {
                 const auto names = Split(p[2], ',');
-                // Claw and Get Medieval both have rats, and the latter has its own window for them now.
-                if (names[0] == "Rat" && games.FindByWwdGame(std::stoi(p[1])) == games.Find("getmedieval")) continue;
+                // These are also enemies in Get Medieval, which has its own window for them now.
+                if ((names[0] == "Rat" || names[0] == "RobberThief") && games.FindByWwdGame(std::stoi(p[1])) == games.Find("getmedieval")) continue;
                 auto expected = p;
                 expected[3] = Id(expected[3]);
                 if (names[1].empty()) plain[{p[1], names[0]}] = Join(expected, 3);
@@ -261,6 +261,34 @@ namespace {
         return {};
     }
 
+    // Saving an object right after opening its window can't change it, whatever it has.
+    void Unchanged(Game &game, const std::vector<std::pair<std::string, std::string>> &kinds) {
+        unsigned seed = 1;
+        const auto random = [&seed](unsigned count) { return static_cast<int>((seed = seed * 1103515245 + 12345) / 65536 % count); };
+        for (const auto &[logic, imageSet] : kinds) {
+            bool same = true;
+            for (int i = 0; i < 400 && same; ++i) {
+                Object object;
+                object.logic = logic;
+                object.imageSet = imageSet;
+                object.name = random(2) ? "Orc" : "Unknown";
+                const int limit = i % 4 == 0 ? 1 : i % 4 == 1 ? 8 : i % 4 == 2 ? 110 : 40000;
+                for (auto &value : object.params) value = random(limit);
+                object.moveRect = {random(limit), random(limit), random(limit), random(limit)};
+                object.userRects[0] = {random(3), random(3), random(3), random(3)};
+                if (i % 4 == 0) object.userRects[0] = {};
+                if (i % 4 < 2) object.params[ParamX] = 50; // a teleporter to itself would count as a new one
+                const auto form = game.OpenEditor(object, Context());
+                same = form && form->Save();
+                if (!same) break;
+                const Object &saved = form->GetObject();
+                same = saved.logic == object.logic && saved.imageSet == object.imageSet && saved.name == object.name &&
+                    saved.params == object.params && saved.moveRect == object.moveRect && saved.userRects[0] == object.userRects[0];
+            }
+            Check(same, "saving " + logic + " " + imageSet + " without changes keeps it as it was");
+        }
+    }
+
     void Gruntz(Game &gruntz) {
         Context context;
         context.level = 1;
@@ -302,6 +330,11 @@ namespace {
         form = gruntz.OpenEditor(saved, context);
         Check(form && form->Save() && form->GetObject().params[ParamPoints] == 40, "an unknown behaviour is kept");
 
+        Unchanged(gruntz, {{"GruntStartingPoint", "GAME_X"}, {"CoveredPowerup", ""}, {"CoveredPowerUp", ""}, {"GiantRock", "GAME_X"}});
+        for (const char *image : {"POWERUPZ_COIN", "POWERUPZ_HEALTH3", "SECRETW", "TOOLZ_BRICKZ", "TOOLZ_WANDZ", "POWERUPZ_ROIDZ",
+                                  "POWERUPZ_MEGAPHONEZ", "TOYBOX"})
+            Unchanged(gruntz, {{"InGameIcon", std::string("GAME_INGAMEICONZ_") + image}});
+
         Object icon;
         icon.logic = "InGameIcon";
         icon.imageSet = "GAME_INGAMEICONZ_TOYBOX";
@@ -339,6 +372,10 @@ namespace {
     }
 
     void GetMedieval(Game &game) {
+        Unchanged(game, {{"Powerup", "GAME_POWERUPS_TREASURE3C"}, {"Powerup", "GAME_POWERUPS_ARTIFACT3"}, {"Powerup", "GAME_X"},
+                         {"TreasureChest", "GAME_POWERUPS_TREASURECHEST"}, {"Orc", "ENEMIES_ORC_NORTH_WALK"}, {"RobberThief", ""},
+                         {"Spawner", "ENEMIES_ORCSPAWNER"}, {"HorzDoor", "GAME_X"}, {"VertDoor", ""}, {"DoorTrigger", "GAME_X"},
+                         {"Teleporter", "GAME_X"}});
         Context context;
         context.level = 1;
         context.x = 1500;
@@ -372,7 +409,7 @@ namespace {
 
         Object item;
         item.logic = "Powerup";
-        item.imageSet = "GAME_POWERUPS_TREASURE3A";
+        item.imageSet = "GAME_POWERUPS_ITEMBAG";
         form = game.OpenEditor(item, context);
         Check(form && form->Save() && form->GetObject().imageSet == item.imageSet, "an unlisted item is kept");
         Check(form && form->Set("imageSet", Value("GAME_POWERUPS_KEY1")) && form->GetObject().imageSet == "GAME_POWERUPS_KEY1", "a key");

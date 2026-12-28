@@ -23,8 +23,9 @@ local function setItem(v, item)
     if v.timed and v.time == 0 then v.time = defaultTime end
 end
 
-local function saveTime(obj, v, changed)
-    if v.timed then obj.smarts = v.time elseif changed then obj.smarts = 0 end
+local function saveTime(obj, v, item)
+    if v.timed then obj.smarts = v.time elseif item ~= v.saved then obj.smarts = 0 end
+    v.saved = item
 end
 
 -- An item on the ground is recognized by its image, the logic is always the same.
@@ -32,7 +33,7 @@ local item = {
     title = "EditObj_GetMedieval.Item",
     open = function(obj, v)
         local known = find(items, "imageSet", obj.imageSet)
-        v.imageSet, v.original = obj.imageSet, obj.imageSet
+        v.imageSet, v.original, v.saved = obj.imageSet, obj.imageSet, obj.imageSet
         v.time = obj.smarts
         v.timed = known ~= nil and known.timed == true
     end,
@@ -54,21 +55,23 @@ local item = {
             setItem(v, find(items, "imageSet", v.imageSet))
         end
     end,
-    save = function(obj, v) saveTime(obj, v, v.imageSet ~= v.original) end,
+    save = function(obj, v) saveTime(obj, v, v.imageSet) end,
     next = function() end,
 }
 
 local chest = {
     title = "EditObj_GetMedieval.Chest",
     open = function(obj, v)
-        v.item, v.original = obj.powerup, obj.powerup
+        v.item, v.original, v.saved = obj.powerup, obj.powerup, obj.powerup
         v.time = obj.smarts
         local known = find(items, "id", v.item)
         v.timed = known ~= nil and known.timed == true
     end,
     layout = function(obj, v)
         local options = { { value = 0, label = "EditObj_GetMedieval.Nothing" } }
-        for _, entry in ipairs(items) do options[#options + 1] = { value = entry.id, label = entry.label } end
+        for _, entry in ipairs(items) do
+            if entry.id then options[#options + 1] = { value = entry.id, label = entry.label } end
+        end
         if v.original ~= 0 and not find(items, "id", v.original) then
             options[#options + 1] = { value = v.original, label = tostring(v.original) }
         end
@@ -86,7 +89,7 @@ local chest = {
             setItem(v, find(items, "id", v.item))
         end
     end,
-    save = function(obj, v) saveTime(obj, v, v.item ~= v.original) end,
+    save = function(obj, v) saveTime(obj, v, v.item) end,
     next = function() end,
 }
 
@@ -111,8 +114,9 @@ local enemy = {
         }
     end,
     changed = function(obj, v)
+        local known = find(enemies, "logic", v.enemy)
         obj.logic = v.enemy
-        obj.imageSet = find(enemies, "logic", v.enemy).imageSet
+        if known then obj.imageSet = known.imageSet end
     end,
     save = function() end,
     next = function() end,
@@ -126,9 +130,10 @@ local spawner = {
         local r = obj.userRect1
         v.enemy, v.original = obj.name, obj.name
         v.left, v.up, v.right, v.down = r.x1 ~= 0, r.y1 ~= 0, r.x2 ~= 0, r.y2 ~= 0
+        v.noDirections = not (v.left or v.up or v.right or v.down) -- maps of the game have such spawners too
     end,
     layout = function(obj, v)
-        local wrong = not (v.left or v.up or v.right or v.down)
+        local wrong = not (v.noDirections or v.left or v.up or v.right or v.down)
         local function direction(id, label)
             return { kind = "checkbox", id = id, label = "EditObj_GetMedieval." .. label, invalid = wrong }
         end
@@ -195,12 +200,15 @@ local door = {
 
 local doorTrigger = {
     title = "EditObj_GetMedieval.DoorTrigger",
-    open = function(obj, v) v.door = obj.smarts end,
+    open = function(obj, v)
+        v.new = obj.smarts == -1
+        v.door = v.new and 0 or obj.smarts
+    end,
     layout = function(obj, v)
         return {
             {
                 kind = "number", id = "door", label = "EditObj_GetMedieval.DoorID", hint = "EditObj_GetMedieval.DoorIDHint",
-                min = 0, max = 2147483647, invalid = v.door == 0
+                min = 0, max = 2147483647, invalid = v.new and v.door == 0 -- maps of the game have such triggers too
             },
         }
     end,
@@ -210,12 +218,15 @@ local doorTrigger = {
 
 local teleporter = {
     title = "EditObj_GetMedieval.Teleporter",
-    open = function(obj, v) v.destination = { obj.speedX, obj.speedY } end,
+    open = function(obj, v)
+        v.destination = { obj.speedX, obj.speedY }
+        v.unset = obj.speedX == obj.x and obj.speedY == obj.y and v.destination -- a new one leads to itself
+    end,
     layout = function(obj, v)
         return {
             {
                 kind = "point", id = "destination", label = "EditObj_GetMedieval.Destination",
-                invalid = v.destination[1] == 0 and v.destination[2] == 0
+                invalid = v.unset and v.destination[1] == v.unset[1] and v.destination[2] == v.unset[2]
             },
         }
     end,
