@@ -2711,7 +2711,7 @@ void State::EditingWW::SwitchPlane() {
 }
 
 bool State::EditingWW::OpenDocuments() {
-    const auto files = Platform::OpenFiles({{"WapWorld Document (*.wwd)", "wwd"}, {"Wszystkie pliki (*.*)", "*"}},
+    const auto files = Platform::OpenFiles({{GETL2S("FileDialogs", "Map"), "wwd"}, {GETL2S("FileDialogs", "AllFiles"), "*"}},
                                            GV->szLastOpenPath, true);
     if (files.empty()) return false;
 
@@ -2722,7 +2722,7 @@ bool State::EditingWW::OpenDocuments() {
 }
 
 void State::EditingWW::SaveAs() {
-    const auto file = Platform::SaveFile({{"WapWorld Document (*.wwd)", "wwd"}, {"Wszystkie pliki (*.*)", "*"}},
+    const auto file = Platform::SaveFile({{GETL2S("FileDialogs", "Map"), "wwd"}, {GETL2S("FileDialogs", "AllFiles"), "*"}},
                                          GV->szLastSavePath);
     if (file) {
         const std::string strFile = Platform::NarrowPath(*file);
@@ -2756,7 +2756,7 @@ void State::EditingWW::SaveAs() {
 }
 
 void State::EditingWW::Export() {
-    const auto file = Platform::SaveFile({{"Wszystkie pliki (*.*)", "*"}}, GV->szLastSavePath);
+    const auto file = Platform::SaveFile({{GETL2S("FileDialogs", "AllFiles"), "*"}}, GV->szLastSavePath);
     if (file) {
         std::ofstream ofs(*file, std::ofstream::out);
         WMD::ExportTileProperties(hParser, ofs);
