@@ -1138,6 +1138,16 @@ bool HGE::RunOneFrame() {
     SDL_GL_SwapWindow(state.window);
     // Nothing waits for the display while the window is minimized.
     if (SDL_GetWindowFlags(state.window) & SDL_WINDOW_MINIMIZED) SDL_Delay(15);
+    // Neither does the driver when the screen is off, or when it ignores the
+    // swap interval. Several quick frames in a row tell that from a late one.
+    const Uint64 frameTime = SDL_GetTicksNS() - state.frameEnd;
+    const auto* display = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(state.window));
+    const float refreshRate = display && display->refresh_rate > 0.f ? display->refresh_rate : 60.f;
+    const auto framePeriod = static_cast<Uint64>(SDL_NS_PER_SECOND / refreshRate);
+    if (System_GetState(HGE_FPS) != HGEFPS_VSYNC || frameTime >= framePeriod / 2) state.unpacedFrames = 0;
+    else if (state.unpacedFrames < 10) ++state.unpacedFrames;
+    else SDL_DelayNS(framePeriod - frameTime);
+    state.frameEnd = SDL_GetTicksNS();
 
     ++state.framesSinceFpsUpdate;
     const auto fpsElapsed = SecondsSince(state.fpsStart);

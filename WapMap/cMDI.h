@@ -107,6 +107,7 @@ struct DocumentData {
     int iTilesOnScreen = 0;
     int iObjectsOnScreen = 0;
     bool bImGuiOpen = true;
+    bool bImGuiDocked = false;
 
     WWD::Parser *hParser;
     char *szFileName;

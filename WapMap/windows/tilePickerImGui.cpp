@@ -153,14 +153,17 @@ void winTilePicker::DrawImGui() {
         }
         const float left = static_cast<float>(iInventorySeparator);
         ImGui::GetWindowDrawList()->AddLine({origin.x + left, origin.y + 25}, {origin.x + left, origin.y + height}, IM_COL32(86, 86, 86, 255));
+        // The tiles are set apart from the tool settings above and below them.
+        for (const float y : {static_cast<float>(iTilePickerOffUp + 14), height - iTilePickerOffDown + 20})
+            ImGui::GetWindowDrawList()->AddLine({origin.x + left, origin.y + y}, {origin.x + width, origin.y + y}, IM_COL32(86, 86, 86, 128));
         const auto area = myWin.getChildrenArea();
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {4, 1});
         for (auto* widget : myWin.getChildren()) {
             if (!widget->isLocallyVisible() || widget == vp || widget == sliPicker) continue;
             ImGui::PushID(widget);
             ImGui::SetCursorPos({static_cast<float>(area.x + widget->getX()), static_cast<float>(area.y + widget->getY())});
-            if (widget == cbShowTileID) ImGui::SetCursorPos({left + 8, height - 54});
-            if (widget == cbShowProperties) ImGui::SetCursorPos({left + 8, height - 28});
+            if (widget == cbShowTileID) ImGui::SetCursorPos({left + 8, height - 44});
+            if (widget == cbShowProperties) ImGui::SetCursorPos({left + 8, height - 24});
             if (widget == butReloadBrush) ImGui::SetCursorPos({left + 5, height - 40});
             if (widget == labReloadBrush) ImGui::SetCursorPos({left + 40, height - 34});
             ImGui::BeginDisabled(!widget->isLocallyEnabled() || pendingAction != nullptr);
@@ -174,8 +177,8 @@ void winTilePicker::DrawImGui() {
                 bool value = box->isSelected();
                 if (WapMapImGui::BitmapCheckbox(*hge, *GV->fntMyriad16, *GV->hGfxInterface, box->getCaption().c_str(), value)) box->setSelected(value);
             } else if (auto* slider = dynamic_cast<SHR::Slider*>(widget)) {
-                int value = static_cast<int>(std::lround(slider->getValue())); ImGui::SetNextItemWidth(static_cast<float>(slider->getWidth()));
-                if (ImGui::SliderInt("##value", &value, static_cast<int>(slider->getScaleStart()), static_cast<int>(slider->getScaleEnd()))) { slider->setValue(value); pendingAction = slider; }
+                float value = static_cast<float>(std::lround(slider->getValue()));
+                if (WapMapImGui::BitmapSlider(*hge, *GV->hGfxInterface, "##value", value, static_cast<float>(slider->getScaleStart()), static_cast<float>(slider->getScaleEnd()), static_cast<float>(slider->getWidth()), 0)) { slider->setValue(std::lround(value)); pendingAction = slider; }
             } else if (auto* field = dynamic_cast<SHR::TextField*>(widget)) {
                 auto [entry, added] = drafts.try_emplace(widget); auto& draft = entry->second;
                 if (added || draft.legacy != field->getText()) { const auto text = LegacyText::ToUtf8(field->getText(), cp); std::snprintf(draft.text.data(), draft.text.size(), "%s", text.c_str()); draft.legacy = field->getText(); }

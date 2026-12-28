@@ -258,6 +258,39 @@ inline void BitmapText(ImDrawList* draw, HGE& renderer, const hgeFont& font,
     }
 }
 
+// The editor's own slider: a thin bar with a marker and optional ticks.
+// Marker styles are those of SHR::Slider: 0 is a circle, 1 a pointer.
+template <typename Skin>
+inline bool BitmapSlider(HGE& renderer, const Skin& skin, const char* id, float& value,
+                         float minimum, float maximum, float width, int marker, int ticks = 0) {
+    constexpr float markerWidth = 12.f;
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    const int transparent[] = {ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive,
+                               ImGuiCol_SliderGrab, ImGuiCol_SliderGrabActive, ImGuiCol_Border, ImGuiCol_BorderShadow};
+    for (const int color : transparent) ImGui::PushStyleColor(color, IM_COL32_BLACK_TRANS);
+    // ImGui keeps two pixels around its grab: the drawn marker follows the pointer.
+    ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, markerWidth - 4.f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.f, 0.f});
+    ImGui::SetNextItemWidth(width);
+    const bool changed = ImGui::SliderFloat(id, &value, minimum, maximum, "", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor(IM_ARRAYSIZE(transparent));
+    const bool highlighted = ImGui::IsItemHovered() || ImGui::IsItemActive() || IsKeyboardFocused();
+    auto* draw = ImGui::GetWindowDrawList();
+    const ImU32 tint = ImGui::GetColorU32(IM_COL32_WHITE);
+    Sprite(draw, renderer, skin.sprSliderBG[1][0], {origin.x, origin.y + 3}, tint);
+    StretchSprite(draw, renderer, skin.sprSliderBG[1][1], {origin.x + 5, origin.y + 3}, {origin.x + width - 5, origin.y + 8}, tint);
+    Sprite(draw, renderer, skin.sprSliderBG[1][2], {origin.x + width - 5, origin.y + 3}, tint);
+    const float travel = width - markerWidth;
+    for (int i = 0; i < ticks; ++i) {
+        const float x = std::floor(origin.x + markerWidth / 2 + travel * i / std::max(1, ticks - 1));
+        draw->AddRectFilled({x, origin.y + 11}, {x + 1, origin.y + 16}, ImGui::GetColorU32(IM_COL32(0x60, 0x61, 0x62, 255)));
+    }
+    const float position = maximum > minimum ? std::clamp((value - minimum) / (maximum - minimum), 0.f, 1.f) : 0.f;
+    Sprite(draw, renderer, skin.sprSlider[marker][highlighted ? 1 : 0], {std::floor(origin.x + travel * position), origin.y}, tint);
+    return changed;
+}
+
 inline void WindowChrome(HGE& renderer, const hgeFont& font, const hgeSprite* closeSprite, const char* title) {
     auto* draw = ImGui::GetWindowDrawList();
     const auto position = ImGui::GetWindowPos();

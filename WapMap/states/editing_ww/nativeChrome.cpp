@@ -233,9 +233,13 @@ void State::EditingWW::DrawNativeChrome() {
                 if(plane->GetTileWidth()>0 && plane->GetPlaneWidth()>0) tx=(wx/plane->GetTileWidth())%plane->GetPlaneWidth();
                 if(plane->GetTileHeight()>0 && plane->GetPlaneHeight()>0) ty=(wy/plane->GetTileHeight())%plane->GetPlaneHeight();
             }
-            ImGui::SetCursorPos({72,5});
+            const auto zoomLabel=LegacyText::ToUtf8(GETL2S("Various","Zoom"),cp);
+            const float zoomLabelX=width-200.f-ImGui::CalcTextSize(zoomLabel.c_str()).x;
+            const ImU32 captionColor=IM_COL32(0xe1,0xe1,0xe1,0xaa);
+            const float stripTop=ImGui::GetWindowPos().y;
+            ImGui::SetCursorPos({68,5});
             std::string statusText;
-            if(ImGui::BeginChild("values",{std::max(1.f,width-310.f),22},ImGuiChildFlags_None,ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse|ImGuiWindowFlags_NoNavInputs)) {
+            if(ImGui::BeginChild("values",{std::max(1.f,zoomLabelX-78.f),22},ImGuiChildFlags_None,ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse|ImGuiWindowFlags_NoNavInputs)) {
                 const std::pair<const char*,std::string> fields[]{
                     {GETL2S("Various","TilesOnScreen"),std::to_string(iTilesOnScreen)},
                     {GETL2S("Various","ObjectsOnScreen"),std::to_string(iObjectsOnScreen)},
@@ -243,23 +247,39 @@ void State::EditingWW::DrawNativeChrome() {
                     {GETL2S("Various","TileMousePosition"),std::to_string(tx)+"x"+std::to_string(ty)},
                     {"FPS:",std::to_string(hge->Timer_GetFPS())}};
                 for(size_t i=0;i<std::size(fields);++i) {
-                    if(i) ImGui::SameLine(0,14);
-                    const auto text=LegacyText::ToUtf8(fields[i].first,cp)+" "+fields[i].second;
+                    if(i) ImGui::SameLine(0,20);
+                    const auto caption=LegacyText::ToUtf8(fields[i].first,cp)+" ";
+                    const auto text=caption+fields[i].second;
                     if(!statusText.empty()) statusText+='\n';
                     statusText+=text;
-                    ImGui::TextUnformatted(text.c_str());
+                    ImGui::PushStyleColor(ImGuiCol_Text,captionColor);
+                    ImGui::TextUnformatted(caption.c_str());
+                    ImGui::PopStyleColor(); ImGui::SameLine(0,0);
+                    ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32_WHITE);
+                    ImGui::TextUnformatted(fields[i].second.c_str());
+                    ImGui::PopStyleColor();
+                    // The lines span the whole strip, not just the text.
+                    const float x=std::floor(ImGui::GetItemRectMax().x+10);
+                    const auto childMin=ImGui::GetWindowPos();
+                    auto* draw=ImGui::GetWindowDrawList();
+                    draw->PushClipRect({childMin.x,stripTop},{childMin.x+ImGui::GetWindowWidth(),stripTop+LAY_STATUS_H});
+                    draw->AddRectFilled({x,stripTop+2},{x+1,stripTop+LAY_STATUS_H-3},IM_COL32(0x56,0x56,0x56,0x7f));
+                    draw->PopClipRect();
                 }
             }
             ImGui::EndChild();
             if(ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("%s",statusText.c_str());
-            ImGui::SetCursorPos({width-230.f,5}); ImGui::Text("%.1fx",fZoom);
+            char zoomText[16]; std::snprintf(zoomText,sizeof(zoomText),"%.1fx",fZoom);
+            ImGui::PushStyleColor(ImGuiCol_Text,captionColor);
+            ImGui::SetCursorPos({zoomLabelX,5}); ImGui::TextUnformatted(zoomLabel.c_str());
+            ImGui::SetCursorPos({width-170.f-ImGui::CalcTextSize(zoomText).x,5}); ImGui::TextUnformatted(zoomText);
+            ImGui::PopStyleColor();
         }
         if(sliZoom->isLocallyVisible()) {
             float value=static_cast<float>(sliZoom->getValue());
             ImGui::SetCursorPos({static_cast<float>(sliZoom->getX()),static_cast<float>(sliZoom->getY()-statusY)});
-            ImGui::SetNextItemWidth(static_cast<float>(sliZoom->getWidth()));
             ImGui::BeginDisabled(!interactive || !sliZoom->isLocallyEnabled());
-            if(ImGui::SliderFloat("##zoom",&value,-5,5,"",ImGuiSliderFlags_AlwaysClamp)) queue(sliZoom,value);
+            if(WapMapImGui::BitmapSlider(*hge,*GV->hGfxInterface,"##zoom",value,-5,5,static_cast<float>(sliZoom->getWidth()),1,11)) queue(sliZoom,value);
             if(ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
                 const auto label=LegacyText::ToUtf8(GETL2S("Various","Zoom"),cp);
                 ImGui::SetTooltip("%s %.2fx",label.c_str(),fZoom);

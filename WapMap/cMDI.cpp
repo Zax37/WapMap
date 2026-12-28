@@ -20,9 +20,17 @@
 #include "nativeContextMenu.h"
 #include "cRulers.h"
 #include <imgui_internal.h>
+#include "imguiTheme.h"
 #endif
 
 extern HGE *hge;
+
+static hgeSprite* DocumentIcon(WWD::Parser* parser) {
+    const auto game = parser->GetGame();
+    if ((game == WWD::Game_Claw || game == WWD::Game_Gruntz) && parser->GetBaseLevel() != 0)
+        return GV->sprLevelsMicro16[game - WWD::Games_First][parser->GetBaseLevel() - 1];
+    return GV->sprGamesSmall[game];
+}
 
 int cTabMDI::MaxTabWidth = 100;
 
@@ -650,6 +658,11 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
         auto title = LegacyText::ToUtf8(doc->szFileName, codePage);
         if (!doc->bSaved) title.push_back('*');
         if (doc->assetLoading) title += " (loading assets...)";
+        if (doc->bImGuiDocked) {
+            // Tabs have no room for an icon of their own.
+            const float space = std::max(1.f, ImGui::CalcTextSize(" ").x);
+            title.insert(0, static_cast<size_t>(std::ceil(21.f / space)), ' ');
+        }
         title += "###MapView-" + stableId;
 
         ImGui::PushID(stableId.c_str());
@@ -671,6 +684,18 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
         // Begin exposes the title bar or dock tab even for inactive tabs.
         if(interactive && !bBlock && ImGui::IsItemHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Right))
             requestedContextDoc=doc;
+        if (doc->bImGuiDocked && ImGui::IsWindowDocked()) {
+            const auto* node = ImGui::GetWindowDockNode();
+            const auto tab = ImGui::GetCurrentWindow()->DC.DockTabItemRect;
+            if (node && node->HostWindow && node->TabBar && tab.GetWidth() > 0) {
+                auto* draw = node->HostWindow->DrawList;
+                draw->PushClipRect(ImMax(tab.Min, node->TabBar->BarRect.Min), ImMin(tab.Max, node->TabBar->BarRect.Max));
+                WapMapImGui::Sprite(draw, *hge, DocumentIcon(doc->hParser),
+                    {std::floor(tab.Min.x + ImGui::GetStyle().FramePadding.x), std::floor((tab.Min.y + tab.Max.y) / 2 - 8)});
+                draw->PopClipRect();
+            }
+        }
+        doc->bImGuiDocked = ImGui::IsWindowDocked();
         doc->iImGuiViewportId = ImGui::GetWindowViewport()->ID;
         doc->bImGuiOpen = open;
         if (open && ImGui::IsWindowDocked() &&
@@ -1063,13 +1088,9 @@ int cTabMDI::Render(int x, int y, bool bdisabled, bool bselected) {
     }
 
     hge->Gfx_SetClipping(x, y, tabWidth - 18, LAY_MDI_H);
-    if ((dd->hParser->GetGame() == WWD::Game_Claw || dd->hParser->GetGame() == WWD::Game_Gruntz) && dd->hParser->GetBaseLevel() != 0) {
-        GV->sprLevelsMicro16[dd->hParser->GetGame() - WWD::Games_First][dd->hParser->GetBaseLevel() - 1]->SetColor(0xFFFFFFFF);
-        GV->sprLevelsMicro16[dd->hParser->GetGame() - WWD::Games_First][dd->hParser->GetBaseLevel() - 1]->Render(x + 9, y + 4);
-    } else {
-        GV->sprGamesSmall[dd->hParser->GetGame()]->SetColor(0xFFFFFFFF);
-        GV->sprGamesSmall[dd->hParser->GetGame()]->Render(x + 9, y + 4);
-    }
+    hgeSprite* icon = DocumentIcon(dd->hParser);
+    icon->SetColor(0xFFFFFFFF);
+    icon->Render(x + 9, y + 4);
 
     GV->fntMyriad16->SetColor(SETA(0xe1e1e1, bdisabled ? 0x77 : 0xFF));
     GV->fntMyriad16->Render(x + 31, y + 5, HGETEXT_LEFT, desc.c_str(), 0);

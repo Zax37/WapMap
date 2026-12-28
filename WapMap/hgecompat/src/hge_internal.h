@@ -142,6 +142,8 @@ struct HGE::Impl {
     std::uint64_t applicationStart{};
     std::uint64_t frameStart{};
     std::uint64_t fpsStart{};
+    Uint64 frameEnd{};
+    int unpacedFrames{};
     std::map<hgeBoolState, bool> boolStates;
     std::map<hgeFuncState, hgeCallback> callbacks;
     std::map<hgeIntState, int> intStates{
