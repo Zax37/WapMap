@@ -476,6 +476,8 @@
     <ClCompile Include="databanks\sounds.cpp" />
     <ClCompile Include="databanks\tiles.cpp" />
     <ClCompile Include="funcConsole.cpp" />
+    <ClCompile Include="games\editor.cpp" />
+    <ClCompile Include="games\game.cpp" />
     <ClCompile Include="globals.cpp" />
     <ClCompile Include="globlua.cpp" />
     <ClCompile Include="io\cWWDx.cpp" />
@@ -740,6 +742,9 @@
     <ClInclude Include="hgecompat\include\rgbaImage.h" />
     <ClInclude Include="hgecompat\src\hge_internal.h" />
     <ClInclude Include="hgecompat\src\win32.h" />
+    <ClInclude Include="games\editor.h" />
+    <ClInclude Include="games\game.h" />
+    <ClInclude Include="games\gameObject.h" />
     <ClInclude Include="platform\platform.h" />
     <ClInclude Include="platform\cursorImages.h" />
     <ClInclude Include="platform\codePages.h" />

@@ -1029,6 +1029,12 @@ namespace State {
         bool bEditObjDelete;
         ObjEdit::cObjEdit *hEditObj;
 
+        Games::Game *GetGameScript(); // null when the map's game isn't supported
+
+        const Games::ObjectType *GetObjectType(WWD::Object *obj); // null for objects the game script doesn't describe
+
+        Games::Context GetScriptContext(int x, int y);
+
         bool IsEditableObject(WWD::Object *obj, ObjEdit::cObjEdit **hEdit = 0); //whether 'easy edit' is available
         void OpenObjectEdit(WWD::Object *obj);
 
@@ -1040,7 +1046,6 @@ namespace State {
 
         void CreateObjectWithEasyEdit(gcn::Widget *widg);
 
-        const char* GetDefaultElevatorImageSet();
 
         cInventoryController *hInvCtrl;
 
@@ -1101,7 +1106,6 @@ namespace State {
 
         char *FixLevelName(int iBaseLvl, const char *name);
 
-        std::vector<cInventoryItem> GetContainerItems(WWD::Object *obj);
 
         cServerIPC *hServerIPC;
 

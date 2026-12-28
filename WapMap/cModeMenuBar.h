@@ -4,41 +4,12 @@
 #include "../shared/gcnWidgets/wButton.h"
 #include "../shared/gcnWidgets/wContext.h"
 #include "../shared/gcnWidgets/wDropDown.h"
+#include <string>
+#include <vector>
 
-#define NOBJCON_PREV        0
-#define NOBJCON_NEXT        1
-#define NOBJCON_ADV         2
-#define NOBJCON_CRUMBLE     3
-#define NOBJCON_BREAKPL     4
-#define NOBJCON_TOGGLE      5
-#define NOBJCON_ELEVATOR    6
-#define NOBJCON_PATHELEV    7
-#define NOBJCON_SPRINGBRD   8
-#define NOBJCON_TREASURE    9
-#define NOBJCON_CURSE       10
-#define NOBJCON_CRATE       11
-#define NOBJCON_STATUE      12
-#define NOBJCON_NPC         13
-#define NOBJCON_POWDER      14
-#define NOBJCON_CANNON      15
-#define NOBJCON_SPIKES      16
-#define NOBJCON_EYECANDY    17
-#define NOBJCON_CPOINT      18
-#define NOBJCON_TEXT        19
-#define NOBJCON_WARP        20
-#define NOBJCON_DIALOG      21
-#define NOBJCON_SOUND       22
-#define NOBJCON_ROPE        23
-#define NOBJCON_MAP         24
-#define NOBJCON_HEALTH      25
-#define NOBJCON_CATNIP      26
-#define NOBJCON_PROJECTILE  27
-#define NOBJCON_WALCAN      28
-#define NOBJCON_CRABNEST    29
-#define NOBJCON_SHAKE       30
-#define NOBJCON_LASER       31
-#define NOBJCON_STALACTITE  32
-#define NOBJCON_LAVAHAND    33
+// Buttons of the game scripts follow, in the order of cmmbObject::vGameButtons.
+#define NOBJCON_EMPTY 0
+#define NOBJCON_GAME  1
 
 class cModeMenuBar {
 protected:
@@ -80,28 +51,16 @@ public:
     ~cmmbTile();
 };
 
-class cNewObjContextEl {
-public:
-    std::string strCaption;
-    hgeSprite *sprIcon;
-    int iID;
+// A toolbar button described by a game script.
+struct cGameToolbarButton {
+    std::string game, item;
     SHR::But *hButton;
-
-    cNewObjContextEl(int id, std::string cap, hgeSprite *spr, SHR::But *but) {
-        iID = id;
-        strCaption = cap;
-        sprIcon = spr;
-        hButton = but;
-    };
 };
 
 class cmmbObject : public cModeMenuBar, public gcn::ActionListener {
 private:
-    int iContextOffset;
     SHR::Context *conNewObject;
-    std::vector<cNewObjContextEl> vContextElements;
-
-    void RebuildContext();
+    std::vector<cGameToolbarButton> vGameButtons; // of all games
 
 protected:
     virtual void _setVisible(bool bVis);
@@ -109,12 +68,7 @@ protected:
     virtual void _setEnabled(bool bEn);
 
 public:
-    SHR::But *butIconSearchObject, *butIconNewObjEmpty, *butIconCrumblinPeg, *butIconBreakPlank, *butIconTogglePeg, *butIconElevator,
-            *butIconPathElevator, *butIconSpringBoard, *butIconTreasure, *butIconCurse, *butIconCrate, *butIconStatue,
-            *butIconPowderKeg, *butIconCannon, *butIconSpikes, *butIconEyeCandy,
-            *butIconCheckpoint, *butIconText, *butIconWarp, *butIconDialog, *butIconSound, *butIconRope, *butIconMapPiece,
-            *butIconHealth, *butIconCatnip, *butIconProjectile, *butIconCrabNest, *butIconShake, *butIconStalactite, *butIconLaser,
-            *butIconEnemy, *butIconLavaHand;
+    SHR::But *butIconSearchObject, *butIconNewObjEmpty;
     std::vector<SHR::But *> vButtons;
 
     cmmbObject(int startX);
@@ -122,6 +76,9 @@ public:
     ~cmmbObject();
 
     SHR::Context *GetContext() { return conNewObject; };
+
+    // Null when it isn't a button of a game script.
+    const cGameToolbarButton *GetGameButton(const gcn::Widget *widget) const;
 
     virtual void DocumentSwitched();
 

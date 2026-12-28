@@ -424,6 +424,12 @@ void cGlobals::Init() {
 
     Console->Print("Loading required editor data...");
 
+    games.Load(std::filesystem::absolute("games"), [this](const std::string &message) {
+        Console->Printf("~r~Game scripts: ~w~%s", message.c_str());
+    });
+    for (const auto &game : games.GetGames())
+        Console->Printf("~w~Loaded the script of ~y~%s~w~.", game->GetInfo().name.c_str());
+
 #if SFS_COMPILER
     HANDLE hFind = INVALID_HANDLE_VALUE;
     WIN32_FIND_DATA fdata;

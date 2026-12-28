@@ -78,6 +78,12 @@
     <ClCompile Include="funcConsole.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="games\editor.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="games\game.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="globals.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1233,6 +1239,15 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="hgecompat\src\win32.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="games\editor.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="games\game.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="games\gameObject.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="platform\platform.h">

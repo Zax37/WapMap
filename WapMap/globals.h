@@ -9,6 +9,7 @@
 #include "../shared/cWWD.h"
 #include "../shared/cPID.h"
 #include "../shared/SimpleIni.h"
+#include "games/game.h"
 
 #include "hge.h"
 #include "hgesprite.h"
@@ -379,6 +380,8 @@ public:
 
     char *szLastOpenPath, *szLastSavePath;
     char *szUrlTCR;
+
+    Games::Registry games;
 
     std::map<WWD::GAME, std::string> gamePaths;
 
