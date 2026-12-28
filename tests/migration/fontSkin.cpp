@@ -42,7 +42,7 @@ int main() {
             definition += "#" + std::to_string(code) + " r[0 0 4 6] o[0 0] w[5]\n";
         {
             hgeFont source(definition.data(), static_cast<int>(definition.size()), texture, false, 0, 0);
-            auto* font = WapMapImGui::ImportBitmapFont(renderer, source, 1250);
+            auto* font = WapMapImGui::ImportBitmapFont(renderer, source);
             auto* baked = font->GetFontBaked(16.f);
             const auto* fallback = baked->FindGlyphNoFallback(font->FallbackChar);
             check(fallback && fallback->PackId != ImFontAtlasRectId_Invalid,
@@ -355,14 +355,12 @@ int main() {
         renderer.Texture_Free(texture);
         ImGui::DestroyContext();
         const std::string polishByte(1, static_cast<char>(0xB3));
+        LegacyText::mapCodePage = 1250;
         check(LegacyText::ToUtf8(polishByte, 1250) == "\xC5\x82", "Decode legacy Polish metadata");
-        check(LegacyText::FromUtf8("\xC5\x82", 1250, 1) == polishByte, "Count encoded bytes, not UTF-8 bytes");
-        check(!LegacyText::FromUtf8(std::string(59, 'a'), 1250, 58), "Enforce level-name byte limit");
-        check(!LegacyText::FromUtf8("\xF0\x9F\x98\x80", 1250, 63), "Reject lossy conversion");
-        check(!LegacyText::FromUtf8("\xC5", 1250, 63), "Reject incomplete UTF-8");
-        check(LegacyText::FromUtf8("\xC5\x82", CP_UTF8, 2) == "\xC5\x82", "UTF-8 system code pages preserve path text");
-        check(!LegacyText::FromUtf8("\xC5\x82", CP_UTF8, 1), "UTF-8 path byte limits remain enforced");
-        check(LegacyText::FromUtf8("C:\\Games\\Claw", CP_ACP, 4096) == "C:\\Games\\Claw", "System-code-page game path conversion");
+        check(LegacyText::MapText("\xC5\x82", 1) == "\xC5\x82", "Count encoded bytes, not UTF-8 bytes");
+        check(!LegacyText::MapText(std::string(59, 'a'), 58), "Enforce level-name byte limit");
+        check(!LegacyText::MapText("\xF0\x9F\x98\x80", 63), "Reject lossy conversion");
+        check(!LegacyText::MapText("\xC5", 63), "Reject incomplete UTF-8");
         std::cout << "Bitmap font pixel, metric and ImGui frame checks passed.\n";
         return 0;
     } catch (const std::exception& error) {

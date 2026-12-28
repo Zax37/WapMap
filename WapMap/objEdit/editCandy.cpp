@@ -9,7 +9,6 @@
 #include "candySelection.h"
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../imguiTheme.h"
-#include "../legacyText.h"
 #include "../windows/assetBrowserUi.h"
 #endif
 

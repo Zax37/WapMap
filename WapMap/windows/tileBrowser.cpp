@@ -789,7 +789,6 @@ int winTileBrowser::MouseHandleGroup(std::vector<cTile *> tiles, int x, int y, i
 }
 
 #ifdef WAPMAP_ENABLE_IMGUI
-#include "../legacyText.h"
 void winTileBrowser::ThinkNative() {
     if (!native.open || native.busy) return;
     auto& e = *GV->editState;
@@ -827,8 +826,7 @@ void winTileBrowser::DrawImGui() {
         ImGui::SetNextWindowFocus(); native.position = false;
     }
     ImGui::SetNextWindowSize({static_cast<float>(WIN_TILE_BROWSER_WIDTH), 600}, ImGuiCond_Always);
-    const auto cp = LegacyText::CodePage(GV->Lang->GetCode());
-    const auto title = LegacyText::ToUtf8(GETL2S("Win_TileBrowser", "WinCaption"), cp) + "###winTileBrowser";
+    const auto title = std::string(GETL2S("Win_TileBrowser", "WinCaption")) + "###winTileBrowser";
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar)) {
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, GETL2S("Win_TileBrowser", "WinCaption"));

@@ -6,7 +6,6 @@
 #include "../../platform/platform.h"
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../../imguiTheme.h"
-#include "../../legacyText.h"
 #include "../../cInterfaceSheet.h"
 #include <cstring>
 
@@ -73,7 +72,7 @@ void State::EditingWW::FirstRun_DrawImGui() {
     }
     const float height = std::max(220.f, std::min(static_cast<float>(data.win->getHeight()), viewport->WorkSize.y - 20.f));
     ImGui::SetNextWindowSize({400, height}, ImGuiCond_Always);
-    const auto title = LegacyText::ToUtf8(GETL2S("FirstRun", "Caption"), LegacyText::CodePage(GV->Lang->GetCode())) + "###WapMapFirstRun";
+    const auto title = std::string(GETL2S("FirstRun", "Caption")) + "###WapMapFirstRun";
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse, false)) {
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, GETL2S("FirstRun", "Caption"));

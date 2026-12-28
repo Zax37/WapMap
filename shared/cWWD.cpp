@@ -1,5 +1,6 @@
 #include "cWWD.h"
 #include "fileUtils.h"
+#include "../WapMap/legacyText.h"
 #include <ctime>
 #include <fstream>
 #include <sstream>
@@ -42,6 +43,19 @@ WWD::Parser::Parser(CustomMetaSerializer *hSerializer) {
     hMetaSerializer = hSerializer;
 }
 
+// Texts fill their whole field when they are too long for a terminator.
+template <size_t N>
+static std::string ReadText(const char (&field)[N]) {
+    return LegacyText::FromMap({field, strnlen(field, N)});
+}
+
+template <size_t N>
+static void WriteText(char (&field)[N], const std::string &text) {
+    const std::string encoded = LegacyText::ToMap(text);
+    memset(field, 0, N);
+    memcpy(field, encoded.data(), std::min(N, encoded.size()));
+}
+
 WWD::Parser::Parser(const char *pszFilename, CustomMetaSerializer *hSerializer) {
     hMetaSerializer = hSerializer;
     m_strFile = pszFilename;
@@ -52,18 +66,30 @@ void WWD::Parser::LoadFileHeader(std::istream *psSource) {
     if (m_Header.size != sizeof(WWDHeader))
         throw WWD_EXCEPTION(Error_BadMagicNumber);
 
+    m_strMapName = ReadText(m_Header.m_szMapName);
+    m_strAuthor = ReadText(m_Header.m_szAuthor);
+    m_strDate = ReadText(m_Header.m_szDate);
+    m_strRezPath = ReadText(m_Header.m_szRezPath);
+    m_strTilesPath = ReadText(m_Header.m_szTilesPath);
+    m_strPalPath = ReadText(m_Header.m_szPalPath);
+    m_strExePath = ReadText(m_Header.m_szExePath);
+    for (int i = 0; i < 4; ++i) {
+        m_strImageSets[i] = ReadText(m_Header.m_szImageSets[i]);
+        m_strSetsPrefixes[i] = ReadText(m_Header.m_szSetsPrefixes[i]);
+    }
+
     char pref[3] = {0};
-    if (m_Header.m_szTilesPath[0] != 'L' && m_Header.m_szTilesPath[0] != 'A' && m_Header.m_szTilesPath[0] != 'D')
-        pref[0] = m_Header.m_szTilesPath[0];
+    if (m_strTilesPath[0] != 'L' && m_strTilesPath[0] != 'A' && m_strTilesPath[0] != 'D')
+        pref[0] = m_strTilesPath[0];
     char formats[3][64];
     sprintf(formats[0], "%s%s", pref, "LEVEL%d%*s");
     sprintf(formats[1], "%s%s", pref, "AREA%d%*s");
     sprintf(formats[2], "%s%s", pref, "DUNGEON%d%*s");
-    if (sscanf(m_Header.m_szTilesPath, formats[0], &m_iBaseLevel)) {
+    if (sscanf(m_strTilesPath.c_str(), formats[0], &m_iBaseLevel)) {
         m_iGame = Game_Claw;
-    } else if (sscanf(m_Header.m_szTilesPath, formats[1], &m_iBaseLevel)) {
+    } else if (sscanf(m_strTilesPath.c_str(), formats[1], &m_iBaseLevel)) {
         m_iGame = Game_Gruntz;
-    } else if (sscanf(m_Header.m_szTilesPath, formats[2], &m_iBaseLevel)) {
+    } else if (sscanf(m_strTilesPath.c_str(), formats[2], &m_iBaseLevel)) {
         m_iGame = Game_GetMedieval;
     } else {
         m_iGame = Game_Unknown;
@@ -129,27 +155,14 @@ void WWD::Parser::LoadFromStream(std::istream *psSource) {
             throw WWD_EXCEPTION(Error_BadMagicNumber);
         pl->m_hObjDeletionCB = NULL;
 
-        for (int z = 0; z < i; z++) {
-            if (!strcmp(pl->m_Header.m_szName, m_hPlanes[z]->GetName())) {
-                char ntmp[64];
-                char tmp[64];
-                strncpy(tmp, pl->m_Header.m_szName, 60);
-                int d = 2;
-                while (1) {
-                    sprintf(ntmp, "%s (%d)", tmp, d);
-                    bool bFound = 0;
-                    for (int y = 0; y < i; y++) {
-                        if (!strcmp(ntmp, m_hPlanes[y]->GetName()))
-                            bFound = 1;
-                    }
-                    d++;
-                    if (!bFound) break;
-                }
-                strcpy(pl->m_Header.m_szName, ntmp);
-                //printf("[WWD]: Plane name conflict for '%s'. Renamed to: '%s'.\n", m_hPlanes[z]->GetName(), ntmp);
-                break;
-            }
-        }
+        const auto isTaken = [this](const std::string &candidate) {
+            return std::any_of(m_hPlanes.begin(), m_hPlanes.end(),
+                               [&](const Plane *other) { return other->m_strName == candidate; });
+        };
+        pl->m_strName = ReadText(pl->m_Header.m_szName);
+        const std::string start = LegacyText::FromMap({pl->m_Header.m_szName, strnlen(pl->m_Header.m_szName, 59)});
+        for (int d = 2; isTaken(pl->m_strName); ++d)
+            pl->m_strName = start + " (" + std::to_string(d) + ")";
 
         pl->m_hTiles = new Tile[pl->m_Header.m_iW * pl->m_Header.m_iH];
         pl->rowOffsets = new unsigned[pl->m_Header.m_iH];
@@ -224,7 +237,7 @@ void WWD::Parser::LoadFromStream(std::istream *psSource) {
             std::string strBuf;
             std::getline( *psSource, strBuf, '\0' );
             pos += strBuf.length() + 1;
-            m_hPlanes[i]->m_vImageSets.emplace_back(strBuf);
+            m_hPlanes[i]->m_vImageSets.emplace_back(LegacyText::FromMap(strBuf));
         }
     }
 
@@ -292,25 +305,17 @@ void WWD::Parser::LoadFromStream(std::istream *psSource) {
     }
 }
 
-void WWD::Parser::CleanStr(char *pszStr, int piSize) {
-    for (int i = strlen(pszStr); i < piSize; i++)
-        pszStr[i] = '\0';
-}
-
 void WWD::Parser::CompileToFile(const char *pszFilename, bool pbWithActualDate, int piBackups) {
     if (pszFilename[0] == '\0')
         throw WWD_EXCEPTION(Error_SaveAccess);
 
     // compile in memory first, so that an error here doesn't touch the disk at all
     std::stringstream data(std::ios_base::binary | std::ios_base::out | std::ios_base::in);
-    char datecopy[64];
-    if (pbWithActualDate) {
-        strncpy(datecopy, m_Header.m_szDate, 64);
-        UpdateDate();
-    }
-    CompileToStream(&data);
+    const std::string previousDate = m_strDate;
     if (pbWithActualDate)
-        strncpy(m_Header.m_szDate, datecopy, 64);
+        UpdateDate();
+    CompileToStream(&data);
+    m_strDate = previousDate;
 
     bool backupFailed = false;
     const bool saved = !data.fail() && SHR::WriteFileAtomically(pszFilename, data.str(), piBackups, &backupFailed);
@@ -331,7 +336,7 @@ void WWD::Parser::CompileToStream(std::iostream *psDestination) {
     for (auto & m_hPlane : m_hPlanes) {
         iOverallTilesCount += m_hPlane->GetPlaneWidth() * m_hPlane->GetPlaneHeight();
         for (int y = 0; y < m_hPlane->GetImageSetsCount(); y++) {
-            iObjectsStart += m_hPlane->m_vImageSets[y].length() + 1;
+            iObjectsStart += LegacyText::ToMap(m_hPlane->m_vImageSets[y]).length() + 1;
         }
     }
     iObjectsStart += iOverallTilesCount * 4;
@@ -340,35 +345,36 @@ void WWD::Parser::CompileToStream(std::iostream *psDestination) {
     for (auto & m_hPlane : m_hPlanes) {
         for (int y = 0; y < m_hPlane->GetObjectsCount(); y++) {
             Object *obj = m_hPlane->GetObjectByIterator(y);
-            m_Header.m_hTileAttributesStart += 284 + strlen(obj->m_szName) + strlen(obj->m_szLogic)
-                                                + strlen(obj->m_szImageSet) + strlen(obj->m_szAnim)
+            m_Header.m_hTileAttributesStart += 284 + LegacyText::ToMap(obj->m_szName).length()
+                                                + LegacyText::ToMap(obj->m_szLogic).length()
+                                                + LegacyText::ToMap(obj->m_szImageSet).length()
+                                                + LegacyText::ToMap(obj->m_szAnim).length()
                                                 + (obj->m_stMeta ? sizeof(ObjectMeta) + 4 + 1 : 0);
         }
     }
 
-    CleanStr(m_Header.m_szMapName, 64);
-    CleanStr(m_Header.m_szAuthor, 64);
-    CleanStr(m_Header.m_szDate, 64);
-    CleanStr(m_Header.m_szRezPath, 256);
-    CleanStr(m_Header.m_szTilesPath, 128);
-    CleanStr(m_Header.m_szPalPath, 128);
-    CleanStr(m_Header.m_szExePath, 128);
-    for (int x = 0; x < 4; x++)
-        CleanStr(m_Header.m_szImageSets[x], 128);
-    for (int x = 0; x < 4; x++)
-        CleanStr(m_Header.m_szSetsPrefixes[x], 32);
+    WriteText(m_Header.m_szMapName, m_strMapName);
+    WriteText(m_Header.m_szAuthor, m_strAuthor);
+    WriteText(m_Header.m_szDate, m_strDate);
+    WriteText(m_Header.m_szRezPath, m_strRezPath);
+    WriteText(m_Header.m_szTilesPath, m_strTilesPath);
+    WriteText(m_Header.m_szPalPath, m_strPalPath);
+    WriteText(m_Header.m_szExePath, m_strExePath);
+    for (int x = 0; x < 4; x++) {
+        WriteText(m_Header.m_szImageSets[x], m_strImageSets[x]);
+        WriteText(m_Header.m_szSetsPrefixes[x], m_strSetsPrefixes[x]);
+    }
 
     psDestination->WLEN(&m_Header.size, m_Header.size);
 
     std::iostream *psTrueDestination = psDestination;
     if (m_Header.m_iFlags & Flag_w_Compress) {
         psDestination = new std::stringstream("", std::ios_base::out | std::ios_base::in | std::ios_base::binary);
-        printf("original: 0x%p, uncompressed: 0x%p\n", psTrueDestination, psDestination);
     }
 
     int iTOff = 0, iSOff = 0; byte b;
     for (size_t x = 0; x < m_hPlanes.size(); x++) {
-        CleanStr(m_hPlanes[x]->m_Header.m_szName, 64);
+        WriteText(m_hPlanes[x]->m_Header.m_szName, m_hPlanes[x]->m_strName);
         m_hPlanes[x]->m_Header.m_iSetsCount = m_hPlanes[x]->m_vImageSets.size();
         m_hPlanes[x]->m_Header.m_iObjectsCount = m_hPlanes[x]->GetObjectsCount();
         m_hPlanes[x]->m_Header.m_iTilesDataPtr = iTilesStart + iTOff;
@@ -378,7 +384,7 @@ void WWD::Parser::CompileToStream(std::iostream *psDestination) {
 
         iTOff += m_hPlanes[x]->m_Header.m_iW * m_hPlanes[x]->m_Header.m_iH * 4;
         for (int y = 0; y < m_hPlanes[x]->GetImageSetsCount(); y++) {
-            iSOff += m_hPlanes[x]->m_vImageSets[y].length() + 1;
+            iSOff += LegacyText::ToMap(m_hPlanes[x]->m_vImageSets[y]).length() + 1;
         }
     }
 
@@ -410,7 +416,8 @@ void WWD::Parser::CompileToStream(std::iostream *psDestination) {
 
     for (size_t z = 0; z < m_hPlanes.size(); z++) {
         for (int y = 0; y < m_hPlanes[z]->GetImageSetsCount(); y++) {
-            psDestination->WLEN(m_hPlanes[z]->m_vImageSets[y].c_str(), m_hPlanes[z]->m_vImageSets[y].length() + 1);
+            const std::string imageSet = LegacyText::ToMap(m_hPlanes[z]->m_vImageSets[y]);
+            psDestination->WLEN(imageSet.c_str(), imageSet.length() + 1);
         }
     }
 
@@ -451,6 +458,7 @@ void WWD::Parser::CompileToStream(std::iostream *psDestination) {
         psDestination->WLEN(&len, 4);
         psDestination->seekp(1524, std::ios_base::beg);
         Deflate(uncompressed, psDestination, 9);
+        delete uncompressed;
     }
 
     unsigned int sum = CalculateChecksum(psDestination, 1524);
@@ -481,16 +489,18 @@ unsigned int WWD::Parser::CalculateChecksum(std::istream *psStream, int piOffset
 }
 
 void WWD::Parser::WriteObject(Object *hObj, std::ostream *psDestination) {
+    const std::string name = LegacyText::ToMap(hObj->m_szName), logic = LegacyText::ToMap(hObj->m_szLogic),
+                      imageSet = LegacyText::ToMap(hObj->m_szImageSet), anim = LegacyText::ToMap(hObj->m_szAnim);
     psDestination->WLEN(&hObj->m_iParams[Param_ID], 4);
-    int i = strlen(hObj->m_szName);
+    int i = name.length();
     if (hObj->m_stMeta)
         i += sizeof(ObjectMeta) + 4 + 1;
     psDestination->WLEN(&i, 4);
-    i = strlen(hObj->m_szLogic);
+    i = logic.length();
     psDestination->WLEN(&i, 4);
-    i = strlen(hObj->m_szImageSet);
+    i = imageSet.length();
     psDestination->WLEN(&i, 4);
-    i = strlen(hObj->m_szAnim);
+    i = anim.length();
     psDestination->WLEN(&i, 4);
     psDestination->WLEN(&hObj->m_iParams[Param_LocationX], 16);
 
@@ -514,7 +524,7 @@ void WWD::Parser::WriteObject(Object *hObj, std::ostream *psDestination) {
     WriteFlag(hObj->m_iFlagsHitType, psDestination);
     psDestination->WLEN(&hObj->m_iParams[Param_MoveResX], 8);
 
-    psDestination->WLEN(hObj->m_szName, strlen(hObj->m_szName));
+    psDestination->WLEN(name.data(), name.length());
     if (hObj->m_stMeta) {
         byte null = 0;
         psDestination->WBYTE(null);
@@ -522,9 +532,9 @@ void WWD::Parser::WriteObject(Object *hObj, std::ostream *psDestination) {
         psDestination->WLEN(&metaSize, 4);
         psDestination->WLEN(hObj->m_stMeta, metaSize);
     }
-    psDestination->WLEN(hObj->m_szLogic, strlen(hObj->m_szLogic));
-    psDestination->WLEN(hObj->m_szImageSet, strlen(hObj->m_szImageSet));
-    psDestination->WLEN(hObj->m_szAnim, strlen(hObj->m_szAnim));
+    psDestination->WLEN(logic.data(), logic.length());
+    psDestination->WLEN(imageSet.data(), imageSet.length());
+    psDestination->WLEN(anim.data(), anim.length());
 }
 
 void WWD::Parser::WriteFlag(int piFlag, std::ostream *psDestination) {
@@ -707,23 +717,16 @@ size_t WWD::Parser::ReadObject(Object *hObj, std::istream *psSource) {
 
     psSource->RLEN(&hObj->m_iParams[Param_MoveResX], 8);
 
-    delete[] hObj->m_szName;
     ReadObjectName(hObj, psSource, iNameLen);
 
-    delete[] hObj->m_szLogic;
-    hObj->m_szLogic = new char[iLogicLen + 1];
-    psSource->RLEN(hObj->m_szLogic, iLogicLen);
-    hObj->m_szLogic[iLogicLen] = '\0';
-
-    delete[] hObj->m_szImageSet;
-    hObj->m_szImageSet = new char[iImageSetLen + 1];
-    psSource->RLEN(hObj->m_szImageSet, iImageSetLen);
-    hObj->m_szImageSet[iImageSetLen] = '\0';
-
-    delete[] hObj->m_szAnim;
-    hObj->m_szAnim = new char[iAnimLen + 1];
-    psSource->RLEN(hObj->m_szAnim, iAnimLen);
-    hObj->m_szAnim[iAnimLen] = '\0';
+    const auto readText = [psSource](int length) {
+        std::string text(length, '\0');
+        psSource->RLEN(&text[0], length);
+        return LegacyText::FromMap(text.c_str());
+    };
+    hObj->SetLogic(readText(iLogicLen).c_str());
+    hObj->SetImageSet(readText(iImageSetLen).c_str());
+    hObj->SetAnim(readText(iAnimLen).c_str());
 
     return 284 + iNameLen + iLogicLen + iImageSetLen + iAnimLen;
 }
@@ -739,32 +742,21 @@ int WWD::Parser::ReadFlag(std::istream *psSource) {
 }
 
 void WWD::Parser::ReadObjectName(Object *hObj, std::istream *psSource, int iNameLen) {
-    char *data = new char[iNameLen + 1];
-    psSource->RLEN(data, iNameLen);
-    data[iNameLen] = '\0';
+    std::string data(iNameLen, '\0');
+    psSource->RLEN(&data[0], iNameLen);
+    hObj->SetName(LegacyText::FromMap(data.c_str()).c_str());
 
-    int nullPos = strlen(data);
-
-    if (nullPos < iNameLen) { // null terminator in the middle
-        hObj->m_szName = new char[nullPos + 1];
-        strncpy(hObj->m_szName, data, nullPos + 1);
-
-        if (iNameLen - nullPos > 4) {
-            char *metaPtr = data + nullPos + 1;
-            int binMetaSize = *((int*)metaPtr);
-            if (binMetaSize >= 4) {
-                if (binMetaSize > sizeof(ObjectMeta))
-                    binMetaSize = sizeof(ObjectMeta);
-                hObj->m_stMeta = new ObjectMeta;
-                memcpy(hObj->m_stMeta, metaPtr + 4, binMetaSize);
-            }
+    const int nullPos = strlen(data.c_str());
+    if (iNameLen - nullPos > 4) { // null terminator in the middle
+        const char *metaPtr = data.data() + nullPos + 1;
+        int binMetaSize;
+        memcpy(&binMetaSize, metaPtr, 4);
+        binMetaSize = std::min({binMetaSize, int(sizeof(ObjectMeta)), iNameLen - nullPos - 5});
+        if (binMetaSize >= 4) {
+            hObj->m_stMeta = new ObjectMeta;
+            memcpy(hObj->m_stMeta, metaPtr + 4, binMetaSize);
         }
-
-        delete[] data;
-        return;
     }
-    
-    hObj->m_szName = data;
 }
 
 void WWD::Parser::ReadRect(Rect *phRect, std::istream *psSource) {
@@ -1120,11 +1112,11 @@ bool WWD::Object::ShouldPromptForRectChange(WWD::Parser* hParser) {
 }
 
 void WWD::Parser::SetImageSetPrefix(int id, const char *npref) {
-    strncpy(m_Header.m_szSetsPrefixes[id], npref, 32);
+    m_strSetsPrefixes[id] = npref;
 }
 
 void WWD::Parser::SetImageSet(int id, const char *npath) {
-    strncpy(m_Header.m_szImageSets[id], npath, 128);
+    m_strImageSets[id] = npath;
 }
 
 WWD::TileAttrib::TileAttrib() {
@@ -1502,7 +1494,9 @@ void WWD::Plane::ResizeAddTiles(int ax, int ay) {
 
 void WWD::Parser::UpdateDate() {
     const time_t now = time(NULL);
-    strftime(m_Header.m_szDate, sizeof(m_Header.m_szDate), "%H:%M %d.%m.%Y", localtime(&now));
+    char date[64];
+    strftime(date, sizeof(date), "%H:%M %d.%m.%Y", localtime(&now));
+    m_strDate = date;
 }
 
 void WWD::Parser::DeletePlane(int piID) {

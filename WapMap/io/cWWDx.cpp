@@ -1,5 +1,6 @@
 #include "cWWDx.h"
 #include "../cMDI.h"
+#include "../legacyText.h"
 
 #include <fstream>
 #include <sstream>
@@ -59,12 +60,14 @@ void cIO_WWDx::SerializeTo(std::iostream *hStream) {
         hStream->WLEN(&(hDocumentData->iMapBuild), 4);
         iBlockSize += 4;
 
-        iLen = hDocumentData->strMapVersion.length() + 1;
-        hStream->WLEN(hDocumentData->strMapVersion.c_str(), iLen);
+        const std::string mapVersion = LegacyText::ToMap(hDocumentData->strMapVersion);
+        iLen = mapVersion.length() + 1;
+        hStream->WLEN(mapVersion.c_str(), iLen);
         iBlockSize += iLen;
 
-        iLen = hDocumentData->strMapDescription.length() + 1;
-        hStream->WLEN(hDocumentData->strMapDescription.c_str(), iLen);
+        const std::string mapDescription = LegacyText::ToMap(hDocumentData->strMapDescription);
+        iLen = mapDescription.length() + 1;
+        hStream->WLEN(mapDescription.c_str(), iLen);
         iBlockSize += iLen;
 
         const int iPos = hStream->tellp();
@@ -108,9 +111,10 @@ void cIO_WWDx::SerializeTo(std::iostream *hStream) {
 
         int iLen;
         for (int i = 0; i < iFavsCount; i++) {
-            const auto fav = hDocumentData->vFavLocations[i];
-            iLen = strlen(fav.Name) + 1;
-            hStream->WLEN(fav.Name, iLen);
+            auto fav = hDocumentData->vFavLocations[i];
+            fav.Name = LegacyText::ToMap(fav.Name);
+            iLen = fav.Name.length() + 1;
+            hStream->WLEN(fav.Name.c_str(), iLen);
             hStream->WLEN(&(fav.X), 4);
             hStream->WLEN(&(fav.Y), 4);
             iBlockSize += iLen + 4 + 4;
@@ -184,8 +188,8 @@ void cIO_WWDx::DeserializeFrom(std::istream *hStream) {
                 hStream->RINT(hDocumentData->iWapMapBuild);
                 hDocumentData->strWapMapVersion = ReadCString(hStream);
                 hStream->RINT(hDocumentData->iMapBuild);
-                hDocumentData->strMapVersion = ReadCString(hStream);
-                hDocumentData->strMapDescription = ReadCString(hStream);
+                hDocumentData->strMapVersion = LegacyText::FromMap(ReadCString(hStream));
+                hDocumentData->strMapDescription = LegacyText::FromMap(ReadCString(hStream));
                 break;
             }
             case BlockType_Guides: {
@@ -212,9 +216,7 @@ void cIO_WWDx::DeserializeFrom(std::istream *hStream) {
 
                 for (int i = 0; i < favCount; i++) {
                     stLocation fav;
-                    std::string name = ReadCString(hStream);
-                    snprintf(fav.Name, 63, "%s", name.c_str());
-                    fav.Name[63] = 0;
+                    fav.Name = LegacyText::FromMap(ReadCString(hStream).substr(0, 63));
                     hStream->RINT(fav.X);
                     hStream->RINT(fav.Y);
                     hDocumentData->vFavLocations.push_back(fav);

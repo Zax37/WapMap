@@ -1,4 +1,5 @@
 #include "cConsole.h"
+#include "../WapMap/legacyText.h"
 #include "hge.h"
 #include "commonFunc.h"
 #include "../WapMap/globals.h"
@@ -131,12 +132,12 @@ void SHR::cConsole::Think() {
             if (hge->Input_GetChar() != NULL && hge->Input_GetChar() != '`') {
                 if (hge->Input_GetChar() == HGEK_BACKSPACE) {
                     if (!m_szInput.empty())
-                        m_szInput.pop_back();
+                        m_szInput.erase(LegacyText::PreviousCharacter(m_szInput, m_szInput.length()));
                 } else if (hge->Input_GetChar() == HGEK_ENTER) {
                     ParseCommand(m_szInput.c_str());
                     m_szInput = "";
                 } else
-                    m_szInput.push_back(hge->Input_GetChar());
+                    LegacyText::Append(m_szInput, hge->Input_GetChar());
             }
 
             m_fAnimScroll += hge->Timer_GetDelta() * 32;

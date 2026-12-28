@@ -3,7 +3,6 @@
 #include "../states/editing_ww.h"
 #include "../cInterfaceSheet.h"
 #include "../imguiTheme.h"
-#include "../legacyText.h"
 #include "../langID.h"
 
 winMeasureOptions::winMeasureOptions() : cWindow(GETL(Lang_MeasureOptions), 300, 100) {}
@@ -38,7 +37,7 @@ void winMeasureOptions::DrawImGui() {
         positionOnOpen = false;
     }
     ImGui::SetNextWindowSize({300, 100}, ImGuiCond_Always);
-    const auto title = LegacyText::ToUtf8(GETL(Lang_MeasureOptions), LegacyText::CodePage(GV->Lang->GetCode())) + "###WapMapMeasureOptions";
+    const auto title = std::string(GETL(Lang_MeasureOptions)) + "###WapMapMeasureOptions";
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar)) {
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, GETL(Lang_MeasureOptions));

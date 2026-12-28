@@ -16,7 +16,6 @@
 #include <cstdio>
 #ifdef WAPMAP_ENABLE_IMGUI
 #include <imgui.h>
-#include "legacyText.h"
 #include "nativeContextMenu.h"
 #include "cRulers.h"
 #include <imgui_internal.h>
@@ -636,7 +635,6 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
     m_pMapHoveredDoc = nullptr;
     m_iMainViewportDockedDocCount = 0;
     const auto& io = ImGui::GetIO();
-    const auto codePage = LegacyText::CodePage(GV->Lang->GetCode());
     const ImGuiID mainViewportId = ImGui::GetMainViewport()->ID;
     bool mapWindowFocused = false;
     ImGuiWindowClass documentViewportClass;
@@ -658,7 +656,7 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
         std::string stableId;
         if (filePath && *filePath) stableId = filePath;
         else stableId = "untitled-" + std::to_string(reinterpret_cast<std::uintptr_t>(doc));
-        auto title = LegacyText::ToUtf8(doc->szFileName, codePage);
+        auto title = std::string(doc->szFileName);
         if (!doc->bSaved) title.push_back('*');
         if (doc->assetLoading) title += " (loading assets...)";
         if (doc->bImGuiDocked) {

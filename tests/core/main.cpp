@@ -6,6 +6,7 @@
 #include "cWWD.h"
 #include "commonFunc.h"
 #include "fileUtils.h"
+#include "../../WapMap/legacyText.h"
 
 #include <cstdio>
 #include <ctime>
@@ -132,6 +133,52 @@ static void TestWwd(const fs::path &dir) {
         thrown = e.iErrorCode == WWD::Error_SaveAccess;
     }
     CHECK(thrown);
+}
+
+// Maps keep their texts in a code page, the parser gives them in UTF-8.
+static void TestWwdTexts() {
+    const std::string polish = "Za\xC5\xBC\xC3\xB3\xC5\x82\xC4\x87", encoded = "Za\xBF\xF3\xB3\xE6";
+    for (bool compressed : {false, true}) {
+        LegacyText::mapCodePage = 1250;
+        auto map = MakeMap(compressed);
+        map->SetName(polish.c_str());
+        map->SetImageSet(0, polish.c_str());
+        auto *plane = new WWD::Plane(10, 10);
+        plane->SetFlag(WWD::Flag_p_MainPlane, false);
+        plane->SetName("Action"); // already taken
+        map->AddPlane(plane);
+        map->GetMainPlane()->AddImageSet(polish.c_str());
+        WWD::Object *object = map->GetMainPlane()->GetObjectByIterator(1);
+        object->SetName(polish.c_str());
+        object->SetLogic(polish.c_str());
+        object->SetImageSet(polish.c_str());
+        object->SetAnim(polish.c_str());
+        object->SetMeta(7);
+        const std::string bytes = Compile(*map);
+        CHECK(bytes.substr(16, 7) == encoded + '\0');
+
+        const auto check = [&](const std::string &expected) {
+            std::stringstream stream(bytes, std::ios::binary | std::ios::in);
+            WWD::Parser loaded;
+            loaded.LoadFromStream(&stream);
+            CHECK(loaded.GetName() == expected && loaded.GetImageSet(0) == expected);
+            CHECK(loaded.GetMainPlane()->GetImageSet(1) == expected);
+            WWD::Object *copy = loaded.GetMainPlane()->GetObjectByIterator(1);
+            CHECK(copy->GetName() == expected && copy->GetLogic() == expected);
+            CHECK(copy->GetImageSet() == expected && copy->GetAnim() == expected);
+            CHECK(copy->GetMeta() && copy->GetMeta()->locationListIndex == 7);
+            CHECK(loaded.GetMainPlane()->GetObjectsCount() == 5 && loaded.GetTileAttribsCount() == 4);
+            CHECK(!strcmp(loaded.GetPlane(0)->GetName(), "Action") && !strcmp(loaded.GetPlane(1)->GetName(), "Action (2)"));
+        };
+        check(polish);
+        LegacyText::mapCodePage = 0; // leaves the bytes alone
+        check(encoded);
+    }
+
+    // the longest names fill the whole field, like in the files made by other programs
+    auto map = MakeMap(false);
+    map->SetName(std::string(80, 'x').c_str());
+    CHECK(Compile(*map).substr(16, 65) == std::string(64, 'x') + 'T');
 }
 
 static void TestAtomicWrite(const fs::path &dir) {
@@ -313,6 +360,7 @@ int main() {
         fs::create_directories(testDir);
         test(testDir);
     }
+    TestWwdTexts();
     TestSfs();
     fs::remove_all(dir);
 

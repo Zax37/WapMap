@@ -3,7 +3,6 @@
 #include "states/editing_ww.h"
 #include "cInterfaceSheet.h"
 #include "imguiTheme.h"
-#include "legacyText.h"
 #include "langID.h"
 #include <cmath>
 
@@ -67,12 +66,11 @@ void cAppMenu::DrawNativeContext(SHR::Context* context,int plane,int depth) {
     ImGui::PushStyleVar(ImGuiStyleVar_MenuItemRounding,0.f);
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered,IM_COL32(0x17,0x8c,0xe1,0xff));
     ImGui::PushStyleColor(ImGuiCol_HeaderActive,IM_COL32(0x17,0x8c,0xe1,0xff));
-    const auto cp=LegacyText::CodePage(GV->Lang->GetCode());
     for(int i=0;i<context->GetElementsCount();++i) {
         auto* entry=context->GetElementAt(i);
         if(context->HasSeparatorBefore(i)) ImGui::Separator();
         ImGui::PushID(entry->GetID());
-        const auto caption=LegacyText::ToUtf8(entry->GetCaption(),cp);
+        const std::string caption=entry->GetCaption();
         const auto label="        "+caption;
         const bool enabled=entry->IsEnabled() && !nativeActionContext;
         auto* parentDraw=ImGui::GetWindowDrawList();
@@ -106,7 +104,7 @@ void cAppMenu::DrawNativeContext(SHR::Context* context,int plane,int depth) {
                     conPlanesVisibilityList->SetSelectedIt(i);
                     SyncPlaneSelectedVisibility();
                     const bool visible=GV->editState->hPlaneData[id]->bDraw;
-                    const auto visibleLabel=LegacyText::ToUtf8(GETL2S("AppMenuNative","PlaneVisible"),cp);
+                    const std::string visibleLabel=GETL2S("AppMenuNative","PlaneVisible");
                     if(ImGui::MenuItem(visibleLabel.c_str(),nullptr,visible)) QueueNativeAction(context,entry,id);
                     ImGui::Separator();
                     ImGui::BeginDisabled(!visible);
@@ -135,10 +133,9 @@ void cAppMenu::DrawNativeContext(SHR::Context* context,int plane,int depth) {
 static constexpr float MenuEntryPadding=10.f;
 int cAppMenu::GetNativeMenuWidth() const {
     if(!ImGui::GetCurrentContext()) return GetMenuWidth()-LAY_APPMENU_X;
-    const auto cp=LegacyText::CodePage(GV->Lang->GetCode());
     float width=0;
     for(int i=0;i<AppMenu_EntryCount;++i) {
-        const auto caption=LegacyText::ToUtf8(hEntries[i]->GetLabel(),cp);
+        const std::string caption=hEntries[i]->GetLabel();
         width+=ImGui::CalcTextSize(caption.c_str()).x+MenuEntryPadding*2;
     }
     return static_cast<int>(std::ceil(width));
@@ -175,7 +172,7 @@ void cAppMenu::DrawImGui() {
             const bool enabled=bEnabled && mEnabled && hEntries[i]->IsEnabled();
             if(focus && enabled && !focused) { ImGui::SetWindowFocus(); ImGui::SetKeyboardFocusHere(); focused=true; }
             ImGui::PushID(i);
-            const auto caption=LegacyText::ToUtf8(hEntries[i]->GetLabel(),LegacyText::CodePage(GV->Lang->GetCode()));
+            const std::string caption=hEntries[i]->GetLabel();
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,MenuPopupPadding);
             const auto itemSpacing=ImGui::GetStyle().ItemSpacing;
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{MenuEntryPadding,itemSpacing.y});

@@ -4,7 +4,6 @@
 #include "../langID.h"
 #include "../databanks/imageSets.h"
 #include "../imguiTheme.h"
-#include "../legacyText.h"
 #include "../windows/assetBrowserUi.h"
 #include <cmath>
 #include <string_view>
@@ -47,7 +46,7 @@ void cEditObjCandy::DrawImGui() {
     if (ImGui::BeginTabBar("categories")) {
         const wchar_t* keys[] = {L"Tab_Standard", L"Tab_Custom", L"Tab_Other"};
         for (int i = 0; i < TABS_COUNT; ++i) {
-            const auto caption = LegacyText::ToUtf8(GETL2SV("EditObj_Candy", keys[i]), LegacyText::CodePage(GV->Lang->GetCode()));
+            const std::string caption = GETL2SV("EditObj_Candy", keys[i]);
             if (ImGui::BeginTabItem(caption.c_str(), nullptr, nativeTabFocus && nativeTab == i ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None)) {
                 nativeTab = i;
                 ImGui::EndTabItem();
@@ -96,7 +95,7 @@ void cEditObjCandy::DrawImGui() {
                 if (hovered) {
                     auto label = std::string(cell.asset->GetID());
                     if (cell.individual && cell.frame) label += " (" + std::to_string(cell.frame->GetID()) + ")";
-                    const auto text = LegacyText::ToUtf8(label, LegacyText::CodePage(GV->Lang->GetCode()));
+                    const std::string text = label;
                     ImGui::SetTooltip("%s", text.c_str());
                 }
                 if (hit) {

@@ -16,7 +16,6 @@
 #ifdef WAPMAP_ENABLE_IMGUI
 #include <imgui.h>
 #include "imguiTheme.h"
-#include "legacyText.h"
 #include "states/objedit.h"
 #include "cAppMenu.h"
 #endif
@@ -327,7 +326,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR cmdline, int) {
     if (hge->System_Initiate()) {
         GV->Init();
 #ifdef WAPMAP_ENABLE_IMGUI
-        auto* bitmapFont = WapMapImGui::ImportBitmapFont(*hge, *GV->fntMyriad16, LegacyText::CodePage(GV->Lang->GetCode()));
+        auto* bitmapFont = WapMapImGui::ImportBitmapFont(*hge, *GV->fntMyriad16);
         ImGui::GetIO().FontDefault = bitmapFont;
         ImGui::GetStyle().FontSizeBase = bitmapFont->LegacySize;
         ImGui::GetStyle().FramePadding.y = std::max(0.f, (24.f - bitmapFont->LegacySize) * 0.5f);

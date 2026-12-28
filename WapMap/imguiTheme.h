@@ -209,7 +209,7 @@ inline bool FieldArrow(HGE& renderer, const hgeSprite* arrow, const char* id) {
 // Keep the original glyph pixels AND advances in native editable ImGui fields.
 // Import before the first frame: the renderer uploads the atlas together with
 // the pixels written here.
-inline ImFont* ImportBitmapFont(HGE& renderer, const hgeFont& source, UINT codePage = 1252) {
+inline ImFont* ImportBitmapFont(HGE& renderer, const hgeFont& source) {
     auto* atlas = ImGui::GetIO().Fonts;
     ImFontConfig config;
     config.SizePixels = source.GetHeight();
@@ -222,19 +222,12 @@ inline ImFont* ImportBitmapFont(HGE& renderer, const hgeFont& source, UINT codeP
     atlas->GetTexDataAsRGBA32(&rgba, &atlasWidth, &atlasHeight);
     struct Glyph { ImFontAtlasRectId rect; std::vector<DWORD> pixels; int width; int height; };
     std::vector<Glyph> glyphs;
-    for (int code = 32; code < 256; ++code) {
-        const char byte = static_cast<char>(code);
-        wchar_t unicode{};
-#ifdef _WIN32
-        if (MultiByteToWideChar(codePage, 0, &byte, 1, &unicode, 1) != 1) continue;
-#else
-        unicode = code < 0x80 ? code : LegacyText::Table(codePage)[code - 0x80];
-#endif
-        if (unicode < 32 || (unicode >= 127 && unicode < 160)) continue;
+    for (const auto& [unicode, slot] : source.GetCharacters()) {
+        if (unicode >= 127 && unicode < 160) continue;
         // The custom-rect API discards an existing glyph before replacement.
         // ImGui forbids discarding its cached fallback and ellipsis glyphs.
         if (unicode == font->FallbackChar || unicode == font->EllipsisChar) continue;
-        const auto* sprite = source.GetSprite(static_cast<char>(code));
+        const auto* sprite = source.GetSprite(slot);
         if (!sprite) continue;
         float x, y, w, h, hotX, hotY;
         sprite->GetTextureRect(&x, &y, &w, &h);
@@ -249,10 +242,11 @@ inline ImFont* ImportBitmapFont(HGE& renderer, const hgeFont& source, UINT codeP
             for (int column = 0; column < width; ++column)
                 glyph.pixels.push_back(pixels[(static_cast<int>(y) + row) * stride + static_cast<int>(x) + column]);
         renderer.Texture_Unlock(sprite->GetTexture());
-        const char text[] = {static_cast<char>(code), 0};
+        std::string text;
+        LegacyText::Append(text, unicode);
         glyph.rect = atlas->AddCustomRectFontGlyphForSize(font, config.SizePixels,
-            static_cast<ImWchar>(unicode), width, height, source.GetStringWidth(text, false, true),
-            ImVec2(source.GetPreWidth(text[0]) - hotX, -hotY));
+            static_cast<ImWchar>(unicode), width, height, source.GetStringWidth(text.c_str(), false, true),
+            ImVec2(source.GetPreWidth(slot) - hotX, -hotY));
         font->GetFontBaked(config.SizePixels)->Glyphs.back().Colored = false;
         glyphs.push_back(std::move(glyph));
     }
@@ -278,18 +272,18 @@ inline void BitmapText(ImDrawList* draw, HGE& renderer, const hgeFont& font,
     position.x = std::floor(position.x);
     position.y = std::floor(position.y);
     const float startX = position.x;
-    for (; *text; ++text) {
-        if (*text == '\r') continue;
-        if (*text == '\n') {
+    while (*text) {
+        if (*text == '\r' || *text == '\n') {
+            if (*text++ == '\r') continue;
             position.x = startX;
             position.y += font.GetHeight();
             continue;
         }
-        const char character = font.GetSprite(*text) ? *text : '?';
-        Sprite(draw, renderer, font.GetSprite(character),
-               {position.x + font.GetPreWidth(character), position.y}, color);
-        const char glyph[] = {character, '\0'};
-        position.x += font.GetStringWidth(glyph, false, true);
+        const char* start = text;
+        const auto slot = font.NextSlot(text);
+        Sprite(draw, renderer, font.GetSprite(slot),
+               {position.x + font.GetPreWidth(slot), position.y}, color);
+        position.x += font.GetStringWidth(std::string(start, text).c_str(), false, true);
     }
 }
 
@@ -516,9 +510,11 @@ inline void WrappedBitmapMarkupText(HGE& renderer, const hgeFont& font, const ch
                 }
                 text += 3;
             } else {
-                const char glyph[] = {*text++, '\0'};
-                BitmapText(draw, renderer, font, {origin.x + x, origin.y + y}, glyph, color);
-                x += font.GetStringWidth(glyph, false, true);
+                const char* start = text;
+                font.NextSlot(text);
+                const std::string glyph(start, text);
+                BitmapText(draw, renderer, font, {origin.x + x, origin.y + y}, glyph.c_str(), color);
+                x += font.GetStringWidth(glyph.c_str(), false, true);
             }
         }
     }

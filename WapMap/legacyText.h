@@ -1,97 +1,23 @@
 #pragma once
-#ifdef _WIN32
-#include <Windows.h>
-#else
+// The editor keeps all its texts in UTF-8. The files of the games and the bitmap fonts use single-byte code pages.
 #include "platform/codePages.h"
 #include <cstdint>
-#endif
 #include <optional>
 #include <string>
 #include <string_view>
 
-#ifndef _WIN32
-using UINT = unsigned int;
-constexpr UINT CP_ACP = 0;
-constexpr UINT CP_UTF8 = 65001;
-#endif
-
 namespace LegacyText {
-inline UINT CodePage(const char* language) {
+// The code page of the texts in WWD files, 0 leaves them as they are.
+inline unsigned mapCodePage = 0;
+
+inline unsigned CodePage(const char* language) {
     if (language[0] == 'P') return 1250;
     if (language[0] == 'R') return 1251;
     return 1252;
 }
 
-#ifdef _WIN32
-inline std::string ToUtf8(std::string_view text, UINT codePage) {
-    if (text.empty()) return {};
-    const int length = static_cast<int>(text.size());
-    const int wideLength = MultiByteToWideChar(codePage, 0, text.data(), length, nullptr, 0);
-    std::wstring wide(wideLength, 0);
-    MultiByteToWideChar(codePage, 0, text.data(), length, wide.data(), wideLength);
-    const int bytes = WideCharToMultiByte(CP_UTF8, 0, wide.data(), wideLength, nullptr, 0, nullptr, nullptr);
-    std::string result(bytes, 0);
-    WideCharToMultiByte(CP_UTF8, 0, wide.data(), wideLength, result.data(), bytes, nullptr, nullptr);
-    return result;
-}
-
-inline std::optional<std::string> FromUtf8(std::string_view text, UINT codePage, size_t maximumBytes) {
-    if (text.empty()) return std::string{};
-    const int length = static_cast<int>(text.size());
-    const int wideLength = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), length, nullptr, 0);
-    if (!wideLength) return std::nullopt;
-    std::wstring wide(wideLength, 0);
-    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), length, wide.data(), wideLength);
-    if (codePage == CP_ACP) codePage = GetACP();
-    if (codePage == CP_UTF8) {
-        if (text.size() > maximumBytes) return std::nullopt;
-        return std::string(text);
-    }
-    BOOL substituted = FALSE;
-    const int bytes = WideCharToMultiByte(codePage, WC_NO_BEST_FIT_CHARS, wide.data(), wideLength,
-                                         nullptr, 0, nullptr, &substituted);
-    if (!bytes || substituted || static_cast<size_t>(bytes) > maximumBytes) return std::nullopt;
-    std::string result(bytes, 0);
-    WideCharToMultiByte(codePage, WC_NO_BEST_FIT_CHARS, wide.data(), wideLength,
-                        result.data(), bytes, nullptr, &substituted);
-    if (substituted) return std::nullopt;
-    return result;
-}
-
-// Characters missing from the code page are replaced instead of rejected.
-inline std::string FromUtf8Lossy(std::string_view text, UINT codePage) {
-    if (text.empty()) return {};
-    const int length = static_cast<int>(text.size());
-    std::wstring wide(MultiByteToWideChar(CP_UTF8, 0, text.data(), length, nullptr, 0), 0);
-    const int wideLength = static_cast<int>(wide.size());
-    MultiByteToWideChar(CP_UTF8, 0, text.data(), length, wide.data(), wideLength);
-    std::string result(WideCharToMultiByte(codePage, 0, wide.data(), wideLength, nullptr, 0, nullptr, nullptr), 0);
-    WideCharToMultiByte(codePage, 0, wide.data(), wideLength, result.data(), static_cast<int>(result.size()),
-                        nullptr, nullptr);
-    return result;
-}
-#else
-// Stands in for the ANSI code page of Windows. Set to the one of the interface language.
-inline UINT ansiCodePage = 1252;
-
-inline const char16_t* Table(UINT codePage) {
-    if (codePage == CP_ACP) codePage = ansiCodePage;
+inline const char16_t* Table(unsigned codePage) {
     return codePage == 1250 ? codePage1250 : codePage == 1251 ? codePage1251 : codePage1252;
-}
-
-inline std::string ToUtf8(std::string_view text, UINT codePage) {
-    if (codePage == CP_UTF8) return std::string(text);
-    const char16_t* table = Table(codePage);
-    std::string result;
-    for (const char c : text) {
-        const auto byte = static_cast<unsigned char>(c);
-        const char16_t code = byte < 0x80 ? byte : table[byte - 0x80];
-        if (code < 0x80) result += static_cast<char>(code);
-        else if (code < 0x800) (result += static_cast<char>(0xC0 | code >> 6)) += static_cast<char>(0x80 | (code & 0x3F));
-        else ((result += static_cast<char>(0xE0 | code >> 12)) += static_cast<char>(0x80 | (code >> 6 & 0x3F))) +=
-                 static_cast<char>(0x80 | (code & 0x3F));
-    }
-    return result;
 }
 
 // Reads one character and moves past it. Returns -1 for invalid UTF-8.
@@ -110,6 +36,44 @@ inline std::int32_t NextCharacter(std::string_view text, size_t& position) {
     return code;
 }
 
+inline bool IsUtf8(std::string_view text) {
+    for (size_t position = 0; position < text.size();)
+        if (NextCharacter(text, position) < 0) return false;
+    return true;
+}
+
+// Where the character before the position starts, and where the one at it ends.
+inline size_t PreviousCharacter(std::string_view text, size_t position) {
+    if (position > 0) --position;
+    while (position > 0 && (text[position] & 0xC0) == 0x80) --position;
+    return position;
+}
+
+inline size_t FollowingCharacter(std::string_view text, size_t position) {
+    if (position < text.size()) ++position;
+    while (position < text.size() && (text[position] & 0xC0) == 0x80) ++position;
+    return position;
+}
+
+inline void Append(std::string& text, std::int32_t code) {
+    const auto follow = [&](int shift) { text += static_cast<char>(0x80 | (code >> shift & 0x3F)); };
+    if (code < 0x80) text += static_cast<char>(code);
+    else if (code < 0x800) text += static_cast<char>(0xC0 | code >> 6), follow(0);
+    else if (code < 0x10000) text += static_cast<char>(0xE0 | code >> 12), follow(6), follow(0);
+    else text += static_cast<char>(0xF0 | code >> 18), follow(12), follow(6), follow(0);
+}
+
+inline std::string ToUtf8(std::string_view text, unsigned codePage) {
+    const char16_t* table = Table(codePage);
+    std::string result;
+    result.reserve(text.size());
+    for (const char c : text) {
+        const auto byte = static_cast<unsigned char>(c);
+        Append(result, byte < 0x80 ? byte : table[byte - 0x80]);
+    }
+    return result;
+}
+
 // Returns -1 for characters missing from the code page.
 inline int Encode(std::int32_t code, const char16_t* table) {
     if (code < 0x80) return code;
@@ -118,34 +82,32 @@ inline int Encode(std::int32_t code, const char16_t* table) {
     return -1;
 }
 
-inline std::optional<std::string> FromUtf8(std::string_view text, UINT codePage, size_t maximumBytes) {
+// Characters missing from the code page become question marks.
+inline std::string FromUtf8(std::string_view text, unsigned codePage, bool* substituted = nullptr) {
     std::string result;
-    for (size_t position = 0; position < text.size();) {
-        const size_t start = position;
-        const auto code = NextCharacter(text, position);
-        if (code < 0) return std::nullopt;
-        if (codePage == CP_UTF8) {
-            result += text.substr(start, position - start);
-            continue;
-        }
-        const int byte = Encode(code, Table(codePage));
-        if (byte < 0) return std::nullopt;
-        result += static_cast<char>(byte);
-    }
-    if (result.size() > maximumBytes) return std::nullopt;
-    return result;
-}
-
-// Characters missing from the code page are replaced instead of rejected.
-inline std::string FromUtf8Lossy(std::string_view text, UINT codePage) {
-    if (codePage == CP_UTF8) return std::string(text);
-    std::string result;
+    result.reserve(text.size());
     for (size_t position = 0; position < text.size();) {
         const auto code = NextCharacter(text, position);
         const int byte = code < 0 ? -1 : Encode(code, Table(codePage));
+        if (byte < 0 && substituted) *substituted = true;
         result += byte < 0 ? '?' : static_cast<char>(byte);
     }
     return result;
 }
-#endif
+
+inline std::string FromMap(std::string_view text) {
+    return mapCodePage ? ToUtf8(text, mapCodePage) : std::string(text);
+}
+
+inline std::string ToMap(std::string_view text) {
+    return mapCodePage ? FromUtf8(text, mapCodePage) : std::string(text);
+}
+
+// Gives the text back if a map file can hold it.
+inline std::optional<std::string> MapText(std::string_view text, size_t maximumBytes) {
+    bool substituted = false;
+    const size_t bytes = mapCodePage ? FromUtf8(text, mapCodePage, &substituted).size() : text.size();
+    if (substituted || bytes > maximumBytes) return std::nullopt;
+    return std::string(text);
+}
 }

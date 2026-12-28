@@ -707,7 +707,7 @@ namespace State {
 
         char tmp[256];
         if (obj->GetName()[0] != '\0')
-            sprintf(tmp, "%s (#%d %s)", GETL(Lang_ObjectProperties), obj->GetParam(WWD::Param_ID), obj->GetName());
+            snprintf(tmp, sizeof(tmp), "%s (#%d %s)", GETL(Lang_ObjectProperties), obj->GetParam(WWD::Param_ID), obj->GetName());
         else
             sprintf(tmp, "%s (#%d)", GETL(Lang_ObjectProperties), obj->GetParam(WWD::Param_ID));
         window = new SHR::Win(&GV->gcnParts, tmp);

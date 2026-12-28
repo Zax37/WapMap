@@ -52,7 +52,7 @@ State::Dialog::Dialog(const char *pszTitle, const char *pszErrorString, int piIc
 void State::Dialog::Init() {
 #ifdef WAPMAP_ENABLE_IMGUI
     if (iButtons & ST_DIALOG_TEXT_FIELD) {
-        const auto text = LegacyText::ToUtf8(initialText ? initialText : "", LegacyText::CodePage(GV->Lang->GetCode()));
+        const std::string text = initialText ? initialText : "";
         nativeText.assign(std::max(size_t(513), text.size() + 1), 0);
         std::copy(text.begin(), text.end(), nativeText.begin());
     }
@@ -264,8 +264,7 @@ void State::Dialog::GainFocus(const ReturnCode& code, bool bFlipped) {
 #ifdef WAPMAP_ENABLE_IMGUI
 bool State::Dialog::RenderImGui() {
     if (nativeResult >= 0) return false;
-    const auto cp = LegacyText::CodePage(GV->Lang->GetCode());
-    const auto title = LegacyText::ToUtf8(szTitle, cp) + "###WapMapDialog" + std::to_string(reinterpret_cast<std::uintptr_t>(this));
+    const auto title = std::string(szTitle) + "###WapMapDialog" + std::to_string(reinterpret_cast<std::uintptr_t>(this));
     std::vector<std::pair<const char*, int>> buttons;
     switch (iButtons & ST_DIALOG_BUT_MASK) {
         case ST_DIALOG_BUT_YESNO: buttons = {{GETL(Lang_Yes), RETURN_YES}, {GETL(Lang_No), RETURN_NO}}; break;
@@ -317,11 +316,11 @@ bool State::Dialog::RenderImGui() {
         if (nativeFocus) ImGui::SetKeyboardFocusHere();
         submitted = ImGui::InputText("##input", nativeText.data(), nativeText.size(),
             ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
-        encoded = LegacyText::FromUtf8(nativeText.data(), cp, std::max(size_t(128), initialText ? std::strlen(initialText) : size_t(0)));
+        encoded = LegacyText::MapText(nativeText.data(), std::max(size_t(128), initialText ? std::strlen(initialText) : size_t(0)));
         if (!encoded) {
             ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(220, 75, 75, 255));
             if (ImGui::IsItemHovered()) {
-                const auto message = LegacyText::ToUtf8(GETL2S("MapProperties", "InvalidText"), cp);
+                const std::string message = GETL2S("MapProperties", "InvalidText");
                 ImGui::SetTooltip("%s", message.c_str());
             }
         }

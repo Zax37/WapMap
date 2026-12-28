@@ -11,7 +11,6 @@
 #include "../version.h"
 #include "dialog.h"
 #ifdef WAPMAP_ENABLE_IMGUI
-#include "../legacyText.h"
 #endif
 
 extern HGE *hge;
@@ -499,7 +498,7 @@ namespace State {
 
     void ImageImport::FileDropped() {
 #ifdef WAPMAP_ENABLE_IMGUI
-        if (_isOnTop()) for (const auto& path : hge->System_GetDraggedFiles()) AddNativeFile(LegacyText::ToUtf8(path, CP_ACP));
+        if (_isOnTop()) for (const auto& path : hge->System_GetDraggedFiles()) AddNativeFile(path);
         return;
 #endif
         /*std::vector<char*> vszFiles = hge->System_GetDroppedFiles();

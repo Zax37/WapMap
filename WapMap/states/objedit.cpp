@@ -357,7 +357,7 @@ namespace ObjEdit {
             if (nativePosition && !nativeOnScreen && win->getY() > 0) win->setY(win->getY() - (requiredHeight - win->getHeight()));
             win->setHeight(requiredHeight);
         }
-        const auto title = LegacyText::ToUtf8(win->getCaption(), LegacyText::CodePage(GV->Lang->GetCode())) +
+        const auto title = std::string(win->getCaption()) +
             "###ObjectEditor" + std::to_string(reinterpret_cast<std::uintptr_t>(this));
         if (nativePosition) {
             const auto origin = nativeOnScreen ? ImGui::GetMainViewport()->Pos : NativeInventoryUi::MapOrigin();
@@ -410,7 +410,7 @@ namespace ObjEdit {
                         ImGui::PushID(i);
                         const bool selected = i == list->getSelected();
                         ImGui::PushItemFlag(ImGuiItemFlags_NoTabStop, !selected);
-                        const auto caption = LegacyText::ToUtf8(model->getElementAt(i), LegacyText::CodePage(GV->Lang->GetCode()));
+                        const std::string caption = model->getElementAt(i);
                         if (ImGui::Selectable(caption.c_str(), selected, ImGuiSelectableFlags_SelectOnNav)) {
                             list->setSelected(i, false); nativeAction = list;
                         }
@@ -427,13 +427,13 @@ namespace ObjEdit {
                     ImGui::PushID(static_cast<int>(i));
                     const bool selected = segments->getSelectedEntryID() == static_cast<int>(i);
                     if (selected) ImGui::PushStyleColor(ImGuiCol_Button, WapMapImGui::Grey(0x13));
-                    const auto caption = LegacyText::ToUtf8(entries[i].GetCaption(), LegacyText::CodePage(GV->Lang->GetCode()));
+                    const std::string caption = entries[i].GetCaption();
                     if (ImGui::Button(caption.c_str(), {static_cast<float>(entries[i].GetWidth()), 20})) {
                         segments->setSelectedEntryID(static_cast<int>(i)); nativeAction = segments;
                     }
                     if (selected) ImGui::PopStyleColor();
                     if (entries[i].GetEntryTooltip() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
-                        const auto tooltip = LegacyText::ToUtf8(entries[i].GetEntryTooltip(), LegacyText::CodePage(GV->Lang->GetCode()));
+                        const std::string tooltip = entries[i].GetEntryTooltip();
                         ImGui::SetTooltip("%s", tooltip.c_str());
                     }
                     ImGui::PopID();
@@ -441,14 +441,13 @@ namespace ObjEdit {
             } else if (auto* combo = dynamic_cast<SHR::DropDown*>(widget)) {
                 auto* model = combo->getListModel();
                 const int selected = combo->getSelected();
-                const auto cp = LegacyText::CodePage(GV->Lang->GetCode());
-                const auto caption = model && selected >= 0 && selected < model->getNumberOfElements() ? LegacyText::ToUtf8(model->getElementAt(selected), cp) : std::string();
+                const auto caption = model && selected >= 0 && selected < model->getNumberOfElements() ? std::string(model->getElementAt(selected)) : std::string();
                 ImGui::SetNextItemWidth(static_cast<float>(combo->getWidth()));
                 ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {4, std::max(0.f, (20 - GV->fntMyriad16->GetHeight()) / 2)});
                 if (WapMapImGui::BeginCombo(*hge, GV->hGfxInterface->sprDropDownBarArrow, "##choice", caption.c_str())) {
                     for (int i = 0; model && i < model->getNumberOfElements(); ++i) {
                         ImGui::PushID(i);
-                        const auto label = LegacyText::ToUtf8(model->getElementAt(i), cp);
+                        const std::string label = model->getElementAt(i);
                         if (ImGui::Selectable(label.c_str(), i == selected)) { combo->setSelected(i, false); nativeAction = combo; }
                         ImGui::PopID();
                     }
@@ -456,19 +455,18 @@ namespace ObjEdit {
                 }
                 ImGui::PopStyleVar();
             } else if (auto* combo = dynamic_cast<SHR::TextDropDown*>(widget)) {
-                const auto cp = LegacyText::CodePage(GV->Lang->GetCode());
                 auto [entry, inserted] = nativeTexts.try_emplace(widget);
                 auto& draft = entry->second;
                 if (inserted || draft.legacy != combo->getText()) {
                     draft.legacy = combo->getText();
-                    const auto text = LegacyText::ToUtf8(draft.legacy, cp);
+                    const std::string text = draft.legacy;
                     std::snprintf(draft.text.data(), draft.text.size(), "%s", text.c_str());
                 }
                 ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {4, std::max(0.f, (20 - GV->fntMyriad16->GetHeight()) / 2)});
                 ImGui::SetNextItemWidth(static_cast<float>(combo->getWidth()));
                 ImGui::SetNextItemAllowOverlap();
                 const bool edited = ImGui::InputText("##text", draft.text.data(), draft.text.size());
-                const auto encoded = LegacyText::FromUtf8(draft.text.data(), cp, std::max(size_t(128), combo->getText().size()));
+                const auto encoded = LegacyText::MapText(draft.text.data(), std::max(size_t(128), combo->getText().size()));
                 if ((!encoded || combo->isMarkedInvalid()) && combo->isLocallyEnabled()) {
                     nativeValid = false;
                     ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(220, 75, 75, 255));
@@ -479,7 +477,7 @@ namespace ObjEdit {
                     auto* model = combo->getListModel();
                     for (int i = 0; model && i < model->getNumberOfElements(); ++i) {
                         ImGui::PushID(i);
-                        const auto value = model->getElementAt(i), caption = LegacyText::ToUtf8(value, cp);
+                        const auto value = model->getElementAt(i), caption = std::string(value);
                         if (ImGui::Selectable(caption.c_str(), value == combo->getText())) {
                             combo->setText(value); nativeTexts.erase(widget); nativeAction = combo;
                         }
@@ -608,7 +606,7 @@ namespace ObjEdit {
     }
 
     void cObjEdit::DrawNativeSeries(SHR::Win* panel, SHR::TextField* delay, SHR::TextField* increment) {
-        const auto title = LegacyText::ToUtf8(panel->getCaption(), LegacyText::CodePage(GV->Lang->GetCode())) +
+        const auto title = std::string(panel->getCaption()) +
             "###ObjectEditorSeries" + std::to_string(reinterpret_cast<std::uintptr_t>(this));
         const auto main = NativeInventoryUi::MapOrigin();
         ImGui::SetNextWindowPos({main.x + panel->getX(), main.y + panel->getY()}, ImGuiCond_FirstUseEver);

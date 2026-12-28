@@ -11,6 +11,8 @@
 #include <cstring>
 #include <cstdarg>
 #include <stdio.h>
+#include "../../../legacyText.h"
+#include <algorithm>
 
 const char fnt_header_tag[] = "[HGEFONT]";
 const char fnt_bitmap_tag[] = "Bitmap";
@@ -18,7 +20,7 @@ const char fnt_char_tag[] = "Char";
 
 
 HGE* hgeFont::hge_ = nullptr;
-char hgeFont::buffer_[1024];
+char hgeFont::buffer_[4096];
 
 
 hgeFont::hgeFont(const char* font, const bool mipmap) {
@@ -44,6 +46,7 @@ hgeFont::hgeFont(const char* font, const bool mipmap) {
     blend_ = BLEND_COLORMUL | BLEND_ALPHABLEND | BLEND_NOZWRITE;
     col_ = 0xFFFFFFFF;
 
+    SetCharacters(1250);
     memset(&letters_, 0, sizeof(letters_));
     memset(&realw_, 0, sizeof(realw_));
     memset(&pre_, 0, sizeof(pre_));
@@ -158,6 +161,32 @@ hgeFont::hgeFont(const char* font, const bool mipmap) {
 }
 
 
+void hgeFont::SetCharacters(const unsigned codePage,
+                            const std::initializer_list<std::pair<const char32_t, unsigned char>> additional) {
+    characters_.clear();
+    const char16_t* table = LegacyText::Table(codePage);
+    for (int slot = 32; slot < 256; ++slot) {
+        const bool replaced = std::any_of(additional.begin(), additional.end(),
+                                          [&](const auto& character) { return character.second == slot; });
+        if (!replaced) characters_[slot < 128 ? slot : table[slot - 128]] = static_cast<unsigned char>(slot);
+    }
+    for (const auto& [character, slot] : additional) characters_[character] = slot;
+}
+
+unsigned char hgeFont::NextSlot(const char*& string) const {
+    auto slot = static_cast<unsigned char>(*string);
+    if (slot < 128) {
+        ++string;
+    }
+    else {
+        size_t position = 0;
+        const auto it = characters_.find(LegacyText::NextCharacter({string, strnlen(string, 4)}, position));
+        slot = it == characters_.end() ? '?' : it->second;
+        string += position;
+    }
+    return letters_[slot] ? slot : '?';
+}
+
 hgeFont::~hgeFont() {
     for (int i = 0; i < 256; i++)
         if (letters_[i]) {
@@ -217,7 +246,8 @@ void hgeFont::Render(const float x, float y, int align, const char* string, int 
             }
         }
         else {
-            int i = static_cast<unsigned char>(*string);
+            const char* next = string;
+            int i = NextSlot(next);
 
             if (string[1] && string[2] && string[0] == '~' && string[2] == '~') {
                 if (!pbDisableColors) {
@@ -256,15 +286,13 @@ void hgeFont::Render(const float x, float y, int align, const char* string, int 
                             continue;
                         case ' ':
                             i = ' ';
-                            string += 2;
+                            next = string + 3;
                             break;
                     }
                 }
             }
 
-            if (!letters_[i]) {
-                i = '?';
-            }
+            string = next;
             if (letters_[i]) {
                 const DWORD glyphColor = letters_[i]->GetColor();
                 if (glyphColor != renderColor) {
@@ -277,6 +305,7 @@ void hgeFont::Render(const float x, float y, int align, const char* string, int 
                     letters_[i]->SetColor(glyphColor);
                 }
             }
+            continue;
         }
         string++;
     }
@@ -383,13 +412,12 @@ float hgeFont::GetStringWidth(const char* string, const bool b_multiline, bool b
         float linew = 0;
 
         while (*string && *string != '\n') {
-            int i = static_cast<unsigned char>(*string);
             if (!bDisableColors && string[1] && string[2] && string[0] == '~' && string[2] == '~') {
                 if (string[1] == 'n') {
                     string += 3;
                     break;
                 } else if (string[1] == ' ') {
-                    i = ' ';
+                    constexpr int i = ' ';
                     linew += realw_[i] + pre_[i] + post_[i] + tracking_;
                 }
 
@@ -397,14 +425,10 @@ float hgeFont::GetStringWidth(const char* string, const bool b_multiline, bool b
                 continue;
             }
 
-            if (!letters_[i]) {
-                i = '?';
-            }
+            const int i = NextSlot(string);
             if (letters_[i]) {
                 linew += realw_[i] + pre_[i] + post_[i] + tracking_;
             }
-
-            string++;
         }
 
         if (!b_multiline) {
@@ -487,6 +511,7 @@ hgeFont::hgeFont(char *data, int datasize, HTEXTURE tex, bool pbDeleteTex, int i
     blend_ = BLEND_COLORMUL | BLEND_ALPHABLEND | BLEND_NOZWRITE;
     col_ = 0xFFFFFFFF;
 
+    SetCharacters(1250);
     memset(&letters_, 0, sizeof(letters_));
     memset(&pre_, 0, sizeof(pre_));
     memset(&post_, 0, sizeof(post_));
@@ -611,8 +636,7 @@ void hgeFont::LoadCSV(char *data, int datasize, int iTexOffX, int iTexOffY) {
 }
 
 float hgeFont::GetStringBlockWidth(int w, const char *string) const {
-    strcpy(buffer_, string);
-    buffer_[sizeof(buffer_) - 1] = 0;
+    snprintf(buffer_, sizeof(buffer_), "%s", string);
     char* linestart = buffer_;
     char* pbuf = buffer_;
     char* prevword = nullptr;
@@ -667,7 +691,7 @@ float hgeFont::GetStringBlockWidth(int w, const char *string) const {
 
 float hgeFont::GetStringBlockHeight(int w, const char *str) {
     int i, j = 1;
-    strcpy(buffer_, str);
+    snprintf(buffer_, sizeof(buffer_), "%s", str);
     const char* v11 = buffer_;
     char* v13 = buffer_;
     char* v12 = nullptr;

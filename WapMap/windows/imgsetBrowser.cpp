@@ -733,7 +733,6 @@ int winImageSetBrowser::MouseHandleGroup(std::vector<cSprBankAssetIMG *> tiles, 
 }
 
 #ifdef WAPMAP_ENABLE_IMGUI
-#include "../legacyText.h"
 void winImageSetBrowser::ThinkNative() {
     if (!native.open || native.busy) return;
     auto& e = *GV->editState;
@@ -771,8 +770,7 @@ void winImageSetBrowser::DrawImGui() {
         ImGui::SetNextWindowFocus(); native.position = false;
     }
     ImGui::SetNextWindowSize({950.f, 600}, ImGuiCond_Always);
-    const auto cp = LegacyText::CodePage(GV->Lang->GetCode());
-    const auto title = LegacyText::ToUtf8(GETL2S("Win_ImageSetBrowser", "WinCaption"), cp) + "###winImageSetBrowser";
+    const auto title = std::string(GETL2S("Win_ImageSetBrowser", "WinCaption")) + "###winImageSetBrowser";
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar)) {
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, GETL2S("Win_ImageSetBrowser", "WinCaption"));

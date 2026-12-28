@@ -1,4 +1,5 @@
 #include "hge.h"
+#include "../../WapMap/legacyText.h"
 #include "wTextField.h"
 #include "../../WapMap/globals.h"
 #include "../commonFunc.h"
@@ -158,11 +159,11 @@ namespace SHR {
         if (key.getValue() == Key::LEFT) {
             if (keyEvent.isShiftPressed()) {
                 if (mSelectionPosition > 0)
-                    mSelectionPosition--;
+                    mSelectionPosition = LegacyText::PreviousCharacter(mText, mSelectionPosition);
                 else if (mSelectionPosition == -1 && mCaretPosition != 0)
-                    mSelectionPosition = mCaretPosition - 1;
+                    mSelectionPosition = LegacyText::PreviousCharacter(mText, mCaretPosition);
             } else if (mCaretPosition > 0) {
-                if (mSelectionPosition == -1) --mCaretPosition;
+                if (mSelectionPosition == -1) mCaretPosition = LegacyText::PreviousCharacter(mText, mCaretPosition);
                 else {
                     if (mSelectionPosition < mCaretPosition) mCaretPosition = mSelectionPosition;
                     mSelectionPosition = -1;
@@ -171,11 +172,11 @@ namespace SHR {
         } else if (key.getValue() == Key::RIGHT) {
             if (keyEvent.isShiftPressed()) {
                 if (mSelectionPosition < mText.length() && mSelectionPosition != -1)
-                    mSelectionPosition++;
+                    mSelectionPosition = LegacyText::FollowingCharacter(mText, mSelectionPosition);
                 else if (mSelectionPosition == -1 && mCaretPosition < mText.length())
-                    mSelectionPosition = mCaretPosition + 1;
+                    mSelectionPosition = LegacyText::FollowingCharacter(mText, mCaretPosition);
             } else if (mCaretPosition < mText.size()) {
-                if (mSelectionPosition == -1) ++mCaretPosition;
+                if (mSelectionPosition == -1) mCaretPosition = LegacyText::FollowingCharacter(mText, mCaretPosition);
                 else {
                     if (mSelectionPosition > mCaretPosition) mCaretPosition = mSelectionPosition;
                     mSelectionPosition = -1;
@@ -185,7 +186,7 @@ namespace SHR {
             if (bSelection) {
                 deleteSelection();
             } else {
-                mText.erase(mCaretPosition, 1);
+                mText.erase(mCaretPosition, LegacyText::FollowingCharacter(mText, mCaretPosition) - mCaretPosition);
             }
             setActionEventId("");
             distributeActionEvent();
@@ -193,8 +194,9 @@ namespace SHR {
             if (bSelection) {
                 deleteSelection();
             } else {
-                mText.erase(mCaretPosition - 1, 1);
-                --mCaretPosition;
+                const int end = mCaretPosition;
+                mCaretPosition = LegacyText::PreviousCharacter(mText, mCaretPosition);
+                mText.erase(mCaretPosition, end - mCaretPosition);
             }
             setActionEventId("");
             distributeActionEvent();
@@ -273,8 +275,9 @@ namespace SHR {
                     deleteSelection();
                     mCaretPosition = caretpos;
                 }
-                mText.insert(mCaretPosition, std::string(1, (char) key.getValue()));
-                ++mCaretPosition;
+                const std::string text = key.getText();
+                mText.insert(mCaretPosition, text);
+                mCaretPosition += text.length();
                 setActionEventId("");
                 distributeActionEvent();
             }

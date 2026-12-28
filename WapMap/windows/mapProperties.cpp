@@ -21,9 +21,8 @@ void winMapProperties::Open() {
     editor->SyncWorldOptionsWithParser();
     const char* values[] = {document->GetName(), document->GetAuthor(), document->GetDate(),
         document->GetRezPath(), document->GetTilesPath(), document->GetPalettePath(), document->GetExePath()};
-    const auto codePage = LegacyText::CodePage(GV->Lang->GetCode());
     for (int field = 0; field < 7; ++field) {
-        const auto text = LegacyText::ToUtf8(values[field], codePage);
+        const std::string text = values[field];
         std::snprintf(fields[field].data(), fields[field].size(), "%s", text.c_str());
     }
     compression = document->GetFlag(WWD::Flag_w_Compress);
@@ -53,8 +52,7 @@ void winMapProperties::DrawImGui() {
         positionOnOpen = false;
     }
     ImGui::SetNextWindowSize(ImVec2(460.f, 290.f), ImGuiCond_Always);
-    const auto codePage = LegacyText::CodePage(GV->Lang->GetCode());
-    const auto title = LegacyText::ToUtf8(GETL(Lang_MapProperties), codePage) + "###WapMapMapProperties";
+    const auto title = std::string(GETL(Lang_MapProperties)) + "###WapMapMapProperties";
     bool visible = true;
     const bool drawContent = WapMapImGui::BeginFixedWindow(title.c_str(), &visible,
         ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar);
@@ -82,12 +80,12 @@ void winMapProperties::DrawImGui() {
             ImGui::InputText("##field", fields[field].data(), limits[field] * 4 + 1);
             ImGui::EndDisabled();
             if (field != 2) {
-                encoded[field] = LegacyText::FromUtf8(fields[field].data(), codePage, limits[field]);
+                encoded[field] = LegacyText::MapText(fields[field].data(), limits[field]);
                 if (!encoded[field]) {
                     valid = false;
                     ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(220, 75, 75, 255));
                     if (ImGui::IsItemHovered()) {
-                        const auto message = LegacyText::ToUtf8(GETL2S("MapProperties", "InvalidText"), codePage);
+                        const std::string message = GETL2S("MapProperties", "InvalidText");
                         ImGui::SetTooltip("%s (%zu)", message.c_str(), limits[field]);
                     }
                 }

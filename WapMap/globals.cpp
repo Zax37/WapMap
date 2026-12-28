@@ -172,15 +172,8 @@ cGlobals::cGlobals() {
 
     Console->Printf("~g~Loaded language '~y~%s~g~'.", lang);
 
-#ifndef _WIN32
-    LegacyText::ansiCodePage = LegacyText::CodePage(Lang->GetCode());
-#endif
-    if (!strcmp(Lang->GetCode(), "RU")) {
-        Console->Printf("~y~Detected russian, switching to CP1251.");
-#ifdef _WIN32
-        setlocale(LC_ALL, "Russian_Russia.1251");
-#endif
-    }
+    // maps are written in the code page of the players' language
+    LegacyText::mapCodePage = LegacyText::CodePage(Lang->GetCode());
 
     {
         std::vector<SHR::DisplayMode> disp = SHR::GetDisplayModes();
@@ -195,9 +188,8 @@ cGlobals::cGlobals() {
             if (w != horizontal || h != vertical) {
                 w = horizontal;
                 h = vertical;
-                const UINT codePage = LegacyText::CodePage(Lang->GetCode());
-                Platform::ShowErrorBox(LegacyText::ToUtf8(GETL(Lang_SmallScreenWarning_Title), codePage).c_str(),
-                                       LegacyText::ToUtf8(GETL(Lang_SmallScreenWarning_Message), codePage).c_str());
+                Platform::ShowErrorBox(GETL(Lang_SmallScreenWarning_Title),
+                                       GETL(Lang_SmallScreenWarning_Message));
             }
         } else {
             int smallw = 10000, smallh = 10000;
@@ -600,8 +592,11 @@ void cGlobals::Init() {
 
     if (!strcmp(Lang->GetCode(), "RU")) {
         fntMyriad16 = SHR::LoadFontFromSFS(&repo, "16px_r.fnt", "16px_r.png");
+        fntMyriad16->SetCharacters(1251, {{0x42F, 0xDF}, {0x44F, 0xDF}}); // it has no lowercase form of the last letter
     } else {
         fntMyriad16 = SHR::LoadFontFromSFS(&repo, "16px.fnt", "16px.png");
+        // Spanish letters took the places of a few others
+        fntMyriad16->SetCharacters(1250, {{0xF1, 0xF2}, {0x148, 0xF2}, {0xBF, 0xF4}, {0xFA, 0xF5}, {0xA1, 0xF6}});
     }
     fntMyriad20 = SHR::LoadFontFromSFS(&repo, "20px.fnt", "20px.png");
     fntMyriad80 = SHR::LoadFontFromSFS(&repo, "80px.fnt", "80px.png");
@@ -863,7 +858,10 @@ void cGlobals::ResetWD() {
 }
 
 void cGlobals::LoadSettings() {
-    ini->LoadFile(Platform::UserFile("settings.cfg").c_str());
+    std::ifstream file(Platform::UserFile("settings.cfg"), std::ios::binary);
+    std::string text{std::istreambuf_iterator<char>(file), {}};
+    if (!LegacyText::IsUtf8(text)) text = Platform::FromAnsi(text);
+    ini->LoadData(text);
 }
 
 void cGlobals::SaveSettings() {

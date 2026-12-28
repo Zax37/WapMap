@@ -575,6 +575,7 @@ namespace WWD {
     class Plane {
     private:
         PlaneHeader m_Header;
+        std::string m_strName;
         std::vector<std::string> m_vImageSets;
         Tile *m_hTiles; unsigned *rowOffsets;
         std::vector<Object *> m_vObjects;
@@ -604,7 +605,7 @@ namespace WWD {
             for (int i = 0; i < height; ++i) {
                 rowOffsets[i] = width * i;
             }
-            strcpy(m_Header.m_szName, "Action");
+            m_strName = "Action";
             m_Header.m_iFlags = Flag_p_MainPlane;
             m_Header.m_iMoveX = 100;
             m_Header.m_iMoveY = 100;
@@ -619,9 +620,9 @@ namespace WWD {
 
         bool GetFlag(PLANE_FLAGS piFlag);
 
-        void SetName(const char *n) { strncpy(m_Header.m_szName, n, 64); };
+        void SetName(const char *n) { m_strName = n; };
 
-        const char *GetName() { return m_Header.m_szName; };
+        const char *GetName() { return m_strName.c_str(); };
 
         void SetZCoord(int n) { m_Header.m_iZCoord = n; };
 
@@ -743,6 +744,7 @@ namespace WWD {
 
     static_assert(sizeof(WWDHeader) == 1524, "Bad WWD header size!");
 
+    // The parser takes and returns texts in UTF-8. LegacyText::mapCodePage tells how a file stores them.
     class Parser {
     private:
         CustomMetaSerializer *hMetaSerializer;
@@ -750,6 +752,9 @@ namespace WWD {
         std::vector<Plane *> m_hPlanes;
         std::string m_strFile;
         WWDHeader m_Header;
+        // Texts of the header. Its own buffers only hold them while reading and writing a file.
+        std::string m_strMapName, m_strAuthor, m_strDate, m_strRezPath, m_strTilesPath, m_strPalPath, m_strExePath,
+                    m_strImageSets[4], m_strSetsPrefixes[4];
         Plane *mainPlane = NULL;
         int m_iBaseLevel;
         GAME m_iGame;
@@ -770,8 +775,6 @@ namespace WWD {
 
         int ReadFlag(std::istream *psSource);
 
-        void CleanStr(char *pszStr, int piSize);
-
         unsigned int CalculateChecksum(std::istream *psStream, int piOffset);
 
         void Inflate(std::istream *psSource, std::stringstream& output);
@@ -790,39 +793,39 @@ namespace WWD {
 
         Plane* GetMainPlane() { return mainPlane; }
 
-        const char *GetName() { return (const char *) m_Header.m_szMapName; };
+        const char *GetName() { return m_strMapName.c_str(); };
 
-        void SetName(const char *nname) { strncpy(m_Header.m_szMapName, nname, 64); };
+        void SetName(const char *nname) { m_strMapName = nname; };
 
-        const char *GetAuthor() { return (const char *) m_Header.m_szAuthor; };
+        const char *GetAuthor() { return m_strAuthor.c_str(); };
 
-        void SetAuthor(const char *nauthor) { strncpy(m_Header.m_szAuthor, nauthor, 64); };
+        void SetAuthor(const char *nauthor) { m_strAuthor = nauthor; };
 
-        const char *GetDate() { return (const char *) m_Header.m_szDate; };
+        const char *GetDate() { return m_strDate.c_str(); };
 
         void UpdateDate();
 
-        const char *GetRezPath() { return (const char *) m_Header.m_szRezPath; };
+        const char *GetRezPath() { return m_strRezPath.c_str(); };
 
-        void SetRezPath(const char *n) { strncpy(m_Header.m_szRezPath, n, 256); };
+        void SetRezPath(const char *n) { m_strRezPath = n; };
 
-        const char *GetTilesPath() { return (const char *) m_Header.m_szTilesPath; };
+        const char *GetTilesPath() { return m_strTilesPath.c_str(); };
 
-        void SetTilesPath(const char *n) { strncpy(m_Header.m_szTilesPath, n, 128); };
+        void SetTilesPath(const char *n) { m_strTilesPath = n; };
 
-        const char *GetPalettePath() { return (const char *) m_Header.m_szPalPath; };
+        const char *GetPalettePath() { return m_strPalPath.c_str(); };
 
-        void SetPalettePath(const char *n) { strncpy(m_Header.m_szPalPath, n, 128); };
+        void SetPalettePath(const char *n) { m_strPalPath = n; };
 
-        const char *GetExePath() { return (const char *) m_Header.m_szExePath; };
+        const char *GetExePath() { return m_strExePath.c_str(); };
 
-        void SetExePath(const char *n) { strncpy(m_Header.m_szExePath, n, 128); };
+        void SetExePath(const char *n) { m_strExePath = n; };
 
-        const char *GetImageSet(int piID) { return (const char *) m_Header.m_szImageSets[piID]; };
+        const char *GetImageSet(int piID) { return m_strImageSets[piID].c_str(); };
 
         void SetImageSet(int id, const char *npath);
 
-        const char *GetImageSetPrefix(int piID) { return (const char *) m_Header.m_szSetsPrefixes[piID]; };
+        const char *GetImageSetPrefix(int piID) { return m_strSetsPrefixes[piID].c_str(); };
 
         void SetImageSetPrefix(int id, const char *npref);
 

@@ -14,7 +14,6 @@ namespace SHR {
 
         std::string ws2s(const std::wstring &wstr);
 
-        const wchar_t *Transform(const wchar_t *str);
     public:
         cLanguage(const char *pszName, int piVer);
 

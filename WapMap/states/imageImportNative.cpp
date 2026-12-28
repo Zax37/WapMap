@@ -62,7 +62,7 @@ struct ImageImport::Native {
                 } else { folder=destination.substr(7); for(auto& c:folder) if(c=='_') c='/'; }
             }
         } else {
-            const auto encoded=LegacyText::FromUtf8(name.data(),CP_ACP,128);
+            const auto encoded=LegacyText::MapText(name.data(), 128);
             if (!encoded || !ImageImportData::Name(*encoded,type==ImageImportObject)) return std::nullopt;
             folder=Upper(*encoded);
             if (type==ImageImportTile && e.hTileset->GetSet(folder.c_str(),0)) return std::nullopt;
@@ -198,7 +198,7 @@ bool ImageImport::ThinkNative() {
             row->sprite=std::make_unique<hgeSprite>(row->texture,0,0,row->data.width,row->data.height);
             if(const auto id=ImageImportData::FilenameID(path,n.MaxID())) std::snprintf(row->id.data(),row->id.size(),"%d",*id);
             n.rows.push_back(std::move(row));
-        } catch(const std::exception& ex) { n.error=path+"\n"+LegacyText::ToUtf8(ex.what(),LegacyText::CodePage(GV->Lang->GetCode())); }
+        } catch(const std::exception& ex) { n.error=path+"\n"+ex.what(); }
     }
     n.dropped.clear();
     if(n.autoID) {
@@ -206,7 +206,7 @@ bool ImageImport::ThinkNative() {
         std::int64_t next=1;
         if(auto* set=n.TileSet()) next=static_cast<std::int64_t>(set->GetMaxTileID())+1;
         if(auto* set=n.ImageSet()) next=static_cast<std::int64_t>(set->GetMaxIMGID())+1;
-        if(next+static_cast<std::int64_t>(n.rows.size())-1>n.MaxID()) n.error=LegacyText::ToUtf8(GETL2S("ImageImportNative","InvalidID"),LegacyText::CodePage(GV->Lang->GetCode()));
+        if(next+static_cast<std::int64_t>(n.rows.size())-1>n.MaxID()) n.error=GETL2S("ImageImportNative","InvalidID");
         else for(auto& row:n.rows) std::snprintf(row->id.data(),row->id.size(),"%d",static_cast<int>(next++));
     }
     n.Validate();
@@ -223,7 +223,7 @@ bool ImageImport::ThinkNative() {
                 const auto directory=std::filesystem::path(e.hDataCtrl->GetFeed(DB_FEED_CUSTOM)->GetAbsoluteLocation())/(n.type==ImageImportTile?"TILES":"IMAGES")/ *folder;
                 if(!ImageImportFiles::Save(directory,output,n.error)) throw std::runtime_error(n.error);
                 n.close=true;
-            } catch(const std::exception& ex) { n.error=LegacyText::ToUtf8(ex.what(),LegacyText::CodePage(GV->Lang->GetCode())); }
+            } catch(const std::exception& ex) { n.error=ex.what(); }
         }
     }
     n.busy=false;
@@ -234,9 +234,8 @@ bool ImageImport::RenderNative() {
     auto& n=*native;
     if(n.busy || n.document!=GV->editState->hParser) return false;
     n.Validate();
-    const auto cp=LegacyText::CodePage(GV->Lang->GetCode());
     const char* caption=GETL2SV("Win_ImageImport",n.type==ImageImportTile?L"WinCaption":L"WinCaption2");
-    const auto title=LegacyText::ToUtf8(caption,cp)+"###WapMapImageImport";
+    const auto title=std::string(caption)+"###WapMapImageImport";
     if(!ImGui::IsPopupOpen(title.c_str())) ImGui::OpenPopup(title.c_str());
     const auto* viewport=ImGui::GetMainViewport();
     const ImVec2 size{std::min(720.f,viewport->WorkSize.x-16),std::min(660.f,viewport->WorkSize.y-16)};

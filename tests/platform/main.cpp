@@ -20,19 +20,34 @@ static int failures = 0;
 static void TestText() {
     // "Zażółć" and "Привет"
     const std::string polish = "Za\xC5\xBC\xC3\xB3\xC5\x82\xC4\x87", russian = "\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82";
-    CHECK(LegacyText::FromUtf8(polish, 1250, 100) == "Za\xBF\xF3\xB3\xE6");
+    CHECK(LegacyText::FromUtf8(polish, 1250) == "Za\xBF\xF3\xB3\xE6");
     CHECK(LegacyText::ToUtf8("Za\xBF\xF3\xB3\xE6", 1250) == polish);
-    CHECK(LegacyText::FromUtf8(russian, 1251, 100) == "\xCF\xF0\xE8\xE2\xE5\xF2");
+    CHECK(LegacyText::FromUtf8(russian, 1251) == "\xCF\xF0\xE8\xE2\xE5\xF2");
     CHECK(LegacyText::ToUtf8("\xCF\xF0\xE8\xE2\xE5\xF2", 1251) == russian);
-    CHECK(!LegacyText::FromUtf8(russian, 1250, 100));
-    CHECK(!LegacyText::FromUtf8("abc", 1252, 2));
-    CHECK(!LegacyText::FromUtf8("\xC5", 1250, 100));
-    CHECK(LegacyText::FromUtf8("", 1250, 0) == "");
-    CHECK(LegacyText::FromUtf8Lossy("a\xF0\x9F\x98\x80", 1252).substr(0, 2) == "a?");
-    for (const UINT codePage : {1250u, 1251u, 1252u}) {
+    bool substituted = false;
+    CHECK(LegacyText::FromUtf8(polish, 1250, &substituted) != polish && !substituted);
+    CHECK(LegacyText::FromUtf8("a\xF0\x9F\x98\x80\xC5", 1252, &substituted) == "a??" && substituted);
+    CHECK(LegacyText::FromUtf8("", 1250).empty());
+    CHECK(LegacyText::IsUtf8(polish + russian) && LegacyText::IsUtf8("") && !LegacyText::IsUtf8("Za\xBF\xF3\xB3\xE6"));
+
+    std::string text;
+    for (const std::int32_t code : {0x41, 0xF3, 0x20AC, 0x1F600}) LegacyText::Append(text, code);
+    CHECK(text == "A\xC3\xB3\xE2\x82\xAC\xF0\x9F\x98\x80");
+    size_t position = 0;
+    for (const size_t expected : {1, 3, 6, 10, 10})
+        CHECK((position = LegacyText::FollowingCharacter(text, position)) == expected);
+    for (const size_t expected : {6, 3, 1, 0, 0})
+        CHECK((position = LegacyText::PreviousCharacter(text, position)) == expected);
+
+    LegacyText::mapCodePage = 1250;
+    CHECK(LegacyText::MapText(polish, 6) == polish);
+    CHECK(!LegacyText::MapText(polish, 5) && !LegacyText::MapText(russian, 100));
+    LegacyText::mapCodePage = 0;
+
+    for (const unsigned codePage : {1250u, 1251u, 1252u}) {
         for (int c = 1; c < 256; ++c) {
             const std::string text(1, static_cast<char>(c));
-            CHECK(LegacyText::FromUtf8(LegacyText::ToUtf8(text, codePage), codePage, 1) == text);
+            CHECK(LegacyText::FromUtf8(LegacyText::ToUtf8(text, codePage), codePage) == text);
         }
     }
 }
@@ -40,6 +55,8 @@ static void TestText() {
 static void TestClipboardAndCursors() {
     CHECK(Platform::SetClipboardText("CustomLogic 12"));
     CHECK(Platform::GetClipboardText() == "CustomLogic 12");
+    CHECK(Platform::SetClipboardText("Za\xC5\xBC\xC3\xB3\xC5\x82\xC4\x87 \xD0\x9F"));
+    CHECK(Platform::GetClipboardText() == "Za\xC5\xBC\xC3\xB3\xC5\x82\xC4\x87 \xD0\x9F");
     CHECK(Platform::SetClipboardText(""));
     CHECK(Platform::GetClipboardText().empty());
 

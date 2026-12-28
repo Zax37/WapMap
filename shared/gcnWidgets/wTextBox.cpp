@@ -1,4 +1,5 @@
 #include "wTextBox.h"
+#include "../../WapMap/legacyText.h"
 
 #include "guichan/basiccontainer.hpp"
 #include "guichan/font.hpp"
@@ -114,8 +115,9 @@ namespace SHR {
         Key key = keyEvent.getKey();
 
         if (key.getValue() == Key::LEFT) {
-            --mCaretColumn;
-            if (mCaretColumn < 0) {
+            if (mCaretColumn > 0) {
+                mCaretColumn = LegacyText::PreviousCharacter(mTextRows[mCaretRow], mCaretColumn);
+            } else {
                 --mCaretRow;
 
                 if (mCaretRow < 0) {
@@ -126,8 +128,9 @@ namespace SHR {
                 }
             }
         } else if (key.getValue() == Key::RIGHT) {
-            ++mCaretColumn;
-            if (mCaretColumn > (int) mTextRows[mCaretRow].size()) {
+            if (mCaretColumn < (int) mTextRows[mCaretRow].size()) {
+                mCaretColumn = LegacyText::FollowingCharacter(mTextRows[mCaretRow], mCaretColumn);
+            } else {
                 ++mCaretRow;
 
                 if (mCaretRow >= (int) mTextRows.size()) {
@@ -159,8 +162,9 @@ namespace SHR {
         } else if (key.getValue() == Key::BACKSPACE
                    && mCaretColumn != 0
                    && mEditable) {
-            mTextRows[mCaretRow].erase(mCaretColumn - 1, 1);
-            --mCaretColumn;
+            const int end = mCaretColumn;
+            mCaretColumn = LegacyText::PreviousCharacter(mTextRows[mCaretRow], mCaretColumn);
+            mTextRows[mCaretRow].erase(mCaretColumn, end - mCaretColumn);
             distributeActionEvent();
         } else if (key.getValue() == Key::BACKSPACE
                    && mCaretColumn == 0
@@ -174,7 +178,7 @@ namespace SHR {
         } else if (key.getValue() == Key::DELETE
                    && mCaretColumn < (int) mTextRows[mCaretRow].size()
                    && mEditable) {
-            mTextRows[mCaretRow].erase(mCaretColumn, 1);
+            mTextRows[mCaretRow].erase(mCaretColumn, LegacyText::FollowingCharacter(mTextRows[mCaretRow], mCaretColumn) - mCaretColumn);
             distributeActionEvent();
         } else if (key.getValue() == Key::DELETE
                    && mCaretColumn == (int) mTextRows[mCaretRow].size()
@@ -212,8 +216,9 @@ namespace SHR {
             distributeActionEvent();
         } else if (key.isCharacter()
                    && mEditable) {
-            mTextRows[mCaretRow].insert(mCaretColumn, std::string(1, (char) key.getValue()));
-            ++mCaretColumn;
+            const std::string text = key.getText();
+            mTextRows[mCaretRow].insert(mCaretColumn, text);
+            mCaretColumn += text.length();
             distributeActionEvent();
         }
 

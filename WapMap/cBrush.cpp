@@ -1,4 +1,5 @@
 #include "cBrush.h"
+#include "legacyText.h"
 #include "globals.h"
 #include "globlua.h"
 #include "langID.h"
@@ -423,10 +424,13 @@ cBrush::cBrush(const char *pszName, cDataController *hDC, std::vector<std::strin
         lua_getglobal(m_L, "brushName");
     }
 
-    const char *sztmp = lua_tostring(m_L, 1);
+    std::string name = lua_tostring(m_L, 1);
     lua_pop(m_L, 1);
-    m_szName = new char[strlen(sztmp) + 2];
-    strcpy(m_szName, sztmp);
+    // brushes made for the older versions have names in the code page of their language
+    if (!LegacyText::IsUtf8(name))
+        name = LegacyText::ToUtf8(name, LegacyText::CodePage(GV->Lang->GetCode()));
+    m_szName = new char[name.length() + 2];
+    strcpy(m_szName, name.c_str());
 
     bool bSettingsFail = 0;
     lua_getglobal(m_L, "enableSettings");

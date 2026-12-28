@@ -74,7 +74,7 @@ namespace ObjEdit {
 #ifdef WAPMAP_ENABLE_IMGUI
         nativeWindow = true;
         win->setVisible(false);
-        nativeText = LegacyText::ToUtf8(tbText->getText(), LegacyText::CodePage(GV->Lang->GetCode()));
+        nativeText = std::string(tbText->getText());
 #endif
     }
 
@@ -243,7 +243,7 @@ namespace ObjEdit {
         ImGui::SetCursorPos({4, ImGui::GetFrameHeight() + 13});
         ImGui::BeginDisabled(nativeAction != nullptr);
         const bool edited = MapTextInput::Multiline("##mapText", nativeText, {388, 150});
-        const auto encoded = LegacyText::FromUtf8(nativeText, LegacyText::CodePage(GV->Lang->GetCode()), nativeText.size());
+        const auto encoded = LegacyText::MapText(nativeText, nativeText.size());
         if (!encoded || (!edited && !_butSave->isLocallyEnabled())) {
             nativeValid = false;
             ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(220, 75, 75, 255));

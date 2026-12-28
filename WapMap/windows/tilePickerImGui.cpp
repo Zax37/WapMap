@@ -132,8 +132,7 @@ void winTilePicker::DrawImGui() {
     auto& e = *GV->editState;
     if (document != e.hParser || !e._isOnTop()) return;
     auto* doc = e.MDI->GetActiveDoc();
-    const auto cp = LegacyText::CodePage(GV->Lang->GetCode());
-    const auto title = LegacyText::ToUtf8(GETL2S("TilePicker", "WinCaption"), cp) + "###WapMapTilePicker";
+    const auto title = std::string(GETL2S("TilePicker", "WinCaption")) + "###WapMapTilePicker";
     if (positionOnOpen) {
         ImGui::SetNextWindowPos({e.MDI->GetActiveDoc()->fViewportX, e.MDI->GetActiveDoc()->fViewportY}, ImGuiCond_FirstUseEver);
         positionOnOpen = false;
@@ -187,19 +186,19 @@ void winTilePicker::DrawImGui() {
                 if (WapMapImGui::BitmapSlider(*hge, *GV->hGfxInterface, "##value", value, static_cast<float>(slider->getScaleStart()), static_cast<float>(slider->getScaleEnd()), static_cast<float>(slider->getWidth()), 0)) { slider->setValue(std::lround(value)); pendingAction = slider; }
             } else if (auto* field = dynamic_cast<SHR::TextField*>(widget)) {
                 auto [entry, added] = drafts.try_emplace(widget); auto& draft = entry->second;
-                if (added || draft.legacy != field->getText()) { const auto text = LegacyText::ToUtf8(field->getText(), cp); std::snprintf(draft.text.data(), draft.text.size(), "%s", text.c_str()); draft.legacy = field->getText(); }
+                if (added || draft.legacy != field->getText()) { const std::string text = field->getText(); std::snprintf(draft.text.data(), draft.text.size(), "%s", text.c_str()); draft.legacy = field->getText(); }
                 ImGui::SetNextItemWidth(static_cast<float>(field->getWidth()));
                 const bool changed = ImGui::InputText("##text", draft.text.data(), draft.text.size(), field->IsNumericalOnly() ? ImGuiInputTextFlags_CharsDecimal : ImGuiInputTextFlags_None);
-                const auto encoded = LegacyText::FromUtf8(draft.text.data(), cp, 128);
+                const auto encoded = LegacyText::MapText(draft.text.data(), 128);
                 const bool valid = encoded && (!field->IsNumericalOnly() || CoordinateNavigation::Parse(*encoded).has_value());
                 if (!valid) ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(220, 75, 75, 255));
                 if (changed && valid) { field->setText(*encoded); draft.legacy = *encoded; }
             } else if (auto* dropdown = dynamic_cast<SHR::DropDown*>(widget)) {
                 auto* model = dropdown->getListModel(); const int selected = dropdown->getSelected();
-                const auto text = model && selected >= 0 && selected < model->getNumberOfElements() ? LegacyText::ToUtf8(model->getElementAt(selected), cp) : std::string{};
+                const auto text = model && selected >= 0 && selected < model->getNumberOfElements() ? std::string(model->getElementAt(selected)) : std::string{};
                 ImGui::SetNextItemWidth(static_cast<float>(dropdown->getWidth()));
                 if (WapMapImGui::BeginCombo(*hge, GV->hGfxInterface->sprDropDownBarArrow, "##choice", text.c_str())) {
-                    for (int i = 0; model && i < model->getNumberOfElements(); ++i) { ImGui::PushID(i); const auto label = LegacyText::ToUtf8(model->getElementAt(i), cp); if (ImGui::Selectable(label.c_str(), i == selected)) dropdown->setSelected(i); ImGui::PopID(); }
+                    for (int i = 0; model && i < model->getNumberOfElements(); ++i) { ImGui::PushID(i); const std::string label = model->getElementAt(i); if (ImGui::Selectable(label.c_str(), i == selected)) dropdown->setSelected(i); ImGui::PopID(); }
                     ImGui::EndCombo();
                 }
             }
@@ -230,7 +229,7 @@ void winTilePicker::DrawImGui() {
                         if (clicked) pickedBrush = item;
                         DrawTileImGui(brush->GetIcon(), {p.x + 2, p.y + 2}, size, item == doc->iBrushPicked, hovered, false, true);
                         WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), *hge, *GV->fntMyriad16, {p.x + size + 10, p.y + size / 2 - 8}, brush->GetName());
-                        if (hovered) { const auto text = LegacyText::ToUtf8(brush->GetName(), cp); ImGui::SetTooltip("%s", text.c_str()); }
+                        if (hovered) { const std::string text = brush->GetName(); ImGui::SetTooltip("%s", text.c_str()); }
                     } else {
                         const int tile = item == 0 ? EWW_TILE_ERASE : item == 1 ? EWW_TILE_FILL : item - 2;
                         auto& picked = doc->iTilePicked[doc->iTileSlot];

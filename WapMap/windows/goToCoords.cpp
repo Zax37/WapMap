@@ -4,7 +4,6 @@
 #include <cstdio>
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../imguiTheme.h"
-#include "../legacyText.h"
 #endif
 #include "../globals.h"
 #include "../langID.h"
@@ -173,8 +172,7 @@ void winGoToCoords::DrawImGui() {
         imguiPositionOnOpen = false;
     }
     ImGui::SetNextWindowSize(ImVec2(160.f, 228.f), ImGuiCond_Always);
-    const auto label = LegacyText::ToUtf8(GETL2S("Win_GoToCoords", "WinCaption"),
-        LegacyText::CodePage(GV->Lang->GetCode())) + "###WapMapGoToCoords";
+    const auto label = std::string(GETL2S("Win_GoToCoords", "WinCaption")) + "###WapMapGoToCoords";
     if (WapMapImGui::BeginFixedWindow(label.c_str(), &imguiOpen, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar)) {
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton,
                                  GETL2S("Win_GoToCoords", "WinCaption"));

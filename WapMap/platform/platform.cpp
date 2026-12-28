@@ -1,7 +1,7 @@
 #include "platform.h"
+#include "../legacyText.h"
 
 #include "cursorImages.h"
-#include "../legacyText.h"
 #include "hge.h"
 
 #include <SDL3/SDL.h>
@@ -197,6 +197,19 @@ std::string Platform::NarrowPath(const fs::path &path) {
 #endif
 }
 
+std::string Platform::FromAnsi(const std::string &text) {
+#ifdef _WIN32
+    DWORD codePage = CP_ACP; // GetACP() gives the one from the manifest
+    GetLocaleInfoEx(LOCALE_NAME_SYSTEM_DEFAULT, LOCALE_IDEFAULTANSICODEPAGE | LOCALE_RETURN_NUMBER,
+                    reinterpret_cast<wchar_t *>(&codePage), sizeof(codePage) / sizeof(wchar_t));
+    std::wstring wide(MultiByteToWideChar(codePage, 0, text.data(), static_cast<int>(text.size()), nullptr, 0), 0);
+    MultiByteToWideChar(codePage, 0, text.data(), static_cast<int>(text.size()), wide.data(), static_cast<int>(wide.size()));
+    return NarrowPath(wide);
+#else
+    return LegacyText::ToUtf8(text, 1252);
+#endif
+}
+
 void Platform::ShowErrorBox(const char *title, const char *message) {
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, message, MainWindow());
 }
@@ -204,14 +217,13 @@ void Platform::ShowErrorBox(const char *title, const char *message) {
 std::string Platform::GetClipboardText() {
     char *text = SDL_GetClipboardText();
     if (!text) return {};
-    // Characters the text fields can't hold become question marks, as they always did when pasting.
-    std::string result = LegacyText::FromUtf8Lossy(text, CP_ACP);
+    std::string result = text;
     SDL_free(text);
     return result;
 }
 
 bool Platform::SetClipboardText(const std::string &text) {
-    return SDL_SetClipboardText(LegacyText::ToUtf8(text, CP_ACP).c_str());
+    return SDL_SetClipboardText(text.c_str());
 }
 
 #ifdef _WIN32

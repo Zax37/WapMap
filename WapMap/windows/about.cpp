@@ -7,7 +7,6 @@
 #ifdef WAPMAP_ENABLE_IMGUI
 #include <imgui.h>
 #include "../imguiTheme.h"
-#include "../legacyText.h"
 #endif
 
 extern HGE *hge;
@@ -66,7 +65,7 @@ void winAbout::DrawImGui() {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(32.f, 0.f));
     // Keep native title-bar drag and close hit-testing. The floating title
     // is painted with the original atlas below; docked tabs stay native.
-    const auto label = LegacyText::ToUtf8(GETL(Lang_About), LegacyText::CodePage(GV->Lang->GetCode())) + "###WapMapAbout";
+    const auto label = std::string(GETL(Lang_About)) + "###WapMapAbout";
     const bool visible = ImGui::Begin(label.c_str(), &imguiOpen,
         ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize);
     WapMapImGui::KeepWindowOnScreen();

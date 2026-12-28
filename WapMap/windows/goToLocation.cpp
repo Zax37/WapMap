@@ -1,4 +1,5 @@
 #include "goToLocation.h"
+#include "../legacyText.h"
 #include "../globals.h"
 #include "../langID.h"
 #include "../states/editing_ww.h"
@@ -8,7 +9,6 @@
 #include <iterator>
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../imguiTheme.h"
-#include "../legacyText.h"
 #endif
 
 #define LOCATIONS_WIN_WIDTH 250
@@ -45,11 +45,10 @@ int LocationsList::addLocation(std::string& name, int x, int y) {
         if (name == getLocation(i)->Name)
             return LocName_ErrorDuplicate;
     }
-    int len = name.length();
-    if (len > 63)
+    if (!LegacyText::MapText(name, 63))
         return LocName_ErrorTooLong;
     stLocation loc;
-    strcpy(loc.Name, name.c_str());
+    loc.Name = name;
     loc.X = x;
     loc.Y = y;
     v->push_back(loc);
@@ -99,10 +98,10 @@ int LocationsList::renameLocation(int index, std::string& newName) {
             return LocName_ErrorDuplicate;
     }
 
-    if (newName.length() > 63)
+    if (!LegacyText::MapText(newName, 63))
         return LocName_ErrorTooLong;
 
-    sprintf(location->Name, "%s", newName.c_str());
+    location->Name = newName;
     return LocName_Success;
 }
 
@@ -423,7 +422,7 @@ void winLocationsBrowser::Think() {
         for (int i = 0; i < model->getNumberOfElements(); ++i) {
             auto* loc = model->getLocation(i);
             if (pendingLocation.Object ? loc->Object == pendingLocation.Object :
-                (!loc->Object && !strcmp(loc->Name, pendingLocation.Name) && loc->X == pendingLocation.X && loc->Y == pendingLocation.Y)) {
+                (!loc->Object && loc->Name == pendingLocation.Name && loc->X == pendingLocation.X && loc->Y == pendingLocation.Y)) {
                 index = i; break;
             }
         }
@@ -483,8 +482,7 @@ void winLocationsBrowser::DrawImGui() {
         ImGui::SetNextWindowFocus(); positionOnOpen = false;
     }
     ImGui::SetNextWindowSize({250, 401}, ImGuiCond_Always);
-    const auto cp = LegacyText::CodePage(GV->Lang->GetCode());
-    const auto title = LegacyText::ToUtf8(getStr(L"WinCaption"), cp) + "###WapMapLocations";
+    const auto title = std::string(getStr(L"WinCaption")) + "###WapMapLocations";
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar)) {
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, getStr(L"WinCaption"));
@@ -546,7 +544,7 @@ void winLocationsBrowser::DrawImGui() {
             if (icon) WapMapImGui::Sprite(draw, *hge, icon, {p.x + (32 - icon->GetWidth()) / 2, p.y + (30 - icon->GetHeight()) / 2},
                 IM_COL32(255, 255, 255, static_cast<int>(255 * ImGui::GetStyle().Alpha)));
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-                const auto tip = LegacyText::ToUtf8(tips[i], cp); ImGui::SetTooltip("%s", tip.c_str());
+                const std::string tip = tips[i]; ImGui::SetTooltip("%s", tip.c_str());
             }
             ImGui::EndDisabled(); ImGui::PopID();
         }

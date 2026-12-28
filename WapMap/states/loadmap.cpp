@@ -11,7 +11,6 @@
 #include "../cDocumentAssets.h"
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../imguiTheme.h"
-#include "../legacyText.h"
 #endif
 
 structProgressInfo _ghProgressInfo;
@@ -23,8 +22,8 @@ State::LoadMap::LoadMap(char *ptr, uint32_t size, bool addPlanes, int mw, int mh
     alt_planes = addPlanes;
     alt_width = mw;
     alt_height = mh;
-    strcpy(alt_name, name);
-    strcpy(alt_author, author);
+    alt_name = name;
+    alt_author = author;
     szFilename = new char[2];
     szFilename[0] = '-';
     szFilename[1] = '\0';
@@ -201,8 +200,8 @@ bool State::LoadMap::Think() {
 
         if (dd) {
             if (alt_ptr) {
-                dd->hParser->SetName(alt_name);
-                dd->hParser->SetAuthor(alt_author);
+                dd->hParser->SetName(alt_name.c_str());
+                dd->hParser->SetAuthor(alt_author.c_str());
                 auto mainPlane = dd->hParser->GetMainPlane();
                 if (!alt_planes) {
                     for (int i = 0; i < dd->hParser->GetPlanesCount(); i++) {
@@ -250,7 +249,7 @@ bool State::LoadMap::Think() {
 bool State::LoadMap::Render() {
 #ifdef WAPMAP_ENABLE_IMGUI
     const auto* viewport = ImGui::GetMainViewport();
-    const auto title = LegacyText::ToUtf8(winLoad->getCaption(), LegacyText::CodePage(GV->Lang->GetCode())) + "###WapMapLoadMap";
+    const auto title = std::string(winLoad->getCaption()) + "###WapMapLoadMap";
     ImGui::SetNextWindowViewport(viewport->ID);
     ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
     ImGui::SetNextWindowSize({420, 205}, ImGuiCond_Always);

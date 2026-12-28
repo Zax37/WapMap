@@ -25,6 +25,8 @@
         <windowsSettings>
             <!-- paths longer than 260 characters, if enabled in the system (Windows 10 1607+) -->
             <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+            <!-- narrow strings of the system functions are in UTF-8, as in the whole editor (Windows 10 1903+) -->
+            <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
         </windowsSettings>
     </application>
     <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">

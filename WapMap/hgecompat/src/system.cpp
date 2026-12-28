@@ -4,7 +4,6 @@
 */
 #include "hge.h"
 #include "hge_internal.h"
-#include "../../legacyText.h"
 #ifdef _WIN32
 #include "win32.h"
 #else
@@ -348,14 +347,6 @@ int GetControlCharacter(const int key, const SDL_Keymod modifiers) {
     return 0;
 }
 
-// The legacy fields take single bytes of the code page.
-int EncodeTextCharacter(const std::string_view character) {
-    const auto encoded = LegacyText::FromUtf8Lossy(character, CP_ACP);
-    if (encoded.empty()) return 0;
-    return static_cast<unsigned char>(encoded[0])
-           | (encoded.size() > 1 ? static_cast<unsigned char>(encoded[1]) << 8 : 0);
-}
-
 hgeCallback GetCallback(const std::map<hgeFuncState, hgeCallback>& callbacks,
                         const hgeFuncState state) {
     const auto it = callbacks.find(state);
@@ -417,7 +408,7 @@ bool HGE::System_Initiate() {
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
     const auto titleIt = state.stringStates.find(HGE_TITLE);
-    const auto title = LegacyText::ToUtf8(titleIt == state.stringStates.end() ? "HGE" : titleIt->second, CP_ACP);
+    const auto title = titleIt == state.stringStates.end() ? std::string("HGE") : titleIt->second;
     SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN;
     if (!System_GetState(HGE_WINDOWCAPTION)) flags |= SDL_WINDOW_BORDERLESS;
     state.window = SDL_CreateWindow(title.c_str(), width, height, flags);
@@ -587,7 +578,7 @@ void HGE::System_SetState(const hgeStringState state, const char* value) {
     if (value) {
         impl_->stringStates[state] = value;
         if (state == HGE_TITLE && impl_->window) {
-            SDL_SetWindowTitle(impl_->window, LegacyText::ToUtf8(value, CP_ACP).c_str());
+            SDL_SetWindowTitle(impl_->window, value);
         }
     } else {
         impl_->stringStates.erase(state);
@@ -1039,9 +1030,8 @@ bool HGE::RunOneFrame() {
         }
         case SDL_EVENT_TEXT_INPUT: {
             const char* text = event.text.text;
-            for (const char* start = text; SDL_StepUTF8(&text, nullptr); start = text) {
-                state.inputChar = EncodeTextCharacter({start, static_cast<size_t>(text - start)});
-                if (state.inputChar == 0) continue;
+            while (const Uint32 character = SDL_StepUTF8(&text, nullptr)) {
+                state.inputChar = static_cast<int>(character);
                 for (auto it = state.inputEvents.rbegin(); it != state.inputEvents.rend(); ++it) {
                     if (it->type == INPUT_KEYDOWN && it->chr == 0) {
                         it->chr = state.inputChar;

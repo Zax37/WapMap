@@ -6,7 +6,6 @@
 #include "../cObjectUserData.h"
 #include "../cInterfaceSheet.h"
 #include "../imguiTheme.h"
-#include "../legacyText.h"
 #include "../langID.h"
 #include <unordered_set>
 
@@ -54,8 +53,7 @@ void winObjectSearch::DrawImGui() {
         ImGui::SetNextWindowFocus();
         positionOnOpen = false;
     }
-    const auto cp = LegacyText::CodePage(GV->Lang->GetCode());
-    const auto title = LegacyText::ToUtf8(GETL(Lang_SearchObject), cp) + "###WapMapObjectSearch";
+    const auto title = std::string(GETL(Lang_SearchObject)) + "###WapMapObjectSearch";
     ImGui::SetNextWindowSize({490, 550}, ImGuiCond_Always);
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse)) {
@@ -66,18 +64,18 @@ void winObjectSearch::DrawImGui() {
         ImGui::SetNextItemWidth(470.f - e.labobjseaInfo->getWidth() - 16);
         auto* model = e.ddObjSearchTerm->getListModel();
         term = std::clamp(term, 0, model->getNumberOfElements() - 1);
-        const auto preview = LegacyText::ToUtf8(model->getElementAt(term), cp);
+        const std::string preview = model->getElementAt(term);
         if (WapMapImGui::BeginCombo(*hge, GV->hGfxInterface->sprDropDownBarArrow, "##term", preview.c_str())) {
             for (int i = 0; i < model->getNumberOfElements(); ++i) {
-                const auto label = LegacyText::ToUtf8(model->getElementAt(i), cp);
+                const std::string label = model->getElementAt(i);
                 if (ImGui::Selectable(label.c_str(), term == i)) term = i;
             }
             ImGui::EndCombo();
         }
         ImGui::SetCursorPos({8, 60}); ImGui::SetNextItemWidth(474);
         ImGui::InputText("##query", query.data(), query.size());
-        const auto encoded = LegacyText::FromUtf8(query.data(), cp, 1024);
-        if (!encoded || (term == 4 && !encoded->empty() && !CoordinateNavigation::Parse(*encoded)))
+        const std::string searched = query.data();
+        if (term == 4 && !searched.empty() && !CoordinateNavigation::Parse(searched))
             ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(220, 75, 75, 255));
         ImGui::SetCursorPos({8, 90});
         ImGui::BeginDisabled(term == 4);
@@ -85,10 +83,10 @@ void winObjectSearch::DrawImGui() {
         ImGui::EndDisabled();
         auto* plane = e.GetActivePlane();
         std::vector<WWD::Object*> results;
-        if (encoded && !encoded->empty() && plane) for (int i = 0; i < plane->GetObjectsCount(); ++i) {
+        if (!searched.empty() && plane) for (int i = 0; i < plane->GetObjectsCount(); ++i) {
             auto* object = plane->GetObjectByIterator(i);
             const char* text = term == 1 ? object->GetLogic() : term == 2 ? object->GetImageSet() : term == 3 ? object->GetAnim() : object->GetName();
-            if (term == 4 ? ObjectSearch::MatchId(object->GetParam(WWD::Param_ID), *encoded) : ObjectSearch::Match(text, *encoded, caseSensitive)) results.push_back(object);
+            if (term == 4 ? ObjectSearch::MatchId(object->GetParam(WWD::Param_ID), searched) : ObjectSearch::Match(text, searched, caseSensitive)) results.push_back(object);
         }
         ImGui::SetCursorPos({8, 120});
         const auto count = results.empty() ? std::string(GETL2S("ObjectSearch", "NoResults")) :

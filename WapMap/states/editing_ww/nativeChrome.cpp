@@ -4,7 +4,6 @@
 #include "../../cModeMenuBar.h"
 #include "../../cInterfaceSheet.h"
 #include "../../imguiTheme.h"
-#include "../../legacyText.h"
 #include "../../nativeContextMenu.h"
 #include "../../langID.h"
 #include "../../../shared/gcnWidgets/wComboButton.h"
@@ -55,7 +54,7 @@ void EndStrip(bool interactive) {
 }
 void Tooltip(gcn::Widget* widget) {
     if(widget->GetTooltip() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
-        const auto text=LegacyText::ToUtf8(widget->GetTooltip(),LegacyText::CodePage(GV->Lang->GetCode()));
+        const std::string text=widget->GetTooltip();
         ImGui::SetTooltip("%s",text.c_str());
     }
 }
@@ -161,7 +160,6 @@ void State::EditingWW::DrawNativeChrome() {
         if(interactive) { n.action=source; n.value=value; n.document=hParser; }
     };
     const int width=hge->System_GetState(HGE_SCREENWIDTH),height=hge->System_GetState(HGE_SCREENHEIGHT);
-    const auto cp=LegacyText::CodePage(GV->Lang->GetCode());
     const auto* viewport=ImGui::GetMainViewport();
     const bool toolbarShown=hParser && BeginStrip("###WapMapToolbar",LAY_MODEBAR_Y,LAY_MODEBAR_H);
     if(toolbarShown) {
@@ -209,7 +207,7 @@ void State::EditingWW::DrawNativeChrome() {
                                            viewport->Pos.y+static_cast<float>(combo->getY())});
                 ImGui::SetNextItemWidth(static_cast<float>(combo->getWidth()));
                 const int selected=combo->getSelected();
-                const auto planeName=selected>=0 && selected<hParser->GetPlanesCount()?LegacyText::ToUtf8(hParser->GetPlane(selected)->GetName(),cp):std::string();
+                const auto planeName=selected>=0 && selected<hParser->GetPlanesCount()?std::string(hParser->GetPlane(selected)->GetName()):std::string();
                 const auto label=planeName.empty()?std::string("Layer"):planeName;
                 const ImVec2 min=ImGui::GetCursorScreenPos(),max{min.x+combo->getWidth(),min.y+combo->getHeight()};
                 const bool comboEnabled=combo->isLocallyEnabled();
@@ -231,7 +229,7 @@ void State::EditingWW::DrawNativeChrome() {
                 comboDraw->PopClipRect();
                 if(comboOpen) {
                     for(int i=0;i<hParser->GetPlanesCount();++i) {
-                        ImGui::PushID(i); const auto name=LegacyText::ToUtf8(hParser->GetPlane(i)->GetName(),cp);
+                        ImGui::PushID(i); const std::string name=hParser->GetPlane(i)->GetName();
                         if(ImGui::Selectable(name.c_str(),i==selected)) queue(combo,static_cast<float>(i));
                         ImGui::PopID();
                     }
@@ -266,7 +264,7 @@ void State::EditingWW::DrawNativeChrome() {
                 if(plane->GetTileWidth()>0 && plane->GetPlaneWidth()>0) tx=(wx/plane->GetTileWidth())%plane->GetPlaneWidth();
                 if(plane->GetTileHeight()>0 && plane->GetPlaneHeight()>0) ty=(wy/plane->GetTileHeight())%plane->GetPlaneHeight();
             }
-            const auto zoomLabel=LegacyText::ToUtf8(GETL2S("Various","Zoom"),cp);
+            const std::string zoomLabel=GETL2S("Various","Zoom");
             const float zoomLabelX=width-200.f-ImGui::CalcTextSize(zoomLabel.c_str()).x;
             const ImU32 captionColor=IM_COL32(0xe1,0xe1,0xe1,0xaa);
             const float stripTop=ImGui::GetWindowPos().y;
@@ -281,7 +279,7 @@ void State::EditingWW::DrawNativeChrome() {
                     {"FPS:",std::to_string(hge->Timer_GetFPS())}};
                 for(size_t i=0;i<std::size(fields);++i) {
                     if(i) ImGui::SameLine(0,20);
-                    const auto caption=LegacyText::ToUtf8(fields[i].first,cp)+" ";
+                    const auto caption=std::string(fields[i].first)+" ";
                     const auto text=caption+fields[i].second;
                     if(!statusText.empty()) statusText+='\n';
                     statusText+=text;
@@ -314,7 +312,7 @@ void State::EditingWW::DrawNativeChrome() {
             ImGui::BeginDisabled(!interactive || !sliZoom->isLocallyEnabled());
             if(WapMapImGui::BitmapSlider(*hge,*GV->hGfxInterface,"##zoom",value,-5,5,static_cast<float>(sliZoom->getWidth()),1,11)) queue(sliZoom,value);
             if(ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
-                const auto label=LegacyText::ToUtf8(GETL2S("Various","Zoom"),cp);
+                const std::string label=GETL2S("Various","Zoom");
                 ImGui::SetTooltip("%s %.2fx",label.c_str(),fZoom);
             }
             ImGui::EndDisabled();

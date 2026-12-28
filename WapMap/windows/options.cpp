@@ -11,7 +11,6 @@
 #include "../platform/platform.h"
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../imguiTheme.h"
-#include "../legacyText.h"
 #endif
 #include <cstdio>
 
@@ -553,7 +552,7 @@ void winOptions::UpdatedClawExePath(bool forceDetect) {
 #ifdef WAPMAP_ENABLE_IMGUI
 void winOptions::UpdateNativePath(int index) {
     if (index < 0 || index >= static_cast<int>(paths.size())) return;
-    const auto text = LegacyText::ToUtf8(pathTextFields[index]->getText(), CP_ACP);
+    const std::string text = pathTextFields[index]->getText();
     std::snprintf(paths[index].data(), paths[index].size(), "%s", text.c_str());
 }
 
@@ -569,8 +568,7 @@ void winOptions::DrawImGui() {
         ImGui::SetNextWindowFocus(); positionOnOpen = false;
     }
     ImGui::SetNextWindowSize({static_cast<float>(width), static_cast<float>(height)}, ImGuiCond_Always);
-    const auto cp = LegacyText::CodePage(GV->Lang->GetCode());
-    const auto title = LegacyText::ToUtf8(GETL(Lang_Options), cp) + "###WapMapSettings";
+    const auto title = std::string(GETL(Lang_Options)) + "###WapMapSettings";
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse)) {
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, GETL(Lang_Options));
@@ -625,11 +623,11 @@ void winOptions::DrawImGui() {
         for (auto* dropdown : {ddoptLang, ddoptGameRes}) if (dropdown->getParent() == category) {
             ImGui::PushID(dropdown); position(dropdown); ImGui::SetNextItemWidth(static_cast<float>(dropdown->getWidth()));
             auto* model = dropdown->getListModel(); const int index = dropdown->getSelected();
-            const auto preview = index >= 0 && index < model->getNumberOfElements() ? LegacyText::ToUtf8(model->getElementAt(index), cp) : std::string{};
+            const auto preview = index >= 0 && index < model->getNumberOfElements() ? std::string(model->getElementAt(index)) : std::string{};
             ImGui::BeginDisabled(!dropdown->isLocallyEnabled());
             if (WapMapImGui::BeginCombo(*hge, GV->hGfxInterface->sprDropDownBarArrow, "##value", preview.c_str())) {
                 for (int i = 0; i < model->getNumberOfElements(); ++i) {
-                    ImGui::PushID(i); const auto text = LegacyText::ToUtf8(model->getElementAt(i), cp);
+                    ImGui::PushID(i); const std::string text = model->getElementAt(i);
                     if (ImGui::Selectable(text.c_str(), index == i)) {
                         dropdown->setSelected(i);
                         if (dropdown == ddoptLang) action(gcn::ActionEvent(ddoptLang, ""));
@@ -644,16 +642,8 @@ void winOptions::DrawImGui() {
             const int index = selected - WWD::Games_First; auto* field = pathTextFields[index];
             position(field); ImGui::SetNextItemWidth(static_cast<float>(field->getWidth()));
             const bool entered = ImGui::InputText("##path", paths[index].data(), paths[index].size(), ImGuiInputTextFlags_EnterReturnsTrue);
-            const auto encoded = LegacyText::FromUtf8(paths[index].data(), CP_ACP, 4096);
-            if (!encoded) {
-                draw->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(220, 75, 75, 255));
-                if (ImGui::IsItemHovered()) {
-                    const auto message = LegacyText::ToUtf8(GETL2S("MapProperties", "InvalidText"), cp);
-                    ImGui::SetTooltip("%s", message.c_str());
-                }
-            }
-            if (encoded && (entered || ImGui::IsItemDeactivatedAfterEdit())) {
-                field->setText(*encoded);
+            if (entered || ImGui::IsItemDeactivatedAfterEdit()) {
+                field->setText(paths[index].data());
                 if (selected == WWD::Game_Claw) pendingProbe = true;
             }
         }
@@ -685,17 +675,12 @@ void winOptions::DrawImGui() {
             ImGui::EndDisabled();
             ImGui::PopID();
         }
-        std::vector<std::optional<std::string>> encodedPaths;
-        bool valid = ddoptLang->getSelected() >= 0 && ddoptLang->getSelected() < lmLang->getNumberOfElements() &&
+        const bool valid = ddoptLang->getSelected() >= 0 && ddoptLang->getSelected() < lmLang->getNumberOfElements() &&
             ddoptGameRes->getSelected() >= 0 && ddoptGameRes->getSelected() < ddoptGameRes->getListModel()->getNumberOfElements();
-        for (const auto& path : paths) {
-            encodedPaths.push_back(LegacyText::FromUtf8(path.data(), CP_ACP, 4096));
-            valid = valid && encodedPaths.back().has_value();
-        }
         ImGui::SetCursorPos({static_cast<float>(width - 108), static_cast<float>(height - 39)});
         ImGui::BeginDisabled(!valid || pendingAction != nullptr);
         if (WapMapImGui::BitmapButton(*hge, *GV->fntMyriad16, *GV->hGfxInterface, butSave->getCaption().c_str(), {100, 33})) {
-            for (int i = 0; i < static_cast<int>(pathTextFields.size()); ++i) pathTextFields[i]->setText(*encodedPaths[i]);
+            for (int i = 0; i < static_cast<int>(pathTextFields.size()); ++i) pathTextFields[i]->setText(paths[i].data());
             pendingAction = butSave;
         }
         ImGui::EndDisabled();
