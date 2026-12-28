@@ -1,6 +1,8 @@
 #include "cLang.h"
 #include <locale>
 #include <codecvt>
+#include <cwchar>
+#include <iterator>
 
 #pragma execution_character_set("utf-8")
 
@@ -65,7 +67,7 @@ const wchar_t * SHR::cLanguage::Transform(const wchar_t *str) {
     return str;
 }
 
-SHR::cLanguage::cLanguage(const char *pszName, int piLang) throw(int) {
+SHR::cLanguage::cLanguage(const char *pszName, int piLang) {
     szName = new char(strlen(pszName) + 1);
     strcpy(szName, pszName);
     char *path = new char[strlen(pszName) + 10];
@@ -102,8 +104,8 @@ const char *SHR::cLanguage::GetString(const wchar_t *pszSection, int piID) {
     uint32_t key = Hash(pszSection) + piID;
     auto it = cache.find(key);
     if (it == cache.end()) {
-        wchar_t tmp[6];
-        wsprintfW(tmp, L"%d", piID);
+        wchar_t tmp[12];
+        swprintf(tmp, std::size(tmp), L"%d", piID);
         cache[key] = ws2s(Transform(hINI->GetValue(pszSection, tmp, tmp)));
         return cache[key].c_str();
     }

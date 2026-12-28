@@ -18,7 +18,6 @@ SHR::cConsole::cConsole(hgeSprite *psprBG) {
     m_vCmds.clear();
     m_iScroll = 0;
     m_bFile = false;
-    InitializeCriticalSection(&csLock);
 }
 
 SHR::cConsole::~cConsole() {
@@ -27,7 +26,6 @@ SHR::cConsole::~cConsole() {
         delete[] m_vCmd->m_szDesc;
         delete m_vCmd;
     }
-    DeleteCriticalSection(&csLock);
 }
 
 void SHR::cConsole::LogToFile(const char *pszFile) {
@@ -52,7 +50,7 @@ void SHR::cConsole::LogToFile(const char *pszFile) {
 
 void SHR::cConsole::ParseCommand(const char *pszCommand) {
     char *cmdName = new char[64];
-    ZeroMemory(cmdName, 64);
+    memset(cmdName, 0, 64);
     for (int i = 0; i < strlen(pszCommand) && i < 64; i++)
         if (i == 63)
             cmdName[i] = '\0';
@@ -212,7 +210,7 @@ void SHR::cConsole::Help(int argc, char **argv) {
 }
 
 void SHR::cConsole::Print(const char *pszValue) {
-    while (!TryEnterCriticalSection(&csLock)) {}
+    std::lock_guard<std::recursive_mutex> lock(csLock);
     if (m_bFile) {
         if (strchr(pszValue, '~') == NULL) {
             *m_osFile << pszValue << std::endl;
@@ -288,7 +286,6 @@ void SHR::cConsole::Print(const char *pszValue) {
         strcpy(tmp, pszValue);
         tmp[strlen(pszValue)] = '\0';
         m_vLines.push_back(tmp);
-        LeaveCriticalSection(&csLock);
         return;
     }
 
@@ -352,7 +349,6 @@ void SHR::cConsole::Print(const char *pszValue) {
     delete[] argv;
     delete[] input;
     delete[] lens;
-    LeaveCriticalSection(&csLock);
 }
 
 void SHR::cConsole::Printf(const char *pszFormat, ...) {

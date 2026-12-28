@@ -23,6 +23,8 @@
 #include "../databanks/imageSets.h"
 #include "../cBrush.h"
 #include <filesystem>
+#include <cwchar>
+#include <iterator>
 
 // cuts the beginning of the path, so that the file name and extension stay visible
 static std::string ShortenPath(std::string path, int maxWidth) {
@@ -808,7 +810,7 @@ void State::EditingWW::Init() {
 
     for (int i = 0; i < 3; i++) {
         wchar_t ident[64];
-        wsprintfW(ident, L"Show_%d", i + 1);
+        swprintf(ident, std::size(ident), L"Show_%d", i + 1);
         rbdbisShow[i] = new SHR::RadBut(GV->hGfxInterface, GETL2SV("WinDatabase", ident), "db_is_show");
         rbdbisShow[i]->adjustSize();
         condbImages->add(rbdbisShow[i], 10 + i * 100, 520);

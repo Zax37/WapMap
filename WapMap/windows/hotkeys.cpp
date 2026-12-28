@@ -4,6 +4,8 @@
 #include "../globals.h"
 #include "../langID.h"
 #include "../states/editing_ww.h"
+#include <cwchar>
+#include <iterator>
 
 #define WIN_HOTKEYS_CATEGORIES 4
 #define WIN_HOTKEYS_COUNT {11, 20, 21, 12}
@@ -18,12 +20,12 @@ void winHotkeys::createHotkeysList() {
     m_vHotkeysList.reserve(100);
     for (int i = 0; i < WIN_HOTKEYS_CATEGORIES; i++) {
         wchar_t buf[64], buf2[64];
-        wsprintfW(buf, L"Category_%d", i);
+        swprintf(buf, std::size(buf), L"Category_%d", i);
         std::pair<const char*, const char*> category = {"", getStr(buf)};
         m_vHotkeysList.push_back(category);
         for (int k = 0; k < hotkeysCount[i]; k++) {
-            wsprintfW(buf, L"Key_%d_%d", i, k);
-            wsprintfW(buf2, L"Key_Descr_%d_%d", i, k);
+            swprintf(buf, std::size(buf), L"Key_%d_%d", i, k);
+            swprintf(buf2, std::size(buf2), L"Key_Descr_%d_%d", i, k);
             std::pair<const char*, const char*> hotkey = {getStr(buf), getStr(buf2)};
             m_vHotkeysList.push_back(hotkey);
         }

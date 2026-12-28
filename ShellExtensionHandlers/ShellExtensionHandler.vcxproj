@@ -196,6 +196,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\shared\cWWD.cpp" />
+    <ClCompile Include="..\shared\fileUtils.cpp" />
     <ClCompile Include="ClassFactory.cpp" />
     <ClCompile Include="imThumbnail.cpp" />
     <ClCompile Include="IupPreviewWindow.cpp">

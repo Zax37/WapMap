@@ -2,7 +2,7 @@
 #define H_WIN_GO_TO_LOCATION
 
 #include "../cMDI.h"
-#include "../../shared/gcnWidgets/wListBox.h"
+#include "../../shared/gcnWidgets/wListbox.h"
 #include "../../shared/gcnWidgets/wScrollArea.h"
 #include "../../shared/gcnWidgets/wButton.h"
 #include "../../shared/gcnWidgets/wTabbedArea.h"

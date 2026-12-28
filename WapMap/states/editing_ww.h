@@ -48,10 +48,10 @@
 #include "../windows/goToCoords.h"
 #include "../windows/goToLocation.h"
 #include "../windows/hotkeys.h"
+#include "../../shared/platformTypes.h"
 
 #ifndef byte
 typedef unsigned char byte;
-typedef unsigned long DWORD;
 #endif
 
 #define WORKSPACE_MARGINS_SIZE 1000

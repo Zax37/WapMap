@@ -300,6 +300,9 @@
     <ClCompile Include="..\shared\cREZ.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\shared\fileUtils.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\shared\cSFS.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -864,6 +867,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\shared\cREZ.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shared\fileUtils.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shared\platformTypes.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\shared\cSFS.h">

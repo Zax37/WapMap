@@ -1,6 +1,7 @@
 #include "procPickXYLockable.h"
 #include "../globals.h"
 #include <algorithm>
+#include <cmath>
 
 extern HGE *hge;
 

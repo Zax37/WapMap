@@ -3,6 +3,8 @@
 #include "../langID.h"
 #include "../states/editing_ww.h"
 #include "../databanks/imageSets.h"
+#include <cwchar>
+#include <iterator>
 
 
 extern HGE *hge;
@@ -31,10 +33,10 @@ namespace ObjEdit {
             bool diff = false;
             wchar_t tmp2[128];
             if (i > 0 && vstrpTypes[i].first == vstrpTypes[i - 1].first) {
-                wsprintfW(tmp2, L"Logic_%hs2", vstrpTypes[i].first.c_str());
+                swprintf(tmp2, std::size(tmp2), L"Logic_%hs2", vstrpTypes[i].first.c_str());
                 diff = true;
             } else {
-                wsprintfW(tmp2, L"Logic_%hs", vstrpTypes[i].first.c_str());
+                swprintf(tmp2, std::size(tmp2), L"Logic_%hs", vstrpTypes[i].first.c_str());
             }
 
             auto typeRB = new SHR::RadBut(GV->hGfxInterface, GETL2SV("EditObj_Enemy", tmp2), tmp,
@@ -64,7 +66,7 @@ namespace ObjEdit {
         sprintf(tmp, "c_%p", this);
         for (int i = 0; i < 4; i++) {
             wchar_t tmp2[128];
-            wsprintfW(tmp2, L"Behaviour_%d", i + 1);
+            swprintf(tmp2, std::size(tmp2), L"Behaviour_%d", i + 1);
             rbFlags[i] = new SHR::RadBut(GV->hGfxInterface, GETL2SV("EditObj_Enemy", tmp2), tmp, 0);
             rbFlags[i]->adjustSize();
             win->add(rbFlags[i], 5, yoffset + 20 + i * 20);

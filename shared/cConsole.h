@@ -3,10 +3,14 @@
 
 #include <vector>
 #include <fstream>
+#include <mutex>
 
 #include "hgesprite.h"
 #include "hgefont.h"
-#include "Windows.h"
+#include "platformTypes.h"
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 namespace SHR {
     class cConsole;
@@ -62,7 +66,7 @@ namespace SHR {
 
     class cConsole {
     private:
-        CRITICAL_SECTION csLock;
+        std::recursive_mutex csLock;
         hgeSprite *m_sprBG;
         hgeFont *m_fnt;
         std::ofstream *m_osFile;

@@ -4,6 +4,8 @@
 #include "../states/editing_ww.h"
 #include "../cObjectUserData.h"
 #include "../databanks/imageSets.h"
+#include <cwchar>
+#include <iterator>
 
 extern HGE *hge;
 
@@ -167,7 +169,7 @@ namespace ObjEdit {
         }
 
         wchar_t tmp[64];
-        wsprintfW(tmp, L"E_%d", hState->hInvCtrl->GetItemByID(iSpecialPowerupID[picked]).second);
+        swprintf(tmp, std::size(tmp), L"E_%d", hState->hInvCtrl->GetItemByID(iSpecialPowerupID[picked]).second);
         GV->fntMyriad16->SetColor(0xFFe1e1e1);
         GV->fntMyriad16->printf(dx + 7, dy + 28 + 267 - 125 - 19, HGETEXT_LEFT, "%s: ~y~%s", 0,
                                 GETL2S("EditObj_Inventory", "Effect"), GETL2SV("EditObj_Inventory", tmp));

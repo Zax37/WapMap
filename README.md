@@ -39,3 +39,14 @@ git clone https://github.com/lua/lua
 5. Open WapMap/WapMap/WapMap.sln in Visual Studio 2026 and run it!
 
 6. I've also created CMakeLists for the project, if you'd like to use different toolset. I'll try to keep them up to date. :)
+
+### Other systems
+
+The editor itself still runs only on Windows. The code reading and writing the game's files (`shared/`) builds and is
+tested on Linux, macOS and Windows; it needs just CMake, a C++20 compiler and zlib:
+
+```
+cmake -S . -B build -DWAPMAP_BUILD_APP=OFF
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```

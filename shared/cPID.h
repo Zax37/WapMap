@@ -3,8 +3,19 @@
 #define PID_V 2
 
 #include <iostream>
+
+#ifdef WAP_MAP
 #include <hge.h>
 #include <hgeSprite.h>
+#else
+#include "platformTypes.h"
+
+class HGE;
+
+#ifndef ARGB
+#define ARGB(a, r, g, b) ((DWORD(a) << 24) + (DWORD(r) << 16) + (DWORD(g) << 8) + DWORD(b))
+#endif
+#endif
 
 #ifndef byte
 typedef unsigned char byte;

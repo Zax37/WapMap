@@ -5,6 +5,8 @@
 #include "../../databanks/imageSets.h"
 #include "../../databanks/anims.h"
 #include "../../databanks/sounds.h"
+#include <cwchar>
+#include <iterator>
 
 extern HGE *hge;
 
@@ -31,7 +33,7 @@ namespace State {
         } else if (m_iType == LMODEL_SEARCHTERM) {
             if (i < 0 || i > 4) return "";
             wchar_t tmp[32];
-            wsprintfW(tmp, L"Term_%d", i);
+            swprintf(tmp, std::size(tmp), L"Term_%d", i);
             return GETL2SV("ObjectSearch", tmp);
         } else if (m_iType == LMODEL_SCALE) {
             switch (i) {

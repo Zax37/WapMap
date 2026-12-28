@@ -4,6 +4,8 @@
 #include "../../shared/commonFunc.h"
 #include "../langID.h"
 #include "../shared/cWWD.h"
+#include <cwchar>
+#include <iterator>
 
 extern HGE *hge;
 
@@ -126,7 +128,7 @@ void State::MapStats::Init() {
     pieTreasures = new SHR::cPieChart();
     wchar_t tmp1[15];
     for (int i = 0; i < 10; i++) {
-        wsprintfW(tmp1, L"Lab_Treasure%d", i + 1);
+        swprintf(tmp1, std::size(tmp1), L"Lab_Treasure%d", i + 1);
         pieTreasures->AddPart(GETL2SV("Stats", tmp1), treasures[i]);
     }
     pieTreasures->SetBgCol(0xFF4d4d4d);
