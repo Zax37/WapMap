@@ -16,9 +16,29 @@ cMetaAsset * cBankMeta::AllocateAssetForMountPoint(cDC_MountEntry mountEntry) {
     cDC_MountEntry metaMountEntry;
     metaMountEntry.strMountPoint = mountEntry.strMountPoint.c_str() + 8;
     metaMountEntry.vFiles = mountEntry.vFiles;
-    auto metaAsset = new cMetaAsset(hBank, hBank->AllocateAssetForMountPoint(metaMountEntry));
+    // A file of the map can have the name of one of the game, and is used in its place.
+    const cDC_MountEntry *existing = hDC->GetMountEntry(metaMountEntry.strMountPoint);
+    cAsset *asset = existing ? existing->hAsset : nullptr;
+    std::optional<cFile> replaced;
+    if (asset) {
+        replaced = asset->GetFile();
+        asset->SetFile(mountEntry.vFiles[0]);
+    } else {
+        asset = hBank->AllocateAssetForMountPoint(metaMountEntry);
+    }
+    auto metaAsset = new cMetaAsset(hBank, asset);
+    metaAsset->replaced = replaced;
+    metaAsset->_hBank = (cAssetBank<cAsset>*)this;
+    metaAsset->SetFile(mountEntry.vFiles[0]);
     m_vAssets.push_back(metaAsset);
     return metaAsset;
+}
+
+void cBankMeta::Load(cMetaAsset &meta) {
+    // The game simulator may still be using the previous animation, and its bank doesn't delete it either.
+    if (meta.hBank != hBanks[0]) meta.hAsset->Unload();
+    meta.Load();
+    meta.SetForceReload(false);
 }
 
 std::string cBankMeta::GetMountPointForFile(std::string strFilePath, std::string strPrefix) {
@@ -36,8 +56,9 @@ std::string cBankMeta::GetMountPointForFile(std::string strFilePath, std::string
 void cBankMeta::BatchProcessEnd() {
     for (auto & m_vAsset : m_vAssets) {
         if (hDC->GetLooper()) hDC->GetLooper()->Tick();
+        if (m_vAsset->IsLoaded() && !m_vAsset->NeedReload()) continue;
         m_vAsset->hAsset->SetPackage(hPackage);
-        m_vAsset->Load();
+        Load(*m_vAsset);
     }
 }
 
@@ -51,6 +72,12 @@ void cBankMeta::DeleteAsset(cMetaAsset *hAsset) {
             m_vAssets.erase(m_vAssets.begin() + i);
             break;
         }
+    }
+    if (hAsset->replaced) {
+        hAsset->hAsset->SetFile(*hAsset->replaced);
+        Load(*hAsset);
+    } else {
+        hAsset->hBank->DeleteAsset(hAsset->hAsset);
     }
     delete hAsset;
 }

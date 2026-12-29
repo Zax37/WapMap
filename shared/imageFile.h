@@ -2,6 +2,8 @@
 #define H_SHARED_IMAGEFILE
 
 #include "cPID.h"
+#include <cstdint>
+#include <optional>
 #include <string>
 
 struct cImageInfo {
@@ -25,7 +27,7 @@ struct cImageInfo {
     PID::FLAGS iFlags;
 };
 
-// Reads the images the games use: PID, and 8-bit BMP and PCX. Nothing here touches any shared state, so it can be called
+// Reads the images the games use: PID, 8-bit BMP, and PCX with 8 or 24 bits. Nothing here touches any shared state, so it can be called
 // from many threads.
 namespace ImageFile {
     // With the dot, empty for a name without one.
@@ -38,9 +40,10 @@ namespace ImageFile {
     bool ReadImageInfo(const std::string &strExt, const unsigned char *buf, cImageInfo *inf);
 
     // The palette indices of the pixels, or null. Both the result and the palette, which is null unless the file has its
-    // own, belong to the caller.
+    // own, belong to the caller. In games that recognize transparent pixels by a color (0xRRGGBB), it's also in the palette
+    // for the pixels a PID file skips, and strengths of light are greys, with nothing where they don't change the map.
     byte *DecodeImage(const std::string &strExt, const unsigned char *ptr, unsigned int len, int *pW, int *pH,
-                      PID::Palette **pal);
+                      PID::Palette **pal, const std::optional<std::uint32_t> &transparent = {});
 }
 
 #endif

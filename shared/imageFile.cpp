@@ -1,6 +1,9 @@
 #include "imageFile.h"
+#include "sheetFile.h"
 #include <algorithm>
+#include <climits>
 #include <cstring>
+#include <vector>
 
 std::string ImageFile::GetLowerExtension(const std::string &strPath) {
     size_t dot = strPath.rfind('.'), slash = strPath.rfind('/');
@@ -59,7 +62,7 @@ bool ImageFile::ReadImageInfo(const std::string &strExt, const unsigned char *bu
 }
 
 byte *ImageFile::DecodeImage(const std::string &strExt, const unsigned char *ptr, unsigned int len, int *pW, int *pH,
-                             PID::Palette **pal) {
+                             PID::Palette **pal, const std::optional<std::uint32_t> &transparent) {
     const int MAX_DIMENSION = 1 << 14; // anything bigger is a broken file
     auto validSize = [&](int w, int h) { return w > 0 && h > 0 && w <= MAX_DIMENSION && h <= MAX_DIMENSION; };
     const unsigned char *end = ptr + len;
@@ -81,10 +84,39 @@ byte *ImageFile::DecodeImage(const std::string &strExt, const unsigned char *ptr
     }
 
     if (strExt == ".pcx") {
-        if (len < 128 || ptr[3] != 8 || ptr[65] != 1) return 0; // unsupported
+        if (len < 128 || ptr[3] != 8 || (ptr[65] != 1 && ptr[65] != 3)) return 0; // unsupported
         int w = *(unsigned short *) (ptr + 8) - *(unsigned short *) (ptr + 4) + 1,
             h = *(unsigned short *) (ptr + 10) - *(unsigned short *) (ptr + 6) + 1;
         if (!validSize(w, h)) return 0;
+
+        if (ptr[65] == 3) { // every line has its red, then green, then blue parts
+            const int part = *(unsigned short *) (ptr + 66);
+            if (part < w) return 0;
+            std::vector<unsigned char> parts(size_t(part) * 3 * h);
+            size_t at = 0;
+            for (const unsigned char *src = ptr + 128; at < parts.size() && src < end;) {
+                unsigned char value = *src++;
+                size_t repeat = 1;
+                if (value >= 192) {
+                    if (src == end) break;
+                    repeat = std::min<size_t>(value - 192, parts.size() - at);
+                    value = *src++;
+                }
+                std::fill_n(parts.begin() + at, repeat, value);
+                at += repeat;
+            }
+            SheetFile::Numbering numbers;
+            auto *ret = new byte[w * h];
+            for (int y = 0; y < h; ++y) {
+                const unsigned char *line = parts.data() + size_t(y) * part * 3;
+                for (int x = 0; x < w; ++x) ret[y * w + x] = numbers.Find({line[x], line[part + x], line[part * 2 + x]});
+            }
+            numbers.palette.resize(256);
+            *pal = new PID::Palette(numbers.palette.data(), 768);
+            *pW = w;
+            *pH = h;
+            return ret;
+        }
 
         int size = w * h, destpos = 0;
         byte *ret = new byte[size]();
@@ -119,14 +151,56 @@ byte *ImageFile::DecodeImage(const std::string &strExt, const unsigned char *ptr
         byte *ret = new byte[size]();
         const unsigned char *src = ptr + 32;
         const bool compressed = header.GetFlags() & PID::Flag_Compression;
+        const auto isTransparent = [&](int index) { return ((*pal)->GetColor(index) & 0xFFFFFF) == *transparent; };
+        const auto makeTransparent = [&](int index) {
+            (*pal)->SetColorRGB(index, *transparent >> 16 & 0xFF, *transparent >> 8 & 0xFF, *transparent & 0xFF);
+        };
+        int skipped = 0, zero = 0; // the numbers for pixels that were skipped, and for those that are 0 in the file
+        if (transparent && *pal && compressed) {
+            const int number = header.GetUserValue(2);
+            if (number > 0 && number < 256 && isTransparent(number)) {
+                skipped = number;
+            } else if (!isTransparent(0)) {
+                // 0 is a color as well, which has to move to a number without pixels, or to the one with the closest color.
+                bool used[256] = {};
+                for (const unsigned char *at = ptr + 32; at < end - 768;) {
+                    int num = *at++;
+                    if (num > 128) continue;
+                    for (; num > 0 && at < end - 768; --num) used[*at++] = true;
+                }
+                int best = INT_MAX;
+                for (int i = 1; i < 256 && used[0]; ++i) {
+                    if (!used[i]) {
+                        (*pal)->SetColorRGB(i, (*pal)->GetColorR(0), (*pal)->GetColorG(0), (*pal)->GetColorB(0));
+                        zero = i;
+                        break;
+                    }
+                    if (isTransparent(i)) continue;
+                    int distance = 0;
+                    for (int shift : {0, 8, 16}) {
+                        const int difference = int((*pal)->GetColor(i) >> shift & 0xFF) - int((*pal)->GetColor(0) >> shift & 0xFF);
+                        distance += difference * difference;
+                    }
+                    if (distance < best) best = distance, zero = i;
+                }
+                makeTransparent(0);
+            }
+        } else if (transparent && !*pal && header.GetFlags() & PID::Flag_Lights) {
+            *pal = new PID::Palette(); // greys
+            makeTransparent(0);
+            makeTransparent(128);
+        }
         while (destpos < size && src < end) {
             int num = *src++;
             if (compressed) {
-                if (num > 128) { // transparent run, already zeroed
-                    destpos += num - 128;
+                if (num > 128) { // transparent run
+                    num = std::min(num - 128, size - destpos);
+                    memset(ret + destpos, skipped, num);
+                    destpos += num;
                 } else {
                     num = std::min({num, size - destpos, int(end - src)});
                     memcpy(ret + destpos, src, num);
+                    if (zero) std::replace(ret + destpos, ret + destpos + num, byte(0), byte(zero));
                     src += num;
                     destpos += num;
                 }

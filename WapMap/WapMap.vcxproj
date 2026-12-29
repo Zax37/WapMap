@@ -722,6 +722,7 @@
     <ClInclude Include="legacyText.h" />
     <ClInclude Include="platform\codePages.h" />
     <ClInclude Include="hgecompat\src\imguiPointerCapture.h" />
+    <ClInclude Include="third_party\minimp3.h" />
     <ClInclude Include="third_party\stb_image.h" />
     <ClInclude Include="windows\mapShotImageWriter.h" />
     <ClInclude Include="third_party\stb_image_write.h" />

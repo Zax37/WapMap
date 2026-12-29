@@ -78,6 +78,14 @@ int main() {
 
         HGE hge;
         check(!hge.Effect_Load("not a wave", 10), "Reject unknown data");
+        std::string mp3; // empty frames, 44100 Hz mono at 128 kbps
+        for (int i = 0; i < 4; ++i) mp3 += "\xFF\xFB\x90\xC0" + std::string(413, '\0');
+        for (const auto& file : {mp3, "ID3" + std::string("\4\0\0\0\0\0\5tag  ", 12) + mp3}) {
+            const auto sound = hge.Effect_Load(file.data(), static_cast<DWORD>(file.size()));
+            check(sound, "Load MP3 from memory");
+            const auto& buffer = *static_cast<EffectEntry*>(sound)->buffer;
+            check(buffer.channels == 1 && buffer.frequency == 44100 && buffer.frames() == 4 * 1152, "MP3 format and length");
+        }
         const auto data = wave(11025);
         const auto effect = hge.Effect_Load(data.data(), static_cast<DWORD>(data.size()));
         check(effect, "Load 8-bit PCM from memory");

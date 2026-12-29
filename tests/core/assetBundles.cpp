@@ -56,7 +56,54 @@ static std::vector<int> Decode(const Bytes &pid, int &width) {
     return result;
 }
 
+// Lines of red, green and blue parts, here with one byte more than the width.
+static void TestTrueColorPcx() {
+    Bytes file(128);
+    file[0] = 10, file[1] = 5, file[2] = 1, file[3] = 8;
+    file[8] = 2, file[10] = 1; // the last column and line
+    file[65] = 3, file[66] = 4;
+    for (int value : {0xC1, 0xFF, 10, 10, 0,  0, 20, 20, 0,  0xC1, 0x84, 30, 30, 0,
+                      0xC3, 1, 0,  0xC3, 2, 0,  0xC3, 3, 0})
+        file.push_back(static_cast<unsigned char>(value));
+    int width = 0, height = 0;
+    PID::Palette *palette = nullptr;
+    const std::unique_ptr<byte[]> pixels(ImageFile::DecodeImage(".pcx", file.data(), static_cast<unsigned>(file.size()), &width, &height, &palette));
+    const std::unique_ptr<PID::Palette> owner(palette);
+    CHECK(pixels && palette && width == 3 && height == 2);
+    if (!pixels || !palette) return;
+    const int expected[] = {0xFF0084, 0x0A141E, 0x0A141E, 0x010203, 0x010203, 0x010203};
+    for (int i = 0; i < 6; ++i) CHECK(int(palette->GetColor(pixels[i]) & 0xFFFFFF) == expected[i]);
+}
+
+// Files of games where a color is transparent. The compression skips such pixels, and 0 is a color like the others.
+static void TestSkippedPixels() {
+    const auto number = [](Bytes &file, int value) { for (int i = 0; i < 4; ++i) file.push_back(static_cast<unsigned char>(value >> 8 * i)); };
+    const auto decode = [&](int flags, int transparent, const std::vector<SheetFile::Color> &colors) {
+        Bytes file;
+        for (int value : {10, flags, 5, 1, 0, 0, transparent, 0}) number(file, value);
+        for (int value : {129, 3, 0, 1, 128, 129}) file.push_back(static_cast<unsigned char>(value));
+        if (!colors.empty()) {
+            const size_t at = file.size();
+            file.resize(at + 768, 0x55);
+            for (size_t i = 0; i < colors.size(); ++i) std::copy(colors[i].begin(), colors[i].end(), file.begin() + at + i * 3);
+        }
+        int width = 0, height = 0;
+        PID::Palette *palette = nullptr;
+        const std::unique_ptr<byte[]> pixels(ImageFile::DecodeImage(".pid", file.data(), static_cast<unsigned>(file.size()), &width, &height, &palette, 0xFF0084));
+        const std::unique_ptr<PID::Palette> owner(palette);
+        std::vector<int> result;
+        if (pixels && palette) for (int i = 0; i < width * height; ++i) result.push_back(int(palette->GetColor(pixels[i]) & 0xFFFFFF));
+        return result;
+    };
+    const int key = 0xFF0084, compressed = PID::Flag_Transparency | PID::Flag_Compression;
+    CHECK((decode(compressed | PID::Flag_OwnPalette, 3, {{0, 0, 0}, {1, 2, 3}, {9, 9, 9}, {0xFF, 0, 0x84}}) == std::vector<int>{key, 0, 0x010203, 0x555555, key}));
+    CHECK((decode(compressed | PID::Flag_OwnPalette, 0, {{0, 0, 0}, {9, 9, 9}, {1, 0, 0}}) == std::vector<int>{key, 0, 0x090909, 0x555555, key}));
+    CHECK((decode(compressed | PID::Flag_Lights, 0, {}) == std::vector<int>{key, key, 0x010101, key, key}));
+}
+
 int main() {
+    TestTrueColorPcx();
+    TestSkippedPixels();
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path() / "wapmap-asset-bundles";
     fs::remove_all(root);

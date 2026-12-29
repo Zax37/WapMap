@@ -247,6 +247,7 @@ void cDataController::PrepareImages(const std::vector<cFile> &vFiles) {
     for (auto & file : vFiles)
         vImages.push_back(&mapPreparedImages[GetPreparedImageKey(file)]);
 
+    const auto transparent = Games::GetInfo(hParser->GetGame()).transparentColor;
     _RunOnWorkers(vFiles.size(), [&](size_t i) {
         const cFile &file = vFiles[i];
         cPreparedImage &image = *vImages[i];
@@ -261,7 +262,7 @@ void cDataController::PrepareImages(const std::vector<cFile> &vFiles) {
         image.bLoadable = ImageFile::ReadImageInfo(strExt, data.get(), &image.info);
         if (!image.bLoadable) return;
         PID::Palette *pal;
-        image.pixels.reset(ImageFile::DecodeImage(strExt, data.get(), len, &image.iWidth, &image.iHeight, &pal));
+        image.pixels.reset(ImageFile::DecodeImage(strExt, data.get(), len, &image.iWidth, &image.iHeight, &pal, transparent));
         image.palette.reset(pal);
     });
 }
@@ -281,7 +282,7 @@ byte *cDataController::GetImageRaw(cFile hFile, int *pW, int *pH, PID::Palette**
     unsigned int len;
     std::unique_ptr<unsigned char[]> data(hFile.hFeed->GetFileContent(hFile.strPath.c_str(), len));
     if (!data) return 0;
-    return ImageFile::DecodeImage(strExt, data.get(), len, pW, pH, pal);
+    return ImageFile::DecodeImage(strExt, data.get(), len, pW, pH, pal, Games::GetInfo(hParser->GetGame()).transparentColor);
 }
 
 bool cDataController::RenderImageRaw(byte *hData, HTEXTURE texDest, int iRx, int iRy, int iRowSpan, int w, int h,
@@ -623,8 +624,7 @@ void cDataController::_SortMountEntry(size_t id) {
 }
 
 void cAssetPackage::UnregisterAsset(cAsset *hPtr) {
-    cAssetBank<cAsset> *bank = hPtr->GetAssignedBank();
-    bank->DeleteAsset(hPtr);
+    if (cAssetBank<cAsset> *bank = hPtr->GetAssignedBank()) bank->DeleteAsset(hPtr);
 }
 
 cFile cDataController::AssignFileForLogic(const std::string& strLogicName) {
