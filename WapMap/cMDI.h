@@ -117,6 +117,7 @@ struct DocumentData {
     float fPrevWarpX = 0.0f;
     float fPrevWarpY = 0.0f;
     int iSelectedPlane;
+    bool bKeepView = false; // the camera, zoom and plane were set before the map was loaded
     bool bSaved;
     std::vector<WWD::Object *> vObjectsPicked;
     float fZoom;
@@ -169,16 +170,10 @@ private:
     int m_iPosY, m_iAddTabButtonOffset;
     bool bReloadingMap;
 
-    struct View {
-        float fCamX, fCamY, fZoom;
-        int iSelectedPlane;
-    };
-    std::optional<View> keptView; // for the document that takes the place of the reloaded one
-
     using Opener = std::function<WWD::Parser *(WWD::MapFormat &format, WWD::CustomMetaSerializer *serializer)>;
 
     // Replaces the active document by what the function makes of its map. Unsaved changes stay unsaved.
-    bool Reopen(const Opener &open);
+    void Reopen(const Opener &open, bool keepView);
     //float fAddTabTimer;
 
     void RebuildContext(bool bForceRebuildBase);

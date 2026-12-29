@@ -131,9 +131,10 @@ bool ImageImport::ThinkNative() {
     if(n.browse) {
         n.browse=false;
         n.error.clear();
-        for(const auto& file:Platform::OpenFiles({{"Images (*.pid;*.pcx;*.png;*.bmp;*.jpg;*.jpeg;*.gif)","pid;pcx;png;bmp;jpg;jpeg;gif"}},{},true,&n.error))
+        const auto filter=std::string(GETL2S("FileDialogs", "Images"))+" (*.pid;*.pcx;*.png;*.bmp;*.jpg;*.jpeg;*.gif)";
+        for(const auto& file:Platform::OpenFiles({{filter.c_str(),"pid;pcx;png;bmp;jpg;jpeg;gif"}},{},true,&n.error))
             n.dropped.push_back(Utf8(file));
-        if(!n.error.empty()) n.error="File dialog error: "+n.error;
+        if(!n.error.empty()) n.error=std::string(GETL2S("FileDialogs", "Error"))+": "+n.error;
     }
     ImageImportData::Palette palette{};
     for(int i=0;i<256;++i) palette[i]=e.hDataCtrl->GetPalette()->GetColor(i);

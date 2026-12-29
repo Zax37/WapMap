@@ -93,6 +93,26 @@ local chest = {
     next = function() end,
 }
 
+-- A flying curse, the numbers are the same as in chests.
+local curse = {
+    title = "EditObj_GetMedieval.Curse",
+    open = function(obj, v) v.item, v.original, v.time = obj.powerup, obj.powerup, obj.smarts end,
+    layout = function(obj, v)
+        local options = {}
+        for _, entry in ipairs(items) do
+            if entry.curse then options[#options + 1] = { value = entry.id, label = entry.label } end
+        end
+        local known = find(items, "id", v.original)
+        if not (known and known.curse) then options[#options + 1] = { value = v.original, label = tostring(v.original) } end
+        return {
+            { kind = "choice", id = "item", label = "EditObj_GetMedieval.Curse", options = options },
+            { kind = "number", id = "time", label = "EditObj_GetMedieval.Time", min = 0, max = 3600000 },
+        }
+    end,
+    save = function(obj, v) obj.powerup, obj.smarts = v.item, v.time end,
+    next = function() end,
+}
+
 local function enemyChoices(current, key)
     local options = {}
     for _, enemy in ipairs(enemies) do
@@ -238,6 +258,7 @@ local teleporter = {
 return {
     item = item,
     chest = chest,
+    curse = curse,
     enemy = enemy,
     spawner = spawner,
     door = door,

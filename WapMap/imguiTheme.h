@@ -178,6 +178,15 @@ inline void StretchSprite(ImDrawList* draw, HGE& renderer, const hgeSprite* spri
                    {x / tw, y / th}, {(x + w) / tw, (y + h) / th}, color);
 }
 
+// An icon in the middle of the given place. Images of a game can be bigger, these are made smaller.
+inline void Icon(ImDrawList* draw, HGE& renderer, const hgeSprite* sprite, ImVec2 position, ImVec2 size, ImU32 color = IM_COL32_WHITE) {
+    if (!sprite || sprite->GetWidth() <= 0 || sprite->GetHeight() <= 0) return;
+    const float scale = std::min({1.f, size.x / sprite->GetWidth(), size.y / sprite->GetHeight()});
+    const float w = sprite->GetWidth() * scale, h = sprite->GetHeight() * scale;
+    const ImVec2 minimum{position.x + std::floor((size.x - w) / 2), position.y + std::floor((size.y - h) / 2)};
+    StretchSprite(draw, renderer, sprite, minimum, {minimum.x + w, minimum.y + h}, color);
+}
+
 // A dropdown with the arrow of SHR::DropDown.
 inline bool BeginCombo(HGE& renderer, const hgeSprite* arrow, const char* id, const char* preview) {
     const ImVec2 origin = ImGui::GetCursorScreenPos();

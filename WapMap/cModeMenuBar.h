@@ -62,6 +62,15 @@ private:
     SHR::Context *conNewObject;
     std::vector<cGameToolbarButton> vGameButtons; // of all games
 
+    // Buttons shown for this map whose icons are among its graphics.
+    struct cShownIcon {
+        int button; // in vGameButtons
+        std::string imageSet;
+        int frame;
+        hgeSprite *icon, *menuIcon; // while the image isn't there
+    };
+    std::vector<cShownIcon> vShownIcons;
+
 protected:
     virtual void _setVisible(bool bVis);
 
@@ -81,6 +90,9 @@ public:
     const cGameToolbarButton *GetGameButton(const gcn::Widget *widget) const;
 
     virtual void DocumentSwitched();
+
+    // Images come and go with the graphics of the map, so this has to be called before drawing.
+    void UpdateIcons();
 
     void action(const gcn::ActionEvent &actionEvent); //inherited from ActionListener
 };

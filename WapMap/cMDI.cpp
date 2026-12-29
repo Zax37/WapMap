@@ -141,8 +141,7 @@ DocumentData *cMDI::AddDocument(DocumentData *dd) {
         dd->bSaved = true;
     }
 
-    dd->fZoom = 1;
-    if (bReloadingMap && keptView) dd->fZoom = keptView->fZoom;
+    if (!dd->bKeepView) dd->fZoom = 1;
 
     dd->hTab = new cTabMDI();
     dd->hTab->dd = dd;
@@ -156,7 +155,7 @@ DocumentData *cMDI::AddDocument(DocumentData *dd) {
     for (int i = 0; i < dd->hParser->GetPlanesCount(); i++) {
         dd->hPlaneData.push_back(new State::PlaneData());
         GV->editState->hPlaneData.push_back(dd->hPlaneData.back());
-        if (dd->hParser->GetPlane(i)->GetFlags() & WWD::Flag_p_MainPlane)
+        if (!dd->bKeepView && dd->hParser->GetPlane(i)->GetFlags() & WWD::Flag_p_MainPlane)
             dd->iSelectedPlane = i;
         dd->hParser->GetPlane(i)->SetObjectDeletionCallback(&EditingWW_ObjDeletionCB);
         dd->hPlaneData[i]->bDraw = 1;
@@ -184,13 +183,6 @@ DocumentData *cMDI::AddDocument(DocumentData *dd) {
             dd->hPlaneData[i]->ObjectData.hQuadTree->UpdateObject(dd->hStartingPosObj);
         }
     }
-
-    if (bReloadingMap && keptView) {
-        dd->fCamX = keptView->fCamX;
-        dd->fCamY = keptView->fCamY;
-        if (keptView->iSelectedPlane < dd->hParser->GetPlanesCount()) dd->iSelectedPlane = keptView->iSelectedPlane;
-    }
-    keptView.reset();
 
     if (bReloadingMap) {
         int pos = m_iContextMenuFocusedDoc;
@@ -640,7 +632,7 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
         else stableId = "untitled-" + std::to_string(reinterpret_cast<std::uintptr_t>(doc));
         auto title = std::string(doc->szFileName);
         if (!doc->bSaved) title.push_back('*');
-        if (doc->assetLoading) title += " (loading assets...)";
+        if (doc->assetLoading) title += std::string(" (") + GETL2S("MDI", "LoadingAssets") + ")";
         if (doc->bImGuiDocked) {
             // Tabs have no room for an icon of their own.
             const float space = std::max(1.f, ImGui::CalcTextSize(" ").x);
@@ -977,7 +969,7 @@ void cMDI::OpenRoom(int room) {
     auto *document = GetActiveDoc();
     auto *format = document ? document->hParser->GetFormat() : nullptr;
     if (!format || room == format->GetRoom() || room < 0 || room >= static_cast<int>(format->GetRooms().size())) return;
-    Reopen([&](auto &current, auto *serializer) { return current.OpenRoom(*document->hParser, room, serializer); });
+    Reopen([&](auto &current, auto *serializer) { return current.OpenRoom(*document->hParser, room, serializer); }, false);
 }
 
 void cMDI::SetLevelAvailable(int level, bool available) {
@@ -993,13 +985,10 @@ void cMDI::SetLevelAvailable(int level, bool available) {
     }
     if (available) levels.insert(level);
     else levels.erase(level);
-    GV->editState->PrepareForDocumentSwitch(); // writes the view to the document
-    const View view{document->fCamX, document->fCamY, document->fZoom, document->iSelectedPlane};
-    if (Reopen([&](auto &current, auto *serializer) { return current.OpenWithLevels(*document->hParser, levels, serializer); }))
-        keptView = view;
+    Reopen([&](auto &current, auto *serializer) { return current.OpenWithLevels(*document->hParser, levels, serializer); }, true);
 }
 
-bool cMDI::Reopen(const Opener &open) {
+void cMDI::Reopen(const Opener &open, bool keepView) {
     auto *document = GetActiveDoc();
     GV->editState->SetTool(EWW_TOOL_NONE); // what is being edited goes back to the map
     auto next = std::make_unique<DocumentData>();
@@ -1011,14 +1000,21 @@ bool cMDI::Reopen(const Opener &open) {
         next->hParser = open(*document->hParser->GetFormat(), serializer.get());
     } catch (const std::exception &error) {
         State::MessageBox(PRODUCT_NAME, error.what(), ST_DIALOG_ICON_ERROR);
-        return false;
+        return;
+    }
+    if (keepView) {
+        GV->editState->StoreDocumentState();
+        next->bKeepView = true;
+        next->fCamX = document->fCamX;
+        next->fCamY = document->fCamY;
+        next->fZoom = document->fZoom;
+        next->iSelectedPlane = document->iSelectedPlane;
     }
     serializer.release();
     if (!document->bSaved) m_vhAutoFixedMaps.insert(next->hParser);
     m_iContextMenuFocusedDoc = m_iActiveDoc;
     bReloadingMap = true;
     GV->StateMgr->Push(new State::LoadMap(next.release()));
-    return true;
 }
 
 std::string cMDI::GetDocName(WWD::Parser &parser) {

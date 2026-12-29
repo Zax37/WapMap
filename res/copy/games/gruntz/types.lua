@@ -29,10 +29,21 @@ local function gruntOverlay(obj)
     return drawing
 end
 
+local function teleporterOverlay(obj)
+    if obj.speedX < 0 or obj.speedY < 0 then return {} end
+    local x, y = (obj.speedX + 0.5) * tile, (obj.speedY + 0.5) * tile
+    if math.abs(x - obj.x) < tile and math.abs(y - obj.y) < tile then return {} end
+    return { { kind = "arrow", x1 = obj.x, y1 = obj.y, x2 = x, y2 = y } }
+end
+
 return {
     { id = "grunt", logics = { "GruntStartingPoint" }, editor = "grunt", overlay = gruntOverlay },
     { id = "pickup", logics = { "InGameIcon" }, editor = "pickup" },
     { id = "covered", logics = { "CoveredPowerup", "CoveredPowerUp" }, editor = "covered", overlay = hiddenItem },
     { id = "giantRock", logics = { "GiantRock" }, editor = "giantRock", overlay = hiddenItem },
-    { id = "exit", logics = { "ExitTrigger" }, traits = { "levelEnd" } },
+    { id = "teleporter", logics = { "Teleporter" }, editor = "teleporter", overlay = teleporterOverlay },
+    { id = "rollingBall", logics = { "RollingBall" }, editor = "rollingBall" },
+    { id = "exit", logics = { "ExitTrigger" }, editor = "exit", traits = { "levelEnd" } },
+    { id = "creationPoint", logics = { "GruntCreationPoint" }, editor = "creationPoint" },
+    { id = "flag", logics = { "FortressFlag" }, editor = "flag" },
 }

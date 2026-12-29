@@ -19,6 +19,18 @@ local markers = { "object", "start", "finish", "waker", "pot", "timer", "music",
 for i, name in ipairs(markers) do markers[name] = i end
 local markerSize = 24
 
+-- Kinds that only do something are recognized by the marker of what they do.
+local markerOf = {
+    Pots = "pot", Generator = "waker", Timer = "timer", Music = "music", Start = "start", Finish = "finish",
+    ScrollMap = "camera", Scrollmap = "camera", ForceScrolling = "camera", Lock = "camera", ["Zoom Colors"] = "camera",
+}
+
+function assets.picture(kind, ctx)
+    local set = assets.imageSet(kind)
+    if ctx.hasImageSet(set) then return { imageSet = set, frame = 1 } end
+    return { imageSet = assets.markers, frame = markers[markerOf[kind] or "object"] }
+end
+
 assets.defaultReach = 64 -- of a waker that has 0
 
 function assets.marker(name) return markers[name] end

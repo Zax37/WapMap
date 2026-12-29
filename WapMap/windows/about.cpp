@@ -22,6 +22,7 @@ static const char* const usedLibsCreditLines[] {
         "Lua 5.1.4 - Copyright (c) 1994-2012 Lua.org, PUC-Rio.",
         "SDL 3.4.18 - Copyright (c) 1997-2026 Sam Lantinga.",
         "zlib 1.3.1 - Copyright (c) 1995-2024 Jean-loup Gailly and Mark Adler.",
+        "PT Sans - Copyright (c) 2009 ParaType Ltd.",
         "ziplib - Copyright (c) 2013 Petr Benes.",
         "JSON for Modern C++ - Copyright (c) 2013-2019 Niels Lohmann <http://nlohmann.me>."
 };

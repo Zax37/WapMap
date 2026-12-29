@@ -222,7 +222,8 @@ bool State::LoadMap::Think() {
         DocumentData* dd = nullptr;
         try { dd = mapLoading.get(); }
         catch (const std::exception& error) {
-            State::MessageBox(PRODUCT_NAME, error.what(), ST_DIALOG_ICON_ERROR);
+            const std::string message = std::string(GETL(Lang_ErrorOpeningFile)) + ".\n" + GETL(Lang_ErrorInfo) + ":\n" + error.what();
+            State::MessageBox(PRODUCT_NAME, message.c_str(), ST_DIALOG_ICON_ERROR);
         }
         if (loadError >= 0) {
             char message[512];

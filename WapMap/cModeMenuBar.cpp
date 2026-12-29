@@ -4,6 +4,7 @@
 #include "langID.h"
 #include "cAppMenu.h"
 #include "games/editor.h"
+#include "databanks/imageSets.h"
 #include "../shared/gcnWidgets/wComboButton.h"
 #include <algorithm>
 #include <set>
@@ -150,6 +151,7 @@ void cmmbObject::DocumentSwitched() {
         button->setVisible(false);
     }
     conNewObject->ClearElements();
+    vShownIcons.clear();
 
     const auto addButton = [&](SHR::But *button) {
         button->setId("");
@@ -174,8 +176,11 @@ void cmmbObject::DocumentSwitched() {
             if (found == vGameButtons.end()) continue;
             if (item.startsGroup) addSeparator();
             addButton(found->hButton);
-            conNewObject->AddElement(NOBJCON_GAME + static_cast<int>(found - vGameButtons.begin()),
-                                     Games::GetText(item.caption).c_str(), Games::GetMenuIcon(item.menuIcon));
+            const int index = static_cast<int>(found - vGameButtons.begin());
+            auto *menuIcon = Games::GetMenuIcon(item.menuIcon);
+            conNewObject->AddElement(NOBJCON_GAME + index, Games::GetText(item.caption).c_str(), menuIcon);
+            if (!item.imageSet.empty())
+                vShownIcons.push_back({index, item.imageSet, item.frame, GV->sprIcons[Games::GetIcon(item.icon)], menuIcon});
         }
     }
 
@@ -184,6 +189,19 @@ void cmmbObject::DocumentSwitched() {
     GV->editState->conmodAtEmpty->GetElementByID(OBJMENU_NEWOBJ)->SetCascade(hasGameButtons ? conNewObject : NULL);
     GV->editState->conmodAtEmptyPaste->GetElementByID(OBJMENU_NEWOBJ)->SetCascade(hasGameButtons ? conNewObject : NULL);
     if (hasGameButtons) conNewObject->adjustSize();
+    UpdateIcons();
+}
+
+void cmmbObject::UpdateIcons() {
+    if (vShownIcons.empty()) return;
+    auto *document = GV->editState->MDI ? GV->editState->MDI->GetActiveDoc() : nullptr;
+    auto *bank = document ? document->hSprBank : nullptr;
+    for (const auto &shown : vShownIcons) {
+        auto *image = bank ? bank->GetSprite(shown.imageSet.c_str(), shown.frame) : nullptr;
+        vGameButtons[shown.button].hButton->setIcon(image ? image : shown.icon);
+        if (auto *element = conNewObject->GetElementByID(NOBJCON_GAME + shown.button))
+            element->SetIcon(image ? image : shown.menuIcon);
+    }
 }
 
 void cmmbObject::action(const gcn::ActionEvent &actionEvent) {

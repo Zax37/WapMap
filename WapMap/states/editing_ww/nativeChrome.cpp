@@ -72,12 +72,12 @@ bool DrawToolButton(SHR::But* button,int offsetY,bool interactive) {
         const auto color=button->getIconColor();
         const bool enabled=interactive && button->isLocallyEnabled();
         const float alpha=(!button->isLocallyEnabled() && !background?0.33f:1.f)*GETA(color);
-        const ImVec2 position{p.x+std::floor((size.x-icon->GetWidth())/2),p.y+std::floor((size.y-icon->GetHeight())/2)-1};
-        WapMapImGui::Sprite(draw,*hge,icon,position,IM_COL32(GETR(color),GETG(color),GETB(color),static_cast<int>(alpha)));
+        const ImVec2 position{p.x,p.y-1};
+        WapMapImGui::Icon(draw,*hge,icon,position,size,IM_COL32(GETR(color),GETG(color),GETB(color),static_cast<int>(alpha)));
         if(enabled && (button->isHighlighted() || ImGui::IsItemHovered() || ImGui::IsItemActive() || WapMapImGui::IsKeyboardFocused())) {
             // The icon is added to itself, which is how SHR::But lights it up.
             draw->AddCallback([](const ImDrawList*,const ImDrawCmd*) { glBlendFunc(GL_SRC_ALPHA,GL_ONE); },nullptr);
-            WapMapImGui::Sprite(draw,*hge,icon,position);
+            WapMapImGui::Icon(draw,*hge,icon,position,size);
             draw->AddCallback(ImGui::GetPlatformIO().DrawCallback_ResetRenderState,nullptr);
         }
     }

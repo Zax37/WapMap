@@ -4,13 +4,7 @@ return function(assets)
 
 local linkColor, reachColor = 0xFFFFC000, 0xFF60E0FF
 
-local function sprite(marker)
-    return function(obj, ctx)
-        local set = assets.imageSet(obj.logic)
-        if ctx.hasImageSet(set) then return { imageSet = set, frame = 1 } end
-        return { imageSet = assets.markers, frame = assets.marker(marker) }
-    end
-end
+local function sprite(obj, ctx) return assets.picture(obj.logic, ctx) end
 
 local function potSprite(obj, ctx)
     local set = assets.imageSet("Krug")
@@ -37,19 +31,19 @@ end
 
 return {
     { id = "pot", logics = { "Pots" }, editor = "pot", sprite = potSprite, overlay = linkOverlay },
-    { id = "waker", logics = { "Generator" }, editor = "waker", sprite = sprite("waker"), overlay = wakerOverlay },
-    { id = "timer", logics = { "Timer" }, editor = "timer", sprite = sprite("timer"), overlay = linkOverlay },
-    { id = "music", logics = { "Music" }, editor = "music", sprite = sprite("music"), overlay = linkOverlay },
-    { id = "start", logics = { "Start" }, editor = "object", sprite = sprite("start"), overlay = linkOverlay },
+    { id = "waker", logics = { "Generator" }, editor = "waker", sprite = sprite, overlay = wakerOverlay },
+    { id = "timer", logics = { "Timer" }, editor = "timer", sprite = sprite, overlay = linkOverlay },
+    { id = "music", logics = { "Music" }, editor = "music", sprite = sprite, overlay = linkOverlay },
+    { id = "start", logics = { "Start" }, editor = "object", sprite = sprite, overlay = linkOverlay },
     {
-        id = "finish", logics = { "Finish" }, editor = "object", sprite = sprite("finish"), overlay = linkOverlay,
+        id = "finish", logics = { "Finish" }, editor = "object", sprite = sprite, overlay = linkOverlay,
         traits = { "levelEnd" }
     },
     {
         id = "camera", logics = { "ScrollMap", "Scrollmap", "ForceScrolling", "Lock", "Zoom Colors" }, editor = "object",
-        sprite = sprite("camera"), overlay = linkOverlay
+        sprite = sprite, overlay = linkOverlay
     },
-    { id = "object", anyLogic = true, editor = "object", sprite = sprite("object"), overlay = linkOverlay },
+    { id = "object", anyLogic = true, editor = "object", sprite = sprite, overlay = linkOverlay },
 }
 
 end

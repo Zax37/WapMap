@@ -67,6 +67,10 @@ Without `launch` the game is started with no parameters. It has these fields:
 | `options` | List of `{ kind, id, key, label }`, where `kind` is `checkbox` or `resolution` and `key` is the name in `settings.cfg`. A resolution uses two names, with `Width` and `Height` added. |
 | `arguments(map, options)` | Returns the list of parameters. `options` holds the checkboxes by `id`, and `width`, `height`, `x` and `y` when they are set. |
 
+## Brushes
+
+`brushes/level<N>.lua` in the game's directory has the brushes of a level. `res/copy/brush/README.md` describes them.
+
 ### Maps in the common format
 
 A `*.map.json` belongs to the game whose directory is named in its `game`. What the editor doesn't show is kept when it's saved.
@@ -122,7 +126,8 @@ one. `obj` can only be used during the call, and only changed where noted.
 - `editing`, whether the window of the object is open;
 - `firstSound`, one of the loaded sounds for objects that must have some;
 - `hasImageSet(name)`, `hasSound(name)`, `images(set)` (ids of the images), `imageWidth(set, id)`, `text("Section.Key")`;
-- `object(id)`, another object of the map to read from, or `nil`.
+- `object(id)`, another object of the map to read from, or `nil`;
+- `logics()`, a list of what objects of the map can be.
 
 ## Types
 
@@ -163,9 +168,19 @@ An overlay is a list of tables with these fields:
 
 ## Toolbar
 
-`toolbar` is a list of groups of names; `toolbarItems` describes them: `icon`, `menuIcon` (when it differs), `caption`,
-`tooltip`, `levels` (all by default), `openEditor` and `create(obj, ctx)`, which fills in the new object. With
-`openEditor = false` the object sticks to the cursor instead of opening its editor.
+Only what the game lists here can be added with a button or from the "new object" menu, besides an empty object. `toolbar` is a
+list of groups of names; `toolbarItems` describes them:
+
+| Field | Meaning |
+| --- | --- |
+| `imageSet`, `frame` | The icon: an image from the graphics of the open map, the first one of the set by default. Bigger ones are made smaller. |
+| `icon`, `menuIcon` | One of the editor's own icons, for games without `imageSet` and until the graphics are loaded; a star by default. `menuIcon` is needed when the menu has another one. |
+| `caption`, `tooltip` | Texts in the menu and over the button; the same by default. |
+| `levels` | Levels that have it, all by default. |
+| `create(obj, ctx)` | Fills in the new object. |
+| `openEditor` | With `false` the object sticks to the cursor instead of opening its editor. |
+
+Most icons of the editor come from Claw, so other games should use their own images.
 
 ## Editors
 

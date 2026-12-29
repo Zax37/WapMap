@@ -303,6 +303,13 @@ namespace Games {
 
         void PushImages(const char *name) { PushValue(L, context->images ? context->images(name) : std::vector<int>()); }
 
+        static int LuaLogics(lua_State *L) {
+            Host *host = From(L);
+            if (!host->context) return luaL_error(L, "logics can only be used during the call it was passed to");
+            host->PushStrings(host->context->logics ? host->context->logics() : std::vector<std::string>());
+            return 1;
+        }
+
         static int LuaImageWidth(lua_State *L) {
             Host *host = From(L);
             const char *name = luaL_checkstring(L, 1);
@@ -570,7 +577,7 @@ namespace Games {
             lua_setfield(L, -2, "hasSound");
             const std::pair<const char *, lua_CFunction> functions[] = {
                 {"images", LuaImages}, {"imageWidth", LuaImageWidth}, {"text", LuaText},
-                {"object", LuaObject}
+                {"object", LuaObject}, {"logics", LuaLogics}
             };
             for (const auto &[name, function] : functions) {
                 lua_pushlightuserdata(L, this);
@@ -1011,6 +1018,9 @@ namespace Games {
                     if (item.menuIcon.empty()) item.menuIcon = item.icon;
                     item.caption = GetString(L, -1, "caption");
                     item.tooltip = GetString(L, -1, "tooltip");
+                    if (item.tooltip.empty()) item.tooltip = item.caption;
+                    item.imageSet = GetString(L, -1, "imageSet");
+                    item.frame = GetInt(L, -1, "frame", -1);
                     item.startsGroup = startsGroup;
                     startsGroup = false;
                     result.push_back(std::move(item));

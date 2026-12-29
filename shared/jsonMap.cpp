@@ -227,12 +227,19 @@ namespace WWD {
 
         Parser *OpenRoom(Parser &parser, int next, CustomMetaSerializer *serializer) override {
             Store(parser);
-            return Open(Compacted(), next, parser.GetFilePath(), serializer, levels);
+            return Open(Compacted(), next, parser.GetFilePath(), serializer, windowsLines, levels);
         }
 
         std::string Write(Parser &parser) override {
             Store(parser);
-            return MapFile::ToJson(Compacted());
+            auto text = MapFile::ToJson(Compacted());
+            if (!windowsLines) return text;
+            std::string result;
+            for (const char c : text) {
+                if (c == '\n') result += '\r';
+                result += c;
+            }
+            return result;
         }
 
         const std::set<int> &GetLevels() const override { return levels; }
@@ -244,12 +251,13 @@ namespace WWD {
 
         Parser *OpenWithLevels(Parser &parser, const std::set<int> &extraLevels, CustomMetaSerializer *serializer) override {
             Store(parser);
-            return Open(Compacted(), room, parser.GetFilePath(), serializer, extraLevels);
+            return Open(Compacted(), room, parser.GetFilePath(), serializer, windowsLines, extraLevels);
         }
 
-        static Parser *Open(Map map, int room, const char *path, CustomMetaSerializer *serializer,
+        static Parser *Open(Map map, int room, const char *path, CustomMetaSerializer *serializer, bool windowsLines,
                             const std::set<int> &extraLevels = {}) {
             auto format = std::make_unique<JsonMap>(std::move(map), room, extraLevels);
+            format->windowsLines = windowsLines;
             auto parser = std::make_unique<Parser>(path, serializer);
             format->Read(*parser);
             parser->m_hFormat = std::move(format);
@@ -259,6 +267,7 @@ namespace WWD {
     private:
         Map map; // with sets of tiles from all chosen levels; the file gets only those that are used
         int room;
+        bool windowsLines = false; // the file has \r\n, like files that git checks out on Windows
         GAME game = Game_Unknown;
         int baseLevel = 0;
         LevelSets::Rules rules;
@@ -731,7 +740,7 @@ void WWD::SetLevelRules(std::function<LevelSets::Rules(GAME)> getter) {
 }
 
 WWD::Parser *WWD::LoadJsonMap(const std::string &text, const char *path, CustomMetaSerializer *serializer, int room) {
-    return JsonMap::Open(MapFile::Read(text, 0), room, path, serializer);
+    return JsonMap::Open(MapFile::Read(text, 0), room, path, serializer, text.find("\r\n") != std::string::npos);
 }
 
 const WWD::JsonMapInfo *WWD::GetJsonMapInfo(Parser &parser) {

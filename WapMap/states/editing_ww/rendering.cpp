@@ -1471,6 +1471,7 @@ void State::EditingWW::RenderArrow(int x, int y, int x2, int y2, bool finished, 
 }
 
 bool State::EditingWW::Render() {
+    hmbObject->UpdateIcons();
     SHR::SetQuad(&q, 0xFF2f2f2f, 0, 0, hge->System_GetState(HGE_SCREENWIDTH), hge->System_GetState(HGE_SCREENHEIGHT));
     hge->Gfx_RenderQuad(&q);
 
@@ -2325,10 +2326,9 @@ void State::EditingWW::DrawWelcomeScreen() {
     static const char *welcome = GETL2S("HomeScreen", "Welcome"),
                       *whatAreWeDoing = GETL2S("HomeScreen", "WhatAreWeDoing");
 
-    // the bigger font has no Cyrillic
-    auto* titleFont = strcmp(GV->Lang->GetCode(), "RU") ? GV->fntMyriad20 : GV->fntMyriad16;
-    titleFont->Render(dx, dy, HGETEXT_LEFT, welcome, true);
+    GV->fntMyriad20->Render(dx, dy, HGETEXT_LEFT, welcome, true);
     dy += 30;
+    GV->fntMyriad16->SetColor(0xFFE1E1E1);
     GV->fntMyriad16->Render(dx, dy, HGETEXT_LEFT, whatAreWeDoing, true);
     dy += 40;
     hge->Gfx_RenderLine(dx, dy, dx + winWelcome->getWidth() - 1, dy, GV->colLineBright);
