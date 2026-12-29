@@ -295,6 +295,15 @@ void UpdateWin32ResizePreview(HWND window, UINT message, LPARAM lparam) {
                  SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
 
+void MakeWin32WindowResizable(HWND window) {
+    DisableNativeFrame(window);
+    const auto style = GetWindowLongPtrW(window, GWL_STYLE);
+    SetWindowLongPtrW(window, GWL_STYLE,
+                     style | WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX);
+    SetWindowPos(window, nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+}
+
 bool InstallWin32WindowFeatures(HWND window, HGE* hge, const bool acceptFiles) {
     if (!window || !hge || previousWindowProc) {
         return false;
@@ -310,12 +319,7 @@ bool InstallWin32WindowFeatures(HWND window, HGE* hge, const bool acceptFiles) {
 
     // Install the custom-frame handler before requesting a frame recalculation
     // so Windows never briefly paints the standard frame during setup.
-    DisableNativeFrame(window);
-    const auto style = GetWindowLongPtrW(window, GWL_STYLE);
-    SetWindowLongPtrW(window, GWL_STYLE,
-                     style | WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX);
-    SetWindowPos(window, nullptr, 0, 0, 0, 0,
-                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    MakeWin32WindowResizable(window);
 
     if (acceptFiles) {
         const auto oleResult = OleInitialize(nullptr);

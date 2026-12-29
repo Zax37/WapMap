@@ -1741,6 +1741,9 @@ namespace State {
         if (bDragDropScroll) {
             if (mouseEvent.getButton() == (bDragDropScrollWithMiddle ? MouseEvent::MIDDLE : MouseEvent::LEFT)) {
                 bDragDropScroll = false;
+                if (hge->Input_GetKeyState(HGEK_SPACE)) GV->SetCursor(HAND);
+                else if (iActiveTool == EWW_TOOL_ZOOM) GV->SetCursor(mouseEvent.isAltPressed() ? ZOOM_OUT : ZOOM_IN);
+                else GV->SetCursor(DEFAULT);
             }
         } else if (iActiveTool == EWW_TOOL_ZOOM) {
             GV->SetCursor(mouseEvent.isAltPressed() ? ZOOM_OUT : ZOOM_IN);

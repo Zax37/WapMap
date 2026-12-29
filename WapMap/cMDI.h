@@ -4,10 +4,12 @@
 #include "../shared/cWWD.h"
 #include "../shared/gcnWidgets/wContext.h"
 #include "cUndoManager.h"
+#include <map>
 #include <memory>
 #include <set>
 #ifdef WAPMAP_ENABLE_IMGUI
 #include <imgui.h>
+struct ImGuiWindow;
 #endif
 
 #define MDI_CONTEXT_CLOSEEXCEPTACTIVE 1
@@ -171,6 +173,21 @@ private:
     unsigned int m_iPendingMapMouseDown = 0;
     int m_iPendingMapWheel = 0;
     bool m_bMapInputRouted = false;
+    float m_fRoutedMouseX = 0.0f;
+    float m_fRoutedMouseY = 0.0f;
+#ifdef WAPMAP_ENABLE_IMGUI
+    // A window outside of the main one, with a map or a few docked together.
+    struct FloatingWindow {
+        bool maximized = false;
+        ImVec2 position;
+        ImVec2 size;
+        int frame = 0;
+    };
+    std::map<ImGuiID, FloatingWindow> m_vFloating;
+    int m_iMainWindowOnTop = 0; // for how many frames
+    bool NeedsMainWindowOnTop(bool interactive) const;
+    void DrawFloatingFrame(ImGuiWindow *window, bool active, bool interactive, bool &open);
+#endif
     int m_iMainViewportDockedDocCount = 0;
     bool bBlock;
     bool bUpdateCrashList;

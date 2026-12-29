@@ -15,6 +15,7 @@
 #include "states/loadmap.h"
 #include "cDocumentAssets.h"
 #include "states/dialog.h"
+#include "platform/platform.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -628,6 +629,123 @@ void cMDI::DrawDocumentNavigation(DocumentData* doc, ImVec2 origin, ImVec2 image
     }
 }
 
+// Dialogs and menus of the main window can't stay under the windows of maps.
+bool cMDI::NeedsMainWindowOnTop(const bool interactive) const {
+    if (m_vFloating.empty()) return false;
+    if (!interactive) return true;
+    for (const auto& popup : ImGui::GetCurrentContext()->OpenPopupStack) {
+        if (!popup.Window || popup.Window->Viewport != ImGui::GetMainViewport()) continue;
+        if (popup.Window->Flags & ImGuiWindowFlags_Modal) return true;
+        for (const auto& entry : m_vFloating) {
+            const auto* window = ImGui::FindWindowByID(entry.first);
+            if (window && window->Rect().Overlaps(popup.Window->Rect())) return true;
+        }
+    }
+    return false;
+}
+
+// Title bar buttons and maximizing, which ImGui does not have. The system resizes these windows.
+void cMDI::DrawFloatingFrame(ImGuiWindow *window, const bool active, const bool interactive, bool &open) {
+    auto& g = *ImGui::GetCurrentContext();
+    auto* root = window->RootWindowDockTree;
+    auto* viewport = root->Viewport;
+    if (viewport == ImGui::GetMainViewport() || !viewport->PlatformWindowCreated) return;
+    const auto windowId = static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(viewport->PlatformHandle));
+    auto& state = m_vFloating[root->ID];
+    const bool docked = window->DockIsActive;
+    const float titleHeight = docked ? ImGui::GetFrameHeight() : window->TitleBarHeight;
+
+    const auto toggle = [&] {
+        if (!state.maximized) {
+            const auto* monitor = ImGui::GetViewportPlatformMonitor(viewport);
+            state.position = root->Pos;
+            state.size = root->Size;
+            // Maximized in the previous session, so there is no other size to come back to.
+            if (state.size.x >= monitor->WorkSize.x && state.size.y >= monitor->WorkSize.y) {
+                state.size = {std::floor(monitor->WorkSize.x * 0.75f), std::floor(monitor->WorkSize.y * 0.75f)};
+                state.position = {std::floor(monitor->WorkPos.x + (monitor->WorkSize.x - state.size.x) / 2),
+                                  std::floor(monitor->WorkPos.y + (monitor->WorkSize.y - state.size.y) / 2)};
+            }
+        } else {
+            ImGui::SetWindowPos(root, state.position, ImGuiCond_Always);
+            ImGui::SetWindowSize(root, state.size, ImGuiCond_Always);
+        }
+        state.maximized = !state.maximized;
+        // The window must not follow the mouse from its previous place.
+        if (g.MovingWindow) {
+            ImGui::StopMouseMovingWindow();
+            ImGui::ClearActiveID();
+        }
+    };
+
+    if (Platform::TakeMaximizeRequest(windowId) && interactive) toggle();
+
+    // A double click on a title bar, or next to the tabs.
+    float titleLeft = root->Pos.x;
+    const auto* tabs = docked && window->DockNode ? window->DockNode->TabBar : nullptr;
+    if (tabs) titleLeft = tabs->BarRect.Min.x + tabs->WidthAllTabs;
+    const ImRect title{{titleLeft, window->Pos.y}, {window->Pos.x + window->Size.x, window->Pos.y + titleHeight}};
+    const bool overWindow = g.HoveredWindow && g.HoveredWindow->RootWindowDockTree == root;
+
+    const bool first = state.frame != g.FrameCount;
+    state.frame = g.FrameCount;
+    if (first) {
+        ImGui::Begin(root->Name);
+        ImGui::PushID("#FRAME");
+        const float buttonWidth = 28.f;
+        const int buttons = docked ? 2 : 3;
+        const float right = root->Pos.x + root->Size.x - 1;
+        const float top = root->Pos.y + 1;
+        const float bottom = root->Pos.y + titleHeight - 1;
+        ImGui::PushClipRect({right - buttons * buttonWidth, top}, {right, bottom}, false);
+        for (int i = 0; i < buttons; ++i) {
+            const float left = right - (buttons - i) * buttonWidth;
+            const ImRect bounds{{left, top}, {left + buttonWidth, bottom}};
+            const ImGuiID id = ImGui::GetID(i);
+            bool hovered = false, held = false, pressed = false;
+            ImGui::KeepAliveID(id);
+            if (interactive) pressed = ImGui::ButtonBehavior(bounds, id, &hovered, &held);
+            auto* draw = ImGui::GetWindowDrawList();
+            const int shade = held ? 0x68 : hovered ? 0x58 : docked ? 0x2f : active ? 0x4d : 0x2f;
+            draw->AddRectFilled(bounds.Min, bounds.Max, IM_COL32(shade, shade, shade, 255));
+            WapMapImGui::Icon(draw, *hge, GV->hGfxInterface->sprAppBar[state.maximized && i == 1 ? 3 : i], bounds.Min,
+                              bounds.GetSize());
+            if (!pressed) continue;
+            if (i == 0) Platform::MinimizeWindow(windowId);
+            else if (i == 1) toggle();
+            else open = false;
+        }
+        ImGui::PopClipRect();
+        ImGui::PopID();
+        ImGui::End();
+    }
+
+    const bool overButtons = g.IO.MousePos.x >= root->Pos.x + root->Size.x - 1 - (docked ? 2 : 3) * 28.f &&
+                             g.IO.MousePos.y < root->Pos.y + titleHeight;
+    if (interactive && overWindow && !overButtons && title.Contains(g.IO.MousePos) &&
+        ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+        toggle();
+        ImGui::SetHoveredID(root->ID); // or the click would start moving the window
+    }
+
+    if (first && state.maximized) {
+        if (g.MovingWindow && g.MovingWindow->RootWindowDockTree == root && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+            // Dragged off its place: back to the previous size, with the title bar still under the mouse.
+            g.ActiveIdClickOffset.x *= state.size.x / std::max(1.f, root->Size.x);
+            state.position = {g.IO.MousePos.x - g.ActiveIdClickOffset.x, g.IO.MousePos.y - g.ActiveIdClickOffset.y};
+            state.maximized = false;
+            ImGui::SetWindowPos(root, state.position, ImGuiCond_Always);
+            ImGui::SetWindowSize(root, state.size, ImGuiCond_Always);
+        } else if (!(viewport->Flags & ImGuiViewportFlags_IsMinimized)) {
+            const auto* monitor = ImGui::GetViewportPlatformMonitor(viewport);
+            ImGui::SetWindowPos(root, monitor->WorkPos, ImGuiCond_Always);
+            ImGui::SetWindowSize(root, monitor->WorkSize, ImGuiCond_Always);
+        }
+    }
+    // The system's window may have been taken over from another map.
+    Platform::SetWindowResizable(windowId, !state.maximized);
+}
+
 void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
     const bool interactive=GV->editState->_isOnTop();
     DocumentData* requestedContextDoc=nullptr;
@@ -635,6 +753,18 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
     m_iMainViewportDockedDocCount = 0;
     const auto& io = ImGui::GetIO();
     const ImGuiID mainViewportId = ImGui::GetMainViewport()->ID;
+    const auto windowId = [](const ImGuiViewport* viewport) {
+        return static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(viewport->PlatformHandle));
+    };
+    if (NeedsMainWindowOnTop(interactive)) {
+        // The maps stop belonging to the main window at the end of the first frame.
+        if (++m_iMainWindowOnTop == 2) Platform::RaiseWindow(windowId(ImGui::GetMainViewport()), true);
+    } else if (m_iMainWindowOnTop > 0) {
+        m_iMainWindowOnTop = 0;
+        for (const auto& entry : m_vFloating)
+            if (const auto* window = ImGui::FindWindowByID(entry.first); window && window->Viewport->PlatformWindowCreated)
+                Platform::RaiseWindow(windowId(window->Viewport), false);
+    }
     bool mapWindowFocused = false;
     for (auto* doc : m_vhDoc) {
         const char* filePath = doc->hParser->GetFilePath();
@@ -653,7 +783,9 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
 
         ImGui::PushID(stableId.c_str());
         ImGuiWindowClass documentWindowClass;
-        documentWindowClass.ViewportFlagsOverrideSet = ImGuiViewportFlags_CanHostOtherWindows;
+        // Always a window of its own, above the main one, which has the tools for the maps.
+        documentWindowClass.ViewportFlagsOverrideSet = ImGuiViewportFlags_CanHostOtherWindows | ImGuiViewportFlags_NoAutoMerge;
+        documentWindowClass.ParentViewportId = m_iMainWindowOnTop ? 0 : mainViewportId;
         documentWindowClass.ViewportFlagsOverrideClear = ImGuiViewportFlags_NoTaskBarIcon;
         // Every tab has its own close button.
         documentWindowClass.DockNodeFlagsOverrideSet = ImGuiDockNodeFlags_NoCloseButton;
@@ -678,7 +810,9 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
             ImGui::SetNextWindowFocus();
             doc->bTakeFocus = false;
         }
-        const bool visible = ImGui::Begin(title.c_str(), interactive?&open:nullptr, flags);
+        const bool visible = ImGui::Begin(title.c_str(), interactive && doc->bImGuiDocked ? &open : nullptr, flags);
+        auto* window = ImGui::GetCurrentWindow();
+        if (interactive && !window->DockIsActive && window->Viewport->PlatformRequestClose) open = false;
         ImGui::PopStyleColor(3);
         ImGui::PopStyleVar();
         // Begin exposes the title bar or dock tab even for inactive tabs.
@@ -755,9 +889,13 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
         }
         ImGui::End();
         ImGui::PopStyleColor(3);
+        if (window->Active && !window->Hidden) DrawFloatingFrame(window, active, interactive, open);
         ImGui::PopID();
         if (interactive && !open) m_pRequestedCloseDoc = doc;
     }
+    std::erase_if(m_vFloating, [frame = ImGui::GetFrameCount()](const auto& entry) { return entry.second.frame + 1 < frame; });
+    // Panels and dialogs drawn in the main window would be covered by these maps.
+    ImGui::GetIO().ConfigViewportsNoAutoMerge = !m_vFloating.empty();
     if(requestedContextDoc) {
         m_pContextDoc=requestedContextDoc;
         ImGui::OpenPopup("###DocumentContext");
@@ -784,6 +922,12 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
 }
 
 void cMDI::RouteImGuiInput() {
+    // ImGui sets a cursor only when it changes, so the one of a map is put away here.
+    struct CursorReset {
+        const cMDI* mdi;
+        bool wasRouted;
+        ~CursorReset() { if (wasRouted && !mdi->m_bMapInputRouted) GV->SetCursor(DEFAULT); }
+    } cursorReset{this, m_bMapInputRouted};
     m_bMapInputRouted = false;
     // The map input widget is placed at (0,0) in legacy coordinates. Leaving
     // it visible over the main window intercepts welcome-screen links.
@@ -854,6 +998,10 @@ void cMDI::RouteImGuiInput() {
                          std::max(1, doc->iViewportHeight);
     inputVisibility.visible=doc==GetActiveDoc();
     m_bMapInputRouted = true;
+    // The map sets its cursor again with every movement, like in the main window.
+    if (mouseX != m_fRoutedMouseX || mouseY != m_fRoutedMouseY) GV->SetCursor(DEFAULT);
+    m_fRoutedMouseX = mouseX;
+    m_fRoutedMouseY = mouseY;
     hge->Input_SetMouseStateOverride(mouseX * scaleX, mouseY * scaleY,
                                      left, right, middle, m_iPendingMapWheel);
     m_iPendingMapMouseDown = 0;

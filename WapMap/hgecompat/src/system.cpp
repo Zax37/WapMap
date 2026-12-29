@@ -152,6 +152,22 @@ LRESULT CALLBACK ViewportWindowProc(HWND window, UINT message, WPARAM wparam, LP
     if (message == WM_MOUSEACTIVATE) {
         return MA_ACTIVATE;
     }
+    if (GetWindowLongPtrW(window, GWL_STYLE) & WS_THICKFRAME) { // a map
+        if (message == WM_NCCALCSIZE || message == WM_NCPAINT) return 0;
+        if (message == WM_NCACTIVATE) return TRUE;
+        if (message == WM_SYSCOMMAND && (wparam & 0xFFF0) == SC_MAXIMIZE) {
+            int count{};
+            if (auto** windows = SDL_GetWindows(&count)) {
+                for (int i = 0; i < count; ++i) {
+                    const auto properties = SDL_GetWindowProperties(windows[i]);
+                    if (SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr) == window)
+                        SDL_SetBooleanProperty(properties, "WapMap.maximize", true);
+                }
+                SDL_free(windows);
+            }
+            return 0;
+        }
+    }
     if (message == WM_NCDESTROY) {
         previousViewportWindowProcs.erase(found);
     }
@@ -166,6 +182,39 @@ void ConfigurePlatformWindow(ImGuiViewport* viewport) {
 }
 #endif
 
+// The windows of maps have no frame of the system, so a part of their inside is used to resize them.
+SDL_HitTestResult SDLCALL DocumentHitTest(SDL_Window* window, const SDL_Point* area, void*) {
+    if (ImGui::GetCurrentContext()->MovingWindow ||
+        SDL_GetBooleanProperty(SDL_GetWindowProperties(window), "WapMap.maximized", false)) {
+        return SDL_HITTEST_NORMAL;
+    }
+    constexpr int border = 7, corner = 22;
+    int width{}, height{};
+    SDL_GetWindowSize(window, &width, &height);
+    const int right = width - 1 - area->x, bottom = height - 1 - area->y;
+    if (std::min({area->x, area->y, right, bottom}) >= border) return SDL_HITTEST_NORMAL;
+    if (area->y < corner && area->x < corner) return SDL_HITTEST_RESIZE_TOPLEFT;
+    if (area->y < corner && right < corner) return SDL_HITTEST_RESIZE_TOPRIGHT;
+    if (bottom < corner && area->x < corner) return SDL_HITTEST_RESIZE_BOTTOMLEFT;
+    if (bottom < corner && right < corner) return SDL_HITTEST_RESIZE_BOTTOMRIGHT;
+    if (area->x < border) return SDL_HITTEST_RESIZE_LEFT;
+    if (right < border) return SDL_HITTEST_RESIZE_RIGHT;
+    return area->y < border ? SDL_HITTEST_RESIZE_TOP : SDL_HITTEST_RESIZE_BOTTOM;
+}
+
+void CreatePlatformWindow(ImGuiViewport* viewport) {
+    ConfigurePlatformWindow(viewport);
+    if (viewport->Flags & ImGuiViewportFlags_NoTaskBarIcon) return;
+    auto* window = SDL_GetWindowFromID(static_cast<SDL_WindowID>(reinterpret_cast<std::uintptr_t>(viewport->PlatformHandle)));
+#ifdef _WIN32
+    MakeWin32WindowResizable(static_cast<HWND>(viewport->PlatformHandleRaw));
+#else
+    SDL_SetWindowResizable(window, true);
+#endif
+    SDL_SetWindowMinimumSize(window, 320, 200);
+    SDL_SetWindowHitTest(window, DocumentHitTest, nullptr);
+}
+
 void RenderPlatformWindow(ImGuiViewport* viewport, void* argument) {
     UseTextureFilters(viewport->DrawData);
     originalRenderPlatformWindow(viewport, argument);
@@ -178,7 +227,7 @@ void InstallPlatformWindowHooks() {
     if (!originalCreatePlatformWindow || !originalRenderPlatformWindow) {
         throw std::runtime_error("The ImGui platform backend does not support detached viewports.");
     }
-    platformIO.Platform_CreateWindow = ConfigurePlatformWindow;
+    platformIO.Platform_CreateWindow = CreatePlatformWindow;
     platformIO.Renderer_RenderWindow = RenderPlatformWindow;
 }
 

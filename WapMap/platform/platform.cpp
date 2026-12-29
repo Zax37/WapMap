@@ -329,6 +329,31 @@ void Platform::SetCursor(const Cursor cursor) {
     if (entry && SDL_GetCursor() != entry) SDL_SetCursor(entry);
 }
 
+void Platform::MinimizeWindow(const unsigned id) {
+    SDL_MinimizeWindow(SDL_GetWindowFromID(id));
+}
+
+void Platform::RaiseWindow(const unsigned id, const bool activate) {
+    auto *window = SDL_GetWindowFromID(id);
+    if (!window || SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) return;
+    // Activating doesn't move a window that is already active, so these are two steps.
+    SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_RAISED, "0");
+    SDL_RaiseWindow(window);
+    SDL_ResetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_RAISED);
+    if (activate) SDL_RaiseWindow(window);
+}
+
+void Platform::SetWindowResizable(const unsigned id, const bool resizable) {
+    SDL_SetBooleanProperty(SDL_GetWindowProperties(SDL_GetWindowFromID(id)), "WapMap.maximized", !resizable);
+}
+
+bool Platform::TakeMaximizeRequest(const unsigned id) {
+    const auto properties = SDL_GetWindowProperties(SDL_GetWindowFromID(id));
+    if (!SDL_GetBooleanProperty(properties, "WapMap.maximize", false)) return false;
+    SDL_ClearProperty(properties, "WapMap.maximize");
+    return true;
+}
+
 bool Platform::OpenUrl(const char *url) {
     return SDL_OpenURL(url);
 }

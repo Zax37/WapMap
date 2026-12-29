@@ -62,6 +62,17 @@ namespace Platform {
 
     void MinimizeWindow();
 
+    // These are for the windows of maps, given by their SDL identifiers.
+    void MinimizeWindow(unsigned id);
+
+    void RaiseWindow(unsigned id, bool activate);
+
+    // A maximized window has no borders to resize it with.
+    void SetWindowResizable(unsigned id, bool resizable);
+
+    // The system asked to maximize the window, for example with a key.
+    bool TakeMaximizeRequest(unsigned id);
+
     // The size of the main screen. Works before there is a window.
     Point DesktopSize();
 
