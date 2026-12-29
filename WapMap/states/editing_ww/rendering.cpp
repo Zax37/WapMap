@@ -1471,6 +1471,7 @@ void State::EditingWW::RenderArrow(int x, int y, int x2, int y2, bool finished, 
 }
 
 bool State::EditingWW::Render() {
+    hmbObject->UpdateIcons();
     SHR::SetQuad(&q, 0xFF2f2f2f, 0, 0, hge->System_GetState(HGE_SCREENWIDTH), hge->System_GetState(HGE_SCREENHEIGHT));
     hge->Gfx_RenderQuad(&q);
 

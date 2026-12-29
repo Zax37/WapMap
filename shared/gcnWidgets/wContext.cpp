@@ -1,4 +1,5 @@
 #include "wContext.h"
+#include "wButton.h"
 #include "guichan/exception.hpp"
 #include "guichan/mouseevent.hpp"
 #include "../commonFunc.h"
@@ -114,12 +115,12 @@ namespace SHR {
             int xOff = 10;
             if (vElements[i]->GetIcon() != NULL) {
                 vElements[i]->GetIcon()->SetColor(SETA(vElements[i]->IsEnabled() ? 0xFFFFFFFF : 0x44FFFFFF, galpha));
-                vElements[i]->GetIcon()->Render(x + xOff, y + 4);
+                RenderIcon(vElements[i]->GetIcon(), x + xOff, y + 4, 16, 16);
                 if (vElements[i]->fTimer > 0.0f) {
                     vElements[i]->GetIcon()->SetBlendMode(BLEND_COLORMUL | BLEND_ALPHAADD | BLEND_NOZWRITE);
                     vElements[i]->GetIcon()->SetColor(
                             SETA(0xFFFFFF, (unsigned char) (vElements[i]->fTimer * 5.0f * 255.0f * gtimer)));
-                    vElements[i]->GetIcon()->Render(x + xOff, y + 4);
+                    RenderIcon(vElements[i]->GetIcon(), x + xOff, y + 4, 16, 16);
                     vElements[i]->GetIcon()->SetBlendMode(BLEND_DEFAULT);
                 }
                 vElements[i]->GetIcon()->SetColor(0xFFFFFFFF);

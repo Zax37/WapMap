@@ -5,6 +5,7 @@ local flags = include("flags")
 
 local text = function(key) return "EditObj_Lomax." .. key end
 local maxParameters = 8
+local withButton = { Pots = true, Generator = true, Music = true, Timer = true }
 
 -- Every object can wait until another one brings it to life, and has a place among the layers.
 local function openCommon(obj, v)
@@ -53,7 +54,7 @@ local function editor(title, open, layout, save)
             openCommon(obj, v)
             open(obj, v)
         end,
-        layout = function(obj, v) return common(layout(obj, v)) end,
+        layout = function(obj, v, ctx) return common(layout(obj, v, ctx)) end,
         -- The arrow to the linked object follows right away.
         changed = function(obj, v, ctx, field)
             if field == "link" then obj.powerup = v.link end
@@ -132,14 +133,38 @@ end, function(obj, v)
 end)
 
 -- What the numbers of other kinds mean differs, so they are only numbered.
-local object = editor(text("Object"), function(obj, v)
+local function countParameters(obj, v)
     v.count = math.min(assets.counts[obj.logic] or maxParameters, maxParameters)
     for i = 1, maxParameters do
         v["parameter" .. i] = obj["user" .. i]
         if v["parameter" .. i] ~= 0 then v.count = math.max(v.count, i) end
     end
-end, function(obj, v)
-    local fields = { { kind = "label", label = obj.logic } }
+end
+
+-- All kinds that the map can have and that don't have a button of their own.
+local function kindField(ctx)
+    local options = {}
+    for _, kind in ipairs(ctx.logics()) do
+        if not withButton[kind] then
+            local picture = assets.picture(kind, ctx)
+            options[#options + 1] = { value = kind, imageSet = picture.imageSet, index = picture.frame - 1, hint = kind }
+        end
+    end
+    if #options == 0 then return { kind = "text", id = "kind", label = text("Kind") } end -- the files aren't there
+    return { kind = "imageChoice", id = "kind", options = options }
+end
+
+local object = editor(text("Object"), function(obj, v)
+    v.new, v.kind = obj.logic == "", obj.logic
+    countParameters(obj, v)
+end, function(obj, v, ctx)
+    local fields = {}
+    if v.new then
+        fields[1] = kindField(ctx)
+        fields[1].invalid = v.kind == ""
+        if v.kind == "" then return fields end
+    end
+    fields[#fields + 1] = { kind = "label", label = obj.logic }
     for i = 1, v.count do
         fields[#fields + 1] = {
             kind = "number", id = "parameter" .. i, label = "{EditObj_Lomax.Parameter} " .. i, sameRow = i % 2 == 0
@@ -150,6 +175,15 @@ end, function(obj, v)
 end, function(obj, v)
     for i = 1, v.count do obj["user" .. i] = v["parameter" .. i] end
 end)
+
+local objectChanged = object.changed
+object.changed = function(obj, v, ctx, field)
+    if field == "kind" then
+        obj.logic = v.kind
+        countParameters(obj, v)
+    end
+    objectChanged(obj, v, ctx, field)
+end
 
 return { pot = pot, waker = waker, timer = timer, music = music, object = object }
 

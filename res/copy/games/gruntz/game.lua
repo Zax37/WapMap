@@ -26,7 +26,10 @@ return {
 
     logics = include("logics"),
     types = include("types"),
-    toolbar = { { "grunt", "pickup", "covered", "giantRock" } },
+    toolbar = {
+        { "grunt", "creationPoint" }, { "pickup", "covered", "giantRock" }, { "teleporter", "rollingBall" },
+        { "flag", "exit" },
+    },
     toolbarItems = include("toolbarItems"),
     editors = include("editors"),
 }

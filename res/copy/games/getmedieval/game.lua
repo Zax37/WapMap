@@ -25,7 +25,10 @@ return {
 
     logics = include("logics"),
     types = include("types"),
-    toolbar = { { "item", "chest", "enemy", "spawner" }, { "door", "doorTrigger", "teleporter" } },
+    toolbar = {
+        { "item", "chest" }, { "enemy", "spawner", "curse" }, { "stunPlate", "tarPit", "lavaPit" },
+        { "door", "doorTrigger", "teleporter", "exit" },
+    },
     toolbarItems = include("toolbarItems"),
     editors = include("editors"),
 }

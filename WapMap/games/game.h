@@ -36,6 +36,7 @@ namespace Games {
         std::function<int(const std::string &, int)> imageWidth;
         std::function<std::string(const std::string &)> text; // from the language file
         std::function<std::optional<Object>(int)> object; // of the map, by its id
+        std::function<std::vector<std::string>()> logics; // what objects of the map can be
     };
 
     struct Package {
@@ -198,6 +199,8 @@ namespace Games {
 
     struct ToolbarItem {
         std::string id, icon, menuIcon, caption, tooltip;
+        std::string imageSet; // the icon taken from the graphics of the map, "icon" is shown without them
+        int frame = -1;       // id of the image, the first one by default
         bool startsGroup = false;
     };
 

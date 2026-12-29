@@ -46,6 +46,7 @@ return {
         },
         traits = { "enemy", "boss" }
     },
+    { id = "curse", logics = { "Curse" }, editor = "curse" },
     { id = "spawner", logics = { "Spawner" }, editor = "spawner", overlay = spawnerOverlay },
     { id = "door", logics = { "HorzDoor", "VertDoor" }, editor = "door" },
     { id = "doorTrigger", logics = { "DoorTrigger" }, editor = "doorTrigger" },

@@ -20,9 +20,8 @@ void ContextMenu(SHR::Context* context, HGE& renderer, const QueueAction& queue,
             for(int slot=0;slot<2;++slot) {
                 if(auto* icon=entry->GetIcon(slot)) {
                     const float x=slot?end.x-40.f:p.x+4.f;
-                    const float y=std::round(p.y+(end.y-p.y-icon->GetHeight())/2);
                     const int alpha=static_cast<int>(255.f*(entry->IsEnabled()?1.f:ImGui::GetStyle().DisabledAlpha));
-                    Sprite(draw,renderer,icon,{x,y},IM_COL32(255,255,255,alpha));
+                    Icon(draw,renderer,icon,{x,p.y},{16.f,end.y-p.y},IM_COL32(255,255,255,alpha));
                 }
             }
         };

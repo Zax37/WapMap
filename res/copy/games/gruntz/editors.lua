@@ -183,6 +183,90 @@ end
 
 local function isSameKind(v) return v.team == v.original.team and v.behaviour == v.original.behaviour end
 
+local teams = {
+    { value = 0, label = "EditObj_Gruntz.Player" }, { value = 1, label = "{EditObj_Gruntz.Enemy} 1" },
+    { value = 2, label = "{EditObj_Gruntz.Enemy} 2" }, { value = 3, label = "{EditObj_Gruntz.Enemy} 3" },
+}
+
+-- Objects that only belong to a team.
+local function ofTeam(title)
+    return {
+        title = title,
+        open = function(obj, v) v.team, v.original = obj.smarts, obj.smarts end,
+        layout = function(obj, v)
+            local options = {}
+            for i, team in ipairs(teams) do options[i] = team end
+            if not teams[v.original + 1] then
+                options[#options + 1] = { value = v.original, label = tostring(v.original) }
+            end
+            return { { kind = "choice", id = "team", label = "EditObj_Gruntz.Team", options = options } }
+        end,
+        changed = function(obj, v) obj.smarts = v.team end,
+        save = function() end,
+        next = function() end,
+    }
+end
+
+-- The destination is a tile. The third kind makes a way back, whose place and destination are in other parameters.
+local teleporter = {
+    title = "EditObj_Gruntz.Teleporter",
+    open = function(obj, v)
+        v.unset = obj.speedX == -1 and obj.speedY == -1 -- a new one
+        local x, y = (obj.speedX + 0.5) * tile, (obj.speedY + 0.5) * tile
+        if v.unset then x, y = obj.x, obj.y end
+        v.destination = { math.floor(x), math.floor(y) }
+        v.kind, v.original = obj.smarts, obj.smarts
+    end,
+    layout = function(obj, v)
+        local options = {
+            { value = 0, label = "EditObj_Gruntz.AlwaysOpen" }, { value = 1, label = "EditObj_Gruntz.OneUse" },
+        }
+        if v.original < 0 or v.original > 1 then
+            options[#options + 1] = { value = v.original, label = tostring(v.original) }
+        end
+        return {
+            {
+                kind = "point", id = "destination", label = "EditObj_Gruntz.Destination",
+                invalid = v.unset and obj.speedX == -1 and obj.speedY == -1
+            },
+            { kind = "choice", id = "kind", label = "EditObj_Gruntz.Works", options = options },
+        }
+    end,
+    changed = function(obj, v, ctx, field)
+        if field == "destination" then
+            obj.speedX, obj.speedY = math.floor(v.destination[1] / tile), math.floor(v.destination[2] / tile)
+        else
+            obj.smarts = v.kind
+        end
+    end,
+    save = function() end,
+    next = function() end,
+}
+
+-- The direction is only in the name of the image set.
+local directions = {
+    { value = "LEVEL_ROLLINGBALL_EAST", icon = "Right", hint = "EditObj_Gruntz.Right" },
+    { value = "LEVEL_ROLLINGBALL_SOUTH", icon = "Down", hint = "EditObj_Gruntz.Bottom" },
+    { value = "LEVEL_ROLLINGBALL_WEST", icon = "Left", hint = "EditObj_Gruntz.Left" },
+    { value = "LEVEL_ROLLINGBALL_NORTH", icon = "Up", hint = "EditObj_Gruntz.Top" },
+}
+local rollingBall = {
+    title = "EditObj_Gruntz.RollingBall",
+    open = function(obj, v) v.direction, v.speed = obj.imageSet, obj.speed end,
+    layout = function()
+        return {
+            { kind = "choice", id = "direction", label = "EditObj_Gruntz.Direction", options = directions },
+            {
+                kind = "number", id = "speed", label = "EditObj_Gruntz.StepTime", hint = "EditObj_Gruntz.TimeHint", min = 0,
+                max = 60000
+            },
+        }
+    end,
+    changed = function(obj, v) obj.imageSet = v.direction end,
+    save = function(obj, v) obj.speed = v.speed end,
+    next = function() end,
+}
+
 local grunt = {
     title = "EditObj_Gruntz.Grunt",
     open = function(obj, v)
@@ -199,10 +283,7 @@ local grunt = {
         local fields = {
             {
                 kind = "choice", id = "team", label = "EditObj_Gruntz.Team",
-                options = {
-                    { value = 0, label = "EditObj_Gruntz.Player" }, { value = 1, label = "{EditObj_Gruntz.Enemy} 1" },
-                    { value = 2, label = "{EditObj_Gruntz.Enemy} 2" }, { value = 3, label = "{EditObj_Gruntz.Enemy} 3" },
-                }
+                options = teams
             },
             {
                 kind = "choice", id = "tool", label = "EditObj_Gruntz.Tool",
@@ -259,4 +340,9 @@ return {
     covered = hidden("EditObj_Gruntz.Covered", true),
     giantRock = hidden("EditObj_Gruntz.GiantRock", false),
     grunt = grunt,
+    teleporter = teleporter,
+    rollingBall = rollingBall,
+    creationPoint = ofTeam("EditObj_Gruntz.CreationPoint"),
+    flag = ofTeam("EditObj_Gruntz.Flag"),
+    exit = ofTeam("EditObj_Gruntz.Exit"),
 }

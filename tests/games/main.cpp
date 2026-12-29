@@ -299,16 +299,26 @@ namespace {
         for (const auto &item : gruntz.GetToolbar(1)) {
             buttons += item.id + ' ';
             const auto created = gruntz.CreateObject(item.id, context);
-            Check(created && created->object.params[ParamX] == 112 && created->object.params[ParamY] == 80 &&
-                  created->object.params[ParamSpeedX] == 3 && created->object.params[ParamSpeedY] == 2,
+            Check(created && created->object.params[ParamX] == 112 && created->object.params[ParamY] == 80,
                   item.id + " is placed in the middle of a tile");
+            Check(!item.imageSet.empty() && item.icon.empty(), item.id + " has an icon of the game");
             Check(created && gruntz.OpenEditor(created->object, context), item.id + " has a window");
         }
-        Equal(buttons, std::string("grunt pickup covered giantRock "), "Gruntz's toolbar");
+        Equal(buttons, std::string("grunt creationPoint pickup covered giantRock teleporter rollingBall flag exit "), "Gruntz's toolbar");
+
+        Object wormhole = gruntz.CreateObject("teleporter", context)->object;
+        auto form = gruntz.OpenEditor(wormhole, context);
+        Check(form && !form->CanSave() && form->Set("destination", Value(std::vector<int>{330, 100})) && form->CanSave() &&
+              form->Set("kind", Value(1)) && form->Save() && form->GetObject().params[ParamSpeedX] == 10 &&
+              form->GetObject().params[ParamSpeedY] == 3 && form->GetObject().params[ParamSmarts] == 1, "a wormhole leads to a tile");
+        Equal(gruntz.GetOverlay(form->GetObject(), context).size(), size_t(1), "the destination of a wormhole is shown");
+        form = gruntz.OpenEditor(gruntz.CreateObject("rollingBall", context)->object, context);
+        Check(form && form->Set("direction", Value("LEVEL_ROLLINGBALL_NORTH")) && form->Save() &&
+              form->GetObject().imageSet == "LEVEL_ROLLINGBALL_NORTH" && form->GetObject().params[ParamSpeed] == 300, "a rolling ball");
 
         Object grunt;
         grunt.logic = "GruntStartingPoint";
-        auto form = gruntz.OpenEditor(grunt, context);
+        form = gruntz.OpenEditor(grunt, context);
         if (!form) return Check(false, "window of a grunt");
         Equal(Fields(*form), std::string("team tool "), "fields of the player's grunt");
         Check(form->Set("tool", Value(5)) && form->Set("team", Value(2)) && form->Set("behaviour", Value(14)) &&
@@ -330,7 +340,9 @@ namespace {
         form = gruntz.OpenEditor(saved, context);
         Check(form && form->Save() && form->GetObject().params[ParamPoints] == 40, "an unknown behaviour is kept");
 
-        Unchanged(gruntz, {{"GruntStartingPoint", "GAME_X"}, {"CoveredPowerup", ""}, {"CoveredPowerUp", ""}, {"GiantRock", "GAME_X"}});
+        Unchanged(gruntz, {{"GruntStartingPoint", "GAME_X"}, {"CoveredPowerup", ""}, {"CoveredPowerUp", ""}, {"GiantRock", "GAME_X"},
+                           {"Teleporter", "GAME_X"}, {"RollingBall", "LEVEL_ROLLINGBALL_EAST"}, {"RollingBall", "GAME_X"},
+                           {"FortressFlag", "GAME_X"}, {"ExitTrigger", ""}, {"GruntCreationPoint", ""}});
         for (const char *image : {"POWERUPZ_COIN", "POWERUPZ_HEALTH3", "SECRETW", "TOOLZ_BRICKZ", "TOOLZ_WANDZ", "POWERUPZ_ROIDZ",
                                   "POWERUPZ_MEGAPHONEZ", "TOYBOX"})
             Unchanged(gruntz, {{"InGameIcon", std::string("GAME_INGAMEICONZ_") + image}});
@@ -373,7 +385,7 @@ namespace {
 
     void GetMedieval(Game &game) {
         Unchanged(game, {{"Powerup", "GAME_POWERUPS_TREASURE3C"}, {"Powerup", "GAME_POWERUPS_ARTIFACT3"}, {"Powerup", "GAME_X"},
-                         {"TreasureChest", "GAME_POWERUPS_TREASURECHEST"}, {"Orc", "ENEMIES_ORC_NORTH_WALK"}, {"RobberThief", ""},
+                         {"TreasureChest", "GAME_POWERUPS_TREASURECHEST"}, {"Orc", "ENEMIES_ORC_NORTH_WALK"}, {"RobberThief", ""}, {"Curse", ""},
                          {"Spawner", "ENEMIES_ORCSPAWNER"}, {"HorzDoor", "GAME_X"}, {"VertDoor", ""}, {"DoorTrigger", "GAME_X"},
                          {"Teleporter", "GAME_X"}});
         Context context;
@@ -386,10 +398,11 @@ namespace {
         for (const auto &item : game.GetToolbar(1)) {
             buttons += item.id + ' ';
             const auto created = game.CreateObject(item.id, context);
-            Check(created && game.OpenEditor(created->object, context), item.id + " has a window");
+            Check(created && (!created->openEditor || game.OpenEditor(created->object, context)), item.id + " has a window");
+            Check(!item.imageSet.empty() && item.icon.empty(), item.id + " has an icon of the game");
             Check(created && std::ranges::find(logics, created->object.logic) != logics.end(), item.id + " has a known logic");
         }
-        Equal(buttons, std::string("item chest enemy spawner door doorTrigger teleporter "), "Get Medieval's toolbar");
+        Equal(buttons, std::string("item chest enemy spawner curse stunPlate tarPit lavaPit door doorTrigger teleporter exit "), "Get Medieval's toolbar");
 
         Object chest;
         chest.logic = "TreasureChest";
@@ -1160,7 +1173,15 @@ namespace {
             const auto made = game.CreateObject(item.id, context);
             Check(made.has_value(), "lomax: button " + item.id);
             if (!made) continue;
+            Check(context.hasImageSet(item.imageSet) || item.imageSet == "GAME_KRUG", "lomax: icon of " + item.id);
             auto form = game.OpenEditor(made->object, context);
+            if (item.id == "other") {
+                context.logics = [&] { return assets->logics; };
+                form = game.OpenEditor(made->object, context);
+                Check(form && !form->CanSave() && form->Set("kind", Value("Thing")) && form->Save() && form->GetObject().logic == "Thing",
+                      "lomax: the kind is chosen from those of the map");
+                continue;
+            }
             Check(form && form->Save(), "lomax: window of " + item.id);
             if (form) Check(Print(form->GetObject()) == Print(made->object), "lomax: saving changes nothing in " + item.id);
         }
