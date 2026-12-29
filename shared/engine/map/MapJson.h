@@ -66,12 +66,12 @@ public:
         else if (json->is_array() && json->size() == 2) value = {number(key, (*json)[0]), number(key, (*json)[1])};
         else fail(key, "expected two numbers");
     }
-    void read(const char* key, Size& value) {
+    void read(const char* key, Size& value, int least = 1) {
         const auto json = take(key);
         if (!json) return;
         if (!json->is_array() || json->size() != 2) fail(key, "expected width and height");
         value = {integer(key, (*json)[0]), integer(key, (*json)[1])};
-        if (value.width <= 0 || value.height <= 0) fail(key, "expected width and height above 0");
+        if (value.width < least || value.height < least) fail(key, "expected width and height above " + std::to_string(least - 1));
     }
     void read(const char* key, Json& value) {
         if (auto json = take(key)) {
@@ -183,11 +183,12 @@ inline void readLook(Fields& fields, TileLook& look) {
 }
 
 inline Tile readTile(Json json, const std::string& path, Size usual) {
+    const bool ownSize = json.is_object() && json.contains("size");
     Fields fields(std::move(json), path);
     Tile t;
     Size size;
-    fields.read("size", size);
-    if (size.width) t.size = size;
+    fields.read("size", size, 0);
+    if (ownSize) t.size = size;
     else size = usual;
     if (auto collision = fields.take("collision")) {
         if (collision->is_number()) t.collision = fields.integer("collision", *collision);
