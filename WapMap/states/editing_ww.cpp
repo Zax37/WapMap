@@ -2711,7 +2711,7 @@ void State::EditingWW::SwitchPlane() {
 }
 
 bool State::EditingWW::OpenDocuments() {
-    const auto files = Platform::OpenFiles({{"WapWorld Document (*.wwd, *.map.json)", "wwd;json"}, {"Wszystkie pliki (*.*)", "*"}},
+    const auto files = Platform::OpenFiles({{GETL2S("FileDialogs", "Maps"), "wwd;json"}, {GETL2S("FileDialogs", "AllFiles"), "*"}},
                                            GV->szLastOpenPath, true);
     if (files.empty()) return false;
 
@@ -2724,9 +2724,9 @@ bool State::EditingWW::OpenDocuments() {
 void State::EditingWW::SaveAs() {
     // Maps aren't converted, each one stays in the format it was opened in.
     const bool json = hParser->GetFormat() != nullptr;
-    auto file = Platform::SaveFile({json ? Platform::FileFilter{"Map (*.map.json)", "json"}
-                                         : Platform::FileFilter{"WapWorld Document (*.wwd)", "wwd"},
-                                    {"Wszystkie pliki (*.*)", "*"}}, GV->szLastSavePath);
+    auto file = Platform::SaveFile({json ? Platform::FileFilter{GETL2S("FileDialogs", "JsonMap"), "json"}
+                                         : Platform::FileFilter{GETL2S("FileDialogs", "Map"), "wwd"},
+                                    {GETL2S("FileDialogs", "AllFiles"), "*"}}, GV->szLastSavePath);
     if (file && json != WWD::IsJsonMap(Platform::NarrowPath(*file))) {
         if (json) {
             if (file->extension() == ".json") file->replace_extension();
@@ -2771,7 +2771,7 @@ void State::EditingWW::SaveAs() {
 }
 
 void State::EditingWW::Export() {
-    const auto file = Platform::SaveFile({{"Wszystkie pliki (*.*)", "*"}}, GV->szLastSavePath);
+    const auto file = Platform::SaveFile({{GETL2S("FileDialogs", "AllFiles"), "*"}}, GV->szLastSavePath);
     if (file) {
         std::ofstream ofs(*file, std::ofstream::out);
         WMD::ExportTileProperties(hParser, ofs);
