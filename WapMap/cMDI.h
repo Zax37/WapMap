@@ -12,6 +12,8 @@
 
 #define TILE_INVENTORY_SLOTS 8
 
+#define MENU_FILENAME_MAX_WIDTH 400
+
 namespace State {
     struct PlaneData;
 };
@@ -159,6 +161,11 @@ public:
     void SaveCurrent();
 
     void ReportSaveError(const WWD::Exception &exc, const char *pszPath);
+
+    static void UpdateWindowTitle(const char *pszFileName, bool bSaved);
+
+    // longest beginning of the name that fits in maxWidth pixels together with "..." and the unsaved mark
+    static std::string ShortenFileName(const std::string &name, int maxWidth, bool bSaved = true);
 
     bool CanBeClosed(int i);
 

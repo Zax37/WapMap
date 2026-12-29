@@ -24,6 +24,29 @@
 #include "../cBrush.h"
 #include <filesystem>
 
+// cuts the beginning of the path, so that the file name and extension stay visible
+static std::string ShortenPath(std::string path, int maxWidth) {
+    if (GV->fntMyriad16->GetStringWidth(path.c_str()) <= maxWidth) return path;
+
+    const std::string prefix = "(...)";
+    do {
+        path.erase(0, 1);
+    } while (!path.empty() && GV->fntMyriad16->GetStringWidth((prefix + path).c_str()) > maxWidth);
+    return prefix + path;
+}
+
+// list boxes send action events only for clicks, this one passes selection made with the keyboard as well
+class SelectionActionForwarder : public gcn::SelectionListener {
+private:
+    gcn::ActionListener *hTarget;
+public:
+    explicit SelectionActionForwarder(gcn::ActionListener *target) : hTarget(target) {}
+
+    void valueChanged(const gcn::SelectionEvent &event) override {
+        hTarget->action(gcn::ActionEvent(event.getSource(), "CLICK"));
+    }
+};
+
 extern HGE *hge;
 
 State::EditingWW::EditingWW() {
@@ -860,7 +883,7 @@ void State::EditingWW::Init() {
     //database - animations
     dbAssetsAni = new SHR::ListBox(new EditingWWlModel(this, LMODEL_ANIMATIONS));
     dbAssetsAni->setDimension(gcn::Rectangle(0, 0, 450, 200));
-    dbAssetsAni->addActionListener(mainListener);
+    dbAssetsAni->addSelectionListener(new SelectionActionForwarder(mainListener));
 
     sadbAssetsAni = new SHR::ScrollArea(dbAssetsAni, SHR::ScrollArea::SHOW_NEVER, SHR::ScrollArea::SHOW_ALWAYS);
     sadbAssetsAni->setDimension(gcn::Rectangle(0, 0, 450, 135));
@@ -1487,12 +1510,7 @@ void State::EditingWW::Init() {
                         } else if (base > 0 && base < 9 && iCrashRetrieveIcon[linesCount] == WWD::Game_Gruntz) {
                             iCrashRetrieveIcon[linesCount] = 150 + base;
                         }
-                        if (GV->fntMyriad16->GetStringWidth(temp.c_str()) > 460) {
-                            do {
-                                temp.erase(0, 5);
-                            } while (GV->fntMyriad16->GetStringWidth(temp.c_str()) > 450);
-                            temp.insert(0, "(...)");
-                        }
+                        temp = ShortenPath(temp, 460 - 22); // container width without the icon
                         szCrashRetrieve[linesCount] = new char[strlen(temp.c_str()) + 1];
                         strcpy(szCrashRetrieve[linesCount], temp.c_str());
                     }
@@ -1953,10 +1971,11 @@ bool State::EditingWW::Think() {
     }
 
     if (!vstrMapsToLoad.empty()) {
-        if (!MDI->IsDocAlreadyOpen(vstrMapsToLoad[0])) {
-            GV->StateMgr->Push(new State::LoadMap(vstrMapsToLoad[0].c_str()));
-        }
+        const std::string path = vstrMapsToLoad[0];
         vstrMapsToLoad.erase(vstrMapsToLoad.begin());
+        if (!MDI->IsDocAlreadyOpen(path)) {
+            GV->StateMgr->Push(new State::LoadMap(path.c_str()));
+        }
         return false;
     }
 
@@ -2566,11 +2585,9 @@ void State::EditingWW::FreeResources() {
 void State::EditingWW::MarkUnsaved(WWD::Parser* context) {
     auto* activeTab = MDI->GetActiveDoc();
     if (activeTab && (!context || activeTab->hParser == context) && activeTab->bSaved) {
-        char tmp[128];
         char *filename = SHR::GetFile(hParser->GetFilePath());
-        sprintf(tmp, "%s* - %s", filename, WA_TITLEBAR);
+        cMDI::UpdateWindowTitle(filename, false);
         delete[] filename;
-        hge->System_SetState(HGE_TITLE, tmp);
         MDI->GetActiveDoc()->bSaved = 0;
     } else if (context) {
         MDI->MarkAsAutoFixed(context);
@@ -3070,6 +3087,19 @@ void State::EditingWW::SyncLogicBrowser() {
 
 void State::EditingWW::DocumentSwitched() {
     vObjectsHL.clear();
+
+    // selections in the assets window are indices (and a sound pointer) into the banks of the previous document
+    dbAssetsImg->setSelected(-1, false);
+    dbFramesImg->setSelected(-1, false);
+    sadbFramesImg->setVisible(false);
+    dbAssetsAni->setSelected(-1, false);
+    dbFramesAni->setSelected(-1, false);
+    sadbFramesAni->setVisible(false);
+    tfdbAniImageSet->setText("");
+    fdbAniTimer = 0;
+    dbAssetsSnd->setSelected(-1, false);
+    spdbSounds->SetAsset(NULL);
+
     sliVer->setVisible(MDI->GetActiveDoc() != NULL);
     sliHor->setVisible(MDI->GetActiveDoc() != NULL);
     winWelcome->setVisible(MDI->GetActiveDoc() == NULL);
@@ -3181,11 +3211,7 @@ void State::EditingWW::DocumentSwitched() {
         filename = new char[strlen(str) + 1];
         strcpy(filename, str);
     }
-    if (MDI->GetActiveDoc()->bSaved)
-        sprintf(tmp, "%s - %s", filename, WA_TITLEBAR);
-    else
-        sprintf(tmp, "%s* - %s*", filename, WA_TITLEBAR);
-    hge->System_SetState(HGE_TITLE, tmp);
+    cMDI::UpdateWindowTitle(filename, MDI->GetActiveDoc()->bSaved);
 
     itpSelectedTile = -1;
     auto tileSet = hTileset->GetSet(hParser->GetMainPlane()->GetImageSet(0));
@@ -3207,8 +3233,7 @@ void State::EditingWW::DocumentSwitched() {
         path = SHR::GetDir(exe_name);
     }
     filewithoutex = SHR::GetFileWithoutExt(filename);
-    char pathtemp[512];
-    sprintf(pathtemp, "%s\\%s.jpg", path, filewithoutex);
+    const std::string pathtemp = std::string(path) + "\\" + filewithoutex + ".jpg";
     delete[] path;
     delete[] filename;
     delete[] filewithoutex;
@@ -3459,13 +3484,7 @@ void State::EditingWW::MruListUpdated() {
 
     if (hMruList->IsValid()) {
         for (int i = 0; i < hMruList->GetFilesCount(); i++) {
-            std::string tmp(hMruList->GetRecentlyUsedFile(i));
-            if (GV->fntMyriad16->GetStringWidth(tmp.c_str()) > 400) {
-                do {
-                    tmp.erase(0, 5);
-                } while (GV->fntMyriad16->GetStringWidth(tmp.c_str()) > 390);
-                tmp.insert(0, "(...)");
-            }
+            const std::string tmp = ShortenPath(hMruList->GetRecentlyUsedFile(i), 400);
 
             WWD::GAME gt;
             int base = 0;
@@ -3491,6 +3510,12 @@ void State::EditingWW::MruListUpdated() {
             lnkLastOpened[i]->setEnabled(gt != WWD::Game_Unknown);
             lnkLastOpened[i]->addActionListener(mainListener);
             conRecentFiles->add(lnkLastOpened[i], 0, 25 + i * 25);
+        }
+
+        // the list could have grown since it was added to the welcome screen, which would clip it
+        if (conRecentFiles->getParent() == winWelcome) {
+            winWelcome->setSize(std::max(winWelcome->getWidth(), conRecentFiles->getX() + conRecentFiles->getWidth()),
+                                std::max(winWelcome->getHeight(), conRecentFiles->getY() + conRecentFiles->getHeight()));
         }
     }
     GV->Console->Printf("Reloading main context...");

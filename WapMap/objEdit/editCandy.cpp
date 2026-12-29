@@ -7,7 +7,6 @@
 #include "../databanks/imageSets.h"
 #include "../cInterfaceSheet.h"
 
-#include <SFML/Graphics.hpp>
 #include <set>
 
 #define IMAGE_TILE_WIDTH 64

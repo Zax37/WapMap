@@ -319,7 +319,10 @@ void State::EditingWW::DrawDB() {
         GV->fntMyriad16->printf(dx + 700, dy + 100, HGETEXT_CENTER, GETL(Lang_SelectResourceFromList), 0);
     }
 
-    if (tabindex == 0 && dbAssetsAni->getSelected() != -1) {
+    // animations that failed to load have no frames
+    if (tabindex == 0 && dbAssetsAni->getSelected() != -1 &&
+        dbAssetsAni->getSelected() < hAniBank->getNumberOfElements() &&
+        hAniBank->GetAssetByIterator(dbAssetsAni->getSelected())->GetAni()->GetFramesCount() > 0) {
         if (dbFramesAni->getSelected() == -1 ||
             dbFramesAni->getSelected() >= dbFramesAni->getListModel()->getNumberOfElements())
             dbFramesAni->setSelected(0);
@@ -328,8 +331,9 @@ void State::EditingWW::DrawDB() {
 
         if (cbdbAniAnimate->isSelected() && ani->GetFramesCount() > 1) {
             fdbAniTimer += hge->Timer_GetDelta() * ((dddbAnimSpeed->getSelected() + 1) * 0.25f * 1000.0f);
-            while (fdbAniTimer > ani->GetFrame(dbFramesAni->getSelected())->GetDuration()) {
-                fdbAniTimer -= ani->GetFrame(dbFramesAni->getSelected())->GetDuration();
+            // frames without duration would never let the timer go down
+            while (fdbAniTimer > std::max<int>(1, ani->GetFrame(dbFramesAni->getSelected())->GetDuration())) {
+                fdbAniTimer -= std::max<int>(1, ani->GetFrame(dbFramesAni->getSelected())->GetDuration());
                 int nframe = dbFramesAni->getSelected() + 1;
                 if (nframe >= ani->GetFramesCount()) {
                     nframe = 0;
@@ -344,7 +348,8 @@ void State::EditingWW::DrawDB() {
         hgeSprite *spr = GV->sprSmiley;
         if (as != 0 && dbFramesAni->getSelected() >= 0 &&
             dbFramesAni->getSelected() < ani->GetFramesCount() &&
-            as->GetIMGByID(ani->GetFrame(dbFramesAni->getSelected())->GetImageID()) != 0)
+            as->GetIMGByID(ani->GetFrame(dbFramesAni->getSelected())->GetImageID()) != 0 &&
+            as->GetIMGByID(ani->GetFrame(dbFramesAni->getSelected())->GetImageID())->GetSprite() != 0)
             spr = as->GetIMGByID(ani->GetFrame(dbFramesAni->getSelected())->GetImageID())->GetSprite();
 
         GV->fntMyriad16->printf(dx + 780, dy + 220, HGETEXT_RIGHT, "%d/%dms (%d)", 0,

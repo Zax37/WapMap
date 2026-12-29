@@ -79,6 +79,13 @@ void cMruList::Reload() {
     bValid = false;
     iFilesCount = 0;
 
+    if (LoadFromSettings()) {
+        bValid = true;
+        GV->Console->Printf("~g~WWD list loaded from settings (%d positions).", iFilesCount);
+        return;
+    }
+
+    // first run without our own list - import the one from Windows
     if (GV->iOS >= OS_VISTA) {
         GV->Console->Print("~w~Reloading MRU list...");
         PWSTR recentPath = nullptr;
@@ -88,39 +95,65 @@ void cMruList::Reload() {
         std::filesystem::path recentDir(recentPath);
         CoTaskMemFree(recentPath);
 
-        std::vector<entry> paths;
+        std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> links;
         for (const auto& entry : std::filesystem::directory_iterator(recentDir))
+        {
+            if (entry.is_regular_file() && entry.path().extension() == L".lnk")
+                links.emplace_back(entry.last_write_time(), entry.path());
+        }
+        std::sort(links.begin(), links.end(), [](const auto& l1, const auto& l2) { return l1.first > l2.first; });
+
+        std::vector<entry> paths;
+        for (const auto& link : links)
         {
             if (paths.size() >= 10)
                 break;
 
-            if (!entry.is_regular_file())
-                continue;
-
-            if (entry.path().extension() != L".lnk")
-                continue;
-
-            std::wstring resolved = ResolveShortcut(entry.path().wstring());
+            std::wstring resolved = ResolveShortcut(link.second.wstring());
             if (resolved.empty())
                 continue;
 
             if (!HasExtension(resolved, L".wwd"))
                 continue;
 
-            paths.emplace_back(
-                ws2s(resolved),
-                entry.last_write_time()
-            );
+            paths.emplace_back(ws2s(resolved), link.first);
         }
         CoUninitialize();
 
         bValid = true;
-        std::sort(paths.begin(), paths.end(), [](entry& p1, entry& p2) {return p1.time > p2.time;});
         for (const auto& p : paths) {
             sRecentlyUsed[iFilesCount++] = p.path;
         }
+        SaveToSettings();
         GV->Console->Printf("~g~WWD list loaded from registry [pidl] (%d positions).", iFilesCount);
     }
+}
+
+// Windows keeps recent documents as shortcuts named after the file, so it can't remember files with very long names.
+// That's why we store our own list.
+bool cMruList::LoadFromSettings() {
+    if (!GV->ini->GetValue("RecentFiles", "Count")) return false;
+
+    const int count = std::min(10, atoi(GV->ini->GetValue("RecentFiles", "Count")));
+    for (int i = 0; i < count; i++) {
+        const char *path = GV->ini->GetValue("RecentFiles", ("File" + std::to_string(i)).c_str(), "");
+        if (path[0] != '\0')
+            sRecentlyUsed[iFilesCount++] = path;
+    }
+    return true;
+}
+
+void cMruList::SaveToSettings() {
+    GV->ini->SetValue("RecentFiles", "Count", std::to_string(iFilesCount).c_str());
+    for (int i = 0; i < iFilesCount; i++)
+        GV->ini->SetValue("RecentFiles", ("File" + std::to_string(i)).c_str(), sRecentlyUsed[i].c_str());
+
+    // file dialogs change the working directory
+    char exe_name[MAX_PATH + 1];
+    exe_name[MAX_PATH] = '\0';
+    ::GetModuleFileName(NULL, exe_name, MAX_PATH);
+    const std::filesystem::path settings = std::filesystem::path(exe_name).parent_path() / "settings.cfg";
+    GV->ini->SaveFile(settings.string().c_str());
 }
 
 void cMruList::PushNewFile(const char *path, bool bSaveToRegistry) {
@@ -141,8 +174,10 @@ void cMruList::PushNewFile(const char *path, bool bSaveToRegistry) {
         if (iFilesCount < 10) iFilesCount++;
         sRecentlyUsed[0] = path;
     }
-    if (bSaveToRegistry && bValid)
+    if (bSaveToRegistry && bValid) {
+        SaveToSettings();
         SaveToRegistry(path);
+    }
     GV->editState->MruListUpdated();
 }
 

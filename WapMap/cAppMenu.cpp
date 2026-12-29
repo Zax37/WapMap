@@ -252,7 +252,7 @@ void cAppMenu::SyncMRU() {
                 }
                 ico = GV->sprLevelsMicro16[game][ic - 1];
             }
-            conOpenMRU->AddElement(i, lab, ico);
+            conOpenMRU->AddElement(i, cMDI::ShortenFileName(lab, MENU_FILENAME_MAX_WIDTH).c_str(), ico);
             delete[] lab;
         }
         conOpenMRU->adjustSize();

@@ -24,7 +24,6 @@ namespace WWD {
 
 WWD::Parser::Parser(GAME game, int baseLevel, int width, int height) {
     hMetaSerializer = nullptr;
-    m_szFile[0] = '\0';
     m_iGame = game;
     m_iBaseLevel = baseLevel;
     SecureZeroMemory(&m_Header.size, sizeof(WWDHeader));
@@ -38,12 +37,11 @@ WWD::Parser::Parser(GAME game, int baseLevel, int width, int height) {
 
 WWD::Parser::Parser(CustomMetaSerializer *hSerializer) {
     hMetaSerializer = hSerializer;
-    m_szFile[0] = '\0';
 }
 
 WWD::Parser::Parser(const char *pszFilename, CustomMetaSerializer *hSerializer) {
     hMetaSerializer = hSerializer;
-    strcpy(m_szFile, pszFilename);
+    m_strFile = pszFilename;
 }
 
 void WWD::Parser::LoadFileHeader(std::istream *psSource) {
@@ -904,7 +902,7 @@ WWD::Tile *WWD::Plane::GetTile(int it) {
 }
 
 void WWD::Parser::SetFilePath(const char *nPath) {
-    strcpy(m_szFile, nPath);
+    m_strFile = nPath;
 }
 
 void WWD::Parser::SetFlag(WWD_FLAGS piFlag, bool pbValue) {

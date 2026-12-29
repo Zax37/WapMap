@@ -210,9 +210,6 @@
     <ClCompile Include="states\loadmap.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="states\mapshot.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="states\objedit.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -813,9 +810,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="states\loadmap.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="states\mapshot.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="states\objedit.h">

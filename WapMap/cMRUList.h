@@ -8,6 +8,11 @@ private:
     std::string sRecentlyUsed[10];
     bool bValid;
     int iFilesCount;
+
+    bool LoadFromSettings();
+
+    void SaveToSettings();
+
 public:
     cMruList();
 

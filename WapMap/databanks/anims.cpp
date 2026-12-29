@@ -14,7 +14,7 @@ bool cAniBank_SortAssets(cAniBankAsset *a, cAniBankAsset *b) {
 void cAniBankAsset::Load() {
     unsigned int len;
     unsigned char *ptr = GetFile().hFeed->GetFileContent(GetFile().strPath.c_str(), len);
-    if (len == 0) return;
+    // an empty file gives an invalid animation without frames
     m_hAni = new ANI::Animation(ptr, len);
     delete[] ptr;
     _bLoaded = 1;
