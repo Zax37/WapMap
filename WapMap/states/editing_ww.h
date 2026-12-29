@@ -1125,7 +1125,8 @@ namespace State {
 		cRulers *hRulers;
 
         bool OpenDocuments();
-        void SaveAs();
+        // "closing": the document won't be needed after that.
+        void SaveAs(bool closing = false);
         void Export();
 
         int iTileDrawStartX = -1, iTileDrawStartY = -1;

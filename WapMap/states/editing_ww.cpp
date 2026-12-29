@@ -2727,12 +2727,16 @@ bool State::EditingWW::OpenDocuments() {
     return true;
 }
 
-void State::EditingWW::SaveAs() {
-    // Maps aren't converted, each one stays in the format it was opened in.
-    const bool json = hParser->GetFormat() != nullptr;
-    auto file = Platform::SaveFile({json ? Platform::FileFilter{GETL2S("FileDialogs", "JsonMap"), "json"}
-                                         : Platform::FileFilter{GETL2S("FileDialogs", "Map"), "wwd"},
-                                    {GETL2S("FileDialogs", "AllFiles"), "*"}}, GV->szLastSavePath);
+void State::EditingWW::SaveAs(bool closing) {
+    // A map stays in the format it was opened in. Only a WWD can be turned into the common format, by choosing its
+    // extension, when the game reads both.
+    const bool wasJson = hParser->GetFormat() != nullptr, canConvert = MDI->CanBecomeJson();
+    std::vector<Platform::FileFilter> filters;
+    if (!wasJson) filters.push_back({GETL2S("FileDialogs", "Map"), "wwd"});
+    if (wasJson || canConvert) filters.push_back({GETL2S("FileDialogs", "JsonMap"), "json"});
+    filters.push_back({GETL2S("FileDialogs", "AllFiles"), "*"});
+    auto file = Platform::SaveFile(filters, GV->szLastSavePath);
+    const bool json = wasJson || (canConvert && file && file->extension() == ".json");
     if (file && json != WWD::IsJsonMap(Platform::NarrowPath(*file))) {
         if (json) {
             if (file->extension() == ".json") file->replace_extension();
@@ -2751,6 +2755,10 @@ void State::EditingWW::SaveAs() {
     if (file) {
         const std::string strFile = Platform::NarrowPath(*file);
         const char *szFileopen = strFile.c_str();
+        if (json && !wasJson) {
+            if (MDI->SaveAsJson(strFile, closing)) GV->SetLastSavePath(Platform::NarrowPath(file->parent_path()).c_str());
+            return;
+        }
         const std::string strPrevPath = hParser->GetFilePath();
         hParser->SetFilePath((const char *) szFileopen);
         bool ok = false;

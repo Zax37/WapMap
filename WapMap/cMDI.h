@@ -170,10 +170,10 @@ private:
     int m_iPosY, m_iAddTabButtonOffset;
     bool bReloadingMap;
 
-    using Opener = std::function<WWD::Parser *(WWD::MapFormat &format, WWD::CustomMetaSerializer *serializer)>;
+    using Opener = std::function<WWD::Parser *(WWD::CustomMetaSerializer *serializer)>;
 
     // Replaces the active document by what the function makes of its map. Unsaved changes stay unsaved.
-    void Reopen(const Opener &open, bool keepView);
+    bool Reopen(const Opener &open, bool keepView);
     //float fAddTabTimer;
 
     void RebuildContext(bool bForceRebuildBase);
@@ -268,6 +268,13 @@ public:
     // Lets the active document use files of a level of the game other than its base one, or takes them away. Whatever
     // the map uses stays available.
     void SetLevelAvailable(int level, bool available);
+
+    // Whether the active document is a WWD of a game that can also read maps in the common format.
+    bool CanBecomeJson();
+
+    // Writes the active document, a WWD, as a map in the common format and goes on with the new file, unless the
+    // document is about to be closed. False when it couldn't be saved.
+    bool SaveAsJson(const std::string &path, bool closing);
 
     // For the tab: the file without its extension and, when there are many, the room.
     static std::string GetDocName(WWD::Parser &parser);

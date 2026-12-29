@@ -39,6 +39,7 @@ cPalette * cBankPalettes::AllocateAssetForMountPoint(cDC_MountEntry mountEntry) 
     }
     auto hPalette = new PID::Palette(data, len);
     auto hcPalette = new cPalette(hPalette, mountEntry.strMountPoint);
+    hcPalette->SetFile(mountEntry.vFiles[0]); // tells which level the palette comes from
     m_vAssets.push_back(hcPalette);
     delete[] data;
     return hcPalette;

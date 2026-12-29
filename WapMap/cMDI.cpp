@@ -1,6 +1,10 @@
 #include "cMDI.h"
 #include "games/editor.h"
 #include "../shared/commonFunc.h"
+#include "../shared/fileUtils.h"
+#include "../shared/jsonMap.h"
+#include "../shared/mapFile.h"
+#include "legacyText.h"
 #include "globals.h"
 #include "states/editing_ww.h"
 #include "cObjectUserData.h"
@@ -16,6 +20,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <memory>
+#include <sstream>
 #ifdef WAPMAP_ENABLE_IMGUI
 #include <imgui.h>
 #include "nativeContextMenu.h"
@@ -453,7 +458,7 @@ bool cMDI::CanBeClosed(int i) {
                         GV->editState->PrepareForDocumentSwitch();
                         SetActiveDocIt(i);
                     }
-                    GV->editState->SaveAs();
+                    GV->editState->SaveAs(true);
                     if (i != prevActive) {
                         GV->editState->PrepareForDocumentSwitch();
                         SetActiveDocIt(prevActive);
@@ -969,7 +974,7 @@ void cMDI::OpenRoom(int room) {
     auto *document = GetActiveDoc();
     auto *format = document ? document->hParser->GetFormat() : nullptr;
     if (!format || room == format->GetRoom() || room < 0 || room >= static_cast<int>(format->GetRooms().size())) return;
-    Reopen([&](auto &current, auto *serializer) { return current.OpenRoom(*document->hParser, room, serializer); }, false);
+    Reopen([&](auto *serializer) { return format->OpenRoom(*document->hParser, room, serializer); }, false);
 }
 
 void cMDI::SetLevelAvailable(int level, bool available) {
@@ -985,10 +990,55 @@ void cMDI::SetLevelAvailable(int level, bool available) {
     }
     if (available) levels.insert(level);
     else levels.erase(level);
-    Reopen([&](auto &current, auto *serializer) { return current.OpenWithLevels(*document->hParser, levels, serializer); }, true);
+    Reopen([&](auto *serializer) { return format->OpenWithLevels(*document->hParser, levels, serializer); }, true);
 }
 
-void cMDI::Reopen(const Opener &open, bool keepView) {
+bool cMDI::CanBecomeJson() {
+    auto *document = GetActiveDoc();
+    return document && !document->hParser->GetFormat() &&
+           Games::GetInfo(document->hParser->GetGame()).GetPackageOfOtherLevels();
+}
+
+bool cMDI::SaveAsJson(const std::string &path, bool closing) {
+    auto *document = GetActiveDoc();
+    auto &parser = *document->hParser;
+    GV->editState->SetTool(EWW_TOOL_NONE);
+    std::string json;
+    try {
+        PrepareDocToSave(GetActiveDocIt());
+        std::stringstream wwd(std::ios::binary | std::ios::in | std::ios::out);
+        parser.CompileToStream(&wwd);
+        std::vector<MapFile::Loss> losses;
+        auto map = MapFile::Read(wwd.str(), LegacyText::mapCodePage, &losses);
+        for (const auto &loss : losses) GV->Console->Printf("~r~%s~w~", engine::map::describe(loss).c_str());
+        map.game = Games::GetInfo(parser.GetGame()).id;
+        if (parser.GetBaseLevel() > 0) map.properties["baseLevel"] = parser.GetBaseLevel();
+        json = MapFile::ToJson(map);
+    } catch (const WWD::Exception &exc) {
+        ReportSaveError(exc, path.c_str());
+        return false;
+    } catch (const std::exception &error) {
+        State::MessageBox(PRODUCT_NAME, error.what(), ST_DIALOG_ICON_ERROR);
+        return false;
+    }
+    if (!SHR::WriteFileAtomically(path, json, GV->iKeepBackups)) {
+        ReportSaveError(WWD_EXCEPTION(WWD::Error_SaveAccess), path.c_str());
+        return false;
+    }
+    const auto filesOf = [](const std::string &map) { return map.substr(0, map.size() - WWD::GetExtensionLength(map)); };
+    if (const std::string previous = parser.GetFilePath(); !previous.empty()) {
+        const auto from = filesOf(previous), to = filesOf(path);
+        if (from != to && SHR::PathExists(from) && SHR::MakeDirectory(to)) SHR::CopyDirR(from.c_str(), to.c_str());
+    }
+    const bool wasSaved = document->bSaved;
+    document->bSaved = true; // under the new name, the old file stays as it was
+    GV->editState->hMruList->PushNewFile(path.c_str(), true);
+    if (!closing && !Reopen([&](auto *serializer) { return WWD::LoadJsonMap(json, path.c_str(), serializer); }, true))
+        document->bSaved = wasSaved;
+    return true;
+}
+
+bool cMDI::Reopen(const Opener &open, bool keepView) {
     auto *document = GetActiveDoc();
     GV->editState->SetTool(EWW_TOOL_NONE); // what is being edited goes back to the map
     auto next = std::make_unique<DocumentData>();
@@ -997,10 +1047,10 @@ void cMDI::Reopen(const Opener &open, bool keepView) {
     next->strMapVersion = document->strMapVersion;
     auto serializer = std::make_unique<cIO_WWDx>(next.get());
     try {
-        next->hParser = open(*document->hParser->GetFormat(), serializer.get());
+        next->hParser = open(serializer.get());
     } catch (const std::exception &error) {
         State::MessageBox(PRODUCT_NAME, error.what(), ST_DIALOG_ICON_ERROR);
-        return;
+        return false;
     }
     if (keepView) {
         GV->editState->StoreDocumentState();
@@ -1015,6 +1065,7 @@ void cMDI::Reopen(const Opener &open, bool keepView) {
     m_iContextMenuFocusedDoc = m_iActiveDoc;
     bReloadingMap = true;
     GV->StateMgr->Push(new State::LoadMap(next.release()));
+    return true;
 }
 
 std::string cMDI::GetDocName(WWD::Parser &parser) {
