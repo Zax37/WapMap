@@ -98,7 +98,7 @@ A room has `name`, `position` (`[x, y]` among the others, when they lie on a com
 | `objects` | | Any layer can have them. |
 | `properties` | | |
 
-A tile is its number in the first set, plus 65536 for every further one; `-1` is empty, `-2` filled with
+A tile is its number in the first set, plus 65536 for every further one, also in the map's `tiles`; `-1` is empty, `-2` filled with
 one colour.
 
 ## Tile
@@ -148,6 +148,8 @@ What WapMap keeps in the `<wm_meta>` block at the end of a WWD (see `WapMap/io/c
 
 `MapFile::Read()` reads a WWD and this format, `MapFile::ToWwd()` and `MapFile::ToJson()` give the bytes of either.
 A WWD turned into a map and back stays the same: header, planes, tiles, objects and tile attributes.
+What a map has no other place for, such as bytes that editors left in unused fields, is in `wwd` of the map and its layers.
+A tile below `-2` is the only thing that is dropped, and `Read()` reports it.
 
 Fields of a WWD's object that are 0 or empty aren't written. The others become properties named like in
 WapMap's scripts: `score`, `points`, `powerup`, `damage`, `smarts`, `health`, `i`, `minX`, `minY`, `maxX`,
@@ -162,6 +164,6 @@ WapMap's scripts: `score`, `points`, `powerup`, `damage`, `smarts`, `health`, `i
 
 `ToWwd()` writes what a WWD can hold and returns a list of what it can't, with the layer and the object, for
 the editor to show before saving: rotation, scale and opacity, properties a WWD has no place for, fractions,
-animated tiles and tiles with other pictures than their own, picture layers, more than one room, texts outside the code page (Windows-1252 unless
+animated tiles and tiles with other pictures than their own, descriptions of tiles beyond the first set, picture layers, more than one room, texts outside the code page (Windows-1252 unless
 the caller names another code page). Objects of a layer without tiles move to the main one. It fails only
 when no WWD can be made: without a main layer of tiles, or with tiles whose sides aren't powers of two.

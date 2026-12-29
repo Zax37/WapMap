@@ -162,6 +162,60 @@ void bytesBehindANameStay() {
     CHECK(lost(losses, Loss::Kind::UnknownData));
 }
 
+// What other people's editors write and games run.
+void strangeWWDs() {
+    auto m = sample();
+    m.name.clear();
+    m.wwd["flags"] = 1;  // Not compressed, so its bytes can be changed here.
+    m.rooms[0].layers[0].tileSets.clear();
+    m.tiles[1].shape = m.tiles[2].shape = Tile::Shape::Rectangle;
+    m.tiles[1].size = Size{0, 0};
+    std::vector<Loss> losses;
+    auto bytes = toWWD(m, losses);
+    const auto put = [&](std::size_t at, std::int32_t value) { std::memcpy(bytes.data() + at, &value, 4); };
+    const auto header = document(bytes).header;
+    put(offsetof(WWDHeader, null3), 2);
+    put(offsetof(WWDHeader, unpackedSize), 56864);
+    const auto plane = std::size_t(header.planesStart);
+    put(plane + offsetof(WWDPlaneData, fillColor), 0x5EED0000 + document(bytes).plane(0).fillColor);
+    put(plane + offsetof(WWDPlaneData, field_98), -7);
+    const auto rectangle = std::size_t(header.tileAttributesStart) + 32 + 20 + offsetof(WWDTileAttributesData, rect);  // Of tile 1.
+    put(rectangle, 40);
+    put(rectangle + 8, 64);
+    put(rectangle + 4, 9);
+    put(rectangle + 12, 3);
+    put(offsetof(WWDHeader, checksume), std::int32_t(engine::map::detail::wwdChecksum(std::span<const char>(bytes).subspan(sizeof(WWDHeader)))));
+
+    losses.clear();
+    const auto read = load(bytes, {}, &losses);
+    CHECK(read.rooms[0].layers[0].fill == (document(bytes).plane(0).fillColor & 255));
+    CHECK(read.tiles.at(1).size == Size{} && read.tiles.at(1).rectangle.right == 64);
+    CHECK(parse(write(read)) == read && toWWD(read, losses) == bytes && losses.empty());
+
+    // A new colour wins over the bytes that were beside the old one.
+    auto changed = read;
+    changed.rooms[0].layers[0].fill ^= 1;
+    CHECK(document(toWWD(changed, losses)).plane(0).fillColor == changed.rooms[0].layers[0].fill);
+
+    // Tables that are there and empty.
+    Map empty;
+    auto& layer = empty.rooms[0].layers.emplace_back();
+    layer.main = true;
+    layer.size = {1, 1};
+    layer.tileSize = {64, 64};
+    layer.tiles = {0};
+    layer.wwd = {{"emptyObjects", true}, {"emptySets", true}};
+    empty.wwd["tiles"] = 0;
+    empty.start = Pair{};
+    const auto wwd = toWWD(empty, losses);
+    CHECK(losses.empty() && document(wwd).header.tileAttributesStart && document(wwd).plane(0).objectsDataPointer);
+    CHECK(load(wwd) == empty && toWWD(load(wwd), losses) == wwd);
+
+    // A WWD describes tiles of the first set only.
+    empty.tiles[65536 + 3].collision = 1;
+    CHECK(document(toWWD(empty, losses)).tileCollision().empty() && lost(losses, Loss::Kind::FurtherTile));
+}
+
 void lossesAreListed() {
     auto m = sample();
     auto& o = m.rooms[0].layers[1].objects[0];
@@ -285,6 +339,7 @@ int main(int argc, char** argv) {
         errorsSayWhere();
         wwd();
         bytesBehindANameStay();
+        strangeWWDs();
         lossesAreListed();
 #ifdef ENGINE_MAP_DRAFTS
         draft();
