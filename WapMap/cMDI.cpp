@@ -668,14 +668,18 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
             ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
             ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBringToFrontOnFocus);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{0,0});
-        ImGui::PushStyleColor(ImGuiCol_TitleBg, WapMapImGui::Grey(0x2f));
-        ImGui::PushStyleColor(ImGuiCol_TitleBgActive, WapMapImGui::Grey(0x2f));
+        const bool active = doc == GetActiveDoc();
+        // The toolbars work on the active map, so its title bar stands out also without the focus.
+        const auto titleColor = WapMapImGui::Grey(active ? 0x4d : 0x2f);
+        ImGui::PushStyleColor(ImGuiCol_TitleBg, titleColor);
+        ImGui::PushStyleColor(ImGuiCol_TitleBgActive, titleColor);
+        ImGui::PushStyleColor(ImGuiCol_Text, WapMapImGui::Grey(active ? 0xe1 : 0x90));
         if (interactive && doc->bTakeFocus) {
             ImGui::SetNextWindowFocus();
             doc->bTakeFocus = false;
         }
         const bool visible = ImGui::Begin(title.c_str(), interactive?&open:nullptr, flags);
-        ImGui::PopStyleColor(2);
+        ImGui::PopStyleColor(3);
         ImGui::PopStyleVar();
         // Begin exposes the title bar or dock tab even for inactive tabs.
         if(interactive && !bBlock && ImGui::IsItemHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Right))
@@ -711,7 +715,7 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
             doc->fViewportX = origin.x+ruler;
             doc->fViewportY = origin.y+ruler;
             ImGui::SetCursorScreenPos({origin.x+ruler,origin.y+ruler});
-            const bool composite = doc == GetActiveDoc();
+            const bool composite = active;
             const unsigned int texture = doc->hViewport
                 ? doc->hViewport->GetTextureHandle(composite)
                 : 0;
@@ -728,9 +732,10 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
                     if (io.MouseWheel != 0.0f) {
                         m_iPendingMapWheel += static_cast<int>(std::round(io.MouseWheel));
                     }
-                    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) ||
-                        ImGui::IsMouseClicked(ImGuiMouseButton_Right) ||
-                        ImGui::IsMouseClicked(ImGuiMouseButton_Middle)) {
+                    // The first click on another map only activates it, instead of editing at once.
+                    if (active && (ImGui::IsMouseClicked(ImGuiMouseButton_Left) ||
+                                   ImGui::IsMouseClicked(ImGuiMouseButton_Right) ||
+                                   ImGui::IsMouseClicked(ImGuiMouseButton_Middle))) {
                         m_pMapCapturedDoc = doc;
                         m_fMapCaptureOriginX = imageMin.x;
                         m_fMapCaptureOriginY = imageMin.y;

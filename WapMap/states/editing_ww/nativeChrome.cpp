@@ -118,7 +118,7 @@ bool State::EditingWW::ThinkNativeChrome() {
     InitNativeChrome();
     auto& n=*nativeChrome;
     if (MDI) {
-        // Switches to the clicked map first, so that it gets the click.
+        // Switches to the clicked map first, so that its coordinates are used.
         MDI->ProcessImGuiActions();
         MDI->RouteImGuiInput();
     }
