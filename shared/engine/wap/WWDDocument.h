@@ -40,9 +40,8 @@ class WWDDocument {
                 || !std::has_single_bit(static_cast<unsigned>(plane.tileWidthPx))
                 || !std::has_single_bit(static_cast<unsigned>(plane.tileHeightPx))
                 || std::int64_t(plane.tilesWide) * plane.tileWidthPx != plane.planeWidthPx
-                || std::int64_t(plane.tilesHigh) * plane.tileHeightPx != plane.planeHeightPx
-                || plane.fillColor < 0 || plane.fillColor > 255)
-                throw std::runtime_error("Invalid WWD plane dimensions or fill color");
+                || std::int64_t(plane.tilesHigh) * plane.tileHeightPx != plane.planeHeightPx)
+                throw std::runtime_error("Invalid WWD plane dimensions");
             if (plane.flags & 1) {
                 if (hasMainPlane) throw std::runtime_error("Multiple main WWD planes");
                 hasMainPlane = true;
@@ -146,19 +145,15 @@ class WWDDocument {
             check(cursor, 4 * sizeof(std::int32_t));
             std::int32_t fields[4]{};
             std::memcpy(fields, bytes.data() + cursor, 4 * sizeof(std::int32_t));
-            if (fields[2] <= 0 || fields[3] <= 0)
+            // Only a mask is as long as its sides say.
+            if (fields[2] < 0 || fields[3] < 0 || (fields[0] == 3 && (!fields[2] || !fields[3])))
                 throw std::runtime_error("Invalid WWD tile attribute dimensions");
             size_t recordSize = 0;
             switch (fields[0]) {
             case 1: recordSize = 5 * sizeof(std::int32_t); break;
             case 2: {
+                // Editors let it reach out of the tile or have its sides the other way round, and games run such maps.
                 recordSize = sizeof(WWDTileAttributesData);
-                check(cursor, recordSize);
-                const auto rectangle = record<WWDRect>(cursor + offsetof(WWDTileAttributesData, rect));
-                if (rectangle.left < 0 || rectangle.top < 0
-                    || rectangle.left > rectangle.right || rectangle.top > rectangle.bottom
-                    || rectangle.right >= fields[2] || rectangle.bottom >= fields[3])
-                    throw std::runtime_error("Invalid WWD tile attribute collision rectangle");
                 break;
             }
             case 3: {

@@ -10,7 +10,9 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <set>
 #include <span>
+#include <tuple>
 
 // Maps from WWD files and back. A WWD can't hold everything a map can: toWWD()
 // writes what fits and lists the rest, for the user to decide.
@@ -23,7 +25,7 @@ struct Loss {
     enum class Kind {
         Rooms, MapProperty, PictureLayer, ObjectsLayer, LayerOffset, LayerScale, LayerOpacity, LayerProperty, FillColor,
         TileProperty, TilePicture, TileAnimation, UnknownTile, Rotation, Scale, Opacity, Fraction, Property, PropertyValue,
-        Text, UnknownData
+        Text, UnknownData, FurtherTile
     };
     Kind kind;
     std::string layer;          // Its name, when it is about one.
@@ -40,7 +42,8 @@ inline std::string describe(const Loss& loss) {
         "the tile won't be animated", "an unknown tile becomes empty",
         "the object won't be rotated", "the object won't be scaled", "the object won't be transparent",
         "a fraction is rounded", "the property has no place in a WWD", "the property's value doesn't fit",
-        "the text is too long or has characters a WWD can't hold", "data unknown to this version is dropped"};
+        "the text is too long or has characters a WWD can't hold", "data unknown to this version is dropped",
+        "a tile of a further set behaves like the first set's one with its number"};
     std::string text = texts[int(loss.kind)];
     if (!loss.detail.empty()) text += ": " + loss.detail;
     if (loss.object) text += " (object " + std::to_string(*loss.object) + ")";
@@ -95,6 +98,22 @@ constexpr int LayerMain = 1, LayerHidden = 2, LayerWrapX = 4, LayerWrapY = 8;
 constexpr int UsualWWDFlags = 3;  // Objects sorted by z, compressed.
 constexpr int Compressed = 2;
 constexpr std::int32_t WWDFillTile = -286331154;
+// Fields that nobody knows a meaning of, by where they are in their record.
+template<class T> struct ReservedField { const char* place; std::int32_t T::* member; };
+inline constexpr ReservedField<WWDHeader> headerReserved[] = {
+    {"4", &WWDHeader::null}, {"12", &WWDHeader::null2}, {"728", &WWDHeader::null3}, {"752", &WWDHeader::null4}};
+inline constexpr ReservedField<WWDPlaneData> planeReserved[] = {
+    {"4", &WWDPlaneData::field_4}, {"12", &WWDPlaneData::field_C}, {"148", &WWDPlaneData::field_94},
+    {"152", &WWDPlaneData::field_98}, {"156", &WWDPlaneData::field_9C}};
+template<class T, std::size_t N> void keepReserved(Json& wwd, const T& record, const ReservedField<T> (&fields)[N]) {
+    for (const auto& field : fields) if (const int value = record.*field.member) wwd["reserved"][field.place] = value;
+}
+template<class T, std::size_t N> void putReserved(const Json& wwd, T& record, const ReservedField<T> (&fields)[N]) {
+    const auto reserved = wwd.find("reserved");
+    if (reserved == wwd.end() || !reserved->is_object()) return;
+    for (const auto& field : fields)
+        if (const auto value = reserved->find(field.place); value != reserved->end() && value->is_number_integer()) record.*field.member = value->template get<std::int32_t>();
+}
 constexpr const char* TileData = "wwdData";
 constexpr const char* AfterName = "afterName";  // Bytes an editor hid behind the zero that ends an object's name.
 
@@ -272,7 +291,13 @@ inline Layer layerOf(const WWDDocument& wwd, std::size_t index, const WWDOptions
     l.tileSize = {plane.tileWidthPx, plane.tileHeightPx};
     std::uint64_t storage = 0;
     for (const auto& set : wwd.imageSets(plane, storage)) l.tileSets.push_back(detail::decode(set, options.codePage));
-    l.fill = plane.fillColor;
+    // Editors left the bytes after the first one as they happened to be.
+    l.fill = plane.fillColor & 255;
+    if (l.fill != plane.fillColor) l.wwd["fillColor"] = plane.fillColor;
+    detail::keepReserved(l.wwd, plane, detail::planeReserved);
+    // Some editors say where the objects or sets would be when there are none.
+    if (!plane.objectsCount && plane.objectsDataPointer) l.wwd["emptyObjects"] = true;
+    if (!plane.imageSetsCount && plane.imageSetsDataPointer) l.wwd["emptySets"] = true;
     l.tiles = wwd.tiles(plane);
     for (auto& tile : l.tiles) {
         if (tile == detail::WWDFillTile) tile = FillTile;
@@ -309,6 +334,8 @@ inline Map fromWWD(const WWDDocument& wwd, const WWDOptions& options = {}, std::
     resources.put("imageSets", sets);
     m.resources = std::move(resources.json);
     if (header.flags != detail::UsualWWDFlags) m.wwd["flags"] = header.flags;
+    if (!(header.flags & detail::Compressed) && header.unpackedSize) m.wwd["unpackedSize"] = header.unpackedSize;
+    detail::keepReserved(m.wwd, header, detail::headerReserved);
 
     auto& room = m.rooms[0];
     for (std::size_t i = 0; i < std::size_t(header.planesCount); ++i) {
@@ -333,7 +360,7 @@ inline Map fromWWD(const WWDDocument& wwd, const WWDOptions& options = {}, std::
         if (entry.data) t.properties[detail::TileData] = entry.data;
         if (t != Tile{}) m.tiles[int(i)] = std::move(t);
     }
-    if (!table.empty() && !m.tiles.contains(int(table.size()) - 1)) m.wwd["tiles"] = table.size();
+    if (header.tileAttributesStart && !m.tiles.contains(int(table.size()) - 1)) m.wwd["tiles"] = table.size();
     return m;
 }
 
@@ -354,6 +381,7 @@ inline std::vector<char> toWWD(const Map& m, std::vector<Loss>& losses, const WW
     WWDHeader header{};
     header.header_size = sizeof(WWDHeader);
     header.flags = wwdNumber(m.wwd, "flags", detail::UsualWWDFlags);
+    detail::putReserved(m.wwd, header, detail::headerReserved);
     w.text(header.name, m.name);
     w.text(header.author, m.author);
     w.text(header.date, m.date);
@@ -418,7 +446,9 @@ inline std::vector<char> toWWD(const Map& m, std::vector<Loss>& losses, const WW
         plane.fillColor = l.fill;
         if (!l.fillColor.empty()) { plane.fillColor = 0; w.lose(Loss::Kind::FillColor, l.fillColor); }
         else if (l.fill < 0 || l.fill > 255) throw Error("layer \"" + l.name + "\": the fill isn't a palette index");
+        else if (const int raw = wwdNumber(l.wwd, "fillColor", 0); (raw & 255) == l.fill) plane.fillColor = raw ? raw : l.fill;
         plane.zCoord = l.z;
+        detail::putReserved(l.wwd, plane, detail::planeReserved);
         if (l.scale != Pair{1, 1}) w.lose(Loss::Kind::LayerScale);
         if (l.opacity != 1) w.lose(Loss::Kind::LayerOpacity);
         for (const auto& [name, value] : l.properties.items()) w.lose(Loss::Kind::LayerProperty, name);
@@ -444,7 +474,7 @@ inline std::vector<char> toWWD(const Map& m, std::vector<Loss>& losses, const WW
     }
     for (std::size_t i = 0; i < planes.size(); ++i) {
         records[i].imageSetsCount = std::int32_t(planes[i]->tileSets.size());
-        if (planes[i]->tileSets.empty()) continue;
+        if (planes[i]->tileSets.empty() && !planes[i]->wwd.contains("emptySets")) continue;
         records[i].imageSetsDataPointer = std::int32_t(bytes.size());
         for (const auto& set : planes[i]->tileSets) {
             const auto name = w.text(set);
@@ -453,7 +483,7 @@ inline std::vector<char> toWWD(const Map& m, std::vector<Loss>& losses, const WW
     }
     for (std::size_t i = 0; i < planes.size(); ++i) {
         records[i].objectsCount = std::int32_t(objects[i].size());
-        if (objects[i].empty()) continue;
+        if (objects[i].empty() && !planes[i]->wwd.contains("emptyObjects")) continue;
         records[i].objectsDataPointer = std::int32_t(bytes.size());
         for (const auto& object : objects[i]) {
             detail::append(bytes, &object.data, sizeof(object.data));
@@ -462,16 +492,28 @@ inline std::vector<char> toWWD(const Map& m, std::vector<Loss>& losses, const WW
         }
     }
 
-    const int lastTile = m.tiles.empty() ? 0 : m.tiles.rbegin()->first + 1;
-    if (const int count = (std::max)(lastTile, wwdNumber(m.wwd, "tiles", 0))) {
-        if (count > 65536) throw Error("a WWD can't describe so many tiles");
+    // The table describes tiles of the first set; the games use it for the others too.
+    constexpr int TableEnd = 65536;
+    const Tile plain;
+    const auto tileOf = [&](int number) -> const Tile& {
+        const auto found = m.tiles.find(number);
+        return found == m.tiles.end() ? plain : found->second;
+    };
+    const auto behaviour = [](const Tile& t) { return std::tie(t.shape, t.collision, t.inside, t.rectangle, t.mask); };
+    const auto further = m.tiles.lower_bound(TableEnd);
+    std::set<int> others;
+    for (auto tile = further; tile != m.tiles.end(); ++tile) others.insert(tile->first);
+    for (const auto tile : main->tiles) if (tile >= TableEnd) others.insert(tile);
+    for (const auto tile : others)
+        if (behaviour(tileOf(tile)) != behaviour(tileOf(tile % TableEnd))) w.lose(Loss::Kind::FurtherTile, std::to_string(tile));
+    const int lastTile = further == m.tiles.begin() ? 0 : std::prev(further)->first + 1;
+    if (const int count = (std::max)(lastTile, wwdNumber(m.wwd, "tiles", 0)); count || m.wwd.contains("tiles")) {
+        if (count > TableEnd) throw Error("a WWD can't describe so many tiles");
         header.tileAttributesStart = std::int32_t(bytes.size());
         std::int32_t table[8]{sizeof(table), 0, count};
         detail::append(bytes, table, sizeof(table));
-        const Tile plain;
         for (int i = 0; i < count; ++i) {
-            const auto found = m.tiles.find(i);
-            const auto& t = found == m.tiles.end() ? plain : found->second;
+            const auto& t = tileOf(i);
             const auto number = std::to_string(i);
             WWDTileAttributesData record{};
             const auto size = t.size.value_or(main->tileSize);
@@ -512,7 +554,7 @@ inline std::vector<char> toWWD(const Map& m, std::vector<Loss>& losses, const WW
             throw Error("the map can't be compressed");
         result.resize(sizeof(WWDHeader) + packed);
         bytes = std::move(result);
-    }
+    } else header.unpackedSize = wwdNumber(m.wwd, "unpackedSize", 0);
     header.checksume = std::int32_t(detail::wwdChecksum(std::span(bytes).subspan(sizeof(WWDHeader))));
     std::memcpy(bytes.data(), &header, sizeof(header));
     return bytes;
