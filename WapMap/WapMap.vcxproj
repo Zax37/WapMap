@@ -361,6 +361,7 @@
     <ClCompile Include="..\shared\cWMD.cpp" />
     <ClCompile Include="..\shared\cWWD.cpp" />
     <ClCompile Include="..\shared\jsonMap.cpp" />
+    <ClCompile Include="..\shared\levelSets.cpp" />
     <ClCompile Include="..\shared\mapFile.cpp" />
     <ClCompile Include="cMapGraphics.cpp" />
     <ClCompile Include="..\shared\gcnwidgets\cTooltip.cpp" />
@@ -565,6 +566,7 @@
     <ClInclude Include="..\shared\cWMD.h" />
     <ClInclude Include="..\shared\cWWD.h" />
     <ClInclude Include="..\shared\jsonMap.h" />
+    <ClInclude Include="..\shared\levelSets.h" />
     <ClInclude Include="..\shared\mapFile.h" />
     <ClInclude Include="..\shared\engine\FormatTag.h" />
     <ClInclude Include="..\shared\engine\map\CodePage.h" />

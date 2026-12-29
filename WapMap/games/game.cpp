@@ -739,7 +739,8 @@ namespace Games {
         GetRaw(L, -1, "packages");
         ForEach(L, -1, [&] {
             if (lua_istable(L, -1)) info.packages.push_back({GetString(L, -1, "source"), GetString(L, -1, "mount"),
-                                                             GetBool(L, -1, "describesAssets", false)});
+                                                             GetBool(L, -1, "describesAssets", false),
+                                                             GetBool(L, -1, "otherLevels", false)});
         });
         lua_pop(L, 1);
         if (GetRaw(L, -1, "transparent") == LUA_TTABLE) {
@@ -1474,6 +1475,12 @@ namespace Games {
     std::string Info::GetTilesPath(int level) const {
         return newMap.tilesPath.empty() ? levelPrefix + std::to_string(level) + '\\' + folders.tiles
                                         : InsertNumber(newMap.tilesPath, level);
+    }
+
+    const Package *Info::GetPackageOfOtherLevels() const {
+        for (const auto &package : packages)
+            if (package.otherLevels && package.mount.find("%d") != std::string::npos) return &package;
+        return nullptr;
     }
 
     Game *Registry::DetectByExtension(std::string_view extension) const {

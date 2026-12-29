@@ -1,4 +1,5 @@
 #include "jsonMap.h"
+#include "levelSets.h"
 #include "mapFile.h"
 #include <algorithm>
 #include <cmath>
@@ -26,6 +27,7 @@ struct WWD::JsonSource {
 
 namespace {
     std::function<std::vector<WWD::ObjectProperty>(WWD::GAME)> objectProperties;
+    std::function<LevelSets::Rules(WWD::GAME)> levelRules;
 
     [[noreturn]] void Fail(const std::string &what) { throw engine::map::Error("Map: " + what); }
 
@@ -189,7 +191,14 @@ namespace WWD {
     public:
         JsonMapInfo info;
 
-        JsonMap(Map source, int room) : map(std::move(source)), room(std::clamp(room, 0, static_cast<int>(map.rooms.size()) - 1)) {
+        JsonMap(Map source, int room, const std::set<int> &extraLevels = {})
+            : map(std::move(source)), room(std::clamp(room, 0, static_cast<int>(map.rooms.size()) - 1)) {
+            FindGameAndLevel();
+            levels = LevelSets::Used(map, rules);
+            if (!rules.prefix.empty())
+                for (int level : extraLevels)
+                    if (level > 0 && level <= rules.count && level != baseLevel) levels.insert(level);
+            addedTiles = LevelSets::Expand(map, levels, rules);
             tileSize = engine::map::detail::usualTileSize(map);
             if (!tileSize.width) tileSize = {64, 64};
             if (tileSize.width > 1024 || tileSize.height > 1024) Fail("the tiles are too big");
@@ -218,16 +227,29 @@ namespace WWD {
 
         Parser *OpenRoom(Parser &parser, int next, CustomMetaSerializer *serializer) override {
             Store(parser);
-            return Open(map, next, parser.GetFilePath(), serializer);
+            return Open(Compacted(), next, parser.GetFilePath(), serializer, levels);
         }
 
         std::string Write(Parser &parser) override {
             Store(parser);
-            return MapFile::ToJson(map);
+            return MapFile::ToJson(Compacted());
         }
 
-        static Parser *Open(Map map, int room, const char *path, CustomMetaSerializer *serializer) {
-            auto format = std::make_unique<JsonMap>(std::move(map), room);
+        const std::set<int> &GetLevels() const override { return levels; }
+
+        std::set<int> GetUsedLevels(Parser &parser) override {
+            Store(parser);
+            return LevelSets::Used(Compacted(), rules);
+        }
+
+        Parser *OpenWithLevels(Parser &parser, const std::set<int> &extraLevels, CustomMetaSerializer *serializer) override {
+            Store(parser);
+            return Open(Compacted(), room, parser.GetFilePath(), serializer, extraLevels);
+        }
+
+        static Parser *Open(Map map, int room, const char *path, CustomMetaSerializer *serializer,
+                            const std::set<int> &extraLevels = {}) {
+            auto format = std::make_unique<JsonMap>(std::move(map), room, extraLevels);
             auto parser = std::make_unique<Parser>(path, serializer);
             format->Read(*parser);
             parser->m_hFormat = std::move(format);
@@ -235,13 +257,58 @@ namespace WWD {
         }
 
     private:
-        Map map;
+        Map map; // with sets of tiles from all chosen levels; the file gets only those that are used
         int room;
+        GAME game = Game_Unknown;
+        int baseLevel = 0;
+        LevelSets::Rules rules;
+        LevelSets::Tiles addedTiles;
+        std::set<int> levels; // that names in the map can begin with now
         Size tileSize; // of the main layer
         std::vector<ObjectProperty> properties;
         std::map<std::pair<std::string, std::string>, size_t> listLengths; // by type and property
 
         engine::map::Room &CurrentRoom() { return map.rooms[room]; }
+
+        void FindGameAndLevel() {
+            if (const auto path = Resource("tiles"); !path.empty()) game = DetectGameByTilesPath(path, baseLevel);
+            if (const auto named = FindGame(map.game); named != Game_Unknown) game = named;
+            if (levelRules) rules = levelRules(game);
+            const bool own = map.properties.contains("baseLevel");
+            if (const int level = LevelSets::BaseLevel(map, rules); level && (own || !baseLevel)) baseLevel = level;
+        }
+
+        Map Compacted() const {
+            Map result = map;
+            LevelSets::Compact(result, addedTiles, rules);
+            return result;
+        }
+
+        // The name that the parser has for the sets of a layer, in upper case like all names in the editor.
+        std::string ShownSet(const Layer &layer) const {
+            const auto &sets = layer.tileSets.empty() ? info.numbers.sets : layer.tileSets;
+            std::string result = sets.empty() ? "TILES" : sets.front();
+            if (!rules.prefix.empty() && sets.size() > 1 && !LevelSets::IsRegular(layer, rules))
+                for (size_t i = 1; i < sets.size(); ++i) result += '+' + sets[i]; // not to be taken for the first one alone
+            for (char &c : result) c = static_cast<char>(toupper(static_cast<unsigned char>(c)));
+            return result;
+        }
+
+        // The other way round, for a layer that got another set in the editor.
+        std::vector<std::string> SetsShownAs(const std::string &name) const {
+            for (const auto &each : map.rooms)
+                for (const auto &layer : each.layers)
+                    if (!layer.tileSets.empty() && ShownSet(layer) == name) return layer.tileSets;
+            std::vector<std::string> result{name};
+            for (const auto &each : map.rooms)
+                for (const auto &layer : each.layers)
+                    if (LevelSets::IsRegular(layer, rules)) { // the numbers of tiles from other levels stay
+                        for (size_t i = 1; i < layer.tileSets.size(); ++i)
+                            result.push_back(layer.tileSets[i].substr(0, layer.tileSets[i].size() - layer.tileSets[0].size()) + name);
+                        return result;
+                    }
+            return result;
+        }
 
         // All sets of a layer are one set of the parser.
         void NumberTiles() {
@@ -264,6 +331,8 @@ namespace WWD {
                 info.pictures.push_back({info.numbers.ToId(number), shown < 0 ? -1 : info.numbers.ToId(shown), tile.flipX, tile.flipY});
             }
             info.resources = map.resources.dump();
+            for (const auto &layer : CurrentRoom().layers)
+                if (layer.tileSets.size() > 1) info.joinedSets[ShownSet(layer)] = layer.tileSets;
         }
 
         // --- Reading
@@ -290,10 +359,8 @@ namespace WWD {
                 parser.m_Header.m_iStartX = ToInt(map.start->x);
                 parser.m_Header.m_iStartY = ToInt(map.start->y);
             }
-            parser.m_iBaseLevel = 0;
-            parser.m_iGame = Game_Unknown;
-            if (!parser.m_strTilesPath.empty()) parser.m_iGame = DetectGameByTilesPath(parser.m_strTilesPath, parser.m_iBaseLevel);
-            if (const auto game = FindGame(map.game); game != Game_Unknown) parser.m_iGame = game;
+            parser.m_iBaseLevel = baseLevel;
+            parser.m_iGame = game;
             if (objectProperties) properties = objectProperties(parser.m_iGame);
 
             int nextId = 1;
@@ -398,10 +465,7 @@ namespace WWD {
                 else if (layer.tiles[i] != EmptyTile)
                     plane->m_hTiles[i].SetID(static_cast<short>(info.numbers.ToId(layer.tiles[i])));
             }
-            // The parser knows one set, see NumberTiles. The editor has names in upper case.
-            std::string set = info.numbers.sets.empty() ? "TILES" : info.numbers.sets.front();
-            for (char &c : set) c = static_cast<char>(toupper(static_cast<unsigned char>(c)));
-            plane->AddImageSet(set.c_str());
+            plane->AddImageSet(ShownSet(layer).c_str());
 
             for (const auto &source : layer.objects) {
                 auto *object = new Object();
@@ -561,7 +625,9 @@ namespace WWD {
             if (layer.kind == Layer::Kind::Tiles) {
                 layer.size = size;
                 layer.tileSize = {header.m_iTileW, header.m_iTileH};
-                if (layer.tileSets.empty()) layer.tileSets = info.numbers.sets;
+                const std::string set = plane.GetImageSetsCount() ? plane.GetImageSet(0) : "";
+                if (layer.tileSets.empty() || (!set.empty() && set != ShownSet(layer)))
+                    layer.tileSets = set.empty() ? info.numbers.sets : SetsShownAs(set);
                 if (header.m_iFillColor != std::clamp(layer.fill, 0, 255)) {
                     layer.fill = header.m_iFillColor;
                     layer.fillColor.clear();
@@ -658,6 +724,10 @@ namespace WWD {
 
 void WWD::SetObjectProperties(std::function<std::vector<ObjectProperty>(GAME)> getter) {
     objectProperties = std::move(getter);
+}
+
+void WWD::SetLevelRules(std::function<LevelSets::Rules(GAME)> getter) {
+    levelRules = std::move(getter);
 }
 
 WWD::Parser *WWD::LoadJsonMap(const std::string &text, const char *path, CustomMetaSerializer *serializer, int room) {

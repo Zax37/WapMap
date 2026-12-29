@@ -2,6 +2,8 @@
 #define H_JSONMAP
 
 #include "cWWD.h"
+#include "levelSets.h"
+#include <map>
 
 // Maps in the common format of the games on RebornEngine, "*.map.json" (docs/MAP-FORMAT.md of the engine).
 //
@@ -21,6 +23,9 @@ namespace WWD {
 
     // What the map of a game needs besides the format itself.
     void SetObjectProperties(std::function<std::vector<ObjectProperty>(GAME game)> getter);
+
+    // Which levels of the game a map can use. Can be called from any thread.
+    void SetLevelRules(std::function<LevelSets::Rules(GAME game)> getter);
 
     // Throws std::runtime_error that says what is wrong with the file. "path" can be empty.
     Parser *LoadJsonMap(const std::string &text, const char *path, CustomMetaSerializer *serializer = nullptr,
@@ -46,6 +51,9 @@ namespace WWD {
         TileNumbers numbers;
         std::vector<TilePicture> pictures;
         std::string resources; // JSON
+        // The sets that the parser has under one name, when a layer has more than one. Their tiles are numbered one after
+        // another, see TileNumbers.
+        std::map<std::string, std::vector<std::string>> joinedSets;
     };
 
     // Null for a WWD.

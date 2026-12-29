@@ -146,6 +146,8 @@ class cAssetPackage {
 private:
     int iLoadPolicy = cDC_STANDARD;
     std::string strPrefix, strPath;
+    bool bOtherLevel = false;
+    PID::Palette *hPalette = nullptr; // for images without their own; only packages of other levels have it
     //std::vector<cAsset*> * hvAssetHeap;
     cDataController *hParent;
 
@@ -167,6 +169,15 @@ public:
     cDataController *GetParent() { return hParent; };
 
     int GetLoadPolicy() { return iLoadPolicy; };
+
+    // Files of a level that isn't the base one of the map. Their names begin with the number of the level.
+    void SetOtherLevel() { bOtherLevel = true; }
+
+    bool IsOtherLevel() { return bOtherLevel; }
+
+    void SetPalette(PID::Palette *palette) { hPalette = palette; }
+
+    PID::Palette *GetPalette() { return hPalette; }
 };
 
 struct cImageInfo {
@@ -240,6 +251,12 @@ private:
 
     void _SortMountEntry(size_t id);
 
+    // Puts tiles from many levels in one set, as the parser numbers them.
+    void _JoinTileSets(const std::string &strFolder);
+
+    // Null for files that use the palette chosen for the map.
+    PID::Palette *_GetLevelPalette(const cFile &hFile);
+
 public:
     cDataController(WWD::Parser* hParser, std::string strGD, std::string strFD, std::string strFN, bool mountFeeds = true,
                     cParallelLoop *hLooper = nullptr);
@@ -257,6 +274,8 @@ public:
     void DeletePackage(cAssetPackage *ptr);
 
     std::vector<cAssetPackage *> GetPackages() { return vhPackages; };
+
+    bool IsOtherLevel(const std::string &strPrefix);
 
     void UpdateAllPackages();
 

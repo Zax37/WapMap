@@ -118,6 +118,20 @@ namespace Games {
                     result.push_back({p.name, p.fields, p.list, p.reference, p.flagProperty, p.flag});
             return result;
         });
+        WWD::SetLevelRules([&registry](WWD::GAME id) {
+            LevelSets::Rules rules;
+            const Game *game = registry.FindByWwdGame(id);
+            if (!game) return rules;
+            const auto &info = game->GetInfo();
+            rules.count = info.levelsCount;
+            if (const auto *package = info.GetPackageOfOtherLevels()) rules.prefix = package->mount + '_';
+            if (!info.newMap.file.empty())
+                rules.readMap = [&info](int level) {
+                    std::ifstream file(info.directory / InsertNumber(info.newMap.file, level), std::ios::binary);
+                    return std::string(std::istreambuf_iterator<char>(file), {});
+                };
+            return rules;
+        });
     }
 
     void FindInstallations() {

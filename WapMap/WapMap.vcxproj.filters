@@ -273,6 +273,9 @@
     <ClCompile Include="..\shared\jsonMap.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\shared\levelSets.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\shared\mapFile.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -867,6 +870,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\shared\jsonMap.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shared\levelSets.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\shared\mapFile.h">

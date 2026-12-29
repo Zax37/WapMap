@@ -168,6 +168,17 @@ private:
     SHR::Context *hContextClosed;
     int m_iPosY, m_iAddTabButtonOffset;
     bool bReloadingMap;
+
+    struct View {
+        float fCamX, fCamY, fZoom;
+        int iSelectedPlane;
+    };
+    std::optional<View> keptView; // for the document that takes the place of the reloaded one
+
+    using Opener = std::function<WWD::Parser *(WWD::MapFormat &format, WWD::CustomMetaSerializer *serializer)>;
+
+    // Replaces the active document by what the function makes of its map. Unsaved changes stay unsaved.
+    bool Reopen(const Opener &open);
     //float fAddTabTimer;
 
     void RebuildContext(bool bForceRebuildBase);
@@ -258,6 +269,10 @@ public:
 
     // Shows another room of the active document. Changes made in the current one stay.
     void OpenRoom(int room);
+
+    // Lets the active document use files of a level of the game other than its base one, or takes them away. Whatever
+    // the map uses stays available.
+    void SetLevelAvailable(int level, bool available);
 
     // For the tab: the file without its extension and, when there are many, the room.
     static std::string GetDocName(WWD::Parser &parser);

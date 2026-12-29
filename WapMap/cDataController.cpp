@@ -2,6 +2,7 @@
 #include "games/editor.h"
 #include "cDataController.h"
 #include "cMapGraphics.h"
+#include "../shared/jsonMap.h"
 #include "../shared/cPID.h"
 #include "globals.h"
 #include "../shared/HashLib/hashlibpp.h"
@@ -452,7 +453,7 @@ bool cDataController::RenderImage(cFile hFile, HTEXTURE texDest, int iRx, int iR
     PID::Palette* palette = NULL;
     byte *data = GetImageRaw(hFile, &w, &h, &palette);
     if (!data) return false;
-    bool ret = RenderImageRaw(data, texDest, iRx, iRy, iRowSpan, w, h, palette);
+    bool ret = RenderImageRaw(data, texDest, iRx, iRy, iRowSpan, w, h, palette ? palette : _GetLevelPalette(hFile));
     if (palette) {
         delete palette;
     }
@@ -543,6 +544,7 @@ void cDataController::UpdateAllPackages() {
         for (auto & vhPackage : vhPackages) {
             vhPackage->Update(vhBank);
         }
+        if (vhBank->GetFolderName() == "TILES") _JoinTileSets("/TILES/");
         auto needsAsset = [&](const cDC_MountEntry &entry) {
             return !entry.hAsset && !strncmp(vhBank->GetFolderName().c_str(), entry.strMountPoint.c_str() + 1,
                                              vhBank->GetFolderName().length());
@@ -568,6 +570,57 @@ void cDataController::UpdateAllPackages() {
         if (GetLooper() != 0)
             GetLooper()->Tick();
     }
+}
+
+void cDataController::_JoinTileSets(const std::string &strFolder) {
+    const auto *info = WWD::GetJsonMapInfo(*hParser);
+    if (!info || Games::GetInfo(GetGame()).describesAssets) return;
+    std::vector<std::pair<std::string, cFile>> vJoined;
+    std::vector<std::string> vReplaced; // sets that are only shown as a part of another one
+    for (const auto &[shown, sets] : info->joinedSets) {
+        for (size_t set = 0; set < sets.size(); ++set) {
+            std::string strSource = strFolder + sets[set] + '/';
+            std::ranges::transform(strSource, strSource.begin(), ::toupper);
+            const std::string strTarget = strFolder + shown + '/';
+            if (strSource == strTarget) continue;
+            bool bAny = false;
+            for (const auto &entry : vMountEntries) {
+                if (!entry.strMountPoint.starts_with(strSource)) continue;
+                bAny = true;
+                const int id = atoi(entry.strMountPoint.c_str() + strSource.size());
+                if (id < 0 || id >= info->numbers.stride) continue;
+                const auto strPoint = strTarget + std::to_string(static_cast<int>(set) * info->numbers.stride + id);
+                for (const auto &file : entry.vFiles) vJoined.emplace_back(strPoint, file);
+            }
+            if (bAny && sets[0] == shown) vReplaced.push_back(strSource);
+        }
+    }
+    std::erase_if(vMountEntries, [&](const cDC_MountEntry &entry) {
+        return !entry.hAsset && std::ranges::any_of(vReplaced, [&](const auto &set) { return entry.strMountPoint.starts_with(set); });
+    });
+    _RebuildMountIndex();
+    for (const auto &[strPoint, file] : vJoined) MountFile(strPoint, file);
+}
+
+bool cDataController::IsOtherLevel(const std::string &strPrefix) {
+    return std::ranges::any_of(vhPackages, [&](auto *package) { return package->IsOtherLevel() && package->GetPrefix() == strPrefix; });
+}
+
+PID::Palette *cDataController::_GetLevelPalette(const cFile &hFile) {
+    std::string strPath = hFile.strPath;
+    std::ranges::transform(strPath, strPath.begin(), ::toupper);
+    const size_t slash = strPath.find('/');
+    if (slash == std::string::npos) return nullptr;
+    PID::Palette *found = nullptr;
+    for (auto *package : vhPackages) {
+        // Files of the map can replace those of a level: TILES/LEVEL5_ACTION/12.pid.
+        const bool matches = hFile.hFeed == hCustom ? package->IsOtherLevel() && !strPath.compare(slash + 1, package->GetPrefix().size() + 1, package->GetPrefix() + '_')
+                                                    : strPath.substr(0, slash) == package->GetPath();
+        if (!matches) continue;
+        if (!package->IsOtherLevel()) return nullptr; // the base level
+        found = package->GetPalette();
+    }
+    return found;
 }
 
 cAssetPackage *cDataController::GetAssetPackageByFile(const cFile& hFile) {

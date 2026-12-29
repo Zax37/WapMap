@@ -3,10 +3,15 @@
 #include "../states/editing_ww.h"
 
 void cBankPalettes::BatchProcessEnd() {
+    bool found = false;
     for (int i = m_vAssets.size() - 1; i >= 0; i--) {
-        if (m_vAssets[i]->_strName.ends_with("MAIN.PAL")) {
+        if (!m_vAssets[i]->_strName.ends_with("MAIN.PAL")) continue;
+        auto *package = m_vAssets[i]->GetPackage();
+        if (package && package->IsOtherLevel()) {
+            package->SetPalette(m_vAssets[i]->GetPalette());
+        } else if (!found) {
             hDC->SetPalette(m_vAssets[i]->GetPalette());
-            return;
+            found = true;
         }
     }
 }
@@ -47,8 +52,11 @@ void cBankPalettes::DeleteAsset(cPalette *hPalette) {
         }
     }
 
+    if (auto *package = hPalette->GetPackage(); package && package->GetPalette() == hPalette->GetPalette())
+        package->SetPalette(nullptr);
     if (hPalette->GetPalette() == hDC->GetPalette()) {
         hDC->SetPalette(m_vAssets.back()->GetPalette());
+        BatchProcessEnd();
     }
 
     delete hPalette;

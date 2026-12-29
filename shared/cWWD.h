@@ -28,6 +28,7 @@
 #include <vector>
 #include <ostream>
 #include <map>
+#include <set>
 #include "cWMD.h"
 
 #ifndef byte
@@ -253,6 +254,15 @@ namespace WWD {
 
         // The same file with another room in a new parser, together with the unsaved changes of the given one.
         virtual Parser *OpenRoom(Parser &parser, int room, CustomMetaSerializer *serializer) = 0;
+
+        // Levels of the game whose files the map can use now, in addition to the base one.
+        virtual const std::set<int> &GetLevels() const = 0;
+
+        // Those that something in the map comes from.
+        virtual std::set<int> GetUsedLevels(Parser &parser) = 0;
+
+        // Like OpenRoom, but with the files of these levels and the used ones. The file keeps only what is used.
+        virtual Parser *OpenWithLevels(Parser &parser, const std::set<int> &levels, CustomMetaSerializer *serializer) = 0;
     };
 
     class Exception {

@@ -11,6 +11,7 @@ add_library(wapcore STATIC
     cWWD.cpp
     fileUtils.cpp
     jsonMap.cpp
+    levelSets.cpp
     mapFile.cpp
 )
 target_compile_features(wapcore PUBLIC cxx_std_20)

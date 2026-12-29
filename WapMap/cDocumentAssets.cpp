@@ -52,7 +52,15 @@ void InitializeAssets(DocumentData* dd, const std::string& gamePath,
     if (mountFeeds) GV->Console->Printf("Creating packages...");
     const auto& info = Games::GetInfo(dd->hParser->GetGame());
     if (info.packages.empty()) dd->hDataCtrl->CreatePackage("GAME", "GAME", cDC_STANDARD);
+    const auto* format = dd->hParser->GetFormat();
     for (const auto& description : info.packages) {
+        if (description.otherLevels) {
+            if (!format) continue;
+            for (int level : format->GetLevels())
+                dd->hDataCtrl->CreatePackage(Games::InsertNumber(description.source, level),
+                                             Games::InsertNumber(description.mount, level))->SetOtherLevel();
+            continue;
+        }
         const auto source = Games::InsertNumber(description.source, dd->hParser->GetBaseLevel());
         auto* package = dd->hDataCtrl->CreatePackage(source.c_str(), description.mount.c_str(), cDC_STANDARD);
         if (description.describesAssets && customFileFeed && !dd->hMetaBank) {

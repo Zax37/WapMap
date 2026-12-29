@@ -142,6 +142,7 @@ DocumentData *cMDI::AddDocument(DocumentData *dd) {
     }
 
     dd->fZoom = 1;
+    if (bReloadingMap && keptView) dd->fZoom = keptView->fZoom;
 
     dd->hTab = new cTabMDI();
     dd->hTab->dd = dd;
@@ -183,6 +184,13 @@ DocumentData *cMDI::AddDocument(DocumentData *dd) {
             dd->hPlaneData[i]->ObjectData.hQuadTree->UpdateObject(dd->hStartingPosObj);
         }
     }
+
+    if (bReloadingMap && keptView) {
+        dd->fCamX = keptView->fCamX;
+        dd->fCamY = keptView->fCamY;
+        if (keptView->iSelectedPlane < dd->hParser->GetPlanesCount()) dd->iSelectedPlane = keptView->iSelectedPlane;
+    }
+    keptView.reset();
 
     if (bReloadingMap) {
         int pos = m_iContextMenuFocusedDoc;
@@ -969,6 +977,30 @@ void cMDI::OpenRoom(int room) {
     auto *document = GetActiveDoc();
     auto *format = document ? document->hParser->GetFormat() : nullptr;
     if (!format || room == format->GetRoom() || room < 0 || room >= static_cast<int>(format->GetRooms().size())) return;
+    Reopen([&](auto &current, auto *serializer) { return current.OpenRoom(*document->hParser, room, serializer); });
+}
+
+void cMDI::SetLevelAvailable(int level, bool available) {
+    auto *document = GetActiveDoc();
+    auto *format = document ? document->hParser->GetFormat() : nullptr;
+    if (!format || level == document->hParser->GetBaseLevel()) return;
+    auto levels = format->GetLevels();
+    if (levels.contains(level) == available) return;
+    GV->editState->SetTool(EWW_TOOL_NONE);
+    if (!available && format->GetUsedLevels(*document->hParser).contains(level)) {
+        State::MessageBox(PRODUCT_NAME, GETL2S("Various", "LevelInUse"), ST_DIALOG_ICON_INFO);
+        return;
+    }
+    if (available) levels.insert(level);
+    else levels.erase(level);
+    GV->editState->PrepareForDocumentSwitch(); // writes the view to the document
+    const View view{document->fCamX, document->fCamY, document->fZoom, document->iSelectedPlane};
+    if (Reopen([&](auto &current, auto *serializer) { return current.OpenWithLevels(*document->hParser, levels, serializer); }))
+        keptView = view;
+}
+
+bool cMDI::Reopen(const Opener &open) {
+    auto *document = GetActiveDoc();
     GV->editState->SetTool(EWW_TOOL_NONE); // what is being edited goes back to the map
     auto next = std::make_unique<DocumentData>();
     next->iWapMapBuild = document->iWapMapBuild;
@@ -976,16 +1008,17 @@ void cMDI::OpenRoom(int room) {
     next->strMapVersion = document->strMapVersion;
     auto serializer = std::make_unique<cIO_WWDx>(next.get());
     try {
-        next->hParser = format->OpenRoom(*document->hParser, room, serializer.get());
+        next->hParser = open(*document->hParser->GetFormat(), serializer.get());
     } catch (const std::exception &error) {
         State::MessageBox(PRODUCT_NAME, error.what(), ST_DIALOG_ICON_ERROR);
-        return;
+        return false;
     }
     serializer.release();
     if (!document->bSaved) m_vhAutoFixedMaps.insert(next->hParser);
     m_iContextMenuFocusedDoc = m_iActiveDoc;
     bReloadingMap = true;
     GV->StateMgr->Push(new State::LoadMap(next.release()));
+    return true;
 }
 
 std::string cMDI::GetDocName(WWD::Parser &parser) {

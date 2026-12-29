@@ -578,6 +578,7 @@ std::string cBankTile::GetMountPointForFile(std::string strFilePath, std::string
         return "";
     std::string strTileSet = strFilePath.substr(0, cutpos),
             strFileName = strFilePath.substr(cutpos + 1);
+    if (hDC->IsOtherLevel(strPrefix)) strTileSet = strPrefix + '_' + strTileSet;
 
     size_t numpos = strFileName.find_first_of("1234567890");
     if (numpos == std::string::npos) return "";

@@ -41,6 +41,7 @@ namespace Games {
     struct Package {
         std::string source, mount;
         bool describesAssets = false; // the custom directory of a map can describe what is in this package
+        bool otherLevels = false; // "%d" isn't the base level, but any that a map in the common format uses
     };
 
     // Where the game's own archive keeps each kind of files.
@@ -180,6 +181,7 @@ namespace Games {
         const Collision *GetCollision(int value) const;
         std::string GetLevelName(int level) const;
         std::string GetTilesPath(int level) const;
+        const Package *GetPackageOfOtherLevels() const; // null when maps can only use their base level
     };
 
     struct ObjectType {
