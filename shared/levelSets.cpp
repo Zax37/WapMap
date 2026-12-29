@@ -108,8 +108,19 @@ bool LevelSets::IsRegular(const Layer &layer, const Rules &rules) {
     return true;
 }
 
+void LevelSets::DropUnnamedSets(Map &map) {
+    for (auto &room : map.rooms)
+        for (auto &layer : room.layers) {
+            const int highest = layer.tiles.empty() ? -1 : *std::max_element(layer.tiles.begin(), layer.tiles.end());
+            while (layer.tileSets.size() > 1 && layer.tileSets.back().empty() &&
+                   highest / SetSize < static_cast<int>(layer.tileSets.size()) - 1)
+                layer.tileSets.pop_back();
+        }
+}
+
 LevelSets::Tiles LevelSets::Expand(Map &map, std::set<int> levels, const Rules &rules) {
     Tiles added;
+    if (!levels.empty()) DropUnnamedSets(map);
     std::vector<Layer *> layers;
     for (auto &room : map.rooms)
         for (auto &layer : room.layers)

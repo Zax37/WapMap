@@ -29,6 +29,9 @@ namespace LevelSets {
     // Whether all sets after the first one are the same set of other levels.
     bool IsRegular(const engine::map::Layer &layer, const Rules &rules);
 
+    // Some editors of WWDs left further sets without a name. Removes those that no tile is from.
+    void DropUnnamedSets(engine::map::Map &map);
+
     // Gives the layers the sets of these levels, in addition to those they have. Numbers of tiles are the same in all
     // regular layers afterwards. Returns what was added to the meanings of tiles.
     Tiles Expand(engine::map::Map &map, std::set<int> levels, const Rules &rules);

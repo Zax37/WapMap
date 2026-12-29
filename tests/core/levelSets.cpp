@@ -50,7 +50,7 @@ static int Id(WWD::Parser &map, const std::string &set, int number) {
     const auto *info = WWD::GetJsonMapInfo(map);
     for (const auto &[shown, sets] : info->joinedSets)
         for (size_t i = 0; i < sets.size(); ++i)
-            if (sets[i] == set) return static_cast<int>(i) * info->numbers.stride + number;
+            if (sets[i] == set) return info->numbers.ToId(static_cast<int>(i) << 16 | number);
     return -1;
 }
 
@@ -142,6 +142,60 @@ static void TestLayers() {
     CHECK(Save(*joined) == odd && Save(*With(joined, {7})) == odd);
 }
 
+static void TestLayersWithoutSets() {
+    const auto text = Text(R"("name": "Level 1", "layers": [
+      {"name": "Back", "tileSize": [64, 64], "tileSets": ["BACK"], "tiles": [[1]]},
+      {"name": "Snow", "tileSize": [64, 64], "tiles": [[-1, 3]]},
+      {"name": "Action", "main": true, "tileSize": [64, 64], "tileSets": ["ACTION"], "tiles": [[2]]}])");
+    const auto map = Open(text);
+    CHECK(map->GetPlane(1)->GetImageSetsCount() == 0);
+    CHECK(Save(*map) == text && Save(*With(map, {5})) == text);
+    map->GetPlane(1)->AddImageSet("ACTION");
+    CHECK(Json::parse(Save(*map))["layers"][1]["tileSets"] == Json({"ACTION"}));
+    map->GetPlane(0)->ClearImageSets();
+    CHECK(!Json::parse(Save(*map))["layers"][0].contains("tileSets"));
+}
+
+static void TestUnnamedSets() {
+    const auto text = Text(R"("name": "Level 1", "layers": [
+      {"name": "Action", "main": true, "tileSize": [64, 64], "tileSets": ["ACTION", "", ""], "tiles": [[2, -1]]}])");
+    const auto map = Open(text);
+    CHECK(!strcmp(map->GetPlane(0)->GetImageSet(0), "ACTION") && Save(*map) == text);
+    const auto more = With(map, {5});
+    more->GetPlane(0)->GetTile(1, 0)->SetID(static_cast<short>(Id(*more, "LEVEL5_ACTION", 6)));
+    const auto saved = Json::parse(Save(*more));
+    CHECK(saved["layers"][0]["tileSets"] == Json({"ACTION", "LEVEL5_ACTION"}) && saved["layers"][0]["tiles"][0] == Json({2, 65542}));
+    // One that a tile is from stays.
+    const auto used = Text(R"("name": "Level 1", "layers": [
+      {"name": "Action", "main": true, "tileSize": [64, 64], "tileSets": ["ACTION", "", ""], "tiles": [[2, 65537]]}])");
+    CHECK(Save(*Open(used)) == used);
+}
+
+static void TestManyTiles() {
+    std::set<int> all;
+    for (int level = 1; level <= 14; ++level) all.insert(level);
+    const auto open = [](int first, const char *sets, int further) {
+        return Open(Text((R"("name": "Level 1", "layers": [{"name": "Action", "main": true, "tileSize": [64, 64], "tileSets": )" +
+                          std::string(sets) + ", \"tiles\": [[" + std::to_string(first) + ", " + std::to_string(further) + "]]}]").c_str()));
+    };
+    for (int highest : {2659, 12000, 32768 - 13 * 8}) {
+        const auto map = open(highest, "[\"ACTION\"]", -1);
+        const auto more = With(map, all);
+        CHECK(Save(*more) == Save(*map) && more->GetPlane(0)->GetTile(0, 0)->GetID() == highest);
+        more->GetPlane(0)->GetTile(1, 0)->SetID(static_cast<short>(Id(*more, "LEVEL14_ACTION", 6)));
+        CHECK(Json::parse(Save(*more))["layers"][0]["tiles"][0] == Json({highest, 65542}));
+    }
+    const auto further = With(open(1, "[\"ACTION\", \"LEVEL5_ACTION\"]", 65536 + 2400), all);
+    CHECK(Json::parse(Save(*further))["layers"][0]["tiles"][0] == Json({1, 65536 + 2400}));
+    bool failed = false;
+    try {
+        With(open(32767, "[\"ACTION\"]", -1), {5});
+    } catch (const WWD::JsonMapError &error) {
+        failed = error.reason == WWD::JsonMapError::TooBig;
+    }
+    CHECK(failed);
+}
+
 int main() {
     constexpr auto game = static_cast<WWD::GAME>(3);
     WWD::SetGameFinder([](std::string_view id) { return id == "test" ? game : WWD::Game_Unknown; });
@@ -163,6 +217,9 @@ int main() {
         TestPainting();
         TestTileMeaning();
         TestLayers();
+        TestLayersWithoutSets();
+        TestUnnamedSets();
+        TestManyTiles();
     } catch (const std::exception &e) {
         printf("%s\n", e.what());
         ++failures;

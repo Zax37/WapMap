@@ -317,10 +317,12 @@ namespace WWD {
 
         // The name that the parser has for the sets of a layer, in upper case like all names in the editor.
         std::string ShownSet(const Layer &layer) const {
+            if (layer.tileSets.empty() && layer.kind == Layer::Kind::Tiles && !info.numbers.sets.empty()) return "";
             const auto &sets = layer.tileSets.empty() ? info.numbers.sets : layer.tileSets;
             std::string result = sets.empty() ? "TILES" : sets.front();
             if (!rules.prefix.empty() && sets.size() > 1 && !LevelSets::IsRegular(layer, rules))
-                for (size_t i = 1; i < sets.size(); ++i) result += '+' + sets[i]; // not to be taken for the first one alone
+                for (size_t i = 1; i < sets.size(); ++i)
+                    if (!sets[i].empty()) result += '+' + sets[i]; // not to be taken for the first one alone
             for (char &c : result) c = static_cast<char>(toupper(static_cast<unsigned char>(c)));
             return result;
         }
@@ -347,18 +349,35 @@ namespace WWD {
                 for (const auto &layer : each.layers)
                     if (layer.tileSets.size() > info.numbers.sets.size()) info.numbers.sets = layer.tileSets;
             const int sets = std::max<int>(1, info.numbers.sets.size());
-            info.numbers.stride = 32768 / sets;
-            const auto check = [&](int number) {
-                if (number >= 0 && ((number & 0xFFFF) >= info.numbers.stride || (number >> 16) >= sets))
-                    FailTooBig("there are too many tiles for this editor");
-                return number;
+            int first = 0, further = 0; // how many tiles the sets need
+            const auto count = [&](int number) {
+                if (number < 0) return;
+                if ((number >> 16) >= sets) FailTooBig("a tile is from a set that its layer doesn't have");
+                auto &needed = number >> 16 ? further : first;
+                needed = std::max(needed, (number & 0xFFFF) + 1);
             };
             for (const auto &each : map.rooms)
-                for (const auto &layer : each.layers) std::for_each(layer.tiles.begin(), layer.tiles.end(), check);
+                for (const auto &layer : each.layers) std::for_each(layer.tiles.begin(), layer.tiles.end(), count);
             for (const auto &[number, tile] : map.tiles) {
-                check(number);
+                count(number);
+                if (tile.picture) count(*tile.picture);
+            }
+            constexpr int ids = 32768, spare = 256; // the spare ones are for tiles that aren't used yet
+            auto &numbers = info.numbers;
+            numbers.first = numbers.stride = ids / sets;
+            if (sets > 1 && (first > numbers.first || further > numbers.stride)) {
+                const std::int64_t room = ids - first - std::int64_t(further) * (sets - 1);
+                if (room < 0) FailTooBig("there are too many tiles for this editor");
+                const int extra = static_cast<int>(std::min<std::int64_t>(room / sets, spare));
+                if (first > numbers.first) numbers.stride = (ids - first - extra) / (sets - 1);
+                else numbers.stride = further + extra;
+                numbers.first = ids - numbers.stride * (sets - 1);
+            } else if (first > ids) {
+                FailTooBig("there are too many tiles for this editor");
+            }
+            for (const auto &[number, tile] : map.tiles) {
                 if (!tile.picture && !tile.flipX && !tile.flipY) continue;
-                const int shown = check(tile.picture.value_or(number));
+                const int shown = tile.picture.value_or(number);
                 info.pictures.push_back({info.numbers.ToId(number), shown < 0 ? -1 : info.numbers.ToId(shown), tile.flipX, tile.flipY});
             }
             info.resources = map.resources.dump();
@@ -498,7 +517,7 @@ namespace WWD {
                 else if (layer.tiles[i] != EmptyTile)
                     plane->m_hTiles[i].SetID(static_cast<short>(info.numbers.ToId(layer.tiles[i])));
             }
-            plane->AddImageSet(ShownSet(layer).c_str());
+            if (const auto set = ShownSet(layer); !set.empty()) plane->AddImageSet(set.c_str());
 
             for (const auto &source : layer.objects) {
                 auto *object = new Object();
@@ -639,6 +658,8 @@ namespace WWD {
 
         Layer WriteLayer(Plane &plane, Parser &parser, const std::set<int> &ids) {
             Layer layer = plane.m_hSource ? plane.m_hSource->layer : Layer{};
+            const auto shownSet = ShownSet(layer);
+            const bool newTiles = !plane.m_hSource || layer.kind != Layer::Kind::Tiles;
             const auto &header = plane.m_Header;
             layer.name = plane.m_strName;
             layer.hidden = header.m_iFlags & Flag_p_NoDraw;
@@ -667,8 +688,8 @@ namespace WWD {
                 layer.size = size;
                 layer.tileSize = {header.m_iTileW, header.m_iTileH};
                 const std::string set = plane.GetImageSetsCount() ? plane.GetImageSet(0) : "";
-                if (layer.tileSets.empty() || (!set.empty() && set != ShownSet(layer)))
-                    layer.tileSets = set.empty() ? info.numbers.sets : SetsShownAs(set);
+                if (newTiles) layer.tileSets = set.empty() || set == shownSet ? info.numbers.sets : SetsShownAs(set);
+                else if (set != shownSet) layer.tileSets = set.empty() ? std::vector<std::string>{} : SetsShownAs(set);
                 if (header.m_iFillColor != std::clamp(layer.fill, 0, 255)) {
                     layer.fill = header.m_iFillColor;
                     layer.fillColor.clear();

@@ -45,11 +45,18 @@ namespace WWD {
     // How the tiles of a map are numbered: the parser has short ids, the file a number in one of many sets.
     struct TileNumbers {
         std::vector<std::string> sets;
-        int stride = 32768; // tiles of the next set begin after that many
+        int first = 32768, stride = 32768; // how many ids the first set and each further one have
 
-        int ToId(int number) const { return (number >> 16) * stride + (number & 0xFFFF); }
+        int SizeOf(int set) const { return set ? stride : first; }
 
-        int ToNumber(int id) const { return (id / stride) << 16 | id % stride; }
+        int ToId(int number) const {
+            const int set = number >> 16;
+            return (set ? first + (set - 1) * stride : 0) + (number & 0xFFFF);
+        }
+
+        int ToNumber(int id) const {
+            return id < first ? id : ((id - first) / stride + 1) << 16 | (id - first) % stride;
+        }
     };
 
     // A tile that isn't simply the picture with its number.

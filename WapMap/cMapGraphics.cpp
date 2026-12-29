@@ -254,8 +254,8 @@ std::unique_ptr<cMapGraphics> cMapGraphics::Load(WWD::Parser &map, const std::st
         if (!sheet.indexed) continue;
         palettes[set] = sheets.GetPalette(found->second);
         const int columns = sheet.width / tileWidth, count = columns * (sheet.height / tileHeight);
-        for (int i = 0; i < std::min(count, json->numbers.stride); ++i) {
-            const int id = static_cast<int>(set) * json->numbers.stride + i;
+        for (int i = 0; i < std::min(count, json->numbers.SizeOf(static_cast<int>(set))); ++i) {
+            const int id = json->numbers.ToId(static_cast<int>(set) << 16 | i);
             auto &pixels = tiles[id];
             for (int y = 0; y < tileHeight; ++y) {
                 const auto *row = &sheet.pixels[size_t(i / columns * tileHeight + y) * sheet.width + i % columns * tileWidth];

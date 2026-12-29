@@ -1065,6 +1065,7 @@ bool cMDI::SaveInOtherFormat(const std::string &path, bool closing) {
         } else {
             for (const auto &loss : losses) GV->Console->Printf("~y~%s~w~", engine::map::describe(loss).c_str());
             map.game = info.id;
+            LevelSets::DropUnnamedSets(map);
             if (parser.GetBaseLevel() > 0) map.properties["baseLevel"] = parser.GetBaseLevel();
             content = MapFile::ToJson(map);
         }

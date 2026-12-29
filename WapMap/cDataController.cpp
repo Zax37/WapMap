@@ -442,8 +442,8 @@ void cDataController::_JoinTileSets(const std::string &strFolder) {
                 if (!entry.strMountPoint.starts_with(strSource)) continue;
                 bAny = true;
                 const int id = atoi(entry.strMountPoint.c_str() + strSource.size());
-                if (id < 0 || id >= info->numbers.stride) continue;
-                const auto strPoint = strTarget + std::to_string(static_cast<int>(set) * info->numbers.stride + id);
+                if (id < 0 || id >= info->numbers.SizeOf(static_cast<int>(set))) continue;
+                const auto strPoint = strTarget + std::to_string(info->numbers.ToId(static_cast<int>(set) << 16 | id));
                 for (const auto &file : entry.vFiles) vJoined.emplace_back(strPoint, file);
             }
             if (bAny && sets[0] == shown) vReplaced.push_back(strSource);
