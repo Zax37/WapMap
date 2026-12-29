@@ -38,6 +38,7 @@ if (WIN32)
 endif ()
 if (MSVC)
     target_compile_options(wapmap-mcp PRIVATE /bigobj /utf-8)
+    target_link_options(wapmap-mcp PRIVATE /MANIFEST:NO) # it is in wapmap-mcp.rc
 endif ()
 
 enable_testing()

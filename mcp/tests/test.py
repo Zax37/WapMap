@@ -11,11 +11,11 @@ from pathlib import Path
 from client import Client, Failed, VERSION
 
 program, data = sys.argv[1:3]
-work = Path(tempfile.mkdtemp(prefix="wapmap-mcp-"))
+work = Path(tempfile.mkdtemp(prefix="wapmap-mcp-")).resolve()
 
 
 def start(*arguments, settings="missing.cfg"):
-    return Client(program, "--data", data, "--settings", str(work / settings), *arguments)
+    return Client(program, "--data", data, "--settings", (work / settings).as_posix(), *arguments)
 
 
 def fails(text, tool, *arguments, **named):
@@ -91,12 +91,12 @@ def protocol():
 
 
 def files():
-    map = str(work / "files" / "level.wwd")
+    map = (work / "files" / "level.wwd").as_posix()
     Path(map).parent.mkdir()
     with start() as c:
         # The maps that come with the editor stay the same, except for the date.
         for original in sorted(Path(data, "games/claw/templates").glob("*.wwd")):
-            copy = str(work / original.name)
+            copy = (work / original.name).as_posix()
             Path(copy).write_bytes(original.read_bytes())
             c("save_map", map=copy)
             before, after = original.read_bytes(), Path(copy).read_bytes()
@@ -143,8 +143,8 @@ def files():
         assert [entry["path"] for entry in c("list_maps")["open"]] == [second]
         assert c("list_maps", directory=str(Path(map).parent))["files"] == [map, second]
         fails("already exists", c, "save_map", map=second, saveAs=map)
-        fails("has to end with .wwd", c, "save_map", map=second, saveAs=str(work / "x.exe"))
-        fails("no directory", c, "save_map", map=second, saveAs=str(work / "none" / "x.wwd"))
+        fails("has to end with .wwd", c, "save_map", map=second, saveAs=(work / "x.exe").as_posix())
+        fails("no directory", c, "save_map", map=second, saveAs=(work / "none" / "x.wwd").as_posix())
 
         broken = work / "broken.wwd"
         whole = Path(map).read_bytes()
@@ -165,7 +165,7 @@ def files():
 
 
 def tiles():
-    map = str(work / "tiles.wwd")
+    map = (work / "tiles.wwd").as_posix()
     with start() as c:
         c("new_map", map=map, game="claw", level=1, columns=10, rows=8)
         rows = [[y * 10 + x for x in range(10)] for y in range(8)]
@@ -232,7 +232,7 @@ def tiles():
 
 
 def objects():
-    map = str(work / "objects.wwd")
+    map = (work / "objects.wwd").as_posix()
     with start() as c:
         c("new_map", map=map, game="claw", level=1, columns=50, rows=50)
         for game in c("list_games")["games"]:
@@ -326,7 +326,7 @@ def pictures():
     sound.parent.mkdir(parents=True)
     sound.write_bytes(b"RIFF")
 
-    map = str(work / "pictures.wwd")
+    map = (work / "pictures.wwd").as_posix()
     custom = work / "pictures" / "IMAGES" / "MINE"
     custom.mkdir(parents=True)
     (custom / "1.PID").write_bytes((game / "LEVEL1/IMAGES/THING/FRAME002.PID").read_bytes())
@@ -357,13 +357,13 @@ def pictures():
         fails("no set", c, "view_assets", map=map, kind="tiles", set="NONE")
         assert "tiles without a picture" in json.dumps(c("validate_map", map=map))
     with start() as c:
-        c("open_map", map=str(work / "tiles.wwd"))
-        fails("weren't found", c, "view_assets", map=str(work / "tiles.wwd"), kind="tiles")
-        assert len(pixels(c.picture("render_map", map=str(work / "tiles.wwd")))) > 100
+        c("open_map", map=(work / "tiles.wwd").as_posix())
+        fails("weren't found", c, "view_assets", map=(work / "tiles.wwd").as_posix(), kind="tiles")
+        assert len(pixels(c.picture("render_map", map=(work / "tiles.wwd").as_posix()))) > 100
 
 
 def brushes():
-    map = str(work / "brushes.wwd")
+    map = (work / "brushes.wwd").as_posix()
     with start() as c:
         used = 0
         for level in range(1, 15):
