@@ -1,0 +1,32 @@
+-- Brushes of level 8. brush/README.md describes the fields.
+return include("brushes") {
+    tiles = include("level8tiles"),
+    groups = {
+        mast = { 32, 33, 34, 37, 82, 84, 509, 515, 516, 524, 525, 529, 586 },
+        yard = { { 44, 46 }, { 48, 53 }, { 55, 61 }, 63, 65, 66, 585, 548 },
+    },
+    brushes = {
+        { name = "Ship", name_PL = "Statek", icon = 189, stamp = "ship" },
+        { name = "Stern of a ship", name_PL = "Rufa statku", icon = 553, stamp = "stern" },
+        { name = "Middle of a ship", name_PL = "Środek statku", icon = 560,
+            stamp = { { 107 }, { 157 }, { 560 }, { 121 }, { 121 }, { 121 }, { 121 }, { 121 }, { 121 }, { 121 }, { 121 } } },
+        { name = "Bow of a ship", name_PL = "Dziób statku", icon = 211, stamp = "bow" },
+        { name = "Mast", name_PL = "Maszt", icon = 82, paint = 82, use = { 82, 84, 529, 586 }, reach = { 0, 2, 0, 2 } },
+        { name = "Mast with a ladder", name_PL = "Maszt z drabiną", icon = 516, paint = 516,
+            use = { 82, 516, 524, 529, 586 }, reach = { 0, 2, 0, 2 } },
+        { name = "Sail", name_PL = "Żagiel", icon = 48, stamp = "sail", hangs = true },
+        { name = "Crow's nest", name_PL = "Bocianie gniazdo", icon = 37, stamp = "nest", hangs = true },
+        { name = "Platform on a mast", name_PL = "Platforma na maszcie", icon = 538, paint = { 537, 538, 539, 541 },
+            use = { { 530, 533 }, { 537, 541 } }, reach = { 2, 1, 2, 0 } },
+        { name = "Railing", name_PL = "Barierka", icon = 107, paint = { 107, 546, 547 }, use = { 107, 546, 547 },
+            reach = { 2, 0, 2, 0 } },
+        { name = "Rope ladder", name_PL = "Drabinka linowa", icon = 83, paint = 83, use = { 83, 85, 540 },
+            reach = { 0, 1, 0, 2 } },
+        { name = "Pier", name_PL = "Pomost", icon = 505, stamp = "pier" },
+        { name = "Crate", name_PL = "Skrzynia", icon = 93, stamp = "crate" },
+        { name = "Two crates", name_PL = "Dwie skrzynie", icon = 92, stamp = "crates" },
+        { name = "Post", name_PL = "Słup", icon = 191, paint = { 190, 191 }, use = { 190, 191 },
+            reach = { 0, 2, 0, 2 } },
+        { name = "Deep water", name_PL = "Głębia", icon = 184, paint = 184, reach = 0 },
+    },
+}

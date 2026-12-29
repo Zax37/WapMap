@@ -1,0 +1,32 @@
+-- Brushes of level 13. brush/README.md describes the fields.
+return include("brushes") {
+    tiles = include("level13tiles"),
+    groups = {
+        rock = { 31, 32, 33, 36, 37, 40, 41, 47, 51, 52, 59, 61, 70, 71, 82, 105, 106, 118, 225, 226 },
+        onWall = { 167, 171, 173, 175, 180, 181, 182, 187, 188, 189, 191, 227, 228 },
+        inCave = { 42, 54, 57, 63, 64, 65, 67, 68, 69, 73, 75, 78, 79, 80, 84, 89, 94, 101, 192, 194, 221, 222, 223, 224 },
+        wall = { 125, { 195, 197 }, 202, 203, 206, 207, { 208, 213 } },
+        cave = { 34, 35, 76, 77, 86, 87 },
+        water = { 56, 66, 97, 98, 99, 109, 110, 114 },
+    },
+    brushes = {
+        { name = "Rock with grass", name_PL = "Skała z trawą", icon = 32, paint = 52, use = { "rock", "onWall", "inCave" },
+            sizes = true },
+        { name = "Wall in the background", name_PL = "Ściana w tle", icon = 125, paint = 125,
+            use = { "wall", "onWall", "rock" }, sizes = true },
+        { name = "Cave", name_PL = "Jaskinia", icon = 87, paint = 87, use = { "cave", "inCave", "rock" }, sizes = true },
+        { name = "Water", name_PL = "Woda", icon = 66, paint = 66, use = { "water", "cave", "inCave", "rock" },
+            sizes = true },
+        { name = "Water hidden by bushes", name_PL = "Woda ukryta w krzakach", icon = 34,
+            shape = { { { 7, 8, 9, 10, 13 } }, { { 18, 20, 23, 24, 26 } }, { { 34, 35 } }, { 56 }, { 110 }, { 62 } },
+            use = { "rock", "water", "inCave", 7, 8, 15, 16, 17, 18, 20, 23, 24, 30, 34, 35 }, reach = { 1, 0, 1, 0 } },
+        { name = "Bushes", name_PL = "Krzaki", icon = 20, shape = { { { 7, 8 } }, { { 18, 20, 23, 24 } } },
+            use = { 7, 8, 15, 16, 17, 18, 20, 23, 24, 30 }, reach = { 1, 0, 1, 0 } },
+        { name = "Palm", name_PL = "Palma", icon = 3, paint = { 1, 3, 4 }, use = { 1, 3, 4, 9, 10, 13 },
+            reach = { 0, 1, 0, 1 } },
+        { name = "Remove", name_PL = "Usuwanie", icon = 59, paint = wmEMPTY, use = { "rock", "wall" }, sizes = true },
+        { name = "Logs", name_PL = "Kłody", icon = 231, paint = { 229, 231, 234 }, use = { 229, 231, 234 },
+            reach = { 2, 0, 2, 0 } },
+        { name = "Deadly bottom", name_PL = "Śmiertelne dno", icon = 62, paint = 62, reach = 0 },
+    },
+}

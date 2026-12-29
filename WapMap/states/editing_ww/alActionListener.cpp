@@ -101,7 +101,7 @@ namespace State {
                 path.insert(0, "(...)");
             }
             char tmp[512];
-            sprintf(tmp, GETL2S("Win_LogicBrowser", "DeleteWarning"), path.c_str());
+            snprintf(tmp, sizeof(tmp), GETL2S("Win_LogicBrowser", "DeleteWarning"), path.c_str());
             if (State::MessageBox(PRODUCT_NAME, tmp, ST_DIALOG_ICON_WARNING, ST_DIALOG_BUT_YESNO) == RETURN_YES) {
                 logic->DeleteFile();
             }
@@ -209,8 +209,8 @@ namespace State {
                                                     ? std::filesystem::path(mapPath).parent_path()
                                                     : Platform::ApplicationDirectory();
             const auto name = std::filesystem::path(m_hOwn->tfmsSaveAs->getText()).stem();
-            const auto file = Platform::SaveFile({{"Plik PNG (*.png)", "png"}, {"Plik JPEG (*.jpg)", "jpg"},
-                                                  {"Plik GIF (*.gif)", "gif"}, {"Wszystkie pliki (*.*)", "*"}},
+            const auto file = Platform::SaveFile({{"PNG (*.png)", "png"}, {"JPEG (*.jpg)", "jpg"},
+                                                  {"GIF (*.gif)", "gif"}, {GETL2S("FileDialogs", "AllFiles"), "*"}},
                                                  directory / name);
             if (file)
                 m_hOwn->tfmsSaveAs->setText(Platform::NarrowPath(*file), 1);
@@ -354,7 +354,7 @@ namespace State {
             } else if (actionEvent.getSource() == m_hOwn->slimsCompression) {
                 if (m_hOwn->slimsCompression->getScaleEnd() == 9) { //png
                     int val = m_hOwn->slimsCompression->getValue();
-                    char tmp[64];
+                    char tmp[128];
                     if (val == -1)
                         sprintf(tmp, "%s: %s", GETL2("Mapshot", Lang_Ms_CompressionLevel),
                                 GETL2("Mapshot", Lang_Ms_CompressionDefault));
@@ -374,7 +374,7 @@ namespace State {
                     m_hOwn->labmsCompression->adjustSize();
                 } else if (m_hOwn->slimsCompression->getScaleEnd() == 100) { //jpg
                     int val = m_hOwn->slimsCompression->getValue();
-                    char tmp[64];
+                    char tmp[128];
                     if (val == 0)
                         sprintf(tmp, "%s: %s", GETL2("Mapshot", Lang_Ms_CompressionLevel),
                                 GETL2("Mapshot", Lang_Ms_CompressionDefault));
@@ -439,7 +439,7 @@ namespace State {
                     m_hOwn->labmsCompression->setVisible(1);
                     m_hOwn->slimsCompression->setVisible(1);
                     m_hOwn->slimsCompression->setValue(-1);
-                    char tmp[64];
+                    char tmp[128];
                     sprintf(tmp, "%s: %s", GETL2("Mapshot", Lang_Ms_CompressionLevel),
                             GETL2("Mapshot", Lang_Ms_CompressionDefault));
                     m_hOwn->labmsCompression->setCaption(tmp);

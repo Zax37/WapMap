@@ -70,7 +70,10 @@ private:
     friend class cTileImageSet;
 
 public:
-    cBrush(const char *pszName, cDataController *hDC, std::vector<std::string> vstrLayers, const char *ptr = NULL);
+    // "ptr" is the script itself, without it the script is read from the brush directory. include() of the script looks
+    // for files in "directory" and in brush/lib.
+    cBrush(const char *pszName, cDataController *hDC, std::vector<std::string> vstrLayers, const char *ptr = NULL,
+           const std::string &directory = "brush");
 
     ~cBrush();
 

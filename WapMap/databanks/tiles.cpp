@@ -224,17 +224,52 @@ void cBankTile::ReloadBrushes() {
     for (auto & m_vhSet : m_vAssets)
         m_vhSet->m_vBrushes.clear();
 
+    const auto &game = Games::GetInfo(hDC->GetGame());
+    const auto &prefix = game.brushPrefix;
+    std::vector<std::string> vszLayers;
+    for (auto & m_vhSet : m_vAssets) {
+        vszLayers.emplace_back(m_vhSet->m_szName);
+    }
+
+    // Brushes of the game come first, all brushes of a level are in one file.
+    const std::string directory = "games/" + game.directory.filename().string() + "/brushes";
+    const std::string level = "level" + std::to_string(hDC->GetBaseLevel());
+    std::error_code error;
+    if (!game.directory.empty() && std::filesystem::exists(directory + "/" + level + ".lua", error)) {
+        for (int i = 1;; i++) {
+            const std::string source = "include('editor')('" + level + "', " + std::to_string(i) + ", "
+                                       + std::to_string(hDC->GetGame()) + ", " + std::to_string(hDC->GetBaseLevel()) + ")";
+            const std::string name = directory + "/" + level + ".lua";
+            auto *brush = new cBrush(name.c_str(), hDC, vszLayers, source.c_str(), directory);
+            if (brush->GetStatus() == BrushOK) {
+                cTileImageSet *set = GetSet(brush->GetLayerName());
+                brush->SetOwner(set);
+                set->m_vBrushes.push_back(brush);
+                continue;
+            }
+            // After the last brush the script leaves the game unset.
+            const auto status = brush->GetStatus();
+            const std::string info = brush->GetErrorInfo() ? brush->GetErrorInfo() : "";
+            delete brush;
+            if (status == BrushWrongLayer) continue;
+            if (status != BrushWrongGame) {
+                const std::string text = std::string(GETL(Lang_BrushLuaError)) + "\n" + info;
+                if (State::MessageBox(PRODUCT_NAME, text.c_str(), ST_DIALOG_ICON_ERROR, ST_DIALOG_BUT_RETRYSKIP) == RETURN_RETRY) {
+                    i--;
+                    continue;
+                }
+                GV->Console->Printf("~r~Error loading brush; skipping~w~ (~y~%s~w~)", name.c_str());
+            }
+            break;
+        }
+    }
+
     const auto files = SHR::ListDirectory("brush");
     if (files.empty()) {
         GV->Console->Printf("~r~No brushes found (unable to access 'brush' directory).");
         return;
     }
 
-    const auto &prefix = Games::GetInfo(hDC->GetGame()).brushPrefix;
-    std::vector<std::string> vszLayers;
-    for (auto & m_vhSet : m_vAssets) {
-        vszLayers.emplace_back(m_vhSet->m_szName);
-    }
     for (const auto &file : files) {
         const char *fileName = file.strName.c_str();
         if (fileName[0] == '.' || file.bDirectory)
@@ -254,14 +289,10 @@ void cBankTile::ReloadBrushes() {
                     while (true) {
                         tmp = new cBrush(fileName, hDC, vszLayers);
                         if (tmp->GetStatus() == BrushLuaError || tmp->GetStatus() == BrushOtherError) {
-                            char desc[256];
-                            if (tmp->GetStatus() == BrushLuaError) {
-                                sprintf(desc, "%s\n%s", GETL(Lang_BrushLuaError), tmp->GetErrorInfo());
-                            } else {
-                                sprintf(desc, "%s\n%s", GETL(Lang_BrushOtherError), tmp->GetErrorInfo());
-                            }
+                            const std::string desc = std::string(GETL(tmp->GetStatus() == BrushLuaError ? Lang_BrushLuaError
+                                                                              : Lang_BrushOtherError)) + '\n' + tmp->GetErrorInfo();
                             delete tmp;
-                            int r = State::MessageBox(PRODUCT_NAME, desc, ST_DIALOG_ICON_ERROR, ST_DIALOG_BUT_RETRYSKIP);
+                            int r = State::MessageBox(PRODUCT_NAME, desc.c_str(), ST_DIALOG_ICON_ERROR, ST_DIALOG_BUT_RETRYSKIP);
                             if (r == RETURN_SKIP) {
                                 GV->Console->Printf("~r~Error loading brush; skipping~w~ (~y~%s~w~)", fileName);
                                 break;
