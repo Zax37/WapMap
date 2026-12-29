@@ -39,25 +39,29 @@ void State::EditingWW::CopyTiles() {
 
     for (int i = 0, y = iTileSelectY1; y <= iTileSelectY2; y++)
         for (int x = iTileSelectX1; x <= iTileSelectX2; x++, i++)
-            arTileClipboard[0]->tiles[i] = *plane->GetTile(x, y);
+            if (auto* tile = plane->GetTile(x, y)) arTileClipboard[0]->tiles[i] = *tile;
 }
 
 void State::EditingWW::CutTiles() {
     CopyTiles();
     auto* plane = GetActivePlane();
+    UndoBegin("CutTiles");
+    UndoSnapshotTiles(plane);
     bool bChanges = false;
     for (int x = iTileSelectX1; x <= iTileSelectX2; x++)
         for (int y = iTileSelectY1; y <= iTileSelectY2; y++) {
             WWD::Tile *tile = plane->GetTile(x, y);
-            if (!tile->IsInvisible()) {
+            if (tile && !tile->IsInvisible()) {
                 bChanges = true;
                 tile->SetInvisible();
             }
         }
     if (bChanges) {
+        hPlaneData[GetActivePlaneID()]->bUpdateBuffer = true;
         vPort->MarkToRedraw();
         MarkUnsaved();
     }
+    UndoEnd();
 }
 
 void State::EditingWW::PasteTiles() {
@@ -78,6 +82,9 @@ void State::EditingWW::PasteTiles() {
         return;
     }
 
+    UndoBegin("PasteTiles");
+    UndoSnapshotTiles(plane);
+
     for (int i = 0, y = ty; y < ty + cbEntry->height; ++y) {
         for (int x = tx; x < tx + cbEntry->width; ++x, ++i) {
             WWD::Tile *tile = plane->GetTile(x, y);
@@ -88,9 +95,11 @@ void State::EditingWW::PasteTiles() {
         }
     }
     if (bChanges) {
+        hPlaneData[GetActivePlaneID()]->bUpdateBuffer = true;
         vPort->MarkToRedraw();
         MarkUnsaved();
     }
+    UndoEnd();
 }
 
 int State::EditingWW::GetObjClipboardSize() {
@@ -104,6 +113,7 @@ int State::EditingWW::GetObjClipboardSize() {
 }
 
 void State::EditingWW::CopyObjects() {
+    if (iActiveTool != EWW_TOOL_NONE) return;
     if (vObjectsPicked.empty())
         return;
     int last = OBJ_CLIPBOARD_CAPACITY - 1;
@@ -130,19 +140,28 @@ void State::EditingWW::CopyObjects() {
 }
 
 void State::EditingWW::CutObjects() {
+    if (iActiveTool != EWW_TOOL_NONE) return;
     CopyObjects();
     auto plane = GetActivePlane();
-    std::vector<WWD::Object*> temp = vObjectsPicked;
-    for (auto &obj : temp) {
+    UndoBegin("CutObjects");
+    // Filter out starting position object
+    std::vector<WWD::Object*> toDelete;
+    for (auto &obj : vObjectsPicked) {
         if (obj != hStartingPosObj)
-            plane->DeleteObject(obj);
+            toDelete.push_back(obj);
+    }
+    UndoSnapshotObjects(plane);
+    for (auto &obj : toDelete) {
+        plane->DeleteObject(obj);
     }
     vObjectsPicked.clear();
     vPort->MarkToRedraw();
     MarkUnsaved();
+    UndoEnd();
 }
 
 void State::EditingWW::PasteObjects() {
+    if (iActiveTool != EWW_TOOL_NONE) return;
     if (iCurObjCbE == CLIPBOARD_IS_EMPTY)
         return;
     auto *cbEntry = arvObjectClipboard[iCurObjCbE];
@@ -157,6 +176,8 @@ void State::EditingWW::PasteObjects() {
     x = x / fZoom;
     y = y / fZoom;
 
+    UndoBegin("PasteObjects");
+    UndoSnapshotObjects(GetActivePlane());
     for (const auto &clipboardObject : *cbEntry) {
         float diffX = clipboardObject->GetX() - (*cbEntry)[0]->GetX();
         float diffY = clipboardObject->GetY() - (*cbEntry)[0]->GetY();
@@ -178,4 +199,5 @@ void State::EditingWW::PasteObjects() {
             GetActivePlane()->DeleteObject(i);
         }
     }
+    UndoEnd();
 }

@@ -225,6 +225,11 @@ int wmPlaceTile(lua_State *L) {
         return 0;
     }
 
+    // Brushes can change other planes than the active one. It's captured only once in a stroke.
+    GV->editState->UndoSnapshotTiles(plane);
+    for (int i = 0; i < GV->editState->hParser->GetPlanesCount(); ++i)
+        if (GV->editState->hParser->GetPlane(i) == plane)
+            GV->editState->hPlaneData[i]->bUpdateBuffer = true;
     if (tile == BRUSH_EMPTY)
         t->SetInvisible();
     else if (tile == BRUSH_FILLED)

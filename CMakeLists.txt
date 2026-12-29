@@ -120,6 +120,7 @@ add_executable(WapMap
 	${HGE_COMPAT_DIR}/src/helpers/hgevector.cpp
 	${PROJECT_SOURCE_DIR}/shared/cANI.cpp
 	${PROJECT_SOURCE_DIR}/shared/cConsole.cpp
+	${PROJECT_SOURCE_DIR}/shared/cHistory.cpp
 	${PROJECT_SOURCE_DIR}/shared/cInterface.cpp
 	${PROJECT_SOURCE_DIR}/shared/cLang.cpp
 	${PROJECT_SOURCE_DIR}/shared/commonFunc.cpp
@@ -238,6 +239,7 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/WapMap/cRulers.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cSoundPlayer.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cTextureAtlas.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/cUndoManager.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/databanks/anims.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/databanks/imageSets.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/databanks/logics.cpp
@@ -304,6 +306,7 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/WapMap/windows/mapShotImageWriter.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/windows/mediaBrowser.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/windows/goToLocation.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/windows/history.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/windows/hotkeys.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/windows/newMap.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/windows/options.cpp

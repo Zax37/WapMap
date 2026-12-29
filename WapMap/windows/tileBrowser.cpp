@@ -608,6 +608,7 @@ void winTileBrowser::RenameTileSet(cTileImageSet* ts) {
             plane->AddImageSet(newName.c_str());
         }
     }
+    GV->editState->ClearUndoHistory(); // its steps would bring back names of files that are not there anymore
     Synchronize();
     GV->editState->MarkUnsaved();
     GV->editState->MDI->SaveCurrent();
@@ -712,6 +713,7 @@ void winTileBrowser::ChangeTileID(cTileImageSet* ts) {
             }
         }
     }
+    GV->editState->ClearUndoHistory(); // its steps would bring back names of files that are not there anymore
     Synchronize();
     GV->editState->MarkUnsaved();
     GV->editState->MDI->SaveCurrent();
