@@ -574,7 +574,7 @@ namespace WWD {
 
         ~Plane();
 
-        void (*m_hObjDeletionCB)(Object *obj, int i);
+        void (*m_hObjDeletionCB)(Object *obj, int i) = nullptr;
 
         friend class Parser;
 

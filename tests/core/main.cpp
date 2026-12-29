@@ -196,6 +196,49 @@ static void TestWwdTexts() {
     CHECK(Compile(*map).substr(16, 65) == std::string(64, 'x') + 'T');
 }
 
+// New rows and columns can be added on each side, and what was on the plane stays in its place.
+static void TestResize() {
+    auto map = MakeMap(false);
+    WWD::Plane *plane = map->GetMainPlane();
+    std::vector<int> before;
+    for (int i = 0; i < 40 * 30; ++i) before.push_back(plane->GetTile(i)->IsInvisible() ? -1 : plane->GetTile(i)->IsFilled() ? -2 : plane->GetTile(i)->GetID());
+    plane->Resize(45, 36, 2, 4);
+    CHECK(plane->GetPlaneWidth() == 45 && plane->GetPlaneHeight() == 36);
+    bool same = true;
+    for (int y = 0; y < 30; ++y)
+        for (int x = 0; x < 40; ++x) {
+            WWD::Tile *tile = plane->GetTile(x + 2, y + 4);
+            same = same && (tile->IsInvisible() ? -1 : tile->IsFilled() ? -2 : tile->GetID()) == before[y * 40 + x];
+        }
+    CHECK(same);
+}
+
+// The data of the editor is at the end of the file, also when the map isn't compressed.
+static void TestEditorData() {
+    class Serializer : public WWD::CustomMetaSerializer {
+    public:
+        void SerializeTo(std::iostream *stream) override { stream->write("EDITOR", 6); }
+        void DeserializeFrom(std::istream *stream) override {
+            char data[7] = {};
+            stream->seekg(-6, std::ios::end);
+            stream->read(data, 6);
+            size = strcmp(data, "EDITOR") ? 0 : 6;
+        }
+        unsigned int getSize() override { return size; }
+        unsigned int size = 0;
+    };
+    for (bool compressed : {false, true}) {
+        Serializer serializer;
+        auto map = MakeMap(compressed);
+        map->SetCustomMetaSerializer(&serializer);
+        std::istringstream data(Compile(*map), std::ios::binary);
+        WWD::Parser loaded(&serializer);
+        loaded.LoadFromStream(&data);
+        CHECK(serializer.size == 6);
+        CheckMap(loaded);
+    }
+}
+
 static void TestAtomicWrite(const fs::path &dir) {
     const fs::path path = dir / "map.wwd";
     const std::string name = path.string();
@@ -376,6 +419,8 @@ int main() {
         test(testDir);
     }
     TestWwdTexts();
+    TestResize();
+    TestEditorData();
     TestSfs();
     fs::remove_all(dir);
 
