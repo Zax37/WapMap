@@ -96,6 +96,7 @@ cAniBankAsset * cBankAni::AllocateAssetForMountPoint(cDC_MountEntry mountEntry) 
     cAniBankAsset *as = GetAssetByID(aniMountPoint.c_str());
     if (!as && !mountEntry.vFiles.empty()) {
         as = new cAniBankAsset(mountEntry.vFiles[0], aniMountPoint);
+        as->_hBank = (cAssetBank<cAsset>*)this;
         m_vAssets.push_back(as);
     }
 

@@ -302,7 +302,7 @@ namespace {
             const auto created = gruntz.CreateObject(item.id, context);
             Check(created && created->object.params[ParamX] == 112 && created->object.params[ParamY] == 80,
                   item.id + " is placed in the middle of a tile");
-            Check(!item.imageSet.empty() && item.icon.empty(), item.id + " has an icon of the game");
+            Check(!item.drawing.empty() && item.icon.empty(), item.id + " has its own icon");
             Check(created && gruntz.OpenEditor(created->object, context), item.id + " has a window");
         }
         Equal(buttons, std::string("grunt creationPoint pickup covered giantRock teleporter rollingBall flag exit "), "Gruntz's toolbar");
@@ -400,7 +400,7 @@ namespace {
             buttons += item.id + ' ';
             const auto created = game.CreateObject(item.id, context);
             Check(created && (!created->openEditor || game.OpenEditor(created->object, context)), item.id + " has a window");
-            Check(!item.imageSet.empty() && item.icon.empty(), item.id + " has an icon of the game");
+            Check(!item.drawing.empty() && item.icon.empty(), item.id + " has its own icon");
             Check(created && std::ranges::find(logics, created->object.logic) != logics.end(), item.id + " has a known logic");
         }
         Equal(buttons, std::string("item chest enemy spawner curse stunPlate tarPit lavaPit door doorTrigger teleporter exit "), "Get Medieval's toolbar");
@@ -1174,7 +1174,7 @@ namespace {
             const auto made = game.CreateObject(item.id, context);
             Check(made.has_value(), "lomax: button " + item.id);
             if (!made) continue;
-            Check(context.hasImageSet(item.imageSet) || item.imageSet == "GAME_KRUG", "lomax: icon of " + item.id);
+            Check(!item.drawing.empty(), "lomax: icon of " + item.id);
             auto form = game.OpenEditor(made->object, context);
             if (item.id == "other") {
                 context.logics = [&] { return assets->logics; };

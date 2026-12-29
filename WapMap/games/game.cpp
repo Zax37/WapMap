@@ -1019,6 +1019,11 @@ namespace Games {
                     item.caption = GetString(L, -1, "caption");
                     item.tooltip = GetString(L, -1, "tooltip");
                     if (item.tooltip.empty()) item.tooltip = item.caption;
+                    const auto drawing = info.directory / "toolbar" / (item.id + ".png");
+                    if (std::error_code error; std::filesystem::is_regular_file(drawing, error)) {
+                        const auto path = drawing.u8string();
+                        item.drawing.assign(path.begin(), path.end());
+                    }
                     item.imageSet = GetString(L, -1, "imageSet");
                     item.frame = GetInt(L, -1, "frame", -1);
                     item.startsGroup = startsGroup;

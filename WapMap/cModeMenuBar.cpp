@@ -177,9 +177,11 @@ void cmmbObject::DocumentSwitched() {
             if (item.startsGroup) addSeparator();
             addButton(found->hButton);
             const int index = static_cast<int>(found - vGameButtons.begin());
-            auto *menuIcon = Games::GetMenuIcon(item.menuIcon);
+            auto *drawing = item.drawing.empty() ? nullptr : Games::GetToolbarIcon(item.drawing, false);
+            auto *menuIcon = drawing ? Games::GetToolbarIcon(item.drawing, true) : Games::GetMenuIcon(item.menuIcon);
             conNewObject->AddElement(NOBJCON_GAME + index, Games::GetText(item.caption).c_str(), menuIcon);
-            if (!item.imageSet.empty())
+            if (drawing) found->hButton->setIcon(drawing);
+            else if (!item.imageSet.empty())
                 vShownIcons.push_back({index, item.imageSet, item.frame, GV->sprIcons[Games::GetIcon(item.icon)], menuIcon});
         }
     }

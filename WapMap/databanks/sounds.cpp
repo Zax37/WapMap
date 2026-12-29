@@ -90,6 +90,7 @@ cSndBankAsset * cBankSound::AllocateAssetForMountPoint(cDC_MountEntry mountEntry
     cSndBankAsset *as = GetAssetByID(soundMountPoint.c_str());
     if (!as && !mountEntry.vFiles.empty()) {
         as = new cSndBankAsset(mountEntry.vFiles[0], soundMountPoint);
+        as->_hBank = (cAssetBank<cAsset>*)this;
         m_vAssets.push_back(as);
     }
 

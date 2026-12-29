@@ -22,6 +22,10 @@ add_executable(level_sets_tests levelSets.cpp)
 target_link_libraries(level_sets_tests PRIVATE wapcore)
 add_test(NAME level_sets_tests COMMAND level_sets_tests)
 
+add_executable(asset_bundles_tests assetBundles.cpp)
+target_link_libraries(asset_bundles_tests PRIVATE wapcore)
+add_test(NAME asset_bundles_tests COMMAND asset_bundles_tests)
+
 add_executable(history_tests history.cpp)
 target_link_libraries(history_tests PRIVATE wapcore)
 add_test(NAME history_tests COMMAND history_tests)

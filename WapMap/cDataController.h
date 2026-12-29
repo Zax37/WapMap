@@ -220,6 +220,9 @@ private:
 
     std::unordered_map<std::string, cPreparedImage> mapPreparedImages;
 
+    // Files of the game in the format of its version on RebornEngine, in place of the archive. False when there are none.
+    bool _MountBundles();
+
     void _RebuildMountIndex();
 
     // Calls func(i) for every i in [0, count) on worker threads, ticking the looper (if there's one) in the meantime.

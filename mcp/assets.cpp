@@ -135,7 +135,8 @@ const Picture *Assets::Load(const File &file, const std::string &key) {
     if (!headerSize || data.size() < headerSize || !ImageFile::ReadImageInfo(extension, bytes, &info)) return nullptr;
     int width = 0, height = 0;
     PID::Palette *own = nullptr;
-    const std::unique_ptr<unsigned char[]> pixels(ImageFile::DecodeImage(extension, bytes, static_cast<unsigned>(data.size()), &width, &height, &own));
+    const std::unique_ptr<unsigned char[]> pixels(ImageFile::DecodeImage(extension, bytes, static_cast<unsigned>(data.size()), &width, &height, &own,
+                                                                              game.transparentColor));
     const std::unique_ptr<PID::Palette> ownPalette(own);
     if (!pixels) return nullptr;
 

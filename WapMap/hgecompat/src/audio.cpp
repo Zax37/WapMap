@@ -4,8 +4,13 @@
 */
 #include "hge_internal.h"
 
+#define MINIMP3_IMPLEMENTATION
+#define MINIMP3_NO_SIMD
+#include "../../third_party/minimp3.h"
+
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 
@@ -72,7 +77,41 @@ AudioVoice* GetVoice(AudioMixer& mixer, HCHANNEL channel) {
     return voice.generation == channel->generation && voice.buffer ? &voice : nullptr;
 }
 
+// The original game plays MP3 files that are named *.wav.
+std::shared_ptr<const SampleBuffer> DecodeMp3(const void* data, const std::size_t size) {
+    const auto* at = static_cast<const std::uint8_t*>(data);
+    auto left = static_cast<int>(std::min<std::size_t>(size, 1 << 30));
+    if (left > 10 && !std::memcmp(at, "ID3", 3)) {
+        const int tag = 10 + ((at[6] & 127) << 21 | (at[7] & 127) << 14 | (at[8] & 127) << 7 | (at[9] & 127));
+        if (tag >= left) return nullptr;
+        at += tag;
+        left -= tag;
+    }
+    if (left < 4 || at[0] != 0xFF || (at[1] & 0xE0) != 0xE0) return nullptr;
+    auto decoder = std::make_unique<mp3dec_t>();
+    mp3dec_init(decoder.get());
+    auto buffer = std::make_shared<SampleBuffer>();
+    std::vector<mp3d_sample_t> samples(MINIMP3_MAX_SAMPLES_PER_FRAME);
+    while (left > 0) {
+        mp3dec_frame_info_t info{};
+        const int count = mp3dec_decode_frame(decoder.get(), at, left, samples.data(), &info);
+        if (info.frame_bytes <= 0) break;
+        at += info.frame_bytes;
+        left -= info.frame_bytes;
+        if (!count) continue;
+        if (buffer->samples.empty()) {
+            buffer->channels = info.channels;
+            buffer->frequency = info.hz;
+        } else if (buffer->channels != info.channels || buffer->frequency != info.hz) {
+            break;
+        }
+        buffer->samples.insert(buffer->samples.end(), samples.begin(), samples.begin() + count * info.channels);
+    }
+    return buffer->samples.empty() ? nullptr : buffer;
+}
+
 std::shared_ptr<const SampleBuffer> DecodeWave(const void* data, const std::size_t size) {
+    if (size >= 4 && std::memcmp(data, "RIFF", 4)) return DecodeMp3(data, size);
     auto* io = SDL_IOFromConstMem(data, size);
     if (!io) return nullptr;
     SDL_AudioSpec source{};

@@ -34,6 +34,6 @@ return {
 
     types = include("types")(assets),
     toolbar = { { "pot", "waker" }, { "music", "timer" }, { "other" } },
-    toolbarItems = include("toolbarItems")(assets),
+    toolbarItems = include("toolbarItems"),
     editors = include("editors")(assets),
 }

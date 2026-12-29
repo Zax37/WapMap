@@ -1,6 +1,7 @@
 #include "../shared/commonFunc.h"
 #include "games/editor.h"
 #include "cDataController.h"
+#include "cBundleFeed.h"
 #include "cMapGraphics.h"
 #include "../shared/jsonMap.h"
 #include "../shared/cPID.h"
@@ -61,6 +62,8 @@ cDataController::cDataController(WWD::Parser* hParser, std::string strGD, std::s
         } else {
             GV->Console->Printf("~r~There are no graphics of the game next to the map (~y~%s~r~)!", strFileDir.c_str());
         }
+    } else if (!f && _MountBundles()) {
+        GV->Console->Printf("~g~Using converted files of the game (~y~%s~g~).", hREZ->GetAbsoluteLocation().c_str());
     } else if (!f) {
         hREZ = 0;
         GV->Console->Printf("~r~Error mounting REZ archive (~y~%s~r~)!", tmp.c_str());
@@ -98,6 +101,29 @@ cDataController::cDataController(WWD::Parser* hParser, std::string strGD, std::s
         GV->Console->Printf("~r~Unable to mount custom assets directory due to virtual document.");
     }
 
+}
+
+bool cDataController::_MountBundles() {
+    const auto &info = Games::GetInfo(hParser->GetGame());
+    const auto directory = AssetBundles::Find(strGameDir, strFileDir);
+    if (directory.empty() || info.packages.empty()) return false;
+    std::vector<std::string> packages;
+    for (const auto &package : info.packages)
+        if (!package.otherLevels) packages.push_back(Games::InsertNumber(package.source, hParser->GetBaseLevel()));
+    SheetFile::Color transparent{};
+    if (info.transparentColor)
+        for (int i = 0; i < 3; ++i) transparent[i] = static_cast<unsigned char>(*info.transparentColor >> (16 - i * 8));
+    std::vector<std::string> errors;
+    std::unique_ptr<AssetBundles> bundles;
+    _RunOnWorkers(1, [&](size_t) {
+        bundles = std::make_unique<AssetBundles>(directory, packages,
+            AssetBundles::Folders{info.folders.images, info.folders.tiles, info.folders.anims}, transparent, errors);
+    });
+    for (const auto &error : errors) GV->Console->Printf("~r~Can't use ~y~%s", error.c_str());
+    auto feed = std::make_unique<cBundleFeed>(directory, std::move(bundles));
+    if (feed->IsEmpty()) return false;
+    hREZ = feed.release();
+    return true;
 }
 
 cDataController::~cDataController() {
@@ -221,6 +247,7 @@ void cDataController::PrepareImages(const std::vector<cFile> &vFiles) {
     for (auto & file : vFiles)
         vImages.push_back(&mapPreparedImages[GetPreparedImageKey(file)]);
 
+    const auto transparent = Games::GetInfo(hParser->GetGame()).transparentColor;
     _RunOnWorkers(vFiles.size(), [&](size_t i) {
         const cFile &file = vFiles[i];
         cPreparedImage &image = *vImages[i];
@@ -235,7 +262,7 @@ void cDataController::PrepareImages(const std::vector<cFile> &vFiles) {
         image.bLoadable = ImageFile::ReadImageInfo(strExt, data.get(), &image.info);
         if (!image.bLoadable) return;
         PID::Palette *pal;
-        image.pixels.reset(ImageFile::DecodeImage(strExt, data.get(), len, &image.iWidth, &image.iHeight, &pal));
+        image.pixels.reset(ImageFile::DecodeImage(strExt, data.get(), len, &image.iWidth, &image.iHeight, &pal, transparent));
         image.palette.reset(pal);
     });
 }
@@ -255,7 +282,7 @@ byte *cDataController::GetImageRaw(cFile hFile, int *pW, int *pH, PID::Palette**
     unsigned int len;
     std::unique_ptr<unsigned char[]> data(hFile.hFeed->GetFileContent(hFile.strPath.c_str(), len));
     if (!data) return 0;
-    return ImageFile::DecodeImage(strExt, data.get(), len, pW, pH, pal);
+    return ImageFile::DecodeImage(strExt, data.get(), len, pW, pH, pal, Games::GetInfo(hParser->GetGame()).transparentColor);
 }
 
 bool cDataController::RenderImageRaw(byte *hData, HTEXTURE texDest, int iRx, int iRy, int iRowSpan, int w, int h,
@@ -597,8 +624,7 @@ void cDataController::_SortMountEntry(size_t id) {
 }
 
 void cAssetPackage::UnregisterAsset(cAsset *hPtr) {
-    cAssetBank<cAsset> *bank = hPtr->GetAssignedBank();
-    bank->DeleteAsset(hPtr);
+    if (cAssetBank<cAsset> *bank = hPtr->GetAssignedBank()) bank->DeleteAsset(hPtr);
 }
 
 cFile cDataController::AssignFileForLogic(const std::string& strLogicName) {

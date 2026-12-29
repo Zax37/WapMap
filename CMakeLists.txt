@@ -137,6 +137,8 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/shared/mapFile.cpp
 	${PROJECT_SOURCE_DIR}/shared/fileUtils.cpp
 	${PROJECT_SOURCE_DIR}/shared/imageFile.cpp
+	${PROJECT_SOURCE_DIR}/shared/assetBundles.cpp
+	${PROJECT_SOURCE_DIR}/shared/sheetFile.cpp
 	${PROJECT_SOURCE_DIR}/shared/ZipLib/detail/EndOfCentralDirectoryBlock.cpp
 	${PROJECT_SOURCE_DIR}/shared/ZipLib/detail/ZipCentralDirectoryFileHeader.cpp
 	${PROJECT_SOURCE_DIR}/shared/ZipLib/detail/ZipGenericExtraField.cpp
@@ -233,6 +235,7 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/WapMap/cFileSystem.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cInventoryController.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cMapGraphics.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/cVirtualFeed.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cMDI.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cModeMenuBar.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cMRUList.cpp
