@@ -317,6 +317,7 @@ bool WWD::History::End() {
     auto step = TakePending();
     if (step->IsEmpty()) return false;
 
+    if (m_saved > long(m_position)) m_saved = -1;
     m_steps.resize(m_position);
     m_steps.push_back(std::move(step));
     size_t size = 0, kept = 0;
@@ -325,6 +326,7 @@ bool WWD::History::End() {
         if (kept && size > MaxBytes) break; // the last step can always be undone
         ++kept;
     }
+    m_saved = std::max(-1L, m_saved - long(m_steps.size() - kept));
     m_steps.erase(m_steps.begin(), m_steps.end() - kept);
     m_position = m_steps.size();
     return true;
@@ -349,7 +351,13 @@ void WWD::History::FinishSession(bool accepted) {
     else Cancel();
 }
 
+void WWD::History::MarkSaved() {
+    // What is being recorded got to the file too, and may be cancelled yet.
+    m_saved = m_pending ? -1 : long(m_position);
+}
+
 void WWD::History::Clear() {
+    m_saved = IsSaved() ? 0 : -1;
     m_steps.clear();
     m_position = 0;
     m_pending.reset();
@@ -450,6 +458,7 @@ bool WWD::History::Undo() {
     auto &step = *m_steps[m_position - 1];
     if (!Fits(step, true)) {
         Clear();
+        MarkChanged();
         return false;
     }
     Apply(step, true);
@@ -462,6 +471,7 @@ bool WWD::History::Redo() {
     auto &step = *m_steps[m_position];
     if (!Fits(step, false)) {
         Clear();
+        MarkChanged();
         return false;
     }
     Apply(step, false);

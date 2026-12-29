@@ -150,6 +150,7 @@ DocumentData *cMDI::AddDocument(DocumentData *dd) {
     dd->iTileSelectX1 = dd->iTileSelectY1 = dd->iTileSelectX2 = dd->iTileSelectY2 = -1;
 
     dd->hUndoMgr = new cUndoManager(dd);
+    if (!dd->bSaved) dd->hUndoMgr->MarkChanged();
 
     GV->editState->hPlaneData.clear();
     for (int i = 0; i < dd->hParser->GetPlanesCount(); i++) {
@@ -949,6 +950,7 @@ void cMDI::SaveCurrent() {
             PrepareDocToSave(GetActiveDocIt());
             GV->editState->hParser->CompileToFile(GV->editState->hParser->GetFilePath(), true, GV->iKeepBackups);
             GetActiveDoc()->bSaved = true;
+            GetActiveDoc()->hUndoMgr->MarkSaved();
 
             char *filename = SHR::GetFile(GV->editState->hParser->GetFilePath());
             UpdateWindowTitle(filename, true);

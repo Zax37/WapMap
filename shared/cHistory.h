@@ -105,6 +105,14 @@ namespace WWD {
 
         void Clear();
 
+        // For telling whether there is anything to save. The map is taken for saved when the history is created.
+        void MarkSaved();
+
+        // The map was changed without recording it, so no step gives the saved state back.
+        void MarkChanged() { m_saved = -1; }
+
+        bool IsSaved() const { return !m_pending && m_saved == long(m_position); }
+
         // Steps from the oldest one; those from GetPosition() on are undone.
         size_t GetPosition() const { return m_position; }
 
@@ -200,6 +208,7 @@ namespace WWD {
         Host m_noHost;
         std::vector<std::unique_ptr<Step>> m_steps;
         size_t m_position = 0;
+        long m_saved = 0; // the position with the saved state, -1 if it can't be reached
         std::unique_ptr<Pending> m_pending;
         bool m_session = false;
 

@@ -1248,6 +1248,14 @@ namespace State {
         // Called by the history after it exchanged all planes.
         void PlanesReplaced();
         bool bUndoStrokeActive = false;
+        bool bUndoJustRecorded = false; // in this frame
+
+        void SetSaved(bool saved);
+
+        // The asterisk of the active document follows its history.
+        void SyncSavedState();
+
+        void AfterRecording();
     };
 };
 

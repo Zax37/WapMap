@@ -214,6 +214,8 @@ namespace SHR {
             mTextRows[mCaretRow].insert(mCaretColumn, std::string("    "));
             mCaretColumn += 4;
             distributeActionEvent();
+        } else if ((key.getValue() == 'z' || key.getValue() == 'y') && keyEvent.isControlPressed()) {
+            // the shortcuts of undo and redo, as in TextField
         } else if (key.isCharacter()
                    && mEditable) {
             const std::string text = key.getText();

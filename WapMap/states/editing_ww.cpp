@@ -1933,6 +1933,7 @@ void State::EditingWW::Destroy() {
 }
 
 bool State::EditingWW::Think() {
+    bUndoJustRecorded = false;
     GV->Console->Think();
     switch (fade_iAction) {
         case 0:
@@ -2670,14 +2671,30 @@ void State::EditingWW::FreeResources() {
 
 void State::EditingWW::MarkUnsaved(WWD::Parser* context) {
     auto* activeTab = MDI->GetActiveDoc();
-    if (activeTab && (!context || activeTab->hParser == context) && activeTab->bSaved) {
-        char *filename = SHR::GetFile(hParser->GetFilePath());
-        cMDI::UpdateWindowTitle(filename, false);
-        delete[] filename;
-        MDI->GetActiveDoc()->bSaved = 0;
+    if (activeTab && (!context || activeTab->hParser == context)) {
+        if (auto *history = GetHistory(); history && !history->IsRecording()) {
+            // Usually it's about the operation that has just been recorded.
+            if (!bUndoJustRecorded) history->MarkChanged();
+            SyncSavedState();
+        } else {
+            SetSaved(false);
+        }
     } else if (context) {
         MDI->MarkAsAutoFixed(context);
     }
+}
+
+void State::EditingWW::SetSaved(bool saved) {
+    auto *document = MDI->GetActiveDoc();
+    if (document->bSaved == saved) return;
+    document->bSaved = saved;
+    char *filename = SHR::GetFile(document->hParser->GetFilePath());
+    cMDI::UpdateWindowTitle(filename, saved);
+    delete[] filename;
+}
+
+void State::EditingWW::SyncSavedState() {
+    if (const auto *history = GetHistory()) SetSaved(history->IsSaved());
 }
 
 void State::EditingWW::UpdateScrollBars() {
@@ -2778,6 +2795,7 @@ void State::EditingWW::SaveAs() {
             strncpy(MDI->GetActiveDoc()->szFileName, fl, size - 1);
             MDI->GetActiveDoc()->szFileName[size - 1] = 0;
             MDI->GetActiveDoc()->bSaved = true;
+            MDI->GetActiveDoc()->hUndoMgr->MarkSaved();
             delete[] fl;
             MDI->UpdateCrashList();
         }
@@ -3893,12 +3911,21 @@ void State::EditingWW::UndoSnapshotPlanes() {
 void State::EditingWW::UndoEnd() {
     bUndoStrokeActive = false;
     if (auto *history = GetHistory()) history->End();
+    AfterRecording();
     hAppMenu->SyncUndoState();
+}
+
+void State::EditingWW::AfterRecording() {
+    const auto *history = GetHistory();
+    if (!history || history->IsRecording()) return;
+    bUndoJustRecorded = true;
+    SyncSavedState();
 }
 
 void State::EditingWW::UndoCancel() {
     bUndoStrokeActive = false;
     if (auto *history = GetHistory()) history->Cancel();
+    AfterRecording();
     hAppMenu->SyncUndoState();
 }
 
@@ -3913,6 +3940,7 @@ void State::EditingWW::UndoBeginObjectEdit(const char *description) {
 
 void State::EditingWW::UndoFinishObjectEdit(bool accepted) {
     if (auto *history = GetHistory()) history->FinishSession(accepted);
+    AfterRecording();
     hAppMenu->SyncUndoState();
 }
 
@@ -3949,7 +3977,7 @@ void State::EditingWW::GoToHistoryStep(int position) {
     while (int(history->GetPosition()) > position && history->Undo());
     while (int(history->GetPosition()) < position && history->Redo());
     if (winTileProp->isVisible() && !hParser->GetTileAttribs(itpSelectedTile)) winTileProp->setVisible(false);
-    MarkUnsaved();
+    SyncSavedState();
     vPort->MarkToRedraw();
     hAppMenu->SyncUndoState();
 }
