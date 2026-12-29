@@ -30,6 +30,9 @@ namespace Games {
     hgeSprite *GetGameIcon(WWD::GAME game, int level = 0);
     hgeSprite *GetBigGameIcon(WWD::GAME game);
 
+    // From a file with the icon of a toolbar button and, to the right of it, the one for menus. Null when it can't be read.
+    hgeSprite *GetToolbarIcon(const std::string &drawing, bool forMenu);
+
     // Reads the header of the map. "known" tells whether it's a map of a supported game.
     hgeSprite *GetFileIcon(const char *path, bool *known = nullptr);
 

@@ -1,7 +1,6 @@
--- What the toolbar buttons are and how the objects they add start out. Icons are the images of these objects.
+-- What the toolbar buttons are and how the objects they add start out. Icons are in the toolbar directory.
 local function button(text, logic, imageSet, values, prepare)
     return {
-        imageSet = imageSet,
         caption = "EditObj_GetMedieval." .. text,
         create = function(obj)
             obj.logic = logic
@@ -19,10 +18,6 @@ local function simple(text, logic, imageSet)
     return result
 end
 
--- The image of a door on the map is only a caption.
-local door = button("Door", "HorzDoor", "GAME_DOORS_HORZDOOR")
-door.imageSet = "DUNGEON_HORZDOOR_BEGDOORPIECE"
-
 return {
     item = button("Item", "Powerup", "GAME_POWERUPS_TREASURE1"),
     chest = button("Chest", "TreasureChest", "GAME_POWERUPS_TREASURECHEST", { powerup = 1 }),
@@ -37,7 +32,7 @@ return {
     tarPit = simple("TarPit", "TarPit", "ENEMIES_TARPIT_SOUTH_WALK"),
     lavaPit = simple("LavaPit", "LavaPit", "ENEMIES_LAVAPIT_SOUTH_WALK"),
 
-    door = door,
+    door = button("Door", "HorzDoor", "GAME_DOORS_HORZDOOR"),
     doorTrigger = button("DoorTrigger", "DoorTrigger", "GAME_DOORTRIGGER_IDLE1", { smarts = -1 }), -- no door yet
     teleporter = button("Teleporter", "Teleporter", "GAME_TELEPORTERS", nil, function(obj)
         obj.speedX, obj.speedY = obj.x, obj.y -- no destination yet

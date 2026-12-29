@@ -173,14 +173,17 @@ list of groups of names; `toolbarItems` describes them:
 
 | Field | Meaning |
 | --- | --- |
-| `imageSet`, `frame` | The icon: an image from the graphics of the open map, the first one of the set by default. Bigger ones are made smaller. |
-| `icon`, `menuIcon` | One of the editor's own icons, for games without `imageSet` and until the graphics are loaded; a star by default. `menuIcon` is needed when the menu has another one. |
+| `imageSet`, `frame` | The icon when there is no drawing: an image from the graphics of the open map, the first one of the set by default. Bigger ones are made smaller. |
+| `icon`, `menuIcon` | One of the editor's own icons, for items without a drawing or `imageSet` and until the graphics are loaded; a star by default. `menuIcon` is needed when the menu has another one. |
 | `caption`, `tooltip` | Texts in the menu and over the button; the same by default. |
 | `levels` | Levels that have it, all by default. |
 | `create(obj, ctx)` | Fills in the new object. |
 | `openEditor` | With `false` the object sticks to the cursor instead of opening its editor. |
 
-Most icons of the editor come from Claw, so other games should use their own images.
+The drawing is `toolbar/<name>.png` in the game's directory: the 32x32 icon of the button and, to the right of it, the 16x16 one
+for the menu. It should be grey with a light shadow, like the icons of the editor. The ones that are there were made from
+`tools/toolbar-icons` by `tools/make-toolbar-icons.py`. Most of the editor's own icons come from Claw, so other games should have
+their own.
 
 ## Editors
 

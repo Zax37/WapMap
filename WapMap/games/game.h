@@ -201,6 +201,7 @@ namespace Games {
 
     struct ToolbarItem {
         std::string id, icon, menuIcon, caption, tooltip;
+        std::string drawing;  // the file with the icons, empty when the game has none for this item
         std::string imageSet; // the icon taken from the graphics of the map, "icon" is shown without them
         int frame = -1;       // id of the image, the first one by default
         bool startsGroup = false;

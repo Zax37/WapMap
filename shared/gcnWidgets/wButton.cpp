@@ -15,7 +15,9 @@ namespace SHR {
     void RenderIcon(hgeSprite *icon, float x, float y, float width, float height) {
         const float w = icon->GetWidth(), h = icon->GetHeight();
         if (w <= 0 || h <= 0) return;
-        const float scale = std::min({1.f, width / w, height / h});
+        // The editor's icons have an empty edge in their 32x32, images of a game don't.
+        const float share = width >= 32 && (w != 32 || h != 32) ? 0.75f : 1.f;
+        const float scale = std::min({1.f, width * share / w, height * share / h});
         float hotX, hotY;
         icon->GetHotSpot(&hotX, &hotY);
         icon->SetFlip(false, false, true); // the map draws the same images

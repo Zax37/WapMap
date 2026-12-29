@@ -8,6 +8,7 @@
 #include "../../shared/jsonMap.h"
 #include <array>
 #include <filesystem>
+#include <map>
 #include <memory>
 
 extern HGE *hge;
@@ -187,6 +188,18 @@ namespace Games {
     hgeSprite *GetBigGameIcon(WWD::GAME game) {
         const auto &icons = GetIcons(game);
         return icons.big ? icons.big.get() : GV->sprUnknownGameBig;
+    }
+
+    // Kept until the editor is closed, like the other icons.
+    hgeSprite *GetToolbarIcon(const std::string &drawing, bool forMenu) {
+        static std::map<std::string, std::array<std::unique_ptr<hgeSprite>, 2>> all;
+        const auto [found, added] = all.try_emplace(drawing);
+        if (added)
+            if (const auto texture = LoadTexture(std::u8string(drawing.begin(), drawing.end()))) {
+                found->second[0] = std::make_unique<hgeSprite>(texture, 0.f, 0.f, 32.f, 32.f);
+                found->second[1] = std::make_unique<hgeSprite>(texture, 32.f, 0.f, 16.f, 16.f);
+            }
+        return found->second[forMenu].get();
     }
 
     hgeSprite *GetFileIcon(const char *path, bool *known) {

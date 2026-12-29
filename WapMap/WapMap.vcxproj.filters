@@ -270,6 +270,12 @@
     <ClCompile Include="..\shared\imageFile.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\shared\assetBundles.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\shared\sheetFile.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\shared\cSFS.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -292,6 +298,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="cMapGraphics.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="cVirtualFeed.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\shared\gcnwidgets\cTooltip.cpp">
@@ -878,6 +887,12 @@
     <ClInclude Include="..\shared\imageFile.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\shared\assetBundles.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shared\sheetFile.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\shared\platformTypes.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -930,6 +945,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="cMapGraphics.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="cVirtualFeed.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="cBundleFeed.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\shared\SimpleIni.h">
