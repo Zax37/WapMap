@@ -22,7 +22,9 @@ cMetaAsset * cBankMeta::AllocateAssetForMountPoint(cDC_MountEntry mountEntry) {
     std::optional<cFile> replaced;
     if (asset) {
         replaced = asset->GetFile();
-        asset->SetFile(mountEntry.vFiles[0]);
+        // The map's asset bundles come first.
+        if (hDC->GetFeedPriority(replaced->hFeed) <= hDC->GetFeedPriority(mountEntry.vFiles[0].hFeed))
+            asset->SetFile(mountEntry.vFiles[0]);
     } else {
         asset = hBank->AllocateAssetForMountPoint(metaMountEntry);
     }
