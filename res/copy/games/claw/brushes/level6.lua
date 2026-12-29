@@ -1,0 +1,31 @@
+-- Brushes of level 6. brush/README.md describes the fields.
+return include("brushes") {
+    tiles = include("level6tiles"),
+    groups = {
+        bricks = { { 102, 106 }, 108, 109, 110, 111, { 114, 117 }, 125, 132, 141, 203 },
+        sewer = { 118, 121, 126, 128, 129, 133, 134, 137 },
+        toxic = { { 145, 150 }, 163 },
+    },
+    brushes = {
+        { name = "Bricks", name_PL = "Cegły", icon = 110, paint = 110, use = { "bricks", "sewer" }, sizes = true },
+        { name = "Remove", name_PL = "Usuwanie", icon = 111, paint = wmEMPTY, use = { "bricks" }, sizes = true },
+        { name = "Sewer", name_PL = "Kanał", icon = 128, paint = { 126, 128 }, use = { "sewer", "bricks" },
+            sizes = true },
+        { name = "Pipe down", name_PL = "Rura w dół", icon = 142, stamp = { { 142, 143, 144 } } },
+        { name = "Grating", name_PL = "Krata", icon = 123, paint = 123, reach = 0 },
+        { name = "Toxic waste", name_PL = "Toksyczne ścieki", icon = 149, shape = { { { 148, 149, 150 } }, { 145 } },
+            use = { "toxic" }, reach = { 2, 1, 2, 0 } },
+        { name = "Pavement", name_PL = "Chodnik", icon = 101, paint = { 99, 101 }, use = { 99, 100, 101 },
+            reach = { 1, 0, 2, 0 } },
+        { name = "Fence", name_PL = "Płot", icon = 22, shape = { { 22 }, { 27 } }, use = { 22, 27, 99 },
+            reach = { 1, 0, 1, 0 } },
+        { name = "Ladder", name_PL = "Drabina", icon = 18, paint = { 16, 18, 20 }, use = { 16, 18, 20 },
+            reach = { 0, 2, 0, 2 } },
+        { name = "Ladder in the sewer", name_PL = "Drabina w kanale", icon = 165, paint = { 164, 165 },
+            use = { 164, 165, 166 }, reach = { 0, 2, 0, 2 } },
+        { name = "Roof to walk on", name_PL = "Dach do chodzenia", icon = 39, paint = { 38, 39 },
+            use = { 38, 39, 40, 41 }, reach = { 2, 0, 2, 0 } },
+        { name = "Large house", name_PL = "Duży dom", icon = 51, stamp = "largeHouse" },
+        { name = "Red house", name_PL = "Czerwony dom", icon = 81, stamp = "redHouse" },
+    },
+}

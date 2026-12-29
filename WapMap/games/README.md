@@ -64,6 +64,10 @@ Without `launch` the game is started with no parameters. It has these fields:
 | `options` | List of `{ kind, id, key, label }`, where `kind` is `checkbox` or `resolution` and `key` is the name in `settings.cfg`. A resolution uses two names, with `Width` and `Height` added. |
 | `arguments(map, options)` | Returns the list of parameters. `options` holds the checkboxes by `id`, and `width`, `height`, `x` and `y` when they are set. |
 
+## Brushes
+
+`brushes/level<N>.lua` in the game's directory has the brushes of a level. `res/copy/brush/README.md` describes them.
+
 ## Objects
 
 Functions get the object as `obj`, with fields named like in object properties: `logic`, `imageSet`, `anim`, `name`, `x`,

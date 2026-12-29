@@ -243,7 +243,22 @@ int Brush_Panic(lua_State *L) {
     return 0;
 }
 
-cBrush::cBrush(const char *pszName, cDataController *hDC, std::vector<std::string> vstrLayers, const char *ptr) {
+// include("name") runs name.lua once and returns its result.
+static const char *const includeSource = R"(
+local directory, loaded = ..., {}
+function include(name)
+    if loaded[name] == nil then
+        local path = directory .. "/" .. name .. ".lua"
+        local file = io.open(path, "rb")
+        if file then file:close() else path = "brush/lib/" .. name .. ".lua" end
+        loaded[name] = dofile(path)
+    end
+    return loaded[name]
+end
+)";
+
+cBrush::cBrush(const char *pszName, cDataController *hDC, std::vector<std::string> vstrLayers, const char *ptr,
+               const std::string &directory) {
     hconSettings = NULL;
     m_enStatus = BrushOK;
     m_L = NULL;
@@ -363,6 +378,10 @@ cBrush::cBrush(const char *pszName, cDataController *hDC, std::vector<std::strin
     lua_setglobal(m_L, "wmobjMoveResX");
     lua_pushinteger(m_L, 28);
     lua_setglobal(m_L, "wmobjMoveResY");
+
+    luaL_loadstring(m_L, includeSource);
+    lua_pushstring(m_L, directory.c_str());
+    lua_call(m_L, 1, 0);
 
     if (ptr == NULL) {
         char tmp[256];
