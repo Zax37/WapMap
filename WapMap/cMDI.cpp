@@ -1114,7 +1114,7 @@ bool cMDI::Reopen(const Opener &open, bool keepView) {
     try {
         next->hParser = open(serializer.get());
     } catch (const std::exception &error) {
-        State::MessageBox(PRODUCT_NAME, error.what(), ST_DIALOG_ICON_ERROR);
+        State::LoadMap::ShowError(error);
         return false;
     }
     if (keepView) {

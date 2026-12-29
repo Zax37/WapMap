@@ -4,6 +4,7 @@
 #include "cWWD.h"
 #include "levelSets.h"
 #include <map>
+#include <stdexcept>
 
 // Maps in the common format of the games on RebornEngine, "*.map.json" (docs/MAP-FORMAT.md of the engine).
 //
@@ -27,7 +28,17 @@ namespace WWD {
     // Which levels of the game a map can use. Can be called from any thread.
     void SetLevelRules(std::function<LevelSets::Rules(GAME game)> getter);
 
-    // Throws std::runtime_error that says what is wrong with the file. "path" can be empty.
+    // Why a map can't be opened; what() has the details in English.
+    class JsonMapError : public std::runtime_error {
+    public:
+        enum Reason { Damaged, NotMap, NewerVersion, TooBig };
+
+        const Reason reason;
+
+        JsonMapError(Reason reason, const std::string &what) : std::runtime_error(what), reason(reason) {}
+    };
+
+    // Throws JsonMapError. "path" can be empty.
     Parser *LoadJsonMap(const std::string &text, const char *path, CustomMetaSerializer *serializer = nullptr,
                         int room = 0);
 

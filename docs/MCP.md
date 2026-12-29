@@ -86,5 +86,4 @@ It then needs `--data res/copy`. On Windows point `LUA_INCLUDE_DIR` and `LUA_LIB
 `mcp/server` is the protocol, both the current version (2026-07-28) and the older ones with a handshake. `mcp/document`
 opens, changes and saves maps, `mcp/render` draws them, and `mcp/tools*.cpp` describe the tools. Nothing there is about a
 particular game: kinds of objects, forms, drawing and tile attributes come from the scripts in `res/copy/games`, so a new
-game works without changes in the server. Maps in the common `*.map.json` format open once `shared/jsonMap.h` is
-in the repository.
+game works without changes in the server. Maps in the common `*.map.json` format open too, one room at a time.

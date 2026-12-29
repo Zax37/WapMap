@@ -6,6 +6,7 @@
 #include <climits>
 #include <cstring>
 #include <map>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <tuple>
@@ -30,6 +31,20 @@ namespace {
     std::function<LevelSets::Rules(WWD::GAME)> levelRules;
 
     [[noreturn]] void Fail(const std::string &what) { throw engine::map::Error("Map: " + what); }
+
+    // For maps that are fine, but not for this editor.
+    [[noreturn]] void FailTooBig(const std::string &what) { throw WWD::JsonMapError(WWD::JsonMapError::TooBig, "Map: " + what); }
+
+    // Reads the text again, because the code of the format only says it in words.
+    WWD::JsonMapError::Reason GetReason(std::string_view text) {
+        if (text.starts_with("\xEF\xBB\xBF")) text.remove_prefix(3);
+        const auto json = Json::parse(text, nullptr, false);
+        if (json.is_discarded()) return WWD::JsonMapError::Damaged;
+        if (!engine::map::isMap(json)) return WWD::JsonMapError::NotMap;
+        const auto version = json.find("version");
+        return version != json.end() && version->is_number_integer() && version->get<std::int64_t>() > engine::map::Version
+            ? WWD::JsonMapError::NewerVersion : WWD::JsonMapError::Damaged;
+    }
 
     const Json *Find(const Json &json, const char *key) {
         if (!json.is_object()) return nullptr;
@@ -188,6 +203,11 @@ namespace {
 
 namespace WWD {
     class JsonMap : public MapFormat {
+        struct Start {
+            std::optional<Pair> place;
+            std::string room;
+        };
+
     public:
         JsonMapInfo info;
 
@@ -201,7 +221,7 @@ namespace WWD {
             addedTiles = LevelSets::Expand(map, levels, rules);
             tileSize = engine::map::detail::usualTileSize(map);
             if (!tileSize.width) tileSize = {64, 64};
-            if (tileSize.width > 1024 || tileSize.height > 1024) Fail("the tiles are too big");
+            if (tileSize.width > 1024 || tileSize.height > 1024) FailTooBig("the tiles are too big");
             NumberTiles();
         }
 
@@ -227,7 +247,7 @@ namespace WWD {
 
         Parser *OpenRoom(Parser &parser, int next, CustomMetaSerializer *serializer) override {
             Store(parser);
-            return Open(Compacted(), next, parser.GetFilePath(), serializer, windowsLines, levels);
+            return Open(Compacted(), next, parser.GetFilePath(), serializer, windowsLines, levels, fileStart);
         }
 
         std::string Write(Parser &parser) override {
@@ -251,12 +271,13 @@ namespace WWD {
 
         Parser *OpenWithLevels(Parser &parser, const std::set<int> &extraLevels, CustomMetaSerializer *serializer) override {
             Store(parser);
-            return Open(Compacted(), room, parser.GetFilePath(), serializer, windowsLines, extraLevels);
+            return Open(Compacted(), room, parser.GetFilePath(), serializer, windowsLines, extraLevels, fileStart);
         }
 
         static Parser *Open(Map map, int room, const char *path, CustomMetaSerializer *serializer, bool windowsLines,
-                            const std::set<int> &extraLevels = {}) {
+                            const std::set<int> &extraLevels = {}, std::optional<Start> fileStart = {}) {
             auto format = std::make_unique<JsonMap>(std::move(map), room, extraLevels);
+            format->fileStart = fileStart ? std::move(*fileStart) : Start{format->map.start, format->map.startRoom};
             format->windowsLines = windowsLines;
             auto parser = std::make_unique<Parser>(path, serializer);
             format->Read(*parser);
@@ -267,6 +288,7 @@ namespace WWD {
     private:
         Map map; // with sets of tiles from all chosen levels; the file gets only those that are used
         int room;
+        Start fileStart; // as it was in the opened file
         bool windowsLines = false; // the file has \r\n, like files that git checks out on Windows
         GAME game = Game_Unknown;
         int baseLevel = 0;
@@ -328,7 +350,7 @@ namespace WWD {
             info.numbers.stride = 32768 / sets;
             const auto check = [&](int number) {
                 if (number >= 0 && ((number & 0xFFFF) >= info.numbers.stride || (number >> 16) >= sets))
-                    Fail("there are too many tiles for this editor");
+                    FailTooBig("there are too many tiles for this editor");
                 return number;
             };
             for (const auto &each : map.rooms)
@@ -432,8 +454,10 @@ namespace WWD {
             return value && value->is_string() ? value->get<std::string>() : "";
         }
 
-        bool StartsHere() const {
-            return map.startRoom.empty() ? room == 0 : map.startRoom == map.rooms[room].name;
+        bool StartsHere() const { return IsHere(map.startRoom); }
+
+        bool IsHere(const std::string &startRoom) const {
+            return startRoom.empty() ? room == 0 : startRoom == map.rooms[room].name;
         }
 
         Plane *ReadLayer(const Layer &layer, int index) {
@@ -461,7 +485,7 @@ namespace WWD {
                     size.height = std::max(size.height, ToInt(object.y) / own.height + 1);
                 }
             }
-            if (std::int64_t(size.width) * size.height > engine::map::MaxTiles) Fail("a layer is too big");
+            if (std::int64_t(size.width) * size.height > engine::map::MaxTiles) FailTooBig("a layer is too big");
             header.m_iW = size.width;
             header.m_iH = size.height;
             plane->SetTileWidth(own.width);
@@ -565,7 +589,15 @@ namespace WWD {
 
         void StoreStart(Parser &parser) {
             const int x = parser.m_Header.m_iStartX, y = parser.m_Header.m_iStartY;
-            if (map.start && StartsHere() ? x == ToInt(map.start->x) && y == ToInt(map.start->y) : !x && !y) return;
+            const auto isShown = [&](const std::optional<Pair> &start, const std::string &startRoom) {
+                return start && IsHere(startRoom) ? x == ToInt(start->x) && y == ToInt(start->y) : !x && !y;
+            };
+            if (isShown(map.start, map.startRoom)) return;
+            if (isShown(fileStart.place, fileStart.room)) { // moved back
+                map.start = fileStart.place;
+                map.startRoom = fileStart.room;
+                return;
+            }
             map.start = Pair{double(x), double(y)};
             map.startRoom = HasRooms() ? CurrentRoom().name : "";
         }
@@ -740,7 +772,13 @@ void WWD::SetLevelRules(std::function<LevelSets::Rules(GAME)> getter) {
 }
 
 WWD::Parser *WWD::LoadJsonMap(const std::string &text, const char *path, CustomMetaSerializer *serializer, int room) {
-    return JsonMap::Open(MapFile::Read(text, 0), room, path, serializer, text.find("\r\n") != std::string::npos);
+    try {
+        return JsonMap::Open(MapFile::Read(text, 0), room, path, serializer, text.find("\r\n") != std::string::npos);
+    } catch (const JsonMapError &) {
+        throw;
+    } catch (const std::exception &error) {
+        throw JsonMapError(GetReason(text), error.what());
+    }
 }
 
 const WWD::JsonMapInfo *WWD::GetJsonMapInfo(Parser &parser) {

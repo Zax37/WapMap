@@ -32,7 +32,7 @@ return {
 
     pickup = button("Pickup", "GAME_INGAMEICONZ_TOOLZ_BOMBZ", "InGameIcon"),
     covered = button("Covered", "GAME_BRICKBREAK", "CoveredPowerup", "GAME_WAPWORLDONLY_TRIGGER"),
-    giantRock = button("GiantRock", "GAME_WAPWORLDONLY_ROCK", "GiantRock"),
+    giantRock = button("GiantRock", "LEVEL_ROCKBREAK", "GiantRock", "GAME_WAPWORLDONLY_ROCK"),
 
     teleporter = wormhole,
     rollingBall = button("RollingBall", "LEVEL_ROLLINGBALL_EAST", "RollingBall", nil, withoutTile(function(obj)

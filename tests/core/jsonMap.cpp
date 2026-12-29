@@ -127,16 +127,50 @@ static void TestRooms(const std::string &text) {
     CHECK(saved["editor"] == Json::parse(text)["editor"]);
 }
 
+static void TestStart(const std::string &text) {
+    const auto move = [](WWD::Parser &map, int x, int y) { map.SetStartX(x), map.SetStartY(y); };
+    std::unique_ptr<WWD::Parser> map(WWD::LoadJsonMap(text, "test.map.json"));
+    move(*map, 5, 6);
+    CHECK(Json::parse(Save(*map))["start"] == Json({{"x", 5}, {"y", 6}, {"room", "first"}}));
+    // Moved back after saving, also from another room.
+    move(*map, 0, 0);
+    CHECK(Save(*map) == text);
+    map.reset(map->GetFormat()->OpenRoom(*map, 1, nullptr));
+    move(*map, 7, 8);
+    CHECK(Json::parse(Save(*map))["start"]["room"] == "second");
+    move(*map, 0, 0);
+    CHECK(Save(*map) == text);
+
+    auto json = Json::parse(text);
+    json["start"] = {{"x", 10.5}, {"y", 20}, {"room", "first"}};
+    const auto started = MapFile::ToJson(MapFile::Read(json.dump(), 0));
+    map.reset(WWD::LoadJsonMap(started, "test.map.json"));
+    const int x = map->GetStartX(), y = map->GetStartY();
+    move(*map, 0, 0);
+    CHECK(Json::parse(Save(*map))["start"]["x"] == 0);
+    move(*map, x, y);
+    CHECK(Save(*map) == started);
+}
+
 static void TestMistakes() {
-    for (const char *text : {"", "{", "[]", R"({"format": "other"})", R"({"format": "map", "version": 99})",
-                             R"({"format": "map", "version": 2, "rooms": [{"name": "a", "layers": []}]})"}) {
-        bool failed = false;
+    using Error = WWD::JsonMapError;
+    const std::pair<const char *, Error::Reason> files[] = {
+        {"", Error::Damaged},
+        {"{", Error::Damaged},
+        {"[]", Error::NotMap},
+        {R"({"format": "other"})", Error::NotMap},
+        {R"({"format": "map", "version": 99})", Error::NewerVersion},
+        {R"({"format": "map", "version": 2, "rooms": [{"name": "a", "layers": []}]})", Error::Damaged},
+        {R"({"format": "map", "version": 2, "layers": [{"type": "tiles", "main": true, "tileSize": [2000, 2000], "tiles": [[0]]}]})", Error::TooBig},
+    };
+    for (const auto &[text, reason] : files) {
         try {
             delete WWD::LoadJsonMap(text, "test.map.json");
-        } catch (const std::exception &) {
-            failed = true;
+            CHECK(!"opened");
+        } catch (const Error &error) {
+            CHECK(error.reason == reason);
+            if (error.reason != reason) printf("  %s: %s\n", text, error.what());
         }
-        CHECK(failed);
     }
 }
 
@@ -174,6 +208,7 @@ int main(int argc, char **argv) {
         TestChanges(text);
         TestOrder(text);
         TestRooms(text);
+        TestStart(text);
         TestMistakes();
         for (int i = 1; i < argc; ++i) {
             std::ifstream file(argv[i], std::ios::binary);
