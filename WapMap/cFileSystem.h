@@ -18,6 +18,14 @@ enum enFeedType {
     Feed_Multiplexer
 };
 
+// With real colors, unlike the images of the original games.
+struct cFeedPicture {
+    const unsigned char *pixels = nullptr; // red, green, blue, alpha; valid as long as the feed
+    int rowLength = 0; // in pixels
+    int width = 0, height = 0;
+    int offsetX = 0, offsetY = 0; // as in PID files
+};
+
 class cFileFeed {
 protected:
     enFeedType myType;
@@ -36,6 +44,9 @@ public:
         oiDataLength = 0;
         return NULL;
     };
+
+    // For feeds that have pictures which aren't files of their own.
+    virtual bool GetPicture(const char *path, cFeedPicture &picture) const { return false; };
 
     virtual int GetFileSize(const char *path) { return 0; };
 

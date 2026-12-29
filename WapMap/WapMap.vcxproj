@@ -364,8 +364,10 @@
     <ClCompile Include="..\shared\cWMD.cpp" />
     <ClCompile Include="..\shared\cWWD.cpp" />
     <ClCompile Include="..\shared\jsonMap.cpp" />
+    <ClCompile Include="..\shared\assetBundle.cpp" />
     <ClCompile Include="..\shared\levelSets.cpp" />
     <ClCompile Include="..\shared\mapFile.cpp" />
+    <ClCompile Include="cMapBundles.cpp" />
     <ClCompile Include="cMapGraphics.cpp" />
     <ClCompile Include="cVirtualFeed.cpp" />
     <ClCompile Include="..\shared\cHistory.cpp" />
@@ -577,6 +579,7 @@
     <ClInclude Include="..\shared\cWMD.h" />
     <ClInclude Include="..\shared\cWWD.h" />
     <ClInclude Include="..\shared\jsonMap.h" />
+    <ClInclude Include="..\shared\assetBundle.h" />
     <ClInclude Include="..\shared\levelSets.h" />
     <ClInclude Include="..\shared\mapFile.h" />
     <ClInclude Include="..\shared\engine\FormatTag.h" />
@@ -588,6 +591,7 @@
     <ClInclude Include="..\shared\engine\wap\WWDDocument.h" />
     <ClInclude Include="..\shared\engine\wap\WWDFile.h" />
     <ClInclude Include="..\incl\json.hpp" />
+    <ClInclude Include="cMapBundles.h" />
     <ClInclude Include="cMapGraphics.h" />
     <ClInclude Include="cVirtualFeed.h" />
     <ClInclude Include="cBundleFeed.h" />

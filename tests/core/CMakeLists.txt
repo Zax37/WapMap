@@ -29,3 +29,8 @@ add_test(NAME asset_bundles_tests COMMAND asset_bundles_tests)
 add_executable(history_tests history.cpp)
 target_link_libraries(history_tests PRIVATE wapcore)
 add_test(NAME history_tests COMMAND history_tests)
+
+# Also takes the folder of a map and its level, and lists what's there.
+add_executable(asset_bundle_tests assetBundle.cpp)
+target_link_libraries(asset_bundle_tests PRIVATE wapcore)
+add_test(NAME asset_bundle_tests COMMAND asset_bundle_tests)

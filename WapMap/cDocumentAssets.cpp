@@ -214,6 +214,17 @@ void AdvanceDocumentAssetLoading(DocumentData* document) {
             State::MessageBox(PRODUCT_NAME, message.c_str(), ST_DIALOG_ICON_WARNING);
             return;
         }
+        static std::set<std::string> warnedFolders;
+        if (document->hDataCtrl->HasUnusedOwnFiles()) {
+            const auto folder = document->hDataCtrl->GetFeed(DB_FEED_CUSTOM)->GetAbsoluteLocation();
+            if (warnedFolders.insert(folder).second) {
+                CancelDocumentAssetLoading(document);
+                std::string message = GETL2S("GameScripts", "UnusedOwnFiles");
+                if (const auto place = message.find("%s"); place != std::string::npos) message.replace(place, 2, folder);
+                State::MessageBox(PRODUCT_NAME, message.c_str(), ST_DIALOG_ICON_WARNING);
+                return;
+            }
+        }
     }
     CancelDocumentAssetLoading(document);
 }

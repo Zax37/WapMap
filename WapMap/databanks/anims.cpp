@@ -113,6 +113,8 @@ std::string cBankAni::GetMountPointForFile(std::string strFilePath, std::string 
         return "";
     }
 
+    // The names have no directories, so these have the same mount point: LEVEL/A/B.X and LEVEL/A_B.X.
+    std::ranges::replace(strFilePath, '/', '_');
     return "/" + GetFolderName() + "/" + strPrefix + "/" + strFilePath;
 }
 

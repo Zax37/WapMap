@@ -19,6 +19,7 @@ namespace PID {
 #define DB_FEED_REZ    0
 #define DB_FEED_DISC   1
 #define DB_FEED_CUSTOM 2
+#define DB_FEED_BUNDLES 3 // also files of the map
 
 #define cDC_STANDARD 0
 #define cDC_CUSTOM   1
@@ -28,6 +29,8 @@ class cAsset;
 class cAssetPackage;
 
 class cParallelLoop;
+
+class cMapBundles;
 
 template<typename T>
 class cAssetBank;
@@ -206,6 +209,8 @@ private:
     std::string strGameDir, strFileDir, strFilename;
     cFileFeed *hREZ; // the archive of the game, or what stands for one
     cDiscFeed *hDisc, *hCustom;
+    std::unique_ptr<cMapBundles> hBundles; // the map's own files for games that don't take the original ones from it
+    float fBundlesChangeTime = -1; // when their files were last seen changing, negative when they weren't
     std::vector<cAssetBank<cAsset> *> vhBanks;
     PID::Palette *hPalette;
     PID::Palette *hDefaultPalette;
@@ -240,6 +245,8 @@ private:
     // Null for files that use the palette chosen for the map.
     PID::Palette *_GetLevelPalette(const cFile &hFile);
 
+    static bool _GetPictureInfo(const cFile &hFile, cImageInfo &info);
+
 public:
     cDataController(WWD::Parser* hParser, std::string strGD, std::string strFD, std::string strFN, bool mountFeeds = true,
                     cParallelLoop *hLooper = nullptr);
@@ -251,6 +258,15 @@ public:
     cFileFeed *GetFeed(int i);
 
     int GetFeedPriority(cFileFeed *hFeed);
+
+    // From the map's own folder, in any format.
+    bool IsOwnFile(const cFile &hFile);
+
+    // Whether the map has files that only the original game can read, and it's made for another one.
+    bool HasUnusedOwnFiles();
+
+    // True once after the map's bundles have changed. All assets have to be loaded again then.
+    bool HaveBundlesChanged();
 
     cAssetPackage *CreatePackage(std::string strPath, std::string strPref, int iLoadPolicy = cDC_STANDARD);
 

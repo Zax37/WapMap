@@ -21,6 +21,8 @@ return {
         -- Claw 2: "LEVEL5_OFFICER" is from level 5, whatever the base level is.
         { source = "LEVEL%d", mount = "LEVEL%d", otherLevels = true },
     },
+    -- Claw 2: what a *.map.json has of its own. Claw's look is the player's choice.
+    mapBundles = { withoutImages = { "CLAW" } },
     transparent = { index = 0 },
     startMarker = { imageSet = "CLAW", frame = 13, z = 4000 },
 

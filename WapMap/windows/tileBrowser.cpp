@@ -412,7 +412,7 @@ void winTileBrowser::Synchronize() {
         orig = GETL2S("Win_TileBrowser", "OriginREZ");
     else if (feed == hDataCtrl->GetFeed(DB_FEED_DISC))
         orig = GETL2S("Win_TileBrowser", "OriginClaw");
-    else if (feed == hDataCtrl->GetFeed(DB_FEED_CUSTOM))
+    else if (hDataCtrl->IsOwnFile(pickedtile->GetFile()))
         orig = GETL2S("Win_TileBrowser", "OriginCustom");
     labTileOriginV->setCaption(orig);
     labTileOriginV->adjustSize();

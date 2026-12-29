@@ -25,6 +25,7 @@ windows. The file returns a table:
 | `newMap` | `{ file, tilesPath, extraPlanes }`. `file` is a map in the game's directory to start from, without it the map is empty. `tilesPath` is written to its header, made of `levelPrefix` and the folder with tiles by default. `extraPlanes` lets the user leave out planes other than the main one. `%d` is the level in both paths. |
 | `archive`, `executable` | Files in the game's directory. |
 | `packages` | List of `{ source, mount, describesAssets, otherLevels }`: directories of the archive to load and the prefix of their image sets. `%d` is the level. `describesAssets` lets the custom directory of a map describe what's in the package; it only works for the one mounted as `LEVEL`. `otherLevels` lets `*.map.json` maps use files of any level: the package is loaded for each level chosen in the Assets menu, and `%d` in `mount` becomes its number (`LEVEL5_...`). Such a game's maps can also be saved from WWD to `*.map.json` and back. |
+| `mapBundles` | A table when the game reads the own files of a `*.map.json` from asset bundles (JSON, PNG and WAV) in the folder with the map's name, see `shared/assetBundle.h`. `withoutImages` lists the bundles whose pictures it doesn't use. |
 | `folders` | `{ images, sounds, anims, tiles, logics }`: names of the folders in the archive. `IMAGES`, `SOUNDS`, `ANIS`, `TILES` and `LOGICS` by default. |
 | `defaultDirection` | Part of image set names that the names of animations leave out. |
 | `transparent` | `{ index = n }` (palette index) or `{ color = 0xRRGGBB }`. |

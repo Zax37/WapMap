@@ -9,6 +9,7 @@ endif ()
 
 add_library(wapcore STATIC
     assetBundles.cpp
+    assetBundle.cpp
     cANI.cpp
     cHistory.cpp
     commonFunc.cpp

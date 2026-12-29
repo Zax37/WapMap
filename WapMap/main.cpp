@@ -80,6 +80,7 @@ bool FrameFunc() {
     if (GV->anyMapLoaded && GV->editState->hDataCtrl &&
         !mdi->GetActiveDoc()->assetLoading) {
         GV->editState->hDataCtrl->Think();
+        if (GV->editState->hDataCtrl->HaveBundlesChanged()) StartDocumentAssetLoading(mdi->GetActiveDoc());
     }
 
     return false;

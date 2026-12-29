@@ -85,7 +85,7 @@ void winMediaBrowser::Select(cAsset* asset, bool autoPlay) {
         char* date = SHR::FormatTimeFromUnix(feed->GetFileModTime(asset->GetFile().strPath.c_str()));
         metadata.emplace_back(GETL2S("Win_ImageSetBrowser", "FrameModDate"), date); delete[] date;
         const char* origin = feed == GV->editState->hDataCtrl->GetFeed(DB_FEED_REZ) ? GETL2S("Win_ImageSetBrowser", "OriginREZ") :
-            feed == GV->editState->hDataCtrl->GetFeed(DB_FEED_CUSTOM) ? GETL2S("Win_ImageSetBrowser", "OriginCustom") : GETL2S("Win_ImageSetBrowser", "OriginClaw");
+            GV->editState->hDataCtrl->IsOwnFile(asset->GetFile()) ? GETL2S("Win_ImageSetBrowser", "OriginCustom") : GETL2S("Win_ImageSetBrowser", "OriginClaw");
         metadata.emplace_back(GETL2S("Win_ImageSetBrowser", "FrameOrigin"), origin);
     }
     if (!sounds) {

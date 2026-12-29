@@ -569,6 +569,12 @@ void cTile::Load() {
             iSlotY * (myTexture->iTH + 2) + 1, myTexture->iTW, myTexture->iTH);
 
     for (const auto& file : entry->vFiles) {
+        cFeedPicture picture;
+        if (file.hFeed->GetPicture(file.strPath.c_str(), picture) &&
+            (picture.width != myTexture->iTW || picture.height != myTexture->iTH)) {
+            GV->Console->Printf("~r~The tile ~y~%s~r~ has another size than its set.", file.strPath.c_str());
+            continue;
+        }
         if (file.hFeed != GetFile().hFeed ||
             file.strPath != GetFile().strPath)
             SetFile(file);

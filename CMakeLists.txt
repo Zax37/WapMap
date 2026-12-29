@@ -118,6 +118,7 @@ add_executable(WapMap
 	${HGE_COMPAT_DIR}/src/helpers/hgerect.cpp
 	${HGE_COMPAT_DIR}/src/helpers/hgesprite.cpp
 	${HGE_COMPAT_DIR}/src/helpers/hgevector.cpp
+	${PROJECT_SOURCE_DIR}/shared/assetBundle.cpp
 	${PROJECT_SOURCE_DIR}/shared/cANI.cpp
 	${PROJECT_SOURCE_DIR}/shared/cConsole.cpp
 	${PROJECT_SOURCE_DIR}/shared/cHistory.cpp
@@ -234,6 +235,7 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/WapMap/cDataController.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cFileSystem.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cInventoryController.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/cMapBundles.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cMapGraphics.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cVirtualFeed.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cMDI.cpp

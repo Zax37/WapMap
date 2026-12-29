@@ -484,7 +484,7 @@ void winImageSetBrowser::Synchronize() {
         orig = GETL2S("Win_ImageSetBrowser", "OriginREZ");
     else if (feed == hDataCtrl->GetFeed(DB_FEED_DISC))
         orig = GETL2S("Win_ImageSetBrowser", "OriginClaw");
-    else if (feed == hDataCtrl->GetFeed(DB_FEED_CUSTOM))
+    else if (hDataCtrl->IsOwnFile(img->GetFile()))
         orig = GETL2S("Win_ImageSetBrowser", "OriginCustom");
     labFrameOriginV->setCaption(orig);
     labFrameOriginV->adjustSize();

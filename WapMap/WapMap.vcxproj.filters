@@ -291,10 +291,16 @@
     <ClCompile Include="..\shared\jsonMap.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\shared\assetBundle.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\shared\levelSets.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\shared\mapFile.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="cMapBundles.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="cMapGraphics.cpp">
@@ -911,6 +917,9 @@
     <ClInclude Include="..\shared\jsonMap.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\shared\assetBundle.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\shared\levelSets.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -942,6 +951,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\incl\json.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="cMapBundles.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="cMapGraphics.h">
