@@ -887,7 +887,14 @@ bool HGE::RunOneFrame() {
             const bool systemShortcut =
                 event.type == SDL_EVENT_KEY_DOWN && (event.key.mod & SDL_KMOD_ALT) &&
                 (event.key.scancode == SDL_SCANCODE_RETURN || event.key.scancode == SDL_SCANCODE_F4);
-            if (event.type == SDL_EVENT_KEY_DOWN && !systemShortcut) {
+            // Undoing and redoing work also right after a click on a toolbar or in a window.
+            bool undoShortcut = false;
+            if (event.type == SDL_EVENT_KEY_DOWN && !ImGui::GetIO().WantTextInput) {
+                const auto key = MapKeyboardKey(event.key);
+                undoShortcut = key == HGEK_CTRL || key == HGEK_SHIFT ||
+                    ((event.key.mod & SDL_KMOD_CTRL) && (key == HGEK_Z || key == HGEK_Y));
+            }
+            if (event.type == SDL_EVENT_KEY_DOWN && !systemShortcut && !undoShortcut) {
                 state.imguiCapturedKeyCodes.insert(static_cast<int>(event.key.scancode));
                 const auto key = MapKeyboardKey(event.key);
                 if (key != HGEK_NO_KEY && state.currentKeys[static_cast<size_t>(key)]) {

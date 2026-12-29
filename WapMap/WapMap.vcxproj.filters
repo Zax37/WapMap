@@ -54,6 +54,9 @@
     <ClCompile Include="cMRUList.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="cUndoManager.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="cNativeController.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -274,6 +277,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\shared\cWWD.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\shared\cHistory.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\shared\gcnwidgets\cTooltip.cpp">
@@ -564,6 +570,9 @@
     <ClCompile Include="windows\measureOptions.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="windows\history.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="windows\objectToolOptions.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -669,6 +678,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="cMRUList.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="cUndoManager.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="cNativeController.h">
@@ -866,6 +878,9 @@
     <ClInclude Include="..\shared\cWWD.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\shared\cHistory.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\shared\SimpleIni.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1044,6 +1059,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="windows\measureOptions.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="windows\history.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="windows\objectToolOptions.h">

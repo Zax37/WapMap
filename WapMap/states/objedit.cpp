@@ -43,6 +43,7 @@ namespace ObjEdit {
     }
 
     cObjEdit::cObjEdit(WWD::Object *obj, State::EditingWW *st) {
+        st->UndoBeginObjectEdit("EditObject");
         dwHighlightColor = 0xFFFF0000;
         bAllowDragging = 1;
         _bDragging = 0;
@@ -56,6 +57,7 @@ namespace ObjEdit {
 		vpAdv = new WIDG::Viewport(vpCB, 0);
         bKill = 0;
         hTempObj = new WWD::Object(hOrigObj);
+        if (hOrigObj->GetMeta()) hTempObj->SetMeta(hOrigObj->GetMeta()->locationListIndex);
         hState->GetActivePlane()->AddObjectAndCalcID(hTempObj);
         hTempObj->SetUserData(new cObjUserData(hTempObj));
         hState->hPlaneData[hState->GetActivePlaneID()]->ObjectData.hQuadTree->UpdateObject(hTempObj);
@@ -93,6 +95,10 @@ namespace ObjEdit {
             hState->vObjectsPicked.clear();
             hState->vObjectsPicked.push_back(hOrigObj);
         }
+        // Derived destructors have removed their previews; only saved objects
+        // remain, including complete text/elevator chains.
+        hState->UndoFinishObjectEdit(bObjectSaved);
+        GV->tempObjBeingCreated = nullptr;
     }
 
     void cObjEdit::Think(bool bMouseConsumed) {

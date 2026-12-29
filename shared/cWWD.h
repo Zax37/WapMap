@@ -433,6 +433,8 @@ namespace WWD {
     };
     /* Object's metadata reside in the WWD past the null terminator in the object's name.*/
 
+    class History; // undo and redo, see cHistory.h
+
     class Object {
     private:
         OBJ_ADD_FLAGS m_iFlagsAdd;
@@ -450,6 +452,8 @@ namespace WWD {
         friend class Parser;
 
         friend class Plane;
+
+        friend class History;
 
     public:
         Object();
@@ -569,7 +573,7 @@ namespace WWD {
         PlaneHeader m_Header;
         std::string m_strName;
         std::vector<std::string> m_vImageSets;
-        Tile *m_hTiles; unsigned *rowOffsets;
+        Tile *m_hTiles = nullptr; unsigned *rowOffsets = nullptr;
         std::vector<Object *> m_vObjects;
 
         ~Plane();
@@ -577,6 +581,8 @@ namespace WWD {
         void (*m_hObjDeletionCB)(Object *obj, int i) = nullptr;
 
         friend class Parser;
+
+        friend class History;
 
     public:
         Plane(bool zeroFillHeader = true) {
@@ -773,6 +779,9 @@ namespace WWD {
 
         void Deflate(std::istream *psSource, std::ostream *psDest, int iLevel = 0);
         //void PerformStep();
+
+        friend class History;
+
     public:
         Parser(GAME game, int baseLevel, int width, int height);
 
@@ -849,6 +858,9 @@ namespace WWD {
         void DeletePlane(int piID);
 
         void SortPlanes();
+
+        // Has to be called after changing which plane has the flag of the main one.
+        void UpdateMainPlane();
 
         void CompileToStream(std::iostream *psDestination);
 

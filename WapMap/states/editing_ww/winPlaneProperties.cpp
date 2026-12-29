@@ -292,6 +292,8 @@ bool State::EditingWW::SavePlaneProperties() {
         return false;
     }
     bool bChange = 0, bZCoordchange = 0, bDimChange = 0;
+    UndoBegin(bAddingNew ? "AddPlane" : "PlaneProperties");
+    UndoSnapshotPlanes();
     if (bAddingNew) {
         bChange = 1;
         pl = new WWD::Plane();
@@ -423,6 +425,8 @@ bool State::EditingWW::SavePlaneProperties() {
                     bDo = State::MessageBox(PRODUCT_NAME, tmp, ST_DIALOG_ICON_WARNING, ST_DIALOG_BUT_YESNO) == RETURN_YES;
                 }
                 if (bDo) {
+                    // object mode is only valid on the main plane, and its objects are about to be deleted
+                    if (iMode == EWW_MODE_OBJECT) SetMode(EWW_MODE_TILE);
                     hParser->GetPlane(i)->SetFlag(WWD::Flag_p_MainPlane, false);
                     while (hParser->GetPlane(i)->GetObjectsCount() > 0)
                         hParser->GetPlane(i)->DeleteObjectByIterator(0);
@@ -439,6 +443,7 @@ bool State::EditingWW::SavePlaneProperties() {
             plMain = pl;
             hPlaneData[lbpmPlanes->getSelected()]->ObjectData.bEmpty = 0;
             hPlaneData[lbpmPlanes->getSelected()]->ObjectData.hQuadTree = new cObjectQuadTree(pl, SprBank);
+            std::string startMoved;
             if (hParser->GetStartX() > pl->GetPlaneWidthPx() || hParser->GetStartY() > pl->GetPlaneHeightPx()) {
                 char tmp[256];
                 sprintf(tmp, GETL2S("PlaneProperties", "StartPosMoved"), hParser->GetStartX(), hParser->GetStartY(),
@@ -446,11 +451,13 @@ bool State::EditingWW::SavePlaneProperties() {
                         pl->GetPlaneHeightPx() / 2);
                 hParser->SetStartX(pl->GetPlaneWidthPx() / 2);
                 hParser->SetStartY(pl->GetPlaneHeightPx() / 2);
-                State::MessageBox(PRODUCT_NAME, tmp, ST_DIALOG_ICON_INFO);
+                startMoved = tmp;
             }
             //delete hStartingPosObj;
             hStartingPosObj = Games::MakeStartMarker(hParser);
             hPlaneData[lbpmPlanes->getSelected()]->ObjectData.hQuadTree->UpdateObject(hStartingPosObj);
+            // the editor is drawn behind the message, so everything has to be in place by now
+            if (!startMoved.empty()) State::MessageBox(PRODUCT_NAME, startMoved.c_str(), ST_DIALOG_ICON_INFO);
         }
     }
 
@@ -477,6 +484,8 @@ bool State::EditingWW::SavePlaneProperties() {
         }
     }
 
+    hParser->UpdateMainPlane();
+    UndoEnd();
     if (bChange) {
         SyncPlaneProperties();
         MarkUnsaved();
@@ -492,6 +501,8 @@ void State::EditingWW::DeletePlaneProperties() {
         return;
     }
     int is = lbpmPlanes->getSelected();
+    UndoBegin("DeletePlane");
+    UndoSnapshotPlanes();
     bool bActiveDeleted = is == GetActivePlaneID();
     if (bActiveDeleted) {
         // brush settings have to be closed while the plane and its tile set are still available
@@ -514,6 +525,7 @@ void State::EditingWW::DeletePlaneProperties() {
     hPlaneData.erase(hPlaneData.begin() + is);
     MDI->GetActiveDoc()->hPlaneData.erase(MDI->GetActiveDoc()->hPlaneData.begin() + is);
     hParser->DeletePlane(is);
+    UndoEnd();
     MDI->GetActiveDoc()->iSelectedPlane = GetActivePlaneID();
     if (bActiveDeleted && GetActivePlane())
         SwitchPlane();

@@ -81,6 +81,11 @@ cAppMenu::cAppMenu() {
     SyncDocumentClosed();
 
     workcon = hEntries[AppMenu_Edit]->GetContext();
+    workcon->AddElement(APPMEN_EDIT_UNDO, GETL2S("AppMenu", "Edit_Undo"), GV->sprIcons16[Icon16_Undo]);
+    workcon->AddElement(APPMEN_EDIT_REDO, GETL2S("AppMenu", "Edit_Redo"), GV->sprIcons16[Icon16_Redo]);
+    workcon->GetElementByID(APPMEN_EDIT_UNDO)->SetEnabled(false);
+    workcon->GetElementByID(APPMEN_EDIT_REDO)->SetEnabled(false);
+    workcon->AddSeparator();
     workcon->AddElement(APPMEN_EDIT_WORLD, GETL2S("AppMenu", "Edit_World"), GV->sprIcons16[Icon16_World]);
     workcon->AddElement(APPMEN_EDIT_PLANES, GETL2S("AppMenu", "Edit_Planes"), GV->sprIcons16[Icon16_Planes]);
     workcon->AddElement(APPMEN_EDIT_TILEPROP, GETL2S("AppMenu", "Edit_TileProp"), GV->sprIcons16[Icon16_Properties]);
@@ -114,6 +119,7 @@ cAppMenu::cAppMenu() {
     hEntries[AppMenu_View]->GetContext()->GetElementByID(APPMEN_VIEW_GUIDELINES)->SetIcon(
             GV->sprIcons16[Icon16_Applied], 1);
     workcon->AddElement(APPMEN_VIEW_TILEPROP, GETL2S("AppMenu", "View_TileProp"), GV->sprIcons16[Icon16_Properties]);
+    workcon->AddElement(APPMEN_VIEW_HISTORY, GETL2S("AppMenu", "View_History"), GV->sprIcons16[Icon16_History]);
     workcon->GetElementByID(APPMEN_VIEW_PLANES)->SetCascade(conPlanesVisibilityList);
     workcon->adjustSize();
 
@@ -183,9 +189,18 @@ void cAppMenu::SyncDocumentSwitched() {
         GV->editState->winWorld->setVisible(false);
     } else {
         SyncPlanes();
+        SyncUndoState();
         hEntries[AppMenu_Tools]->GetContext()->GetElementByID(APPMEN_TOOLS_PLAY)->SetEnabled(
                 strlen(GV->editState->hParser->GetFilePath()) > 0);
     }
+}
+
+void cAppMenu::SyncUndoState() {
+    auto* doc = GV->editState->MDI ? GV->editState->MDI->GetActiveDoc() : nullptr;
+    bool canUndo = doc && doc->hUndoMgr && doc->hUndoMgr->CanUndo();
+    bool canRedo = doc && doc->hUndoMgr && doc->hUndoMgr->CanRedo();
+    hEntries[AppMenu_Edit]->GetContext()->GetElementByID(APPMEN_EDIT_UNDO)->SetEnabled(canUndo);
+    hEntries[AppMenu_Edit]->GetContext()->GetElementByID(APPMEN_EDIT_REDO)->SetEnabled(canRedo);
 }
 
 void cAppMenu::SyncDocumentClosed() {
@@ -592,7 +607,11 @@ void cAppMenu::action(const gcn::ActionEvent &actionEvent) {
         hEntries[AppMenu_File]->GetContext()->setVisible(false);
     } else if (actionEvent.getSource() == hEntries[AppMenu_Edit]->GetContext()) {
         int id = hEntries[AppMenu_Edit]->GetContext()->GetSelectedID();
-        if (id == APPMEN_EDIT_WORLD) {
+        if (id == APPMEN_EDIT_UNDO) {
+            GV->editState->PerformUndo();
+        } else if (id == APPMEN_EDIT_REDO) {
+            GV->editState->PerformRedo();
+        } else if (id == APPMEN_EDIT_WORLD) {
 #ifdef WAPMAP_ENABLE_IMGUI
             GV->editState->hwinMapProperties->Open();
 #else
@@ -637,7 +656,10 @@ void cAppMenu::action(const gcn::ActionEvent &actionEvent) {
                 }
             }
         }
-        hEntries[AppMenu_Edit]->GetContext()->setVisible(false);
+        if (id == APPMEN_EDIT_UNDO || id == APPMEN_EDIT_REDO)
+            iOpened = AppMenu_Edit;
+        else
+            hEntries[AppMenu_Edit]->GetContext()->setVisible(false);
     } else if (actionEvent.getSource() == conOpenMRU) {
         hEntries[AppMenu_File]->GetContext()->setVisible(false);
         conOpenMRU->setVisible(false);
@@ -662,6 +684,10 @@ void cAppMenu::action(const gcn::ActionEvent &actionEvent) {
         int id = hEntries[AppMenu_View]->GetContext()->GetSelectedID();
         if (id == APPMEN_VIEW_RULERS) {
             GV->editState->hRulers->SetVisible(!GV->editState->hRulers->IsVisible());
+        } else if (id == APPMEN_VIEW_HISTORY) {
+            GV->editState->hwinHistory->Toggle();
+            hEntries[AppMenu_View]->GetContext()->setVisible(false);
+            return;
         } else if (id == APPMEN_VIEW_GUIDELINES) {
             GV->editState->bShowGuideLines = !GV->editState->bShowGuideLines;
             hEntries[AppMenu_View]->GetContext()->GetElementByID(APPMEN_VIEW_GUIDELINES)->SetIcon(

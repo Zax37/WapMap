@@ -9,6 +9,7 @@ endif ()
 
 add_library(wapcore STATIC
     cANI.cpp
+    cHistory.cpp
     commonFunc.cpp
     cPID.cpp
     cREZ.cpp
