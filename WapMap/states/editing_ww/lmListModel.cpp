@@ -87,15 +87,15 @@ namespace State {
         } else if (m_iType == LMODEL_TILEATRIB) {
             switch (i) {
                 case 0:
-                    return "Clear";
+                    return GETL(Lang_PropClear);
                 case 1:
-                    return "Solid";
+                    return GETL(Lang_PropSolid);
                 case 2:
-                    return "Ground";
+                    return GETL(Lang_PropGround);
                 case 3:
-                    return "Climb";
+                    return GETL(Lang_PropClimb);
                 case 4:
-                    return "Death";
+                    return GETL(Lang_PropDeath);
                 default:
                     return "NULL";
             }
