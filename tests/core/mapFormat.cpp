@@ -214,6 +214,16 @@ void strangeWWDs() {
     // A WWD describes tiles of the first set only.
     empty.tiles[65536 + 3].collision = 1;
     CHECK(document(toWWD(empty, losses)).tileCollision().empty() && lost(losses, Loss::Kind::FurtherTile));
+
+    // The first set's descriptions hold for the others too: said only when that changes something.
+    losses.clear();
+    empty.rooms[0].layers[0].tiles = {65536 + 3};
+    empty.tiles[3].collision = 1;
+    const auto kept = document(toWWD(empty, losses));
+    CHECK(losses.empty() && kept.tiles(kept.plane(0)) == std::vector<std::int32_t>{65536 + 3});
+    empty.tiles.erase(65536 + 3);
+    (void)toWWD(empty, losses);
+    CHECK(lost(losses, Loss::Kind::FurtherTile));
 }
 
 void lossesAreListed() {

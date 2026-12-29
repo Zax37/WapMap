@@ -10,7 +10,9 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <set>
 #include <span>
+#include <tuple>
 
 // Maps from WWD files and back. A WWD can't hold everything a map can: toWWD()
 // writes what fits and lists the rest, for the user to decide.
@@ -41,7 +43,7 @@ inline std::string describe(const Loss& loss) {
         "the object won't be rotated", "the object won't be scaled", "the object won't be transparent",
         "a fraction is rounded", "the property has no place in a WWD", "the property's value doesn't fit",
         "the text is too long or has characters a WWD can't hold", "data unknown to this version is dropped",
-        "only tiles of the first set can have a description"};
+        "a tile of a further set behaves like the first set's one with its number"};
     std::string text = texts[int(loss.kind)];
     if (!loss.detail.empty()) text += ": " + loss.detail;
     if (loss.object) text += " (object " + std::to_string(*loss.object) + ")";
@@ -490,20 +492,28 @@ inline std::vector<char> toWWD(const Map& m, std::vector<Loss>& losses, const WW
         }
     }
 
-    // The table describes tiles of the first set only.
+    // The table describes tiles of the first set; the games use it for the others too.
     constexpr int TableEnd = 65536;
+    const Tile plain;
+    const auto tileOf = [&](int number) -> const Tile& {
+        const auto found = m.tiles.find(number);
+        return found == m.tiles.end() ? plain : found->second;
+    };
+    const auto behaviour = [](const Tile& t) { return std::tie(t.shape, t.collision, t.inside, t.rectangle, t.mask); };
     const auto further = m.tiles.lower_bound(TableEnd);
-    for (auto tile = further; tile != m.tiles.end(); ++tile) w.lose(Loss::Kind::FurtherTile, std::to_string(tile->first));
+    std::set<int> others;
+    for (auto tile = further; tile != m.tiles.end(); ++tile) others.insert(tile->first);
+    for (const auto tile : main->tiles) if (tile >= TableEnd) others.insert(tile);
+    for (const auto tile : others)
+        if (behaviour(tileOf(tile)) != behaviour(tileOf(tile % TableEnd))) w.lose(Loss::Kind::FurtherTile, std::to_string(tile));
     const int lastTile = further == m.tiles.begin() ? 0 : std::prev(further)->first + 1;
     if (const int count = (std::max)(lastTile, wwdNumber(m.wwd, "tiles", 0)); count || m.wwd.contains("tiles")) {
         if (count > TableEnd) throw Error("a WWD can't describe so many tiles");
         header.tileAttributesStart = std::int32_t(bytes.size());
         std::int32_t table[8]{sizeof(table), 0, count};
         detail::append(bytes, table, sizeof(table));
-        const Tile plain;
         for (int i = 0; i < count; ++i) {
-            const auto found = m.tiles.find(i);
-            const auto& t = found == m.tiles.end() ? plain : found->second;
+            const auto& t = tileOf(i);
             const auto number = std::to_string(i);
             WWDTileAttributesData record{};
             const auto size = t.size.value_or(main->tileSize);

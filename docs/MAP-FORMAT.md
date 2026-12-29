@@ -13,7 +13,7 @@ games read their maps with the same files, so change them in both places. `share
 {
   "format": "map",
   "version": 2,
-  "game": "claw",
+  "game": "my-game",
   "name": "La Roca",
   "start": {"x": 384, "y": 4736},
   "resources": {"tiles": "\\LEVEL1\\TILES", "palette": "\\LEVEL1\\PALETTES\\MAIN.PAL"},
@@ -164,6 +164,6 @@ WapMap's scripts: `score`, `points`, `powerup`, `damage`, `smarts`, `health`, `i
 
 `ToWwd()` writes what a WWD can hold and returns a list of what it can't, with the layer and the object, for
 the editor to show before saving: rotation, scale and opacity, properties a WWD has no place for, fractions,
-animated tiles and tiles with other pictures than their own, descriptions of tiles beyond the first set, picture layers, more than one room, texts outside the code page (Windows-1252 unless
+animated tiles and tiles with other pictures than their own, tiles of further sets that behave otherwise than the first set's ones with their numbers, picture layers, more than one room, texts outside the code page (Windows-1252 unless
 the caller names another code page). Objects of a layer without tiles move to the main one. It fails only
 when no WWD can be made: without a main layer of tiles, or with tiles whose sides aren't powers of two.
