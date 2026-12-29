@@ -99,7 +99,7 @@ void winHistory::DrawImGui() {
     const auto title = std::string(caption) + "###WapMapHistory";
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
-                                                               ImGuiWindowFlags_NoScrollbar)) {
+                                                               ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoFocusOnAppearing)) {
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, caption);
         ImGui::SetCursorPos({2, 25});
         ImGui::PushStyleColor(ImGuiCol_ChildBg, WapMapImGui::Grey(0x13));

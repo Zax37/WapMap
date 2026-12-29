@@ -2382,6 +2382,7 @@ void State::EditingWW::GainFocus(const ReturnCode& code, bool bFlipped) {
                 MDI->SetActiveDoc(MDI->AddDocument(dd));
                 SynchronizeWithParser();
                 vPort->MarkToRedraw();
+                vPort->GetWidget()->requestFocus(); // for shortcuts
 
                 if (strlen(hParser->GetFilePath()) > 0) {
                     char *n = SHR::GetFile(hParser->GetFilePath());
