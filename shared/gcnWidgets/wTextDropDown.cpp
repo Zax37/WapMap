@@ -242,6 +242,9 @@ namespace SHR {
                 }
             } else mSelectionPosition = -1;
         } else if (key.getValue() == Key::DELETE) {
+            if (mDroppedDown) {
+                return;
+            }
             if (bSelection) {
                 deleteSelection();
             } else if (mCaretPosition == -1) {
@@ -252,6 +255,9 @@ namespace SHR {
             setActionEventId("");
             distributeActionEvent();
         } else if (key.getValue() == Key::BACKSPACE) {
+            if (mDroppedDown) {
+                return;
+            }
             if (bSelection) {
                 deleteSelection();
             } else if (mCaretPosition == -1) {
@@ -296,6 +302,9 @@ namespace SHR {
                 mSelectionPosition = -1;
             }
         } else if (keyEvent.isControlPressed()) {
+            if (mDroppedDown) {
+                return;
+            }
             if (key.getValue() == 'v') { // paste
                 if (bSelection) deleteSelection();
                 int pastepos = mCaretPosition;
@@ -497,6 +506,7 @@ namespace SHR {
         // Resize the ListBox to exactly fit the ScrollArea.
         mListBox->setWidth(mScrollArea->getChildrenArea().width);
         mScrollArea->setPosition(0, 0);
+        mScrollArea->setVerticalScrollAmount(0);
     }
 
     void TextDropDown::dropDown() {

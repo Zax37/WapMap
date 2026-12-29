@@ -6,7 +6,6 @@
 #include "../cObjectUserData.h"
 #include "../../shared/gcnWidgets/wTab.h"
 #include "../databanks/logics.h"
-#include <math.h>
 
 #include "editing_ww.h"
 #include "../../shared/commonFunc.h"
@@ -23,8 +22,8 @@ namespace State {
         if (actionEvent.getSource() == m_hOwn->butSave) {
             bool logicFound = false;
             if (m_hOwn->rbLogicStandard->isSelected()) {
-                for (size_t i = 0; i < m_hOwn->getNumberOfElements(); i++)
-                    if (m_hOwn->getElementAt(i).compare(m_hOwn->tddadvLogic->getText()) == 0) {
+                for (const auto &logic : GV->vstrClawLogics)
+                    if (logic.compare(m_hOwn->tddadvLogic->getText()) == 0) {
                         logicFound = true;
                         break;
                     }
@@ -35,7 +34,7 @@ namespace State {
                 }
             } else {
                 for (size_t i = 0; i < GV->editState->hCustomLogics->getNumberOfElements(); i++)
-                    if (GV->editState->hCustomLogics->getElementAt(i) == m_hOwn->tddadvCustomLogic->getText()) {
+                    if (GV->editState->hCustomLogics->getElementAt(i).compare(m_hOwn->tddadvCustomLogic->getText()) == 0) {
                         logicFound = true;
                         break;
                     }
@@ -52,6 +51,18 @@ namespace State {
             m_hOwn->hState->vPort->MarkToRedraw();
             m_hOwn->bKill = true;
             m_hOwn->hState->bEditObjDelete = false;
+        } else if (actionEvent.getSource() == m_hOwn->tddadvLogic) {
+            m_hOwn->flmLogics->setFilter(m_hOwn->tddadvLogic->getText());
+            m_hOwn->tddadvLogic->adjustHeight();
+        } else if (actionEvent.getSource() == m_hOwn->tddadvCustomLogic) {
+            m_hOwn->flmCustomLogics->setFilter(m_hOwn->tddadvCustomLogic->getText());
+            m_hOwn->tddadvCustomLogic->adjustHeight();
+        } else if (actionEvent.getSource() == m_hOwn->tddadvImageSet) {
+            m_hOwn->flmImageSets->setFilter(m_hOwn->tddadvImageSet->getText());
+            m_hOwn->tddadvImageSet->adjustHeight();
+        } else if (actionEvent.getSource() == m_hOwn->tddadvAnim) {
+            m_hOwn->flmAnims->setFilter(m_hOwn->tddadvAnim->getText());
+            m_hOwn->tddadvAnim->adjustHeight();
         } else if (actionEvent.getSource() == m_hOwn->butCustomLogicEdit) {
             cCustomLogic *logic = GV->editState->hCustomLogics->GetLogicByName(
                     m_hOwn->tddadvCustomLogic->getText().c_str());
@@ -81,6 +92,10 @@ namespace State {
                 m_hOwn->tfadvName->setText(GETL2S("ObjectProperties", "CustomLogicNameNotify"));
                 m_hOwn->tddadvCustomLogic->setText(m_hOwn->tddadvLogic->getText());
             }
+            m_hOwn->flmLogics->setFilter(m_hOwn->tddadvLogic->getText());
+            m_hOwn->tddadvLogic->adjustHeight();
+            m_hOwn->flmCustomLogics->setFilter(m_hOwn->tddadvCustomLogic->getText());
+            m_hOwn->tddadvCustomLogic->adjustHeight();
         } else if (actionEvent.getSource() == m_hOwn->guirectMinMax->butPick) {
             m_hOwn->bSwap = true;
             m_hOwn->iPickType = PickRect_MinMax;
@@ -750,14 +765,18 @@ namespace State {
         labadvLogic->adjustSize();
         window->add(labadvLogic, xOffset, yOffset + 1);
 
-        tddadvLogic = new SHR::TextDropDown(obj->GetLogic(), this);
+        flmLogics = new SHR::FilteredListModel(GV->vstrClawLogics);
+
+        tddadvLogic = new SHR::TextDropDown(obj->GetLogic(), flmLogics);
         tddadvLogic->setDimension(gcn::Rectangle(0, 0, 230, 20));
         tddadvLogic->SetGfx(&GV->gcnParts);
         tddadvLogic->addActionListener(hAL);
         window->add(tddadvLogic, xOffset + 85, yOffset);
         tddadvLogic->setVisible(rbLogicStandard->isSelected());
 
-        tddadvCustomLogic = new SHR::TextDropDown(isCustomLogic ? obj->GetName() : "", GV->editState->hCustomLogics);
+        flmCustomLogics = new SHR::FilteredListModel(GV->editState->hCustomLogics);
+
+        tddadvCustomLogic = new SHR::TextDropDown(isCustomLogic ? obj->GetName() : "", flmCustomLogics);
         tddadvCustomLogic->setDimension(gcn::Rectangle(0, 0, 230, 20));
         tddadvCustomLogic->SetGfx(&GV->gcnParts);
         tddadvCustomLogic->addActionListener(hAL);
@@ -791,7 +810,9 @@ namespace State {
         labadvImageSet->adjustSize();
         window->add(labadvImageSet, xOffset, yOffset + 2);
 
-        tddadvImageSet = new SHR::TextDropDown(obj->GetImageSet(), hState->SprBank);
+        flmImageSets = new SHR::FilteredListModel(hState->SprBank);
+
+        tddadvImageSet = new SHR::TextDropDown(obj->GetImageSet(), flmImageSets);
         tddadvImageSet->setDimension(gcn::Rectangle(0, 0, 260, 20));
         tddadvImageSet->SetGfx(&GV->gcnParts);
         tddadvImageSet->addActionListener(hAL);
@@ -811,7 +832,9 @@ namespace State {
         labadvAnim->adjustSize();
         window->add(labadvAnim, xOffset, yOffset + 2);
 
-        tddadvAnim = new SHR::TextDropDown(obj->GetAnim(), hState->hAniBank);
+        flmAnims = new SHR::FilteredListModel(hState->hAniBank);
+
+        tddadvAnim = new SHR::TextDropDown(obj->GetAnim(), flmAnims);
         tddadvAnim->setDimension(gcn::Rectangle(0, 0, 260, 20));
         tddadvAnim->SetGfx(&GV->gcnParts);
         tddadvAnim->addActionListener(hAL);
@@ -1470,6 +1493,10 @@ namespace State {
         }
         delete ddAdvType;
         delete lmAdvType;
+        delete flmLogics;
+        delete flmCustomLogics;
+        delete flmImageSets;
+        delete flmAnims;
         for (int i = 0; i < 8; i++) {
             delete labadvUserValue[i];
             delete tfadvUserValue[i];
@@ -1673,15 +1700,6 @@ void State::ObjProp::GainFocus(const ReturnCode& code, bool bFlipped) {
 void State::ObjProp::OnResize() {
     conMain->setDimension(
             gcn::Rectangle(0, 0, hge->System_GetState(HGE_SCREENWIDTH), hge->System_GetState(HGE_SCREENHEIGHT)));
-}
-
-std::string State::cObjectProp::getElementAt(int i) {
-    if (i < 0 || i >= GV->vstrClawLogics.size()) return "";
-    return GV->vstrClawLogics[i];
-}
-
-int State::cObjectProp::getNumberOfElements() {
-    return GV->vstrClawLogics.size();
 }
 
 void State::cObjectProp::Dismiss() {
