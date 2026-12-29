@@ -45,6 +45,11 @@ jobs:
       - run: cmake --build build
       - run: cmake -S tests/games -B build-games && cmake --build build-games
       - run: ctest --test-dir build-games --output-on-failure
+      - run: cmake -S mcp -B build-mcp -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS=-fsanitize=address,undefined
+      - run: cmake --build build-mcp
+      - run: ctest --test-dir build-mcp --output-on-failure
+        env:
+          ASAN_OPTIONS: detect_leaks=0
       - run: cmake -S tests/platform -B build-platform -G Ninja -DFETCHCONTENT_SOURCE_DIR_SDL3=$PWD/build/_deps/sdl3-src
       - run: cmake --build build-platform --target platform_tests
       - run: ctest --test-dir build-platform --output-on-failure
