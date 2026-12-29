@@ -348,6 +348,15 @@ namespace Games {
         mutable std::map<std::pair<std::string, std::string>, const ObjectType *, std::less<>> typeCache;
     };
 
+    // Fields of an object by the names scripts use. Null when there's none of that kind.
+    std::string *FindTextField(Object &object, const std::string &name);
+    int *FindNumberField(Object &object, const std::string &name);
+    Rect *FindRectField(Object &object, const std::string &name);
+
+    // Of all numbers and rectangles, in the order of object properties.
+    const std::vector<std::string> &GetNumberFields();
+    const std::vector<std::string> &GetRectFields();
+
     // "%d" replaced with the number.
     std::string InsertNumber(std::string text, int number);
 

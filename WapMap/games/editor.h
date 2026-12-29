@@ -2,15 +2,14 @@
 #define H_C_GAMES_EDITOR
 
 #include "game.h"
+#include "wwdObject.h"
 #include "../../shared/cWWD.h"
 
 class hgeSprite;
 
 // Translates between game scripts and the editor.
 namespace Games {
-    Object ToScript(WWD::Object &object);
     Object ToScriptAsDrawn(WWD::Object &object); // with the position, image and flip shown on the map right now
-    void FromScript(const Object &source, WWD::Object &object); // leaves the user data and metadata alone
 
     // An empty description for games without a script.
     const Info &GetInfo(WWD::GAME game);

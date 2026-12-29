@@ -1,0 +1,31 @@
+-- Brushes of level 4. brush/README.md describes the fields.
+return include("brushes") {
+    tiles = include("level4tiles"),
+    groups = {
+        thin = { 101, 104, 134, 139, 141, 144, 600 },
+        thick = { 107, 108, 111, 112, 123, 128, 227 },
+        pit = { 175, 228, 229, 230 },
+        vines = { 181, 182, 183, 508 },
+    },
+    brushes = {
+        { name = "Ground", name_PL = "Ziemia", icon = 104, paint = { 104, 134 }, use = { "thin" },
+            reach = { 2, 0, 2, 1 } },
+        { name = "Thick ground", name_PL = "Gruba ziemia", icon = 227, shape = { { { 104, 134 } }, { 227 } },
+            use = { "thin", "thick" }, reach = { 2, 0, 2, 1 } },
+        { name = "Swamp", name_PL = "Bagno", icon = 229, shape = { { { 228, 229, 230 } }, { 175 } },
+            use = { "thin", "thick", "pit" }, reach = { 3, 0, 3, 1 } },
+        { name = "Tree", name_PL = "Drzewo", icon = 184, paint = { 184, 185 }, use = { 184, 185 },
+            reach = { 0, 1, 0, 1 } },
+        { name = "Leaves", name_PL = "Liście", icon = 206, stamp = "leaves" },
+        { name = "Many leaves", name_PL = "Dużo liści", icon = 219, stamp = "manyLeaves" },
+        { name = "Bridge", name_PL = "Kładka", icon = 159, paint = { 155, 159, 160 }, use = { 155, 159, 160 },
+            reach = { 2, 0, 2, 0 } },
+        { name = "Vines", name_PL = "Pnącza", icon = 182, paint = { 181, 182, 183, 508 }, use = { "vines" },
+            reach = { 0, 2, 0, 2 } },
+        { name = "Small platform", name_PL = "Mała platforma", icon = 300, paint = 300, reach = 0 },
+        { name = "Podium", name_PL = "Podium", icon = 150, stamp = "podium", hangs = true },
+        { name = "Hollow tree", name_PL = "Dziupla", icon = 119, stamp = "hollow", hangs = true },
+        { name = "Remove", name_PL = "Usuwanie", icon = 600, paint = wmEMPTY, use = { "thin", "thick" },
+            reach = { 2, 0, 2, 2 } },
+    },
+}

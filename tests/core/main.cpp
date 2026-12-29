@@ -9,9 +9,11 @@
 #include "../../WapMap/legacyText.h"
 
 #include <cstdio>
+#include <cstring>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <sstream>
 
@@ -196,6 +198,49 @@ static void TestWwdTexts() {
     CHECK(Compile(*map).substr(16, 65) == std::string(64, 'x') + 'T');
 }
 
+// New rows and columns can be added on each side, and what was on the plane stays in its place.
+static void TestResize() {
+    auto map = MakeMap(false);
+    WWD::Plane *plane = map->GetMainPlane();
+    std::vector<int> before;
+    for (int i = 0; i < 40 * 30; ++i) before.push_back(plane->GetTile(i)->IsInvisible() ? -1 : plane->GetTile(i)->IsFilled() ? -2 : plane->GetTile(i)->GetID());
+    plane->Resize(45, 36, 2, 4);
+    CHECK(plane->GetPlaneWidth() == 45 && plane->GetPlaneHeight() == 36);
+    bool same = true;
+    for (int y = 0; y < 30; ++y)
+        for (int x = 0; x < 40; ++x) {
+            WWD::Tile *tile = plane->GetTile(x + 2, y + 4);
+            same = same && (tile->IsInvisible() ? -1 : tile->IsFilled() ? -2 : tile->GetID()) == before[y * 40 + x];
+        }
+    CHECK(same);
+}
+
+// The data of the editor is at the end of the file, also when the map isn't compressed.
+static void TestEditorData() {
+    class Serializer : public WWD::CustomMetaSerializer {
+    public:
+        void SerializeTo(std::iostream *stream) override { stream->write("EDITOR", 6); }
+        void DeserializeFrom(std::istream *stream) override {
+            char data[7] = {};
+            stream->seekg(-6, std::ios::end);
+            stream->read(data, 6);
+            size = strcmp(data, "EDITOR") ? 0 : 6;
+        }
+        unsigned int getSize() override { return size; }
+        unsigned int size = 0;
+    };
+    for (bool compressed : {false, true}) {
+        Serializer serializer;
+        auto map = MakeMap(compressed);
+        map->SetCustomMetaSerializer(&serializer);
+        std::istringstream data(Compile(*map), std::ios::binary);
+        WWD::Parser loaded(&serializer);
+        loaded.LoadFromStream(&data);
+        CHECK(serializer.size == 6);
+        CheckMap(loaded);
+    }
+}
+
 static void TestAtomicWrite(const fs::path &dir) {
     const fs::path path = dir / "map.wwd";
     const std::string name = path.string();
@@ -367,6 +412,66 @@ static void TestSfs() {
     }
 }
 
+// Conversions like %d in the order they appear.
+static std::string Conversions(const std::string &text) {
+    std::string result;
+    for (size_t i = 0; i + 1 < text.size(); ++i) {
+        if (text[i] != '%') continue;
+        const size_t end = text.find_first_not_of("0123456789.", i + 1);
+        if (end != std::string::npos && strchr("dsf%", text[end])) result += text.substr(i, end - i + 1), i = end;
+    }
+    return result;
+}
+
+static void TestLanguages() {
+    using Texts = std::map<std::string, std::string>;
+    const auto load = [](const char *name) {
+        std::istringstream file(Read(fs::path(WAPMAP_LANG_DIR) / name));
+        Texts texts;
+        std::string line, section;
+        while (std::getline(file, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            const size_t separator = line.find('=');
+            if (!line.empty() && line[0] == '[') section = line.substr(1, line.find(']') - 1);
+            else if (separator != std::string::npos)
+                texts[section + '.' + line.substr(0, line.find_last_not_of(' ', separator - 1) + 1)] = line.substr(separator + 1);
+        }
+        return texts;
+    };
+    const Texts english = load("English.ini");
+    CHECK(english.size() > 1000);
+    for (const char *name : {"Polski.ini", "Russian.ini", "Spanish.ini"}) {
+        const Texts texts = load(name);
+        for (const auto &[key, text] : english) {
+            const auto it = texts.find(key);
+            const char *problem = it == texts.end() ? "missing" : !LegacyText::IsUtf8(it->second) ? "not UTF-8"
+                    : Conversions(it->second) != Conversions(text) ? "different values than in English" : nullptr;
+            if (problem) printf("%s: %s: %s\n", name, key.c_str(), problem);
+            CHECK(!problem);
+        }
+    }
+
+    // The fonts used in Russian have all the characters of its texts.
+    cSFS_Repository repository(WAPMAP_DATA_SFS);
+    for (const char *name : {"16px_r.fnt", "20px_r.fnt"}) {
+        int size = 0;
+        const std::unique_ptr<char[]> data(repository.GetFileAsRawData(name, &size));
+        CHECK(data != nullptr);
+        if (!data) continue;
+        bool characters[256] = {};
+        std::istringstream file(std::string(data.get(), size));
+        for (std::string line; std::getline(file, line);)
+            if (line.rfind("Char=", 0) == 0)
+                characters[line[5] == '"' ? static_cast<unsigned char>(line[6]) : std::stoi(line.substr(5, 2), nullptr, 16)] = true;
+        for (const auto &[key, text] : load("Russian.ini")) {
+            bool substituted = false, complete = true;
+            for (const char c : LegacyText::FromUtf8(text, 1251, &substituted)) complete &= characters[static_cast<unsigned char>(c)];
+            if (substituted || !complete) printf("%s can't show %s\n", name, key.c_str());
+            CHECK(!substituted && complete);
+        }
+    }
+}
+
 int main() {
     const fs::path dir = fs::temp_directory_path() / ("wapcore-" + std::to_string(time(nullptr)));
     int number = 0;
@@ -376,7 +481,10 @@ int main() {
         test(testDir);
     }
     TestWwdTexts();
+    TestResize();
+    TestEditorData();
     TestSfs();
+    TestLanguages();
     fs::remove_all(dir);
 
     printf(failures ? "%d checks failed\n" : "all passed\n", failures);

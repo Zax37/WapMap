@@ -1,0 +1,32 @@
+-- Brushes of level 11. brush/README.md describes the fields.
+return include("brushes") {
+    tiles = include("level11tiles"),
+    groups = {
+        rock = { { 1, 11 }, { 13, 21 }, { 23, 25 }, 27, { 31, 48 }, 50, 51, 52, 53, 54, 56, 57, 60, 61, 62, 63, 64, 68, 65, 26,
+            29, 22, 69, 72, { 74, 78 } },
+        wall = { { 80, 92 }, { 135, 142 } },
+        crystals = { { 111, 119 }, 152 },
+        water = { { 102, 105 }, { 108, 110 } },
+    },
+    brushes = {
+        { name = "Rock", name_PL = "Skała", icon = 33, paint = 33, use = { "rock" }, sizes = true },
+        { name = "Wall in the background", name_PL = "Ściana w tle", icon = 86, paint = 86, use = { "wall", "rock" },
+            sizes = true },
+        { name = "Crack in the wall", name_PL = "Pęknięcie w ścianie", icon = 100, paint = { 99, 100, 101 },
+            use = { { 99, 101 } }, reach = { 2, 0, 2, 0 } },
+        { name = "Remove", name_PL = "Usuwanie", icon = 4, paint = wmEMPTY, use = { "rock", "wall" }, sizes = true },
+        { name = "Sharp crystals", name_PL = "Ostre kryształy", icon = 118,
+            shape = { { { 111, 112, 113, 114, 115, 116, 152 } }, { { 117, 118, 119 } } }, use = { "crystals", "rock" },
+            reach = { 1, 0, 1, 1 } },
+        { name = "Large crystal", name_PL = "Duży kryształ", icon = 143, stamp = { { 143, 144 }, { 145, 146 } } },
+        { name = "Crystal in a rock", name_PL = "Kryształ w skale", icon = 147, paint = 147, reach = 0 },
+        { name = "Crystal in the wall", name_PL = "Kryształ w ścianie", icon = 148, paint = 148, reach = 0 },
+        { name = "Vein of crystals", name_PL = "Żyła kryształów", icon = 150, stamp = { { 149, 150, 151 } } },
+        { name = "Waterfall", name_PL = "Wodospad", icon = 105,
+            shape = { { 105, 105, 105 } }, use = { "water" }, reach = { 0, 1, 0, 1 } },
+        { name = "Ladder", name_PL = "Drabina", icon = 95, paint = { 93, 95 }, use = { 93, 95, 97 },
+            reach = { 0, 2, 0, 2 } },
+        { name = "Ladder on the wall", name_PL = "Drabina na ścianie", icon = 96, paint = { 94, 96 },
+            use = { 94, 96, 98 }, reach = { 0, 2, 0, 2 } },
+    },
+}

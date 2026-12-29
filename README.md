@@ -71,6 +71,11 @@ bin/x64/RelWithDebInfo/WapMap
 Settings are kept in `~/.config/wapmap`. The games are started with Wine. The automatic updates and the shell extension
 work only on Windows.
 
+## AI agents
+
+WapMap comes with an MCP server, `wapmap-mcp`, which lets AI agents open, edit, draw and save maps. See
+[docs/MCP.md](docs/MCP.md).
+
 ## Other systems
 
 The code reading and writing the game's files (`shared/`) builds and is tested on Linux, macOS and Windows; it needs just

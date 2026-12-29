@@ -297,7 +297,9 @@ void WWD::Parser::LoadFromStream(std::istream *psSource) {
 
     int at = psSource->tellg();
     psSource->seekg(0, std::ios_base::end);
-    if (((int) psSource->tellg()) - at != 0) {
+    // In maps without compression, the data of the editor follows the attributes.
+    const int metaSize = hMetaSerializer && !(m_Header.m_iFlags & Flag_w_Compress) ? (int) hMetaSerializer->getSize() : 0;
+    if (((int) psSource->tellg()) - at != metaSize) {
         throw WWD_EXCEPTION(Error_NotCompleteCRC);
     }
 }
@@ -572,7 +574,6 @@ void WWD::Parser::Deflate(std::istream *psSource, std::ostream *psDest, int iLev
     /* compress until end of file */
 
     do {
-        printf("pos %d, len %d\n", (int) psSource->tellg(), iSourceLen);
         strm.avail_in = (iSourceLen - ((int) psSource->tellg()) > ZLIB_CHUNK) ? ZLIB_CHUNK : iSourceLen -
                                                                                              ((int) psSource->tellg());
         psSource->read((char *) &in, (int) strm.avail_in);
@@ -585,7 +586,6 @@ void WWD::Parser::Deflate(std::istream *psSource, std::ostream *psDest, int iLev
         /* run deflate() on input until output buffer not full, finish
            compression if all of source has been read in */
         do {
-            printf("chunk done writing\n");
             strm.avail_out = ZLIB_CHUNK;
             strm.next_out = out;
             ret = deflate(&strm, flush);    /* no bad return value */
@@ -1345,8 +1345,11 @@ void WWD::Plane::Resize(int nw, int nh, int ox, int oy, bool creating) {
 #endif // WAP_MAP
         }
 
+        const int tx = std::min(nw, m_Header.m_iW + ox),
+            ty = std::min(nh, m_Header.m_iH + oy);
+
         int i = 0, y = 0;
-        while (oy > 0) {
+        while (oy > 0 && y < nh) {
             for (int x = 0; x < nw; ++x, ++i) {
                 newt[i].SetInvisible();
             }
@@ -1354,16 +1357,13 @@ void WWD::Plane::Resize(int nw, int nh, int ox, int oy, bool creating) {
             ++y;
         }
 
-        int tx = std::min(nw, m_Header.m_iW + ox),
-            ty = std::min(nh, m_Header.m_iH + oy);
-
         for (int ry = -oy; y < ty; ++ry, ++y) {
             int x = 0;
             int rowOffset = rowOffsets[ry];
 
             int rx = ox;
 
-            while (rx > 0) {
+            while (rx > 0 && x < nw) {
                 newt[i].SetInvisible();
                 ++x;
                 ++i;
