@@ -122,6 +122,10 @@ public:
     // Where a position is: the version and the position in its own history.
     std::pair<size_t, size_t> Locate(size_t position) const;
 
+    void MarkSaved();
+
+    void MarkChanged();
+
     // Only within this version. False when the history had to be forgotten.
     bool MoveTo(size_t ownPosition);
 

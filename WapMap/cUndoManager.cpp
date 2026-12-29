@@ -81,6 +81,26 @@ std::pair<size_t, size_t> cUndoManager::Locate(size_t position) const {
     return {version, position};
 }
 
+void cUndoManager::MarkSaved() {
+    History::MarkSaved();
+    if (!m_versions) return;
+    // The end of a version and the beginning of the next one are the same map.
+    auto &list = m_versions->list;
+    const size_t active = m_versions->active;
+    for (size_t i = 0; i < list.size(); ++i)
+        if (i != active) list[i].history->History::MarkChanged();
+    for (size_t i = active; i > 0 && list[i].history->IsSavedAt(0); --i)
+        list[i - 1].history->MarkSavedAt(list[i - 1].history->History::GetStepsCount());
+    for (size_t i = active; i + 1 < list.size() && list[i].history->IsSavedAt(list[i].history->History::GetStepsCount()); ++i)
+        list[i + 1].history->MarkSavedAt(0);
+}
+
+void cUndoManager::MarkChanged() {
+    History::MarkChanged();
+    if (m_versions)
+        for (auto &version : m_versions->list) version.history->History::MarkChanged();
+}
+
 bool cUndoManager::MoveTo(size_t ownPosition) {
     while (History::GetPosition() > ownPosition) if (!Undo()) return false;
     while (History::GetPosition() < ownPosition) if (!Redo()) return false;

@@ -46,6 +46,13 @@ void winHistory::Toggle() {
 #endif
 }
 
+void winHistory::Restore() {
+    Open();
+#ifdef WAPMAP_ENABLE_IMGUI
+    positionOnOpen = false;
+#endif
+}
+
 void winHistory::Think() {
 #ifdef WAPMAP_ENABLE_IMGUI
     if (requested >= 0 && GV->editState->_isOnTop()) GV->editState->GoToHistoryStep(requested);

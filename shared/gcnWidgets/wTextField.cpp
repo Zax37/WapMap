@@ -266,6 +266,8 @@ namespace SHR {
         } else if (key.getValue() == 'a' && keyEvent.isControlPressed()) { //select all
             mCaretPosition = 0;
             mSelectionPosition = mText.length();
+        } else if ((key.getValue() == 'z' || key.getValue() == 'y') && keyEvent.isControlPressed()) {
+            // the shortcuts of undo and redo; fields don't have them, but shouldn't write a letter either
         } else if ((key.isCharacter() && !bNumerical) || key.isNumber()
             || (key.getValue() == '-' && (!bNumerical || (bAllowNegative && (mCaretPosition == 0 || mSelectionPosition == 0))))
             ) {

@@ -109,6 +109,7 @@ struct DocumentData {
     int iTilesOnScreen = 0;
     int iObjectsOnScreen = 0;
     bool bImGuiOpen = true;
+    bool bTakeFocus = false; // instead of the document that it replaces
     bool bImGuiDocked = false;
 
     WWD::Parser *hParser;

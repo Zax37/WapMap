@@ -292,6 +292,61 @@ static bool ChangeAnything(WWD::Parser &map, WWD::History &history, std::mt19937
     return history.End();
 }
 
+// Whether there is something to save.
+static void TestSaved() {
+    auto map = MakeMap();
+    auto *plane = map->GetMainPlane();
+    WWD::History history(map.get());
+    const auto change = [&](const char *name) {
+        history.Begin(name);
+        history.CaptureObjects(plane);
+        plane->GetObjectByIterator(0)->SetName(name);
+        CHECK(!history.IsSaved());
+        history.End();
+    };
+    CHECK(history.IsSaved());
+    change("a");
+    CHECK(!history.IsSaved() && history.Undo() && history.IsSaved() && history.Redo() && !history.IsSaved());
+    change("a"); // the same
+    CHECK(history.GetStepsCount() == 1);
+
+    // saved in the middle
+    history.MarkSaved();
+    change("b");
+    CHECK(!history.IsSaved() && history.Undo() && history.IsSaved());
+    CHECK(history.Undo() && !history.IsSaved() && history.Redo() && history.IsSaved());
+
+    // another change takes the place of the saved one
+    CHECK(history.Undo());
+    change("c");
+    CHECK(history.Undo() && !history.IsSaved() && history.Redo() && !history.IsSaved());
+
+    history.MarkSaved();
+    history.Clear();
+    CHECK(history.IsSaved());
+    change("d");
+    history.MarkChanged();
+    CHECK(history.Undo() && !history.IsSaved());
+
+    // saved with something unfinished
+    history.BeginSession("e");
+    history.CaptureObjects(plane);
+    plane->GetObjectByIterator(0)->SetName("e");
+    history.MarkSaved();
+    history.FinishSession(false);
+    CHECK(!history.IsSaved());
+
+    // the oldest steps are forgotten
+    history.MarkSaved();
+    for (int i = 0; i < 199; ++i) change(std::to_string(i).c_str());
+    while (history.Undo());
+    CHECK(history.IsSaved());
+    while (history.Redo());
+    for (int i = 0; i < 9; ++i) change((std::to_string(i) + "x").c_str());
+    while (history.Undo());
+    CHECK(!history.IsSaved());
+}
+
 static void TestRandom(WWD::Parser &map, unsigned seed, int steps) {
     std::mt19937 random(seed);
     WWD::History history(&map);
@@ -319,6 +374,7 @@ static void TestRandom(WWD::Parser &map, unsigned seed, int steps) {
 
 int main(int argc, char **argv) {
     TestSteps();
+    TestSaved();
     for (unsigned seed = 0; seed < 30; ++seed) TestRandom(*MakeMap(), seed, 25);
     int maps = 0;
     for (int i = 1; i < argc; ++i) {

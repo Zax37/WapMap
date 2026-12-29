@@ -164,6 +164,7 @@ DocumentData *cMDI::AddDocument(DocumentData *dd) {
     } else {
         dd->versions = std::make_shared<cMapVersions>();
         dd->hUndoMgr = new cUndoManager(dd);
+        if (!dd->bSaved) dd->hUndoMgr->MarkChanged();
         dd->versions->list.push_back({dd->hParser, dd->hUndoMgr});
         dd->hUndoMgr->SetVersions(dd->versions.get());
     }
@@ -203,7 +204,9 @@ DocumentData *cMDI::AddDocument(DocumentData *dd) {
 
     if (bReloadingMap) {
         int pos = m_iContextMenuFocusedDoc;
+        const bool showsHistory = GV->editState->hwinHistory->isOpened(); // closed when there's no other map
         DeleteDocByIt(m_iContextMenuFocusedDoc);
+        if (showsHistory) GV->editState->hwinHistory->Restore();
         bReloadingMap = false;
         m_vhDoc.insert(m_vhDoc.begin() + pos, dd);
         dd->hTab->index = pos;
@@ -680,6 +683,10 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{0,0});
         ImGui::PushStyleColor(ImGuiCol_TitleBg, WapMapImGui::Grey(0x2f));
         ImGui::PushStyleColor(ImGuiCol_TitleBgActive, WapMapImGui::Grey(0x2f));
+        if (interactive && doc->bTakeFocus) {
+            ImGui::SetNextWindowFocus();
+            doc->bTakeFocus = false;
+        }
         const bool visible = ImGui::Begin(title.c_str(), interactive?&open:nullptr, flags);
         ImGui::PopStyleColor(2);
         ImGui::PopStyleVar();
@@ -970,6 +977,7 @@ void cMDI::SaveCurrent() {
             PrepareDocToSave(GetActiveDocIt());
             GV->editState->hParser->CompileToFile(GV->editState->hParser->GetFilePath(), true, GV->iKeepBackups);
             GetActiveDoc()->bSaved = true;
+            GetActiveDoc()->hUndoMgr->MarkSaved();
 
             char *filename = SHR::GetFile(GV->editState->hParser->GetFilePath());
             UpdateWindowTitle(filename, true);
@@ -1038,21 +1046,16 @@ void cMDI::GoToVersion(size_t version, size_t position) {
     auto &versions = *document->versions;
     if (version == versions.active || version >= versions.list.size()) return;
     const bool back = version < versions.active;
-    bool changed = false;
-    const auto move = [&](cUndoManager &history, size_t to) {
-        if (history.WWD::History::GetPosition() == to) return true;
-        changed = true;
-        return history.MoveTo(to);
-    };
     bool possible = true;
     for (size_t i = versions.active; possible && i != version; back ? --i : ++i) {
         auto &history = *versions.list[i].history;
-        possible = move(history, back ? 0 : history.WWD::History::GetStepsCount());
+        possible = history.MoveTo(back ? 0 : history.WWD::History::GetStepsCount());
     }
-    possible = possible && move(*versions.list[version].history, position);
-    if (changed) GV->editState->MarkUnsaved();
+    possible = possible && versions.list[version].history->MoveTo(position);
     if (!possible) {
         versions.KeepOnlyActive();
+        document->hUndoMgr->MarkChanged();
+        GV->editState->SyncSavedState();
         return;
     }
     auto &target = versions.list[version];
@@ -1065,6 +1068,9 @@ void cMDI::GoToVersion(size_t version, size_t position) {
 }
 
 void cMDI::ChangeVersion(DocumentData *previous, DocumentData *next) {
+#ifdef WAPMAP_ENABLE_IMGUI
+    next->bTakeFocus = true;
+#endif
     auto &versions = *next->versions;
     previous->hUndoMgr->Detach();
     previous->bKeepParser = true;
@@ -1072,6 +1078,7 @@ void cMDI::ChangeVersion(DocumentData *previous, DocumentData *next) {
         versions.active = next->iVersion;
         next->hUndoMgr = versions.list[versions.active].history;
         next->hUndoMgr->Attach(next);
+        next->bSaved = next->hUndoMgr->IsSaved();
         return;
     }
     versions.DropLater();
@@ -1083,6 +1090,7 @@ void cMDI::ChangeVersion(DocumentData *previous, DocumentData *next) {
         versions.list.pop_back();
     }
     next->hUndoMgr = new cUndoManager(next);
+    if (!next->bSaved) next->hUndoMgr->MarkChanged(); // the former versions keep their saved states
     next->hUndoMgr->SetVersions(&versions);
     versions.list.push_back({next->hParser, next->hUndoMgr, next->strVersionLabel, next->bRoomOpened});
     versions.active = versions.list.size() - 1;
