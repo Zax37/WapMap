@@ -4,6 +4,15 @@ target_compile_definitions(core_tests PRIVATE WAPMAP_DATA_SFS="${PROJECT_SOURCE_
     WAPMAP_LANG_DIR="${PROJECT_SOURCE_DIR}/res/copy/lang")
 add_test(NAME core_tests COMMAND core_tests)
 
+add_executable(map_file_tests mapFile.cpp)
+target_link_libraries(map_file_tests PRIVATE wapcore)
+add_test(NAME map_file_tests COMMAND map_file_tests)
+
+# Also takes names of WWD files and checks that they survive the common format.
+add_executable(map_format_tests mapFormat.cpp)
+target_link_libraries(map_format_tests PRIVATE wapcore)
+add_test(NAME map_format_tests COMMAND map_format_tests)
+
 add_executable(history_tests history.cpp)
 target_link_libraries(history_tests PRIVATE wapcore)
 add_test(NAME history_tests COMMAND history_tests)
