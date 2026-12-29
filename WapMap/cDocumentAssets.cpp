@@ -1,4 +1,5 @@
 #include "cDocumentAssets.h"
+#include "langID.h"
 #include "games/editor.h"
 #include "cMDI.h"
 #include "cooperativeTask.h"
@@ -13,7 +14,10 @@
 #include "databanks/meta.h"
 #include "databanks/palettes.h"
 #include "../shared/commonFunc.h"
+#include "states/dialog.h"
+#include "version.h"
 #include <memory>
+#include <set>
 #include <stdexcept>
 
 namespace {
@@ -48,7 +52,15 @@ void InitializeAssets(DocumentData* dd, const std::string& gamePath,
     if (mountFeeds) GV->Console->Printf("Creating packages...");
     const auto& info = Games::GetInfo(dd->hParser->GetGame());
     if (info.packages.empty()) dd->hDataCtrl->CreatePackage("GAME", "GAME", cDC_STANDARD);
+    const auto* format = dd->hParser->GetFormat();
     for (const auto& description : info.packages) {
+        if (description.otherLevels) {
+            if (!format) continue;
+            for (int level : format->GetLevels())
+                dd->hDataCtrl->CreatePackage(Games::InsertNumber(description.source, level),
+                                             Games::InsertNumber(description.mount, level))->SetOtherLevel();
+            continue;
+        }
         const auto source = Games::InsertNumber(description.source, dd->hParser->GetBaseLevel());
         auto* package = dd->hDataCtrl->CreatePackage(source.c_str(), description.mount.c_str(), cDC_STANDARD);
         if (description.describesAssets && customFileFeed && !dd->hMetaBank) {
@@ -193,6 +205,15 @@ void AdvanceDocumentAssetLoading(DocumentData* document) {
         }
         if (document->hViewport) document->hViewport->MarkToRedraw();
         GV->Console->Printf("~g~Assets loaded for %s.", document->hParser->GetName());
+        const auto& info = Games::GetInfo(document->hParser->GetGame());
+        static std::set<std::string> warned;
+        if (info.describesAssets && !document->hDataCtrl->GetFeed(DB_FEED_REZ) && warned.insert(info.id).second) {
+            CancelDocumentAssetLoading(document);
+            std::string message = GETL2S("GameScripts", "NoFilesByMap");
+            if (const auto place = message.find("%s"); place != std::string::npos) message.replace(place, 2, info.name);
+            State::MessageBox(PRODUCT_NAME, message.c_str(), ST_DIALOG_ICON_WARNING);
+            return;
+        }
     }
     CancelDocumentAssetLoading(document);
 }

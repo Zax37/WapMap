@@ -143,6 +143,9 @@ namespace SHR {
 
         void SetModel(ContextModel *m);
 
+        // Leaves out an element of the model until the next SetModel.
+        void HideElementOfModel(int id);
+
         void EmulateClickID(int id);
 
         ContextEl *GetElementByID(int id);

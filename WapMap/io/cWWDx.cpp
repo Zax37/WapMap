@@ -1,7 +1,9 @@
 #include "cWWDx.h"
 #include "../cMDI.h"
 #include "../legacyText.h"
+#include "../../incl/json.hpp"
 
+#include <cstdint>
 #include <fstream>
 #include <sstream>
 
@@ -15,9 +17,8 @@ enum WWDx_BlockType {
 
 std::string cIO_WWDx::ReadCString(std::istream *hStream) {
     std::string acc("");
-    char h;
-    while (1) {
-        hStream->RBYTE(h);
+    char h = 0;
+    while (hStream->RBYTE(h)) {
         if (h == 0) break;
         acc.append(1, h);
     }
@@ -193,14 +194,10 @@ void cIO_WWDx::DeserializeFrom(std::istream *hStream) {
                 break;
             }
             case BlockType_Guides: {
-                size_t guideCount;
+                std::int32_t guideCount = 0;
                 hStream->RINT(guideCount);
-                if (guideCount == 0)
-                    break;
 
-                char hOrient; 
-                int iPos;
-                for (int i = 0; i < guideCount; i++) {
+                for (int i = 0; i < guideCount && *hStream; i++) {
                     stGuideLine guide;
                     hStream->RBYTE(guide.bOrient);
                     hStream->RINT(guide.iPos);
@@ -209,12 +206,10 @@ void cIO_WWDx::DeserializeFrom(std::istream *hStream) {
                 break;
             }
             case BlockType_Favourites: {
-                size_t favCount;
+                std::int32_t favCount = 0;
                 hStream->RINT(favCount);
-                if (favCount == 0)
-                    break;
 
-                for (int i = 0; i < favCount; i++) {
+                for (int i = 0; i < favCount && *hStream; i++) {
                     stLocation fav;
                     fav.Name = LegacyText::FromMap(ReadCString(hStream).substr(0, 63));
                     hStream->RINT(fav.X);
@@ -231,4 +226,54 @@ void cIO_WWDx::DeserializeFrom(std::istream *hStream) {
         if (iPos != iBlockPos + iBlockSize)
             hStream->seekg(iBlockPos + iBlockSize - iPos, std::ios_base::cur);
     }
+}
+
+constexpr std::string_view defaultMapVersion = "1.0"; // of a new document
+
+std::string cIO_WWDx::GetEditorData() {
+    auto data = nlohmann::ordered_json::object();
+    for (const auto &guide : hDocumentData->vGuides)
+        data["guides"].push_back({{guide.bOrient ? "y" : "x", guide.iPos}});
+    for (const auto &place : hDocumentData->vFavLocations)
+        data["places"].push_back({{"name", place.Name}, {"x", place.X}, {"y", place.Y}});
+    if (hDocumentData->strMapVersion != defaultMapVersion || bHadVersion) data["version"] = hDocumentData->strMapVersion;
+    if (bHadBuild) data["build"] = hDocumentData->iMapBuild; // not added, so that saving changes only what was edited
+    if (!hDocumentData->strMapDescription.empty()) data["description"] = hDocumentData->strMapDescription;
+    return data.dump();
+}
+
+void cIO_WWDx::SetEditorData(const std::string &json) {
+    const auto data = nlohmann::json::parse(json, nullptr, false);
+    const auto number = [](const nlohmann::json &item, const char *key) {
+        const auto found = item.find(key);
+        return found != item.end() && found->is_number_integer() ? found->get<int>() : 0;
+    };
+    const auto each = [&](const char *key, auto &&f) {
+        const auto list = data.is_object() ? data.find(key) : data.end();
+        if (!data.is_object() || list == data.end() || !list->is_array()) return;
+        for (const auto &item : *list) if (item.is_object()) f(item);
+    };
+    if (!data.is_object()) return;
+    const auto text = [&](const char *key, std::string &value) {
+        const auto found = data.find(key);
+        if (found == data.end() || !found->is_string()) return false;
+        value = found->get<std::string>();
+        return true;
+    };
+    bHadVersion = text("version", hDocumentData->strMapVersion);
+    text("description", hDocumentData->strMapDescription);
+    bHadBuild = data.contains("build");
+    if (bHadBuild) hDocumentData->iMapBuild = number(data, "build");
+    each("guides", [&](const nlohmann::json &item) {
+        const bool horizontal = item.contains("y");
+        hDocumentData->vGuides.push_back({number(item, horizontal ? "y" : "x"), horizontal});
+    });
+    each("places", [&](const nlohmann::json &item) {
+        stLocation place;
+        const auto name = item.find("name");
+        if (name != item.end() && name->is_string()) place.Name = name->get<std::string>();
+        place.X = number(item, "x");
+        place.Y = number(item, "y");
+        hDocumentData->vFavLocations.push_back(place);
+    });
 }

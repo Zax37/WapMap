@@ -47,8 +47,8 @@ bool State::EditingWW::TileThink(bool pbConsumed) {
     int tgSize = vTileGhosting.size();
 
 #ifndef WAPMAP_ENABLE_IMGUI
-    if (wintpFillColor->isVisible() != (tilePicked == EWW_TILE_FILL))
-        wintpFillColor->setVisible((tilePicked == EWW_TILE_FILL));
+    if (const bool showsFill = tilePicked == EWW_TILE_FILL && CanSetFillColor(); wintpFillColor->isVisible() != showsFill)
+        wintpFillColor->setVisible(showsFill);
 #endif
 
     if ((iActiveTool == EWW_TOOL_BRUSH && !bVPfocused)) {

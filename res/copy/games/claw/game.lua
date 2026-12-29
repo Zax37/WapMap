@@ -18,6 +18,8 @@ return {
         { source = "GAME", mount = "GAME" },
         { source = "CLAW", mount = "CLAW" },
         { source = "LEVEL%d", mount = "LEVEL", describesAssets = true },
+        -- Claw 2: "LEVEL5_OFFICER" is from level 5, whatever the base level is.
+        { source = "LEVEL%d", mount = "LEVEL%d", otherLevels = true },
     },
     transparent = { index = 0 },
     startMarker = { imageSet = "CLAW", frame = 13, z = 4000 },

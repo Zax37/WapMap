@@ -329,6 +329,7 @@ bool WWD::History::End() {
     m_saved = std::max(-1L, m_saved - long(m_steps.size() - kept));
     m_steps.erase(m_steps.begin(), m_steps.end() - kept);
     m_position = m_steps.size();
+    m_host->StepAdded();
     return true;
 }
 
@@ -362,6 +363,7 @@ void WWD::History::Clear() {
     m_position = 0;
     m_pending.reset();
     m_session = false;
+    m_host->Cleared();
 }
 
 bool WWD::History::Fits(const Step &step, bool undo) const {

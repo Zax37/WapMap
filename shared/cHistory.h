@@ -44,6 +44,12 @@ namespace WWD {
             virtual std::string SaveExtra() { return {}; }
 
             virtual void LoadExtra(const std::string &data) {}
+
+            // What was undone before can't be redone anymore.
+            virtual void StepAdded() {}
+
+            // The map was changed in a way that the steps don't fit.
+            virtual void Cleared() {}
         };
 
         static constexpr size_t MaxSteps = 200;
@@ -105,6 +111,11 @@ namespace WWD {
 
         void Clear();
 
+        void DropUndone() {
+            m_steps.resize(m_position);
+            if (m_saved > long(m_position)) m_saved = -1;
+        }
+
         // For telling whether there is anything to save. The map is taken for saved when the history is created.
         void MarkSaved();
 
@@ -112,6 +123,11 @@ namespace WWD {
         void MarkChanged() { m_saved = -1; }
 
         bool IsSaved() const { return !m_pending && m_saved == long(m_position); }
+
+        // The same for a position chosen by the caller, who knows that the map is like in the file there.
+        void MarkSavedAt(size_t position) { m_saved = long(position); }
+
+        bool IsSavedAt(size_t position) const { return m_saved == long(position); }
 
         // Steps from the oldest one; those from GetPosition() on are undone.
         size_t GetPosition() const { return m_position; }

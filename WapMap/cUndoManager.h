@@ -2,6 +2,7 @@
 #define H_C_UNDO_MANAGER
 
 #include "../shared/cHistory.h"
+#include <memory>
 
 struct DocumentData;
 
@@ -10,6 +11,41 @@ class cObjectQuadTree;
 namespace State {
     struct PlaneData;
 }
+
+class cUndoManager;
+
+// A map in the common format gets a new parser when another room is opened or the levels it can use change. The former
+// ones wait here with their steps, so that undoing can go back to them; opening each of the further ones is a step too.
+class cMapVersions {
+public:
+    struct Version {
+        WWD::Parser *parser = nullptr;
+        cUndoManager *history = nullptr;
+        std::string label; // of the step that opened it
+        bool isRoom = false; // whether that step showed another room
+        float cameraX = 0, cameraY = 0, zoom = 1; // when it was left
+        int plane = 0;
+    };
+
+    static constexpr size_t MaxVersions = 16;
+
+    std::vector<Version> list; // the active one belongs to the document, which also deletes it
+    size_t active = 0;
+
+    cMapVersions() = default;
+
+    ~cMapVersions() { KeepOnlyActive(); }
+
+    cMapVersions(const cMapVersions &) = delete;
+
+    cMapVersions &operator=(const cMapVersions &) = delete;
+
+    void KeepOnlyActive();
+
+    void DropLater();
+
+    void DropFirst();
+};
 
 // The undo history of an open map. Recording and applying steps is in WWD::History; this keeps the editor's own data
 // (objects' user data, quad trees, selection, windows) in step with the map. Use it through EditingWW::Undo...().
@@ -20,7 +56,9 @@ private:
         bool draw, drawGrid, drawBoundary, drawObjects;
     };
 
-    DocumentData *m_doc;
+    DocumentData *m_doc; // null while another version of the map is open
+    cMapVersions *m_versions = nullptr;
+    std::string m_extra; // the locations at that time
     std::vector<PlaneView> m_planeViews;
     std::string m_activePlane;
 
@@ -56,11 +94,43 @@ private:
 
     void LoadExtra(const std::string &data) override;
 
+    void StepAdded() override;
+
+    void Cleared() override;
+
+    // How many steps are in the versions before this one, together with those that opened the versions.
+    size_t GetEarlierSteps() const;
+
 public:
     explicit cUndoManager(DocumentData *doc);
 
+    void SetVersions(cMapVersions *versions) { m_versions = versions; }
+
+    void Attach(DocumentData *doc);
+
+    void Detach();
+
+    // These cover all versions of the map; the ones of WWD::History cover only this one.
+    bool CanUndo() const { return !IsRecording() && GetPosition() > 0; }
+
+    bool CanRedo() const { return !IsRecording() && GetPosition() < GetStepsCount(); }
+
+    size_t GetPosition() const { return GetEarlierSteps() + History::GetPosition(); }
+
+    size_t GetStepsCount() const;
+
+    // Where a position is: the version and the position in its own history.
+    std::pair<size_t, size_t> Locate(size_t position) const;
+
+    void MarkSaved();
+
+    void MarkChanged();
+
+    // Only within this version. False when the history had to be forgotten.
+    bool MoveTo(size_t ownPosition);
+
     // Translated name of the step
-    const char *GetLabel(size_t step) const;
+    std::string GetLabel(size_t step) const;
 };
 
 #endif

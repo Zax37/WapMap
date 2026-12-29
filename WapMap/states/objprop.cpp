@@ -1696,8 +1696,8 @@ void State::ObjProp::OnResize() {
 }
 
 static const std::vector<std::string> &GetLogics() {
-    auto *map = GV->editState->hParser;
-    return Games::GetInfo(map ? map->GetGame() : WWD::Game_Unknown).logics;
+    auto *assets = GV->editState->hDataCtrl;
+    return assets ? assets->GetLogics() : Games::GetInfo(WWD::Game_Unknown).logics;
 }
 
 std::string State::cObjectProp::getElementAt(int i) {

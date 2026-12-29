@@ -5,6 +5,7 @@
 #include "../platform/platform.h"
 #include "../../shared/commonFunc.h"
 #include "../../shared/fileUtils.h"
+#include "../../shared/jsonMap.h"
 #include <array>
 #include <filesystem>
 #include <memory>
@@ -106,6 +107,31 @@ namespace Games {
             const Game *game = extension.empty() ? registry.Detect(tilesPath, level) : registry.DetectByExtension(extension);
             return static_cast<WWD::GAME>(game ? game->GetInfo().wwdGame : 0);
         });
+        WWD::SetGameFinder([&registry](std::string_view id) {
+            const Game *game = registry.Find(id);
+            return static_cast<WWD::GAME>(game ? game->GetInfo().wwdGame : 0);
+        });
+        WWD::SetObjectProperties([&registry](WWD::GAME id) {
+            std::vector<WWD::ObjectProperty> result;
+            if (const Game *game = registry.FindByWwdGame(id))
+                for (const auto &p : game->GetInfo().properties)
+                    result.push_back({p.name, p.fields, p.list, p.reference, p.flagProperty, p.flag});
+            return result;
+        });
+        WWD::SetLevelRules([&registry](WWD::GAME id) {
+            LevelSets::Rules rules;
+            const Game *game = registry.FindByWwdGame(id);
+            if (!game) return rules;
+            const auto &info = game->GetInfo();
+            rules.count = info.levelsCount;
+            if (const auto *package = info.GetPackageOfOtherLevels()) rules.prefix = package->mount + '_';
+            if (!info.newMap.file.empty())
+                rules.readMap = [&info](int level) {
+                    std::ifstream file(info.directory / InsertNumber(info.newMap.file, level), std::ios::binary);
+                    return std::string(std::istreambuf_iterator<char>(file), {});
+                };
+            return rules;
+        });
     }
 
     void FindInstallations() {
@@ -144,6 +170,10 @@ namespace Games {
         object->SetParam(WWD::Param_LocationZ, marker.z);
         object->SetParam(WWD::Param_LocationX, map->GetStartX());
         object->SetParam(WWD::Param_LocationY, map->GetStartY());
+        if (!GetInfo(map->GetGame()).startLogic.empty()) { // out of sight, an object stands for it
+            object->SetParam(WWD::Param_LocationX, -1000000);
+            object->SetParam(WWD::Param_LocationY, -1000000);
+        }
         object->SetUserData(new cObjUserData(object));
         return object;
     }

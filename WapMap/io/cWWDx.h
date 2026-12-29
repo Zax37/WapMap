@@ -21,6 +21,7 @@ private:
     const char m_endTag[WWDX_END_TAG_SIZE] = {'<', '/', 'w', 'm', '_', 'm', 'e', 't', 'a', '>'};
 
     int m_metaSize = 0;
+    bool bHadVersion = false, bHadBuild = false;
 
 public:
     cIO_WWDx(DocumentData *dd) {hDocumentData = dd;};
@@ -32,6 +33,11 @@ public:
     virtual void DeserializeFrom(std::istream *hStream);
 
     unsigned int getSize() override { return m_metaSize; }
+
+    // Guide lines and favourite places for maps that keep them as JSON.
+    std::string GetEditorData() override;
+
+    void SetEditorData(const std::string &json) override;
 };
 
 /*

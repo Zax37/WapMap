@@ -62,7 +62,7 @@ void cBankTile::BatchProcessStart() {
 void cBankTile::BatchProcessEnd() {
     for (auto & m_vhSet : m_vAssets) {
         m_vhSet->Sort();
-        if (!m_vhSet->isActionTileset) 
+        if (!m_vhSet->isActionTileset && !hDC->HasPropertiesOfAllTiles(m_vhSet->m_szName))
             continue;
         int tileAttribsCount = hDC->GetTileAttribsCount();
         if (tileAttribsCount <= m_vhSet->m_iTileMaxID)
@@ -609,6 +609,7 @@ std::string cBankTile::GetMountPointForFile(std::string strFilePath, std::string
         return "";
     std::string strTileSet = strFilePath.substr(0, cutpos),
             strFileName = strFilePath.substr(cutpos + 1);
+    if (hDC->IsOtherLevel(strPrefix)) strTileSet = strPrefix + '_' + strTileSet;
 
     size_t numpos = strFileName.find_first_of("1234567890");
     if (numpos == std::string::npos) return "";

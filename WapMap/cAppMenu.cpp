@@ -129,6 +129,11 @@ cAppMenu::cAppMenu() {
     workcon->AddElement(APPMEN_GO_PREV_WARP, GETL2S("AppMenu", "Go_Prev_Warp"), GV->sprIcons16[Icon16_Warp]);
     workcon->AddElement(APPMEN_GO_LOCATION, GETL2S("AppMenu", "Go_Location"), GV->sprIcons16[Icon16_Location]);
     workcon->AddElement(APPMEN_GO_COORDS, GETL2S("AppMenu", "Go_Coords"), GV->sprIcons16[Icon16_Coords]);
+    workcon->AddElement(APPMEN_GO_ROOM, GETL2S("AppMenu", "Go_Room"), GV->sprIcons16[Icon16_World]);
+    conRooms = new SHR::Context(&GV->gcnParts, GV->fntMyriad16);
+    conRooms->hide();
+    conRooms->addActionListener(this);
+    GV->editState->conMain->add(conRooms, 400, 400);
     workcon->adjustSize();
 
     workcon = hEntries[AppMenu_Tools]->GetContext();
@@ -147,6 +152,11 @@ cAppMenu::cAppMenu() {
     workcon->AddElement(APPMEN_ASSETS_SOUNDS, GETL2S("AppMenu", "Assets_Sounds"), GV->sprIcons16[Icon16_Sound]);
     workcon->AddElement(APPMEN_ASSETS_LOGICS, GETL2S("AppMenu", "Assets_Logics"), GV->sprIcons16[Icon16_Code]);
     workcon->AddElement(APPMEN_ASSETS_PALETTES, GETL2S("AppMenu", "Assets_Palettes"), GV->sprIcons16[Icon16_Brush]);
+    workcon->AddElement(APPMEN_ASSETS_LEVELS, GETL2S("AppMenu", "Assets_Levels"), GV->sprIcons16[Icon16_World]);
+    conLevels = new SHR::Context(&GV->gcnParts, GV->fntMyriad16);
+    conLevels->hide();
+    conLevels->addActionListener(this);
+    GV->editState->conMain->add(conLevels, 400, 400);
     workcon->adjustSize();
 
     workcon = hEntries[AppMenu_WapMap]->GetContext();
@@ -189,6 +199,8 @@ void cAppMenu::SyncDocumentSwitched() {
         GV->editState->winWorld->setVisible(false);
     } else {
         SyncPlanes();
+        SyncRooms();
+        SyncLevels();
         SyncUndoState();
         hEntries[AppMenu_Tools]->GetContext()->GetElementByID(APPMEN_TOOLS_PLAY)->SetEnabled(
                 strlen(GV->editState->hParser->GetFilePath()) > 0);
@@ -310,6 +322,47 @@ void cAppMenu::SyncPlanes() {
         conPlanesVisibilityList->GetElementByID(i)->SetCascade(conPlaneVisibility);
     }
     conPlanesVisibilityList->adjustSize();
+}
+
+void cAppMenu::SyncRooms() {
+    conRooms->ClearElements();
+    auto *parser = GV->editState->hParser;
+    auto *game = GV->games.FindByWwdGame(parser->GetGame());
+    if (auto *format = parser->GetFormat()) {
+        const auto rooms = format->GetRooms();
+        for (int i = 0; i < static_cast<int>(rooms.size()); ++i) {
+            const auto label = game ? Games::GetText(game->GetRoomLabel(Games::ToScript(rooms[i], i))) : rooms[i].name;
+            conRooms->AddElement(i, label.c_str());
+            if (i == format->GetRoom()) conRooms->GetElementByID(i)->SetIcon(GV->sprIcons16[Icon16_Applied], 1);
+        }
+        conRooms->adjustSize();
+    }
+    auto *entry = hEntries[AppMenu_Navigation]->GetContext()->GetElementByID(APPMEN_GO_ROOM);
+    const bool any = conRooms->GetElementsCount() > 1;
+    entry->SetEnabled(any);
+    entry->SetCascade(any ? conRooms : NULL);
+}
+
+void cAppMenu::SyncLevels() {
+    conLevels->ClearElements();
+    auto *parser = GV->editState->hParser;
+    const auto &info = Games::GetInfo(parser->GetGame());
+    auto *format = parser->GetFormat();
+    const bool any = format && info.GetPackageOfOtherLevels();
+    if (any) {
+        for (int level = 1; level <= info.levelsCount; ++level) {
+            const bool base = level == parser->GetBaseLevel();
+            const auto label = std::to_string(level) + ". " + Games::GetText(info.GetLevelName(level));
+            conLevels->AddElement(level, label.c_str());
+            auto *element = conLevels->GetElementByID(level);
+            element->SetEnabled(!base);
+            if (base || format->GetLevels().contains(level)) element->SetIcon(GV->sprIcons16[Icon16_Applied], 1);
+        }
+        conLevels->adjustSize();
+    }
+    auto *entry = hEntries[AppMenu_Assets]->GetContext()->GetElementByID(APPMEN_ASSETS_LEVELS);
+    entry->SetEnabled(any);
+    entry->SetCascade(any ? conLevels : NULL);
 }
 
 void cAppMenu::switchTo(int i) {
@@ -720,6 +773,17 @@ void cAppMenu::action(const gcn::ActionEvent &actionEvent) {
                 GV->editState->NavigateToPoint(warpX, warpY);
             iOpened = AppMenu_Navigation;
         }
+    } else if (actionEvent.getSource() == conRooms) {
+        const int room = conRooms->GetSelectedID();
+        conRooms->setVisible(false);
+        hEntries[AppMenu_Navigation]->GetContext()->setVisible(false);
+        GV->editState->MDI->OpenRoom(room);
+    } else if (actionEvent.getSource() == conLevels) {
+        const int level = conLevels->GetSelectedID();
+        conLevels->setVisible(false);
+        hEntries[AppMenu_Assets]->GetContext()->setVisible(false);
+        if (auto *format = GV->editState->hParser->GetFormat())
+            GV->editState->MDI->SetLevelAvailable(level, !format->GetLevels().contains(level));
     } else if (actionEvent.getSource() == conPlanesVisibilityList) {
         int id = conPlanesVisibilityList->GetSelectedID();
         GV->editState->hPlaneData[id]->bDraw = !GV->editState->hPlaneData[id]->bDraw;
@@ -778,6 +842,8 @@ void cAppMenu::action(const gcn::ActionEvent &actionEvent) {
 #endif
         } else if (id == APPMEN_ASSETS_PALETTES) {
             GV->editState->hwinPaletteBrowser->Open();
+        } else if (id == APPMEN_ASSETS_LEVELS) {
+            return; // opens the list of levels
         } else {
 #ifdef WAPMAP_ENABLE_IMGUI
             if (id == APPMEN_ASSETS_SOUNDS) GV->editState->hwinSoundBrowser->Open();

@@ -3,6 +3,7 @@
 #include "../states/editing_ww.h"
 #include "../databanks/tiles.h"
 #include "../cBrush.h"
+#include "../games/editor.h"
 #include "../imguiTheme.h"
 #include "../legacyText.h"
 #include "../langID.h"
@@ -30,7 +31,11 @@ void Attributes(WWD::TileAttrib* attribute, ImVec2 p, float size) {
             value == WWD::Attrib_Death ? IM_COL32(255, 0, 0, 119) : IM_COL32(255, 255, 255, 119);
         draw->AddRectFilled({p.x + x1 * sx, p.y + y1 * sy}, {p.x + x2 * sx, p.y + y2 * sy}, color);
     };
-    if (attribute->getType() == WWD::AttribType_Single) paint(0, 0, w, h, static_cast<WWD::SingleTileAttrib*>(attribute)->getAttrib());
+    const auto* game = GV->editState->GetGameScript();
+    const auto* collision = game && attribute->getType() == WWD::AttribType_Single ?
+        game->GetInfo().GetCollision(static_cast<WWD::SingleTileAttrib*>(attribute)->getAttrib()) : nullptr;
+    if (collision) WapMapImGui::Ground(draw, p, size, collision->color, collision->left, collision->right);
+    else if (attribute->getType() == WWD::AttribType_Single) paint(0, 0, w, h, static_cast<WWD::SingleTileAttrib*>(attribute)->getAttrib());
     else if (attribute->getType() == WWD::AttribType_Double) {
         auto* a = static_cast<WWD::DoubleTileAttrib*>(attribute); const auto r = a->getMask();
         const int x1 = std::clamp(r.x1, 0, w), y1 = std::clamp(r.y1, 0, h);

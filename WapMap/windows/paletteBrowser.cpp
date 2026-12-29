@@ -154,12 +154,12 @@ void winPaletteBrowser::action(const ActionEvent &actionEvent) {
 #ifdef WAPMAP_ENABLE_IMGUI
 winFillColor::winFillColor() : cWindow(GETL(Lang_FillColor)) {}
 bool winFillColor::Eligible() const {
-    const auto& e = *GV->editState;
+    auto& e = *GV->editState;
     const auto* doc = e.MDI->GetActiveDoc();
     return e.hParser && e.hDataCtrl && doc && doc->iTilePicked[doc->iTileSlot] == EWW_TILE_FILL &&
         (e.iActiveTool == EWW_TOOL_PENCIL || e.iActiveTool == EWW_TOOL_FILL ||
          e.iActiveTool == EWW_TOOL_BRUSH || e.iActiveTool == EWW_TOOL_WRITEID ||
-         e.iActiveTool == EWW_TOOL_PIPETTE);
+         e.iActiveTool == EWW_TOOL_PIPETTE) && e.CanSetFillColor();
 }
 void winFillColor::Open() {
     if (!Eligible()) return;

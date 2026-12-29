@@ -75,6 +75,12 @@ void State::EditingWW::DrawTileAttributes(WWD::TileAttrib *attrib, float posX, f
         q.v[2].y = q.v[0].y + h;
         q.v[3].x = q.v[0].x;
         q.v[3].y = q.v[2].y;
+        const auto *game = GetGameScript();
+        if (const auto *collision = game ? game->GetInfo().GetCollision(a->getAttrib()) : nullptr) {
+            for (auto &vertex : q.v) vertex.col = SETA(collision->color, alpha);
+            q.v[0].y = q.v[3].y - h * collision->left / 100;
+            q.v[1].y = q.v[2].y - h * collision->right / 100;
+        }
         hge->Gfx_RenderQuad(&q);
     } else if (attrib->getType() == WWD::AttribType_Double) {
         auto a = (WWD::DoubleTileAttrib*)attrib;
@@ -1318,7 +1324,29 @@ void State::EditingWW::DrawViewport() {
         }*/
         hge->Gfx_SetClipping();
 
-        if (bDrawTileProperties) {
+        const auto *game = GetGameScript();
+        if (bDrawTileProperties && game && !game->GetInfo().collisions.empty()) {
+            // One line for each color, with the name of the first kind that has it.
+            std::vector<const Games::Collision *> kinds;
+            for (const auto &kind : game->GetInfo().collisions)
+                if ((kind.left || kind.right) && std::none_of(kinds.begin(), kinds.end(), [&](auto *k) { return k->color == kind.color; }))
+                    kinds.push_back(&kind);
+            const float left = vPort->GetX() + 10;
+            float top = vPort->GetY() + vPort->GetHeight() - 20 * (kinds.size() + 1);
+            const auto text = [&](float x, const char *caption) {
+                GV->fntMyriad16->SetColor(0xFF000000);
+                GV->fntMyriad16->Render(x + 1, top + 1, HGETEXT_LEFT, caption, 0);
+                GV->fntMyriad16->SetColor(0xFFFFFFFF);
+                GV->fntMyriad16->Render(x, top, HGETEXT_LEFT, caption, 0);
+            };
+            text(left, GETL(Lang_Legend));
+            for (const auto *kind : kinds) {
+                top += 20;
+                text(left + 50, Games::GetText(kind->label).c_str());
+                SHR::SetQuad(&q, SETA(kind->color, 0x77), left, top, left + 40, top + 15);
+                hge->Gfx_RenderQuad(&q);
+            }
+        } else if (bDrawTileProperties) {
             GV->fntMyriad16->SetColor(0xFF000000);
             GV->fntMyriad16->printf(vPort->GetX() + 11, vPort->GetY() + vPort->GetHeight() - 99, HGETEXT_LEFT,
                                     GETL(Lang_Legend), 0);
@@ -1443,6 +1471,7 @@ void State::EditingWW::RenderArrow(int x, int y, int x2, int y2, bool finished, 
 }
 
 bool State::EditingWW::Render() {
+    hmbObject->UpdateIcons();
     SHR::SetQuad(&q, 0xFF2f2f2f, 0, 0, hge->System_GetState(HGE_SCREENWIDTH), hge->System_GetState(HGE_SCREENHEIGHT));
     hge->Gfx_RenderQuad(&q);
 

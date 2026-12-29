@@ -338,7 +338,7 @@ void winTilePicker::Draw(int piCode) {
                 colBorder = TILE_HIGHLIGHT_COLOR;
                 if (hge->Input_KeyDown(HGEK_LBUTTON)) {
                     ad->iTilePicked[ad->iTileSlot] = tileI; 
-                    if (tileI == EWW_TILE_FILL)
+                    if (tileI == EWW_TILE_FILL && es->CanSetFillColor())
                         es->wintpFillColor->setVisible(1);
                 }
             } else if (tileI == ad->iTilePicked[ad->iTileSlot]) {

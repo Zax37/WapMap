@@ -178,6 +178,15 @@ inline void StretchSprite(ImDrawList* draw, HGE& renderer, const hgeSprite* spri
                    {x / tw, y / th}, {(x + w) / tw, (y + h) / th}, color);
 }
 
+// An icon in the middle of the given place. Images of a game can be bigger, these are made smaller.
+inline void Icon(ImDrawList* draw, HGE& renderer, const hgeSprite* sprite, ImVec2 position, ImVec2 size, ImU32 color = IM_COL32_WHITE) {
+    if (!sprite || sprite->GetWidth() <= 0 || sprite->GetHeight() <= 0) return;
+    const float scale = std::min({1.f, size.x / sprite->GetWidth(), size.y / sprite->GetHeight()});
+    const float w = sprite->GetWidth() * scale, h = sprite->GetHeight() * scale;
+    const ImVec2 minimum{position.x + std::floor((size.x - w) / 2), position.y + std::floor((size.y - h) / 2)};
+    StretchSprite(draw, renderer, sprite, minimum, {minimum.x + w, minimum.y + h}, color);
+}
+
 // A dropdown with the arrow of SHR::DropDown.
 inline bool BeginCombo(HGE& renderer, const hgeSprite* arrow, const char* id, const char* preview) {
     const ImVec2 origin = ImGui::GetCursorScreenPos();
@@ -192,6 +201,13 @@ inline bool BeginCombo(HGE& renderer, const hgeSprite* arrow, const char* id, co
     StretchSprite(draw, renderer, arrow, {right - 16.f, open ? bottom : top},
                   {right - 16.f + arrow->GetWidth(), open ? top : bottom}, tint);
     return open;
+}
+
+// A kind of ground from the game's script on a square tile. Heights are hundredths of the tile, the color is ARGB.
+inline void Ground(ImDrawList* draw, ImVec2 position, float size, unsigned color, int left, int right) {
+    const float bottom = position.y + size, end = position.x + size;
+    draw->AddQuadFilled({position.x, bottom - size * left / 100}, {end, bottom - size * right / 100}, {end, bottom}, {position.x, bottom},
+                        IM_COL32(color >> 16 & 0xFF, color >> 8 & 0xFF, color & 0xFF, 119));
 }
 
 // The arrow of an editable dropdown, over the end of the field drawn just

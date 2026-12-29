@@ -30,6 +30,9 @@ public:
 
     void Toggle();
 
+    // Opens it where it was and doesn't take the keyboard.
+    void Restore();
+
     void Think() override;
 
     void action(const gcn::ActionEvent &actionEvent) override;

@@ -1,6 +1,10 @@
 #include "cMDI.h"
 #include "games/editor.h"
 #include "../shared/commonFunc.h"
+#include "../shared/fileUtils.h"
+#include "../shared/jsonMap.h"
+#include "../shared/mapFile.h"
+#include "legacyText.h"
 #include "globals.h"
 #include "states/editing_ww.h"
 #include "cObjectUserData.h"
@@ -15,6 +19,11 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <memory>
+#include <sstream>
+#include <stdexcept>
 #ifdef WAPMAP_ENABLE_IMGUI
 #include <imgui.h>
 #include "nativeContextMenu.h"
@@ -127,8 +136,9 @@ DocumentData *cMDI::AddDocument(DocumentData *dd) {
         dd->szFileName[size - 1] = 0;
     }
     else {
-        dd->szFileName = SHR::GetFile(dd->hParser->GetFilePath());
-        strrchr(dd->szFileName, '.')[0] = 0;
+        const auto name = GetDocName(*dd->hParser);
+        dd->szFileName = new char[name.size() + 1];
+        strcpy(dd->szFileName, name.c_str());
     }
 
     auto it = std::ranges::find(m_vhAutoFixedMaps, dd->hParser);
@@ -139,7 +149,7 @@ DocumentData *cMDI::AddDocument(DocumentData *dd) {
         dd->bSaved = true;
     }
 
-    dd->fZoom = 1;
+    if (!dd->bKeepView) dd->fZoom = 1;
 
     dd->hTab = new cTabMDI();
     dd->hTab->dd = dd;
@@ -149,14 +159,21 @@ DocumentData *cMDI::AddDocument(DocumentData *dd) {
 
     dd->iTileSelectX1 = dd->iTileSelectY1 = dd->iTileSelectX2 = dd->iTileSelectY2 = -1;
 
-    dd->hUndoMgr = new cUndoManager(dd);
-    if (!dd->bSaved) dd->hUndoMgr->MarkChanged();
+    if (dd->versions) {
+        ChangeVersion(m_vhDoc[m_iContextMenuFocusedDoc], dd);
+    } else {
+        dd->versions = std::make_shared<cMapVersions>();
+        dd->hUndoMgr = new cUndoManager(dd);
+        if (!dd->bSaved) dd->hUndoMgr->MarkChanged();
+        dd->versions->list.push_back({dd->hParser, dd->hUndoMgr});
+        dd->hUndoMgr->SetVersions(dd->versions.get());
+    }
 
     GV->editState->hPlaneData.clear();
     for (int i = 0; i < dd->hParser->GetPlanesCount(); i++) {
         dd->hPlaneData.push_back(new State::PlaneData());
         GV->editState->hPlaneData.push_back(dd->hPlaneData.back());
-        if (dd->hParser->GetPlane(i)->GetFlags() & WWD::Flag_p_MainPlane)
+        if (!dd->bKeepView && dd->hParser->GetPlane(i)->GetFlags() & WWD::Flag_p_MainPlane)
             dd->iSelectedPlane = i;
         dd->hParser->GetPlane(i)->SetObjectDeletionCallback(&EditingWW_ObjDeletionCB);
         dd->hPlaneData[i]->bDraw = 1;
@@ -187,7 +204,9 @@ DocumentData *cMDI::AddDocument(DocumentData *dd) {
 
     if (bReloadingMap) {
         int pos = m_iContextMenuFocusedDoc;
+        const bool showsHistory = GV->editState->hwinHistory->isOpened(); // closed when there's no other map
         DeleteDocByIt(m_iContextMenuFocusedDoc);
+        if (showsHistory) GV->editState->hwinHistory->Restore();
         bReloadingMap = false;
         m_vhDoc.insert(m_vhDoc.begin() + pos, dd);
         dd->hTab->index = pos;
@@ -306,18 +325,22 @@ void cMDI::DeleteDocByIt(int i) {
     delete dd->hTab;
     delete dd->hViewport;
     DeleteDocumentAssets(dd);
-    delete dd->hUndoMgr;
+    if (!dd->bKeepParser) delete dd->hUndoMgr;
 
     for (int pl = 0; pl < dd->hParser->GetPlanesCount(); pl++) {
         if (!dd->hPlaneData[pl]->ObjectData.bEmpty) {
-            for (int z = 0; z < dd->hParser->GetPlane(pl)->GetObjectsCount(); z++)
-                delete GetUserDataFromObj(dd->hParser->GetPlane(pl)->GetObjectByIterator(z));
+            for (int z = 0; z < dd->hParser->GetPlane(pl)->GetObjectsCount(); z++) {
+                auto *object = dd->hParser->GetPlane(pl)->GetObjectByIterator(z);
+                delete GetUserDataFromObj(object);
+                object->SetUserData(nullptr);
+            }
             delete dd->hPlaneData[pl]->ObjectData.hQuadTree;
         }
         delete dd->hPlaneData[pl];
     }
     dd->hPlaneData.clear();
-    delete dd->hParser;
+    if (dd->bKeepParser) dd->hParser->SetCustomMetaSerializer(nullptr);
+    else delete dd->hParser;
     delete[] dd->szFileName;
     delete dd;
 
@@ -455,7 +478,7 @@ bool cMDI::CanBeClosed(int i) {
                         GV->editState->PrepareForDocumentSwitch();
                         SetActiveDocIt(i);
                     }
-                    GV->editState->SaveAs();
+                    GV->editState->SaveAs(true);
                     if (i != prevActive) {
                         GV->editState->PrepareForDocumentSwitch();
                         SetActiveDocIt(prevActive);
@@ -660,6 +683,10 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{0,0});
         ImGui::PushStyleColor(ImGuiCol_TitleBg, WapMapImGui::Grey(0x2f));
         ImGui::PushStyleColor(ImGuiCol_TitleBgActive, WapMapImGui::Grey(0x2f));
+        if (interactive && doc->bTakeFocus) {
+            ImGui::SetNextWindowFocus();
+            doc->bTakeFocus = false;
+        }
         const bool visible = ImGui::Begin(title.c_str(), interactive?&open:nullptr, flags);
         ImGui::PopStyleColor(2);
         ImGui::PopStyleVar();
@@ -966,6 +993,279 @@ void cMDI::ReloadActiveDoc() {
     m_iContextMenuFocusedDoc = m_iActiveDoc;
     bReloadingMap = true;
     GV->StateMgr->Push(new State::LoadMap(GetActiveDoc()->hParser->GetFilePath()));
+}
+
+void cMDI::OpenRoom(int room) {
+    auto *document = GetActiveDoc();
+    auto *format = document ? document->hParser->GetFormat() : nullptr;
+    if (!format || room == format->GetRoom() || room < 0 || room >= static_cast<int>(format->GetRooms().size())) return;
+    GV->editState->SetTool(EWW_TOOL_NONE); // what is being edited goes back to the map
+    // Going there and back without changing anything on the way isn't worth new steps.
+    const auto &versions = *document->versions;
+    const size_t active = versions.active, position = document->hUndoMgr->WWD::History::GetPosition();
+    const auto shows = [&](size_t version) { return versions.list[version].parser->GetFormat()->GetRoom() == room; };
+    if (!position && active && versions.list[active].isRoom && shows(active - 1)) {
+        GoToVersion(active - 1, versions.list[active - 1].history->WWD::History::GetStepsCount());
+        return;
+    }
+    if (position == document->hUndoMgr->WWD::History::GetStepsCount() && active + 1 < versions.list.size() &&
+        versions.list[active + 1].isRoom && shows(active + 1)) {
+        GoToVersion(active + 1, 0);
+        return;
+    }
+    cMapVersions::Version version;
+    auto *game = GV->editState->GetGameScript();
+    const auto info = format->GetRooms()[room];
+    version.label = std::string(GETL2S("History", "OpenRoom")) + ": " +
+        (game ? Games::GetText(game->GetRoomLabel(Games::ToScript(info, room))) : info.name);
+    version.isRoom = true;
+    Reopen([&](auto *serializer) { return format->OpenRoom(*document->hParser, room, serializer); }, false, &version);
+}
+
+void cMDI::SetLevelAvailable(int level, bool available) {
+    auto *document = GetActiveDoc();
+    auto *format = document ? document->hParser->GetFormat() : nullptr;
+    if (!format || level == document->hParser->GetBaseLevel()) return;
+    auto levels = format->GetLevels();
+    if (levels.contains(level) == available) return;
+    GV->editState->SetTool(EWW_TOOL_NONE);
+    if (!available && format->GetUsedLevels(*document->hParser).contains(level)) {
+        State::MessageBox(PRODUCT_NAME, GETL2S("Various", "LevelInUse"), ST_DIALOG_ICON_INFO);
+        return;
+    }
+    if (available) levels.insert(level);
+    else levels.erase(level);
+    cMapVersions::Version version;
+    version.label = std::string(available ? GETL2S("History", "AddLevel") : GETL2S("History", "RemoveLevel")) + ": " +
+        std::to_string(level) + ". " + Games::GetText(Games::GetInfo(document->hParser->GetGame()).GetLevelName(level));
+    Reopen([&](auto *serializer) { return format->OpenWithLevels(*document->hParser, levels, serializer); }, true, &version);
+}
+
+void cMDI::GoToVersion(size_t version, size_t position) {
+    auto *document = GetActiveDoc();
+    auto &versions = *document->versions;
+    if (version == versions.active || version >= versions.list.size()) return;
+    const bool back = version < versions.active;
+    bool possible = true;
+    for (size_t i = versions.active; possible && i != version; back ? --i : ++i) {
+        auto &history = *versions.list[i].history;
+        possible = history.MoveTo(back ? 0 : history.WWD::History::GetStepsCount());
+    }
+    possible = possible && versions.list[version].history->MoveTo(position);
+    if (!possible) {
+        versions.KeepOnlyActive();
+        document->hUndoMgr->MarkChanged();
+        GV->editState->SyncSavedState();
+        return;
+    }
+    auto &target = versions.list[version];
+    auto *format = target.parser->GetFormat();
+    const bool sameRoom = format->GetRoom() == document->hParser->GetFormat()->GetRoom();
+    Reopen([&](auto *serializer) {
+        format->Resume(*target.parser, *document->hParser, serializer);
+        return target.parser;
+    }, sameRoom, &target);
+}
+
+void cMDI::ChangeVersion(DocumentData *previous, DocumentData *next) {
+#ifdef WAPMAP_ENABLE_IMGUI
+    next->bTakeFocus = true;
+#endif
+    auto &versions = *next->versions;
+    previous->hUndoMgr->Detach();
+    previous->bKeepParser = true;
+    if (next->iVersion < versions.list.size()) {
+        versions.active = next->iVersion;
+        next->hUndoMgr = versions.list[versions.active].history;
+        next->hUndoMgr->Attach(next);
+        next->bSaved = next->hUndoMgr->IsSaved();
+        return;
+    }
+    versions.DropLater();
+    previous->hUndoMgr->DropUndone();
+    // A room that was only looked at leaves no step.
+    if (versions.active && versions.list[versions.active].isRoom && next->bRoomOpened &&
+        !previous->hUndoMgr->WWD::History::GetStepsCount()) {
+        previous->bKeepParser = false;
+        versions.list.pop_back();
+    }
+    next->hUndoMgr = new cUndoManager(next);
+    if (!next->bSaved) next->hUndoMgr->MarkChanged(); // the former versions keep their saved states
+    next->hUndoMgr->SetVersions(&versions);
+    versions.list.push_back({next->hParser, next->hUndoMgr, next->strVersionLabel, next->bRoomOpened});
+    versions.active = versions.list.size() - 1;
+    while (versions.list.size() > cMapVersions::MaxVersions) versions.DropFirst();
+}
+
+bool cMDI::CanChangeFormat() {
+    auto *document = GetActiveDoc();
+    return document && Games::GetInfo(document->hParser->GetGame()).GetPackageOfOtherLevels();
+}
+
+// The game finds its files by the paths in a WWD. A map made in the common format doesn't have to have them.
+static void FillResources(MapFile::Map &map, const Games::Info &info, int level) {
+    if (map.resources.contains("tiles") || level <= 0 || info.newMap.file.empty()) return;
+    std::ifstream file(info.directory / Games::InsertNumber(info.newMap.file, level), std::ios::binary);
+    const std::string original(std::istreambuf_iterator<char>(file), {});
+    if (!original.empty()) map.resources = MapFile::Read(original, 0).resources;
+}
+
+// The games know only the low half of a tile's number in a WWD, so they would show tiles of the base level instead.
+// Returns how many places become empty.
+static int DropFurtherTiles(MapFile::Map &map) {
+    constexpr int setSize = 65536;
+    int dropped = 0;
+    for (auto &room : map.rooms)
+        for (auto &layer : room.layers) {
+            for (int &tile : layer.tiles)
+                if (tile >= setSize) tile = -1, ++dropped;
+            if (layer.tileSets.size() > 1) layer.tileSets.resize(1);
+        }
+    map.tiles.erase(map.tiles.lower_bound(setSize), map.tiles.end());
+    return dropped;
+}
+
+// False when the user would rather not lose what a WWD has no place for.
+static bool AcceptLosses(const std::vector<MapFile::Loss> &losses, int droppedTiles, bool otherLevels) {
+    if (losses.empty() && !otherLevels) return true;
+    std::string message;
+    const auto add = [&](const char *format, int count) {
+        char text[1024];
+        snprintf(text, sizeof(text), format, count);
+        message += std::string(text) + "\n\n";
+    };
+    if (otherLevels) message = std::string(GETL2S("Various", "WwdOtherLevels")) + "\n\n";
+    if (droppedTiles) add(GETL2S("Various", "WwdLosesTiles"), droppedTiles);
+    if (!losses.empty()) {
+        for (const auto &loss : losses) GV->Console->Printf("~y~%s~w~", engine::map::describe(loss).c_str());
+        add(GETL2S("Various", "WwdLosesOther"), static_cast<int>(losses.size()));
+    }
+    message += GETL2S("Various", "WwdSaveAnyway");
+    return State::MessageBox(PRODUCT_NAME, message.c_str(), ST_DIALOG_ICON_WARNING, ST_DIALOG_BUT_YESNO) == RETURN_YES;
+}
+
+bool cMDI::SaveInOtherFormat(const std::string &path, bool closing) {
+    auto *document = GetActiveDoc();
+    auto &parser = *document->hParser;
+    const auto &info = Games::GetInfo(parser.GetGame());
+    const bool toWwd = parser.GetFormat() != nullptr;
+    GV->editState->SetTool(EWW_TOOL_NONE);
+    std::string content;
+    try {
+        PrepareDocToSave(GetActiveDocIt());
+        std::stringstream current(std::ios::binary | std::ios::in | std::ios::out);
+        parser.CompileToStream(&current);
+        std::vector<MapFile::Loss> losses;
+        auto map = MapFile::Read(current.str(), LegacyText::mapCodePage, &losses);
+        if (toWwd) {
+            FillResources(map, info, parser.GetBaseLevel());
+            map.properties.erase("baseLevel"); // the paths tell it
+            const int dropped = DropFurtherTiles(map);
+            content = MapFile::ToWwd(map, LegacyText::mapCodePage, losses);
+            if (!AcceptLosses(losses, dropped, !parser.GetFormat()->GetUsedLevels(parser).empty())) return false;
+        } else {
+            for (const auto &loss : losses) GV->Console->Printf("~y~%s~w~", engine::map::describe(loss).c_str());
+            map.game = info.id;
+            LevelSets::DropUnnamedSets(map);
+            if (parser.GetBaseLevel() > 0) map.properties["baseLevel"] = parser.GetBaseLevel();
+            content = MapFile::ToJson(map);
+        }
+    } catch (const WWD::Exception &exc) {
+        ReportSaveError(exc, path.c_str());
+        return false;
+    } catch (const std::exception &error) {
+        State::MessageBox(PRODUCT_NAME, error.what(), ST_DIALOG_ICON_ERROR);
+        return false;
+    }
+    if (!SHR::WriteFileAtomically(path, content, GV->iKeepBackups)) {
+        ReportSaveError(WWD_EXCEPTION(WWD::Error_SaveAccess), path.c_str());
+        return false;
+    }
+    const auto filesOf = [](const std::string &map) { return map.substr(0, map.size() - WWD::GetExtensionLength(map)); };
+    if (const std::string previous = parser.GetFilePath(); !previous.empty()) {
+        const auto from = filesOf(previous), to = filesOf(path);
+        if (from != to && SHR::PathExists(from) && SHR::MakeDirectory(to)) SHR::CopyDirR(from.c_str(), to.c_str());
+    }
+    const bool wasSaved = document->bSaved;
+    document->bSaved = true; // under the new name, the old file stays as it was
+    if (closing) return true;
+    GV->editState->hMruList->PushNewFile(path.c_str(), true);
+    const auto open = [&](WWD::CustomMetaSerializer *serializer) -> WWD::Parser * {
+        if (!toWwd) return WWD::LoadJsonMap(content, path.c_str(), serializer);
+        auto result = std::make_unique<WWD::Parser>(path.c_str(), serializer);
+        std::istringstream stream(content, std::ios::binary);
+        try {
+            result->LoadFromStream(&stream);
+        } catch (const WWD::Exception &exc) {
+            throw std::runtime_error(std::string(GETL(Lang_ErrorOpeningFile)) + " (" + std::to_string(exc.iErrorCode) + ')');
+        }
+        return result.release();
+    };
+    if (!Reopen(open, true)) document->bSaved = wasSaved;
+    return true;
+}
+
+bool cMDI::Reopen(const Opener &open, bool keepView, const cMapVersions::Version *version) {
+    auto *document = GetActiveDoc();
+    GV->editState->SetTool(EWW_TOOL_NONE); // what is being edited goes back to the map
+    auto next = std::make_unique<DocumentData>();
+    next->iWapMapBuild = document->iWapMapBuild;
+    next->iMapBuild = document->iMapBuild;
+    next->strMapVersion = document->strMapVersion;
+    auto serializer = std::make_unique<cIO_WWDx>(next.get());
+    try {
+        next->hParser = open(serializer.get());
+    } catch (const std::exception &error) {
+        State::LoadMap::ShowError(error);
+        return false;
+    }
+    GV->editState->StoreDocumentState();
+    if (version) {
+        auto &versions = *document->versions;
+        next->versions = document->versions;
+        next->iVersion = versions.list.size();
+        for (size_t i = 0; i < versions.list.size(); ++i)
+            if (versions.list[i].parser == next->hParser) next->iVersion = i;
+        next->strVersionLabel = version->label;
+        next->bRoomOpened = version->isRoom;
+        auto &left = versions.list[versions.active];
+        left.cameraX = document->fCamX;
+        left.cameraY = document->fCamY;
+        left.zoom = document->fZoom;
+        left.plane = document->iSelectedPlane;
+        if (!keepView && next->iVersion < versions.list.size()) {
+            next->bKeepView = true;
+            next->fCamX = version->cameraX;
+            next->fCamY = version->cameraY;
+            next->fZoom = version->zoom;
+            next->iSelectedPlane = version->plane;
+        }
+    }
+    if (keepView) {
+        next->bKeepView = true;
+        next->fCamX = document->fCamX;
+        next->fCamY = document->fCamY;
+        next->fZoom = document->fZoom;
+        next->iSelectedPlane = document->iSelectedPlane;
+    }
+    if (next->bKeepView)
+        next->iSelectedPlane = std::clamp(next->iSelectedPlane, 0, next->hParser->GetPlanesCount() - 1);
+    serializer.release();
+    if (!document->bSaved) m_vhAutoFixedMaps.insert(next->hParser);
+    m_iContextMenuFocusedDoc = m_iActiveDoc;
+    bReloadingMap = true;
+    GV->StateMgr->Push(new State::LoadMap(next.release()));
+    return true;
+}
+
+std::string cMDI::GetDocName(WWD::Parser &parser) {
+    char *file = SHR::GetFile(parser.GetFilePath());
+    std::string name(file);
+    delete[] file;
+    name.resize(name.size() - WWD::GetExtensionLength(name));
+    if (auto *format = parser.GetFormat())
+        if (const auto rooms = format->GetRooms(); rooms.size() > 1) name += " [" + rooms[format->GetRoom()].name + ']';
+    return name;
 }
 
 void cMDI::UpdateMaxTabSize() {

@@ -4,7 +4,8 @@ Everything specific to a game lives in `games/<id>/game.lua` next to the editor 
 is supported when its directory exists, and removing the directory removes the support. `game.h` is the editor's side of
 this interface; it doesn't depend on the rest of WapMap, so scripts can be tested without it (`tests/games`).
 
-Claw has a complete set of windows and drawing, Gruntz and Get Medieval a few windows to start from.
+Claw has a complete set of windows and drawing, Gruntz and Get Medieval a few windows to start from. Lomax shows how to support a
+game with maps in the common format (`docs/MAP-FORMAT.md`) and graphics next to them.
 
 ## Adding a game
 
@@ -23,7 +24,7 @@ windows. The file returns a table:
 | `levelName` | Name of a level in the window of a new map; `%d` is its number. |
 | `newMap` | `{ file, tilesPath, extraPlanes }`. `file` is a map in the game's directory to start from, without it the map is empty. `tilesPath` is written to its header, made of `levelPrefix` and the folder with tiles by default. `extraPlanes` lets the user leave out planes other than the main one. `%d` is the level in both paths. |
 | `archive`, `executable` | Files in the game's directory. |
-| `packages` | List of `{ source, mount, describesAssets }`: directories of the archive to load and the prefix of their image sets. `%d` is the level. `describesAssets` lets the custom directory of a map describe what's in the package; it only works for the one mounted as `LEVEL`. |
+| `packages` | List of `{ source, mount, describesAssets, otherLevels }`: directories of the archive to load and the prefix of their image sets. `%d` is the level. `describesAssets` lets the custom directory of a map describe what's in the package; it only works for the one mounted as `LEVEL`. `otherLevels` lets `*.map.json` maps use files of any level: the package is loaded for each level chosen in the Assets menu, and `%d` in `mount` becomes its number (`LEVEL5_...`). Such a game's maps can also be saved from WWD to `*.map.json` and back. |
 | `folders` | `{ images, sounds, anims, tiles, logics }`: names of the folders in the archive. `IMAGES`, `SOUNDS`, `ANIS`, `TILES` and `LOGICS` by default. |
 | `defaultDirection` | Part of image set names that the names of animations leave out. |
 | `transparent` | `{ index = n }` (palette index) or `{ color = 0xRRGGBB }`. |
@@ -38,6 +39,8 @@ windows. The file returns a table:
 | `brushPrefix`, `brushConstant` | What names of the game's files in `brush` begin with, and the name of the game in them. |
 | `installKeys` | List of `{ key, prefix, subkey, value }`: where in `HKEY_LOCAL_MACHINE` the installation directory is written. With `prefix` the first subkey of `key` that begins with it is searched. |
 | `launch` | Parameters for testing a map, below. |
+| `startLogic` | Logic of the object where the player starts, for games that don't use the place from the map's header. The menu has no item for that place then. |
+| `properties`, `collisions`, `assets`, `roomName` | For maps in the common format, below. |
 
 Everything except `api` is optional. `toolbar` and `items` can also be functions that take the level number and return the
 list. Mistakes, unknown fields included, are logged; a game whose `game.lua` fails isn't available.
@@ -68,6 +71,42 @@ Without `launch` the game is started with no parameters. It has these fields:
 
 `brushes/level<N>.lua` in the game's directory has the brushes of a level. `res/copy/brush/README.md` describes them.
 
+### Maps in the common format
+
+A `*.map.json` belongs to the game whose directory is named in its `game`. What the editor doesn't show is kept when it's saved.
+
+`properties` tells which fields of an object show the properties that the game has under its own names. It's a list of:
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Name in the map. |
+| `field` | Where a number is shown, for example `smarts`. |
+| `fields` | The same for a list of numbers, in place of `field`. Numbers that don't fit are kept. |
+| `reference` | `true` when it's the `id` of another object. It's removed together with that object. |
+| `flagProperty`, `flag` | A property with a bit that is set when there is a reference. |
+
+Other properties go by the names from Objects below.
+
+`collisions` is a list of `{ value, label, color, left, right }`: the kinds of ground of the game, in place of clear, solid,
+ground, climb and death. `color` is `0xAARRGGBB`. `left` and `right` tell how high the ground reaches at both edges of the tile, in
+hundredths of it.
+
+`assets(map)` lists the graphics of a map, for games that don't have an archive. `map` holds `name`, `resources` (as in the
+file), `room`, `tileSets` (names of the sheets of tiles) and `readJson(name)`, which reads a file from the directory of the map and
+returns `nil` when there's none. The function returns a table with:
+
+- `tileSets`: a part (below) for the name of each sheet;
+- `images`: for the name of each image set, a table of images by their ids. An image is a list of parts drawn one over another.
+  The editor puts `GAME_` before these names;
+- `logics`: what the objects of this map can be, in place of `logics` of the game.
+
+A part is a table with `file`, an 8-bit PNG next to the map, or in the directory of the script with `own = true`; `palette` and
+`row`, another PNG with colors in rows (the file's own colors without it); `x`, `y`, `width`, `height` in the file (all of it by default);
+`offsetX`, `offsetY` of its upper left corner from the object; `flipX` and `flipY`. Color 0 is transparent.
+
+`roomName(room)` returns how a room is called in the menu. A room has `name`, `number` (from 0), `width` and `height` in tiles, and
+`logics`, a list of those that its objects have.
+
 ## Objects
 
 Functions get the object as `obj`, with fields named like in object properties: `logic`, `imageSet`, `anim`, `name`, `x`,
@@ -86,7 +125,9 @@ one. `obj` can only be used during the call, and only changed where noted.
 - `movedX` and `movedY`, how far the object has just been dragged;
 - `editing`, whether the window of the object is open;
 - `firstSound`, one of the loaded sounds for objects that must have some;
-- `hasImageSet(name)`, `hasSound(name)`, `images(set)` (ids of the images), `imageWidth(set, id)`, `text("Section.Key")`.
+- `hasImageSet(name)`, `hasSound(name)`, `images(set)` (ids of the images), `imageWidth(set, id)`, `text("Section.Key")`;
+- `object(id)`, another object of the map to read from, or `nil`;
+- `logics()`, a list of what objects of the map can be.
 
 ## Types
 
@@ -96,6 +137,7 @@ The first entry that matches the object is used, so put special cases first.
 | --- | --- |
 | `id` | Name of the type. |
 | `logics` or `logicContains` | Logics it applies to, or a part of their name. |
+| `anyLogic` | `true` in place of these makes it apply to all objects. |
 | `imageSets`, `exceptImageSets` | Narrow it down by image set. |
 | `editor` | Name of its "easy edit" window. |
 | `traits` | What the editor should treat it as, below. |
@@ -126,9 +168,19 @@ An overlay is a list of tables with these fields:
 
 ## Toolbar
 
-`toolbar` is a list of groups of names; `toolbarItems` describes them: `icon`, `menuIcon` (when it differs), `caption`,
-`tooltip`, `levels` (all by default), `openEditor` and `create(obj, ctx)`, which fills in the new object. With
-`openEditor = false` the object sticks to the cursor instead of opening its editor.
+Only what the game lists here can be added with a button or from the "new object" menu, besides an empty object. `toolbar` is a
+list of groups of names; `toolbarItems` describes them:
+
+| Field | Meaning |
+| --- | --- |
+| `imageSet`, `frame` | The icon: an image from the graphics of the open map, the first one of the set by default. Bigger ones are made smaller. |
+| `icon`, `menuIcon` | One of the editor's own icons, for games without `imageSet` and until the graphics are loaded; a star by default. `menuIcon` is needed when the menu has another one. |
+| `caption`, `tooltip` | Texts in the menu and over the button; the same by default. |
+| `levels` | Levels that have it, all by default. |
+| `create(obj, ctx)` | Fills in the new object. |
+| `openEditor` | With `false` the object sticks to the cursor instead of opening its editor. |
+
+Most icons of the editor come from Claw, so other games should use their own images.
 
 ## Editors
 

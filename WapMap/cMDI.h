@@ -4,6 +4,7 @@
 #include "../shared/cWWD.h"
 #include "../shared/gcnWidgets/wContext.h"
 #include "cUndoManager.h"
+#include <memory>
 #include <set>
 #ifdef WAPMAP_ENABLE_IMGUI
 #include <imgui.h>
@@ -108,6 +109,7 @@ struct DocumentData {
     int iTilesOnScreen = 0;
     int iObjectsOnScreen = 0;
     bool bImGuiOpen = true;
+    bool bTakeFocus = false; // instead of the document that it replaces
     bool bImGuiDocked = false;
 
     WWD::Parser *hParser;
@@ -118,6 +120,7 @@ struct DocumentData {
     float fPrevWarpX = 0.0f;
     float fPrevWarpY = 0.0f;
     int iSelectedPlane;
+    bool bKeepView = false; // the camera, zoom and plane were set before the map was loaded
     bool bSaved;
     std::vector<WWD::Object *> vObjectsPicked;
     float fZoom;
@@ -127,6 +130,12 @@ struct DocumentData {
     int iBrushPicked = -1;
 
     cUndoManager *hUndoMgr = nullptr;
+    // The next document takes them over when it shows the same map, see cMDI::Reopen.
+    std::shared_ptr<cMapVersions> versions;
+    size_t iVersion = 0; // that becomes active together with this document
+    std::string strVersionLabel; // and whether it was made by opening a room, when it's a new one
+    bool bRoomOpened = false;
+    bool bKeepParser = false; // the parser and its history stay in the versions when the document is deleted
 
     //meta
     std::vector<stGuideLine> vGuides;
@@ -171,6 +180,15 @@ private:
     SHR::Context *hContextClosed;
     int m_iPosY, m_iAddTabButtonOffset;
     bool bReloadingMap;
+
+    using Opener = std::function<WWD::Parser *(WWD::CustomMetaSerializer *serializer)>;
+
+    // Replaces the active document by what the function makes of its map. Unsaved changes stay unsaved. The history
+    // starts again, unless "version" is given: a new one, or one from the list of versions.
+    bool Reopen(const Opener &open, bool keepView, const cMapVersions::Version *version = nullptr);
+
+    // Puts away the parser of the document that is about to be replaced by the next one.
+    void ChangeVersion(DocumentData *previous, DocumentData *next);
     //float fAddTabTimer;
 
     void RebuildContext(bool bForceRebuildBase);
@@ -258,6 +276,27 @@ public:
     int GetCachedClosedDocsCount() { return vstrRecentlyClosed.size(); };
 
     void CloseAllDocs() { hContext->EmulateClickID(MDI_CONTEXT_CLOSEALL); };
+
+    // Shows another room of the active document. Changes made in the current one stay.
+    void OpenRoom(int room);
+
+    // Goes to a state of the active document from before another room was opened or its levels changed, or after that.
+    // "position" is one in the history of that version.
+    void GoToVersion(size_t version, size_t position);
+
+    // Lets the active document use files of a level of the game other than its base one, or takes them away. Whatever
+    // the map uses stays available.
+    void SetLevelAvailable(int level, bool available);
+
+    // Whether the game of the active document reads both WWDs and maps in the common format.
+    bool CanChangeFormat();
+
+    // Writes the active document in the other format and goes on with the new file, unless the document is about to be
+    // closed. Asks first when a WWD can't hold something. False when it wasn't saved.
+    bool SaveInOtherFormat(const std::string &path, bool closing);
+
+    // For the tab: the file without its extension and, when there are many, the room.
+    static std::string GetDocName(WWD::Parser &parser);
 
     void UnlockMapReload() { bReloadingMap = 0; };
 

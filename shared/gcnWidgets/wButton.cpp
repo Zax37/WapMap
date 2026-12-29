@@ -6,11 +6,23 @@
 #include "guichan/mouseevent.hpp"
 #include "guichan/mouseinput.hpp"
 #include "../../WapMap/cInterfaceSheet.h"
+#include <algorithm>
 #include <cmath>
 
 extern HGE *hge;
 
 namespace SHR {
+    void RenderIcon(hgeSprite *icon, float x, float y, float width, float height) {
+        const float w = icon->GetWidth(), h = icon->GetHeight();
+        if (w <= 0 || h <= 0) return;
+        const float scale = std::min({1.f, width / w, height / h});
+        float hotX, hotY;
+        icon->GetHotSpot(&hotX, &hotY);
+        icon->SetFlip(false, false, true); // the map draws the same images
+        icon->RenderEx(floor(x + (width - w * scale) / 2) + hotX * scale, floor(y + (height - h * scale) / 2) + hotY * scale,
+                       0, scale, scale);
+    }
+
     But::But(cInterfaceSheet *Parts)
             : mHasMouse(false),
               mKeyboardFocus(false),
@@ -199,14 +211,12 @@ namespace SHR {
             graphics->drawText(getCaption(), textX, textY, getAlignment());
         } else if (sprIcon != 0) {
             float a = 255.0f * getAlphaModifier();
-            int iconX = (getWidth() - sprIcon->GetWidth()) / 2;
-            int iconY = floor((getHeight() - sprIcon->GetHeight()) / 2) - 1;
             sprIcon->SetColor(SETA(colIcon, ((!isEnabled() && !bRenderBG) ? 0.33 : 1) * a));
-            sprIcon->Render(x + iconX, y + iconY);
+            RenderIcon(sprIcon, x, y - 1, getWidth(), getHeight());
             if (fTimer > 0.0f && isEnabled()) {
                 sprIcon->SetBlendMode(BLEND_COLORMUL | BLEND_ALPHAADD | BLEND_NOZWRITE);
                 sprIcon->SetColor(SETA(0xFFFFFF, fTimer * 5.0f * a));
-                sprIcon->Render(x + iconX, y + iconY);
+                RenderIcon(sprIcon, x, y - 1, getWidth(), getHeight());
                 sprIcon->SetBlendMode(BLEND_DEFAULT);
             }
             hge->Gfx_SetClipping(rect.x, rect.y, rect.width, rect.height);

@@ -147,6 +147,8 @@ class cAssetPackage {
 private:
     int iLoadPolicy = cDC_STANDARD;
     std::string strPrefix, strPath;
+    bool bOtherLevel = false;
+    PID::Palette *hPalette = nullptr; // for images without their own; only packages of other levels have it
     //std::vector<cAsset*> * hvAssetHeap;
     cDataController *hParent;
 
@@ -168,6 +170,15 @@ public:
     cDataController *GetParent() { return hParent; };
 
     int GetLoadPolicy() { return iLoadPolicy; };
+
+    // Files of a level that isn't the base one of the map. Their names begin with the number of the level.
+    void SetOtherLevel() { bOtherLevel = true; }
+
+    bool IsOtherLevel() { return bOtherLevel; }
+
+    void SetPalette(PID::Palette *palette) { hPalette = palette; }
+
+    PID::Palette *GetPalette() { return hPalette; }
 };
 
 struct cPreparedImage {
@@ -193,7 +204,7 @@ private:
     std::vector<cAssetPackage *> vhPackages;
     std::vector<cAsset *> vhAllAssets;
     std::string strGameDir, strFileDir, strFilename;
-    cRezFeed *hREZ;
+    cFileFeed *hREZ; // the archive of the game, or what stands for one
     cDiscFeed *hDisc, *hCustom;
     std::vector<cAssetBank<cAsset> *> vhBanks;
     PID::Palette *hPalette;
@@ -202,6 +213,7 @@ private:
     cParallelLoop *hLooper;
     float fFeedRefreshTime;
     WWD::Parser* hParser;
+    std::vector<std::string> vMapLogics;
 
     std::vector<cDC_MountEntry> vMountEntries;
     std::unordered_map<std::string, size_t> mapMountEntries; // mount point -> position in vMountEntries
@@ -218,6 +230,12 @@ private:
     void _SortMountEntries();
 
     void _SortMountEntry(size_t id);
+
+    // Puts tiles from many levels in one set, as the parser numbers them.
+    void _JoinTileSets(const std::string &strFolder);
+
+    // Null for files that use the palette chosen for the map.
+    PID::Palette *_GetLevelPalette(const cFile &hFile);
 
 public:
     cDataController(WWD::Parser* hParser, std::string strGD, std::string strFD, std::string strFN, bool mountFeeds = true,
@@ -237,6 +255,8 @@ public:
 
     std::vector<cAssetPackage *> GetPackages() { return vhPackages; };
 
+    bool IsOtherLevel(const std::string &strPrefix);
+
     void UpdateAllPackages();
 
     std::vector<cFile> GetFilesList(std::string strPath, int iLoadPolicy);
@@ -245,6 +265,12 @@ public:
     void RegisterAssetBank(cAssetBank<T> *hPtr) {
         vhBanks.push_back((cAssetBank<cAsset>*) hPtr);
     }
+
+    // Whether every tile of the set can have its own properties, and not only those from the file.
+    bool HasPropertiesOfAllTiles(const char *tileSet);
+
+    // Suggested for the objects: those that this very map can have, or all of the game.
+    const std::vector<std::string> &GetLogics();
 
     WWD::GAME GetGame() { return hParser->GetGame(); }
     int GetBaseLevel() { return hParser->GetBaseLevel(); }

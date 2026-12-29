@@ -28,6 +28,7 @@ namespace WWD {
 
 namespace {
     WWD::GameDetector gameDetector;
+    WWD::GameFinder gameFinder;
 
     WWD::GAME DetectGame(std::string_view path, int &baseLevel) {
         return gameDetector && !path.empty() ? gameDetector(path, "", baseLevel) : WWD::Game_Unknown;
@@ -36,6 +37,32 @@ namespace {
 
 void WWD::SetGameDetector(GameDetector detector) {
     gameDetector = std::move(detector);
+}
+
+void WWD::SetGameFinder(GameFinder finder) {
+    gameFinder = std::move(finder);
+}
+
+WWD::GAME WWD::FindGame(std::string_view id) {
+    return gameFinder && !id.empty() ? gameFinder(id) : Game_Unknown;
+}
+
+WWD::GAME WWD::DetectGameByTilesPath(std::string_view path, int &baseLevel) {
+    return DetectGame(path, baseLevel);
+}
+
+bool WWD::IsJsonMap(std::string_view path) {
+    constexpr std::string_view extension = ".map.json";
+    if (path.size() <= extension.size()) return false;
+    path.remove_prefix(path.size() - extension.size());
+    return std::equal(path.begin(), path.end(), extension.begin(),
+                      [](char a, char b) { return tolower(static_cast<unsigned char>(a)) == b; });
+}
+
+size_t WWD::GetExtensionLength(std::string_view path) {
+    if (IsJsonMap(path)) return 9;
+    const size_t dot = path.rfind('.'), slash = path.find_last_of("/\\");
+    return dot == path.npos || (slash != path.npos && dot < slash) ? 0 : path.size() - dot;
 }
 
 WWD::Parser::Parser(GAME game, int baseLevel, int width, int height) {
@@ -327,6 +354,15 @@ void WWD::Parser::CompileToFile(const char *pszFilename, bool pbWithActualDate, 
 }
 
 void WWD::Parser::CompileToStream(std::iostream *psDestination) {
+    if (m_hFormat) {
+        try {
+            *psDestination << m_hFormat->Write(*this);
+        } catch (const std::exception &) {
+            throw WWD_EXCEPTION(Error_SaveAccess);
+        }
+        return;
+    }
+
     m_Header.m_iPlanesCount = m_hPlanes.size();
     m_Header.m_hPlanesStart = m_Header.size;
     unsigned iOverallTilesCount = 0;
@@ -946,10 +982,12 @@ WWD::Object::Object(Object *src) {
 
     m_hUserData = NULL;
     m_stMeta = NULL;
+    m_hSource = src->m_hSource;
 }
 
 void WWD::Plane::AddObjectAndCalcID(Object *n) {
     int freeID = n->GetParam(Param_ID);
+    if (freeID == 0) freeID = m_iFirstFreeID;
     bool initial = 1;
     bool bChange = 1;
     while (bChange) {
@@ -957,7 +995,7 @@ void WWD::Plane::AddObjectAndCalcID(Object *n) {
         for (size_t i = 0; i < m_vObjects.size(); i++) {
             if (m_vObjects[i]->GetParam(Param_ID) == freeID) {
                 if (initial) {
-                    freeID = 0;
+                    freeID = m_iFirstFreeID;
                     initial = 0;
                 } else
                     freeID++;
@@ -971,6 +1009,21 @@ void WWD::Plane::AddObjectAndCalcID(Object *n) {
 }
 
 WWD::GAME WWD::GetGameTypeFromFile(const char *pszFilepath, int *piBaseLevel) {
+    if (IsJsonMap(pszFilepath)) {
+        // The game is named at the beginning of the file, there's no need to read it all.
+        std::ifstream file(pszFilepath, std::ios_base::binary | std::ios_base::in);
+        if (file.fail()) throw WWD_EXCEPTION(Error_OpenAccess);
+        std::string start(4096, '\0');
+        file.read(start.data(), start.size());
+        start.resize(file.gcount());
+        size_t at = start.find("\"game\"");
+        if (at != start.npos) at = start.find(':', at);
+        if (at != start.npos) at = start.find('"', at);
+        if (at == start.npos) return Game_Unknown;
+        const size_t end = start.find('"', ++at);
+        return end == start.npos ? Game_Unknown : FindGame(std::string_view(start).substr(at, end - at));
+    }
+
     const char* dot = strrchr(pszFilepath, '.');
     if (!dot) {
         throw WWD_EXCEPTION(Error_UnknownMapExtension);
@@ -1556,7 +1609,8 @@ void WWD::Parser::SetTileAttribs(int piTile, TileAttrib* htaAttribs)
 void WWD::Parser::SetTileAttribsCount(int i) {
     if (i == m_hTileAttribs.size())
         return;
-    if (i > m_hTileAttribs.size()) {
+    const bool addsMissing = i > m_hTileAttribs.size();
+    if (addsMissing) {
         int num = i - m_hTileAttribs.size();
         for (int x = 0; x < num; x++) {
             int w = mainPlane? mainPlane->GetTileWidth() : 64,
@@ -1572,6 +1626,7 @@ void WWD::Parser::SetTileAttribsCount(int i) {
         m_hTileAttribs.erase(m_hTileAttribs.begin() + start, m_hTileAttribs.begin() + start + num);
     }
 #ifdef WAP_MAP
-    GV->editState->MarkUnsaved(this);
+    // The common format leaves out tiles without properties, so adding them doesn't change the file.
+    if (!m_hFormat || !addsMissing) GV->editState->MarkUnsaved(this);
 #endif // WAP_MAP
 }

@@ -22,6 +22,9 @@ using namespace gcn;
 struct cInterfaceSheet;
 
 namespace SHR {
+    // Draws an icon in the middle of the given place. Images of a game can be bigger than it, these are made smaller.
+    void RenderIcon(hgeSprite *icon, float x, float y, float width, float height);
+
     class GCN_CORE_DECLSPEC But : public gcn::Widget,
                                   public MouseListener,
                                   public KeyListener,

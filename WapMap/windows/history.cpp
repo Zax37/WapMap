@@ -46,6 +46,13 @@ void winHistory::Toggle() {
 #endif
 }
 
+void winHistory::Restore() {
+    Open();
+#ifdef WAPMAP_ENABLE_IMGUI
+    positionOnOpen = false;
+#endif
+}
+
 void winHistory::Think() {
 #ifdef WAPMAP_ENABLE_IMGUI
     if (requested >= 0 && GV->editState->_isOnTop()) GV->editState->GoToHistoryStep(requested);
@@ -92,7 +99,7 @@ void winHistory::DrawImGui() {
     const auto title = std::string(caption) + "###WapMapHistory";
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
-                                                               ImGuiWindowFlags_NoScrollbar)) {
+                                                               ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoFocusOnAppearing)) {
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, caption);
         ImGui::SetCursorPos({2, 25});
         ImGui::PushStyleColor(ImGuiCol_ChildBg, WapMapImGui::Grey(0x13));

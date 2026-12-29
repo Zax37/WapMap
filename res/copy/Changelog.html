@@ -12,12 +12,16 @@
 
 <ol>
     <li>Added a Linux version. It has to be built from the source code for now, see README.md.</li>
+    <li>Added support for maps in the common format (*.map.json). They are opened and saved like WWDs, and what the editor doesn't show in them is kept.</li>
+    <li>Maps of Claw 2 can use tiles, images, animations and sounds of any level: choose the levels in Assets, Files of other levels. The map keeps only what it uses. Any map of Claw can be saved as one (Save as, *.map.json) and back as a WWD, with a warning about what a WWD can't hold.</li>
+    <li>Added editing of The Adventures of Lomax: all rooms (Navigation, Rooms), graphics from the files next to the map, kinds of ground with slopes and easy editors.</li>
     <li>Added wapmap-mcp, an MCP server that lets AI agents open, edit, view and save maps, see docs/MCP.md.</li>
     <li>New brushes for all 14 levels of Claw. They choose edges, corners and variants of tiles the way the original maps do, can paint up to 5 x 5 tiles at once, and include whole houses, ships and trees. They replace the old brushes; your own ones in the brush folder still work.</li>
     <li>Brushes for all areas of Gruntz (water, pits, hills with ramps, bridges, rocks, arrows and more) and all dungeons of Get Medieval (floor, walls, doors and tables), also made after the original maps.</li>
-    <li>Added first easy editors for Gruntz: grunts, items on the ground, items under tiles and giant rocks.</li>
-    <li>Added first easy editors for Get Medieval: items, treasure chests, enemies and their generators, doors, door triggers and teleporters.</li>
-    <li>Added undo and redo (Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z) with a History window in the View menu. They cover tiles, brushes, objects, their windows, planes, tile and map properties and favourite locations.</li>
+    <li>Toolbar buttons and the menu for adding objects show images from the game of the open map, and every game has its own list of them.</li>
+    <li>Added first easy editors for Gruntz: grunts, items on the ground, items under tiles, giant rocks, wormholes, rolling balls, flags and fortresses.</li>
+    <li>Added first easy editors for Get Medieval: items, treasure chests, enemies and their generators, curses, doors, door triggers and teleporters.</li>
+    <li>Added undo and redo (Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z) with a History window in the View menu. They cover tiles, brushes, objects, their windows, planes, tile and map properties, favourite locations, opened rooms and chosen levels.</li>
     <li>Object properties suggest the logics of the map's game, with full lists for Gruntz and Get Medieval.</li>
     <li>Added messages about game scripts that can't be loaded and about missing game files, instead of opening a map without graphics with no explanation.</li>
     <li>Moved everything specific to Claw, Gruntz and Get Medieval to scripts in the games folder. Easy editors, toolbar buttons and drawing of objects can be changed there, and support for another game can be added or removed without building the editor.</li>
@@ -25,6 +29,7 @@
     <li>File names and texts with Polish, Spanish and other accented letters now show correctly in every language that uses the Latin alphabet.</li>
     <li>Redrawn the Russian font, so that all letters, including "я", show correctly and look like in the other languages.</li>
     <li>Fixed newly created maps for games other than Claw not opening after being saved. Maps already saved that way can be opened again.</li>
+    <li>Fixed reading guides and favourite locations of a map in 64-bit versions.</li>
     <li>Fixed maps saved without compression not opening again.</li>
     <li>Fixed losing the lowest rows of tiles when adding rows at the top of a plane.</li>
     <li>Fixed testing maps of other games from a chosen place using the options of Claw.</li>

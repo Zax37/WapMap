@@ -132,6 +132,10 @@ char *SHR::ToUpper(const char *str) {
 
 char *SHR::GetFileWithoutExt(const char *file) {
     const char *pch = strrchr(file, '.');
+    if (pch != NULL && pch - file > 4 && !CompareNoCase(pch, ".json")) { // "name.map.json" has two of them
+        const std::string first(pch - 4, pch);
+        if (!CompareNoCase(first.c_str(), ".map")) pch -= 4;
+    }
     if (pch == NULL) {
         char *ret = new char[strlen(file) + 1];
         strcpy(ret, file);

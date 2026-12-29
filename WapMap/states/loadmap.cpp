@@ -11,6 +11,8 @@
 #include <set>
 #include <sstream>
 #include "../cDocumentAssets.h"
+#include "../../shared/jsonMap.h"
+#include <iterator>
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../imguiTheme.h"
 #endif
@@ -60,6 +62,16 @@ State::LoadMap::LoadMap(WWD::Parser* parser) {
     });
 }
 
+State::LoadMap::LoadMap(DocumentData *document) {
+    const char *path = document->hParser->GetFilePath();
+    szDir = SHR::GetDir(path);
+    szFilename = SHR::GetFile(path);
+    szFilepath = NULL;
+    std::promise<DocumentData *> ready;
+    ready.set_value(document);
+    mapLoading = ready.get_future();
+}
+
 State::LoadMap::~LoadMap() {
 }
 
@@ -85,6 +97,11 @@ DocumentData* State::LoadMap::MapLoadTask() {
         } else {
             std::ifstream is(szFilepath, std::ios_base::binary | std::ios_base::in);
             if (is.fail()) throw WWD_EXCEPTION(WWD::Error_OpenAccess);
+            if (WWD::IsJsonMap(szFilepath)) {
+                const std::string text{std::istreambuf_iterator<char>(is), {}};
+                dd->hParser = WWD::LoadJsonMap(text, szFilepath, metaHandler);
+                return dd;
+            }
             hParser = new WWD::Parser(szFilepath, metaHandler);
 
             hParser->LoadFromStream(&is);
@@ -97,6 +114,11 @@ DocumentData* State::LoadMap::MapLoadTask() {
         delete metaHandler;
         delete dd;
         return nullptr;
+    } catch (const std::exception &) { // shown by Think
+        delete hParser;
+        delete metaHandler;
+        delete dd;
+        throw;
     }
 
     dd->hParser = hParser;
@@ -173,6 +195,7 @@ static void WarnAboutMissingGame(WWD::GAME game) {
         message = GETL2S("GameScripts", "UnknownGame");
     } else {
         const auto &info = script->GetInfo();
+        if (info.describesAssets) return; // the files are next to the map, see AdvanceDocumentAssetLoading
         const auto &path = GV->gamePaths[game];
         if (!path.empty() && (info.archive.empty() || SHR::PathExists(path + "/" + info.archive) ||
                               SHR::PathExists(path + "/Assets"))) return;
@@ -180,6 +203,18 @@ static void WarnAboutMissingGame(WWD::GAME game) {
         if (const auto place = message.find("%s"); place != std::string::npos) message.replace(place, 2, info.name);
     }
     if (warned.insert(game).second) State::MessageBox(PRODUCT_NAME, message.c_str(), ST_DIALOG_ICON_WARNING);
+}
+
+void State::LoadMap::ShowError(const std::exception &error) {
+    std::string message = std::string(GETL(Lang_ErrorOpeningFile)) + ".\n";
+    if (const auto *map = dynamic_cast<const WWD::JsonMapError *>(&error)) {
+        const auto reason = map->reason;
+        message += reason == WWD::JsonMapError::NotMap ? GETL2S("MapErrors", "NotMap")
+            : reason == WWD::JsonMapError::NewerVersion ? GETL2S("MapErrors", "NewerVersion")
+            : reason == WWD::JsonMapError::TooBig ? GETL2S("MapErrors", "TooBig") : GETL2S("MapErrors", "Damaged");
+        if (reason == WWD::JsonMapError::Damaged) message += std::string("\n") + GETL2S("MapErrors", "Details") + ": " + error.what();
+    } else message += std::string(GETL(Lang_ErrorInfo)) + ":\n" + error.what();
+    State::MessageBox(PRODUCT_NAME, message.c_str(), ST_DIALOG_ICON_ERROR);
 }
 
 bool State::LoadMap::Think() {
@@ -199,7 +234,7 @@ bool State::LoadMap::Think() {
         DocumentData* dd = nullptr;
         try { dd = mapLoading.get(); }
         catch (const std::exception& error) {
-            State::MessageBox(PRODUCT_NAME, error.what(), ST_DIALOG_ICON_ERROR);
+            ShowError(error);
         }
         if (loadError >= 0) {
             char message[512];

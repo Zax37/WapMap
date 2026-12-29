@@ -1901,6 +1901,12 @@ void State::EditingWW::SynchronizeWithParser() {
         SetMode(cbutActiveMode->getSelectedEntryID() ? EWW_MODE_OBJECT : EWW_MODE_TILE);
     hmbActive->SetEnabled(1);
 
+    if (const auto *document = MDI->GetActiveDoc(); document && document->bKeepView) {
+        hmbTile->ddActivePlane->setSelected(document->iSelectedPlane);
+        fCamX = document->fCamX;
+        fCamY = document->fCamY;
+        return;
+    }
     NavigateToStartLocation();
 }
 
@@ -2376,6 +2382,7 @@ void State::EditingWW::GainFocus(const ReturnCode& code, bool bFlipped) {
                 MDI->SetActiveDoc(MDI->AddDocument(dd));
                 SynchronizeWithParser();
                 vPort->MarkToRedraw();
+                vPort->GetWidget()->requestFocus(); // for shortcuts
 
                 if (strlen(hParser->GetFilePath()) > 0) {
                     char *n = SHR::GetFile(hParser->GetFilePath());
@@ -2758,7 +2765,7 @@ void State::EditingWW::SwitchPlane() {
 }
 
 bool State::EditingWW::OpenDocuments() {
-    const auto files = Platform::OpenFiles({{GETL2S("FileDialogs", "Map"), "wwd"}, {GETL2S("FileDialogs", "AllFiles"), "*"}},
+    const auto files = Platform::OpenFiles({{GETL2S("FileDialogs", "Maps"), "wwd;json"}, {GETL2S("FileDialogs", "AllFiles"), "*"}},
                                            GV->szLastOpenPath, true);
     if (files.empty()) return false;
 
@@ -2768,12 +2775,42 @@ bool State::EditingWW::OpenDocuments() {
     return true;
 }
 
-void State::EditingWW::SaveAs() {
-    const auto file = Platform::SaveFile({{GETL2S("FileDialogs", "Map"), "wwd"}, {GETL2S("FileDialogs", "AllFiles"), "*"}},
-                                         GV->szLastSavePath);
+void State::EditingWW::SaveAs(bool closing) {
+    // A map stays in the format it was opened in, unless the game reads both and the other extension is chosen.
+    const bool wasJson = hParser->GetFormat() != nullptr, canChange = MDI->CanChangeFormat();
+    std::vector<Platform::FileFilter> filters{{GETL2S("FileDialogs", "Map"), "wwd"}, {GETL2S("FileDialogs", "JsonMap"), "json"}};
+    if (wasJson) std::swap(filters[0], filters[1]);
+    if (!canChange) filters.pop_back();
+    filters.push_back({GETL2S("FileDialogs", "AllFiles"), "*"});
+    auto file = Platform::SaveFile(filters, GV->szLastSavePath);
+    bool json = wasJson;
+    if (file && canChange) {
+        std::string extension = Platform::NarrowPath(file->extension());
+        std::ranges::transform(extension, extension.begin(), [](unsigned char c) { return static_cast<char>(tolower(c)); });
+        if (extension == (wasJson ? ".wwd" : ".json")) json = !wasJson;
+    }
+    if (file && json != WWD::IsJsonMap(Platform::NarrowPath(*file))) {
+        if (json) {
+            if (file->extension() == ".json") file->replace_extension();
+            if (file->extension() == ".map") file->replace_extension();
+            *file += ".map.json";
+        } else {
+            *file += ".wwd";
+        }
+        if (std::error_code error; std::filesystem::exists(*file, error)) { // the dialog asked about another name
+            char text[1024];
+            snprintf(text, sizeof(text), GETL2S("Various", "UnableToSave"), Platform::NarrowPath(*file).c_str());
+            State::MessageBox(PRODUCT_NAME, text, ST_DIALOG_ICON_ERROR);
+            return;
+        }
+    }
     if (file) {
         const std::string strFile = Platform::NarrowPath(*file);
         const char *szFileopen = strFile.c_str();
+        if (json != wasJson) {
+            if (MDI->SaveInOtherFormat(strFile, closing)) GV->SetLastSavePath(Platform::NarrowPath(file->parent_path()).c_str());
+            return;
+        }
         const std::string strPrevPath = hParser->GetFilePath();
         hParser->SetFilePath((const char *) szFileopen);
         bool ok = false;
@@ -2788,15 +2825,12 @@ void State::EditingWW::SaveAs() {
             MDI->ReportSaveError(exc, szFileopen);
         }
         if (ok) {
-            char *fl = SHR::GetFile(hParser->GetFilePath());
+            const auto name = cMDI::GetDocName(*hParser);
             delete[] MDI->GetActiveDoc()->szFileName;
-            int size = strlen(fl) - 3;
-            MDI->GetActiveDoc()->szFileName = new char[size];
-            strncpy(MDI->GetActiveDoc()->szFileName, fl, size - 1);
-            MDI->GetActiveDoc()->szFileName[size - 1] = 0;
+            MDI->GetActiveDoc()->szFileName = new char[name.size() + 1];
+            strcpy(MDI->GetActiveDoc()->szFileName, name.c_str());
             MDI->GetActiveDoc()->bSaved = true;
             MDI->GetActiveDoc()->hUndoMgr->MarkSaved();
-            delete[] fl;
             MDI->UpdateCrashList();
         }
         GV->SetLastSavePath(Platform::NarrowPath(file->parent_path()).c_str());
@@ -3064,7 +3098,9 @@ void State::EditingWW::SyncAttribMenuWithTile() {
         }
     }
 
-    rbtpIn[inside >= WWD::Attrib_Unknown ? 0 : inside]->setSelected(true);
+    // Games with their own kinds of ground have more of them than there are buttons.
+    if (inside >= WWD::Attrib_Unknown) for (auto *button : rbtpIn) button->setSelected(false);
+    else rbtpIn[inside]->setSelected(true);
 }
 
 std::vector<WWD::Object *> State::EditingWW::GetObjectsInArea(WWD::Plane *plane, int x, int y, int w, int h) {
@@ -3732,6 +3768,8 @@ void State::EditingWW::showObjectModeContextMenu(MouseEvent& mouseEvent) {
 
             objContext->SetModel(conmodAtEmptyPaste);
         }
+        // There an object tells where the player starts.
+        if (!Games::GetInfo(hParser->GetGame()).startLogic.empty()) objContext->HideElementOfModel(OBJMENU_SETSPAWNP);
     } else {
         int x = Scr2WrdX(GetActivePlane(), contextX),
                 y = Scr2WrdY(GetActivePlane(), contextY);
@@ -3858,6 +3896,11 @@ void State::EditingWW::PutToBottomRight(SHR::Win *window) {
     );
 }
 
+bool State::EditingWW::CanSetFillColor() {
+    auto *plane = hParser ? GetActivePlane() : nullptr;
+    return plane && (!hParser->GetFormat() || hParser->GetFormat()->KeepsFillColor(*plane));
+}
+
 cUndoManager *State::EditingWW::GetHistory() {
     auto *document = MDI ? MDI->GetActiveDoc() : nullptr;
     return document ? document->hUndoMgr : nullptr;
@@ -3974,8 +4017,13 @@ void State::EditingWW::GoToHistoryStep(int position) {
     vTileGhosting.clear();
     iTileDrawStartX = iTileDrawStartY = -1;
     iLastBrushPlacedX = iLastBrushPlacedY = lastbrushx = lastbrushy = -1;
-    while (int(history->GetPosition()) > position && history->Undo());
-    while (int(history->GetPosition()) < position && history->Redo());
+    const auto [version, own] = history->Locate(position);
+    if (version != MDI->GetActiveDoc()->versions->active) {
+        MDI->GoToVersion(version, own);
+        hAppMenu->SyncUndoState();
+        return;
+    }
+    history->MoveTo(own);
     if (winTileProp->isVisible() && !hParser->GetTileAttribs(itpSelectedTile)) winTileProp->setVisible(false);
     SyncSavedState();
     vPort->MarkToRedraw();

@@ -75,7 +75,10 @@ Assets::Assets(const Games::Info *info, int level, std::shared_ptr<REZ::Parser> 
     if (info) game = *info;
     const std::vector<std::string> directories = gamePath.empty() ? std::vector<std::string>() : std::vector{gamePath + "/Assets"};
     auto *root = archive ? archive->GetRoot() : nullptr;
-    for (const auto &package : game.packages) AddPackage(Games::InsertNumber(package.source, level), package.mount, directories, root);
+    for (const auto &package : game.packages) {
+        if (package.otherLevels) continue; // only the editor lets the user choose them so far
+        AddPackage(Games::InsertNumber(package.source, level), package.mount, directories, root);
+    }
     if (game.packages.empty()) AddPackage("GAME", "GAME", directories, root);
     gameFiles = !imageSets.empty() || !tileSets.empty();
     if (!customPath.empty()) AddPackage("", "CUSTOM", {customPath}, nullptr);

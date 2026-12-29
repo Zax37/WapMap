@@ -387,6 +387,14 @@ Games::Context State::EditingWW::GetScriptContext(int x, int y) {
         return sprite ? static_cast<int>(sprite->GetWidth()) : 0;
     };
     context.text = Games::GetText;
+    context.logics = [this] { return hDataCtrl->GetLogics(); };
+    context.object = [this](int id) -> std::optional<Games::Object> {
+        auto *plane = hParser->GetMainPlane();
+        for (int i = 0; i < plane->GetObjectsCount(); ++i)
+            if (auto *object = plane->GetObjectByIterator(i); object->GetParam(WWD::Param_ID) == id)
+                return Games::ToScriptAsDrawn(*object);
+        return {};
+    };
     return context;
 }
 

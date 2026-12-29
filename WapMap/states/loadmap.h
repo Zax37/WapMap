@@ -28,11 +28,17 @@ namespace State {
     public:
         LoadMap(WWD::Parser* parser);
 
+        // A document made by the caller from the file that is already open, for another room of it.
+        LoadMap(DocumentData *document);
+
         LoadMap(const char *pszFilename);
 
         LoadMap(std::string map, bool addPlanes, int mw, int mh, const char* name, const char* author);
 
         ~LoadMap();
+
+        // Tells the user why a map couldn't be opened.
+        static void ShowError(const std::exception &error);
 
         virtual bool Opaque();
 

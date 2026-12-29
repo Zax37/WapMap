@@ -11,6 +11,8 @@ class hgeSprite;
 namespace Games {
     Object ToScriptAsDrawn(WWD::Object &object); // with the position, image and flip shown on the map right now
 
+    Room ToScript(const WWD::MapFormat::Room &room, int number);
+
     // An empty description for games without a script.
     const Info &GetInfo(WWD::GAME game);
 

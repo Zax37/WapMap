@@ -11,8 +11,107 @@
 
 cUndoManager::cUndoManager(DocumentData *doc) : History(doc->hParser, this), m_doc(doc) {}
 
-const char *cUndoManager::GetLabel(size_t step) const {
-    const auto &key = GetDescription(step);
+static void Delete(const cMapVersions::Version &version) {
+    delete version.history;
+    delete version.parser;
+}
+
+void cMapVersions::DropLater() {
+    while (list.size() > active + 1) {
+        Delete(list.back());
+        list.pop_back();
+    }
+}
+
+void cMapVersions::DropFirst() {
+    if (!active) return;
+    Delete(list.front());
+    list.erase(list.begin());
+    --active;
+}
+
+void cMapVersions::KeepOnlyActive() {
+    DropLater();
+    while (active) DropFirst();
+}
+
+void cUndoManager::StepAdded() {
+    if (m_doc && m_versions) m_versions->DropLater();
+}
+
+void cUndoManager::Cleared() {
+    if (m_doc && m_versions) m_versions->KeepOnlyActive();
+}
+
+void cUndoManager::Attach(DocumentData *doc) {
+    m_doc = doc;
+    LoadExtra(m_extra);
+}
+
+void cUndoManager::Detach() {
+    End();
+    m_extra = SaveExtra();
+    m_doc = nullptr;
+}
+
+size_t cUndoManager::GetEarlierSteps() const {
+    size_t steps = 0;
+    if (m_versions)
+        for (size_t i = 0; i < m_versions->active; ++i)
+            steps += m_versions->list[i].history->History::GetStepsCount() + 1;
+    return steps;
+}
+
+size_t cUndoManager::GetStepsCount() const {
+    size_t steps = GetEarlierSteps() + History::GetStepsCount();
+    if (m_versions)
+        for (size_t i = m_versions->active + 1; i < m_versions->list.size(); ++i)
+            steps += m_versions->list[i].history->History::GetStepsCount() + 1;
+    return steps;
+}
+
+std::pair<size_t, size_t> cUndoManager::Locate(size_t position) const {
+    if (!m_versions) return {0, position};
+    size_t version = 0;
+    for (; version + 1 < m_versions->list.size(); ++version) {
+        const size_t steps = m_versions->list[version].history->History::GetStepsCount();
+        if (position <= steps) break;
+        position -= steps + 1;
+    }
+    return {version, position};
+}
+
+void cUndoManager::MarkSaved() {
+    History::MarkSaved();
+    if (!m_versions) return;
+    // The end of a version and the beginning of the next one are the same map.
+    auto &list = m_versions->list;
+    const size_t active = m_versions->active;
+    for (size_t i = 0; i < list.size(); ++i)
+        if (i != active) list[i].history->History::MarkChanged();
+    for (size_t i = active; i > 0 && list[i].history->IsSavedAt(0); --i)
+        list[i - 1].history->MarkSavedAt(list[i - 1].history->History::GetStepsCount());
+    for (size_t i = active; i + 1 < list.size() && list[i].history->IsSavedAt(list[i].history->History::GetStepsCount()); ++i)
+        list[i + 1].history->MarkSavedAt(0);
+}
+
+void cUndoManager::MarkChanged() {
+    History::MarkChanged();
+    if (m_versions)
+        for (auto &version : m_versions->list) version.history->History::MarkChanged();
+}
+
+bool cUndoManager::MoveTo(size_t ownPosition) {
+    while (History::GetPosition() > ownPosition) if (!Undo()) return false;
+    while (History::GetPosition() < ownPosition) if (!Redo()) return false;
+    return true;
+}
+
+std::string cUndoManager::GetLabel(size_t step) const {
+    const auto [version, own] = Locate(step);
+    const auto *history = m_versions ? m_versions->list[version].history : this;
+    if (own == history->History::GetStepsCount()) return m_versions->list[version + 1].label;
+    const auto &key = history->GetDescription(own);
     return GV->Lang->GetStringS(L"History", std::wstring(key.begin(), key.end()).c_str());
 }
 
@@ -29,6 +128,7 @@ WWD::Object *cUndoManager::GetStartMarker() const {
 }
 
 void cUndoManager::ObjectRemoving(WWD::Object *obj, WWD::Plane *, int index) {
+    if (!m_doc) return; // the document will make its data when it gets this version
     if (IsActive()) {
         GV->editState->NotifyObjectDeletion(obj, index);
         return;
@@ -45,6 +145,7 @@ cObjectQuadTree *cUndoManager::GetQuadTree(WWD::Plane *plane) const {
 }
 
 void cUndoManager::ObjectInserted(WWD::Object *obj, WWD::Plane *plane, int) {
+    if (!m_doc) return;
     obj->SetUserData(new cObjUserData(obj));
     if (auto *tree = GetQuadTree(plane)) tree->UpdateObject(obj);
 }
@@ -57,20 +158,21 @@ void cUndoManager::ObjectModified(WWD::Object *obj, WWD::Plane *plane) {
 }
 
 void cUndoManager::ObjectsChanged(WWD::Plane *, int) {
-    if (!IsActive()) return;
+    if (!m_doc || !IsActive()) return;
     GV->editState->UpdateSearchResults();
     if (GV->editState->hwinLocationsBrowser->isOpened()) GV->editState->hwinLocationsBrowser->RefreshLists();
 }
 
 void cUndoManager::TilesChanged(WWD::Plane *, int planeIndex) {
-    GetPlaneData()[planeIndex]->bUpdateBuffer = true;
+    if (m_doc) GetPlaneData()[planeIndex]->bUpdateBuffer = true;
 }
 
 void cUndoManager::TileAttribsChanged() {
-    if (IsActive() && GV->editState->itpSelectedTile >= 0) GV->editState->SyncAttribMenuWithTile();
+    if (m_doc && IsActive() && GV->editState->itpSelectedTile >= 0) GV->editState->SyncAttribMenuWithTile();
 }
 
 void cUndoManager::PropertiesChanged() {
+    if (!m_doc) return;
     auto *marker = GetStartMarker();
     marker->SetParam(WWD::Param_LocationX, m_doc->hParser->GetStartX());
     marker->SetParam(WWD::Param_LocationY, m_doc->hParser->GetStartY());
@@ -79,6 +181,7 @@ void cUndoManager::PropertiesChanged() {
 }
 
 void cUndoManager::PlanesReplacing() {
+    if (!m_doc) return;
     auto *editor = GV->editState;
     if (IsActive()) {
         editor->hwinTilePicker->HandleBrushSwitch(m_doc->iBrushPicked, EWW_TILE_NONE);
@@ -119,6 +222,7 @@ void cUndoManager::PlanesReplacing() {
 }
 
 void cUndoManager::PlanesReplaced() {
+    if (!m_doc) return;
     auto *parser = m_doc->hParser;
     m_doc->iSelectedPlane = -1;
     for (int i = 0; i < parser->GetPlanesCount(); ++i) {
@@ -155,6 +259,7 @@ void cUndoManager::PlanesReplaced() {
 }
 
 std::string cUndoManager::SaveExtra() {
+    if (!m_doc) return m_extra;
     std::ostringstream data;
     for (const auto &location : m_doc->vFavLocations)
         data << location.X << ' ' << location.Y << ' ' << location.Name.size() << ' ' << location.Name;
@@ -162,6 +267,10 @@ std::string cUndoManager::SaveExtra() {
 }
 
 void cUndoManager::LoadExtra(const std::string &data) {
+    if (!m_doc) {
+        m_extra = data;
+        return;
+    }
     std::istringstream stream(data);
     m_doc->vFavLocations.clear();
     stLocation location;

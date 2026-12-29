@@ -36,6 +36,7 @@
 #define APPMEN_GO_PREV_WARP     3
 #define APPMEN_GO_LOCATION      4
 #define APPMEN_GO_COORDS        5
+#define APPMEN_GO_ROOM          6
 
 #define APPMEN_PLANEVIS_BORDER  1
 #define APPMEN_PLANEVIS_GRID    2
@@ -52,6 +53,7 @@
 #define APPMEN_ASSETS_SOUNDS    4
 #define APPMEN_ASSETS_LOGICS    5
 #define APPMEN_ASSETS_PALETTES  6
+#define APPMEN_ASSETS_LEVELS    7
 
 #define APPMEN_WM_SETTINGS 1
 #define APPMEN_WM_ABOUT    2
@@ -120,8 +122,12 @@ class cAppMenu : public gcn::Widget,
                         gcn::ActionListener,
                         gcn::SelectionListener {
 private:
+    void SyncRooms();
+
+    void SyncLevels();
+
     cAppMenu_Entry *hEntries[AppMenu_EntryCount];
-    SHR::Context *conOpenMRU, *conPlanesVisibilityList, *conPlaneVisibility;
+    SHR::Context *conOpenMRU, *conPlanesVisibilityList, *conPlaneVisibility, *conRooms, *conLevels;
     int iSelected, iHovered, iOpened;
     int lastMouseX{-1}, lastMouseY{-1};
     bool bEnabled;

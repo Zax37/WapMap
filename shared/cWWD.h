@@ -20,6 +20,7 @@
 #include <windows.h>
 #endif
 #include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <cstring>
@@ -27,6 +28,7 @@
 #include <vector>
 #include <ostream>
 #include <map>
+#include <set>
 #include "cWMD.h"
 
 #ifndef byte
@@ -197,6 +199,15 @@ namespace WWD {
     // Every map is of an unknown game until this is set.
     void SetGameDetector(GameDetector detector);
 
+    // Tells which game has the given id, for maps that name their game.
+    using GameFinder = std::function<GAME(std::string_view id)>;
+
+    void SetGameFinder(GameFinder finder);
+
+    GAME FindGame(std::string_view id);
+
+    GAME DetectGameByTilesPath(std::string_view path, int &baseLevel);
+
     class CustomMetaSerializer {
     protected:
 
@@ -208,6 +219,60 @@ namespace WWD {
         virtual void DeserializeFrom(std::istream *hStream) {};
 
         virtual unsigned int getSize() { return 0; };
+
+        // The same for maps in JSON: an object with what only the editor needs, empty when there is nothing.
+        virtual std::string GetEditorData() { return ""; };
+
+        virtual void SetEditorData(const std::string &json) {};
+    };
+
+    class Parser;
+
+    class Plane;
+
+    class JsonMap;
+
+    struct JsonSource; // what an object or a plane was read from
+
+    // The file of a map that isn't a WWD. It keeps everything the parser has no place for.
+    class MapFormat {
+    public:
+        virtual ~MapFormat() {};
+
+        // The whole file, with the current state of the parser.
+        virtual std::string Write(Parser &parser) = 0;
+
+        struct Room {
+            std::string name;
+            int width = 0, height = 0; // of its main layer, in tiles
+            std::vector<std::string> logics; // of its objects, each one once
+        };
+
+        // The parser shows one room at a time. Maps without rooms have none. What was changed in the parser since the
+        // map was opened or saved isn't taken into account.
+        virtual std::vector<Room> GetRooms() const = 0;
+
+        virtual int GetRoom() const = 0;
+
+        // The same file with another room in a new parser, together with the unsaved changes of the given one.
+        virtual Parser *OpenRoom(Parser &parser, int room, CustomMetaSerializer *serializer) = 0;
+
+        // A layer that has no tiles may have no place for it.
+        virtual bool KeepsFillColor(const Plane &plane) const = 0;
+
+        // Levels of the game whose files the map can use now, in addition to the base one.
+        virtual const std::set<int> &GetLevels() const = 0;
+
+        // Those that something in the map comes from.
+        virtual std::set<int> GetUsedLevels(Parser &parser) = 0;
+
+        // Like OpenRoom, but with the files of these levels and the used ones. The file keeps only what is used.
+        virtual Parser *OpenWithLevels(Parser &parser, const std::set<int> &levels, CustomMetaSerializer *serializer) = 0;
+
+        // Goes back to a parser that OpenRoom or OpenWithLevels was called with, when the changes made since then are
+        // undone. Its format has to be this one. What isn't undone, like the name of the file and the guides, is taken
+        // from the parser that is being left.
+        virtual void Resume(Parser &parser, Parser &left, CustomMetaSerializer *serializer) = 0;
     };
 
     class Exception {
@@ -448,6 +513,9 @@ namespace WWD {
         char *m_szName, *m_szLogic, *m_szImageSet, *m_szAnim;
         void *m_hUserData;
         ObjectMeta *m_stMeta;
+        std::shared_ptr<const JsonSource> m_hSource;
+
+        friend class JsonMap;
 
         friend class Parser;
 
@@ -575,6 +643,10 @@ namespace WWD {
         std::vector<std::string> m_vImageSets;
         Tile *m_hTiles = nullptr; unsigned *rowOffsets = nullptr;
         std::vector<Object *> m_vObjects;
+        std::shared_ptr<const JsonSource> m_hSource;
+        int m_iFirstFreeID = 0; // for new objects; ids of a map with rooms don't repeat in other rooms
+
+        friend class JsonMap;
 
         ~Plane();
 
@@ -756,6 +828,9 @@ namespace WWD {
         Plane *mainPlane = NULL;
         int m_iBaseLevel;
         GAME m_iGame;
+        std::unique_ptr<MapFormat> m_hFormat; // null for a WWD
+
+        friend class JsonMap;
 
         void LoadFileHeader(std::istream *psSource);
 
@@ -884,6 +959,8 @@ namespace WWD {
 
         GAME GetGame() { return m_iGame; };
 
+        MapFormat *GetFormat() { return m_hFormat.get(); };
+
         CustomMetaSerializer *GetCustomMetaSerializer() { return hMetaSerializer; };
 
         void SetCustomMetaSerializer(CustomMetaSerializer* metaSerializer) { hMetaSerializer = metaSerializer; };
@@ -892,6 +969,12 @@ namespace WWD {
 
         void LoadFromStream(std::istream *psSource);
     };
+
+    // Whether it's the name of a map in the common format of RebornEngine's games, "*.map.json".
+    bool IsJsonMap(std::string_view path);
+
+    // The length of a map's extension, with the dot. ".map.json" is one.
+    size_t GetExtensionLength(std::string_view path);
 
     GAME GetGameTypeFromFile(const char *pszFilepath, int *piBaseLevel = NULL);
 }

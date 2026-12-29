@@ -69,6 +69,10 @@ namespace {
 }
 
 namespace Games {
+    Room ToScript(const WWD::MapFormat::Room &room, int number) {
+        return {room.name, number, room.width, room.height, room.logics};
+    }
+
     Object ToScriptAsDrawn(WWD::Object &object) {
         auto result = ToScript(object);
         result.params[ParamX] = object.GetX();
