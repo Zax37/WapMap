@@ -87,6 +87,9 @@
     <ClCompile Include="games\game.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="games\wwdObject.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="globals.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -259,6 +262,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\shared\fileUtils.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\shared\imageFile.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\shared\cSFS.cpp">
@@ -857,6 +863,9 @@
     <ClInclude Include="..\shared\fileUtils.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\shared\imageFile.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\shared\platformTypes.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1113,6 +1122,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="games\game.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="games\wwdObject.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="games\gameObject.h">
