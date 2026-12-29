@@ -194,14 +194,15 @@ namespace {
             Check(!games.Detect(path, level), std::string("unknown tiles path ") + path);
 
         const Info &claw = games.Find("claw")->GetInfo(), &gruntz = games.Find("gruntz")->GetInfo();
-        Equal(claw.packages.size(), size_t(3), "Claw's packages");
+        Equal(claw.packages.size(), size_t(4), "Claw's packages");
         Equal(claw.packages[2].source, std::string("LEVEL%d"), "level package");
+        Check(claw.GetPackageOfOtherLevels() == &claw.packages[3] && !gruntz.GetPackageOfOtherLevels(), "package of other levels");
         Equal(claw.transparentIndex, 0, "Claw's transparent color index");
         Check(!claw.transparentColor, "Claw has no transparent color");
         Check(gruntz.transparentIndex == -1 && gruntz.transparentColor == 0xFF0084u, "Gruntz's transparent color");
         Equal(claw.logics.size(), size_t(212), "suggested logics");
         const Info &claw2 = games.Find("claw2")->GetInfo();
-        Check(claw2.extension == "wmd" && claw2.levelPrefix.empty() && claw2.packages.size() == 3, "Claw 2 inherits from Claw");
+        Check(claw2.extension == "wmd" && claw2.levelPrefix.empty() && claw2.packages.size() == 4, "Claw 2 inherits from Claw");
         Check(claw.executable == "CLAW.EXE" && claw2.executable == "CLAW2.EXE", "inheriting doesn't change the base");
 
         Game &game = *games.Find("claw");

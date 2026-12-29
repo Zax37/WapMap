@@ -19,8 +19,11 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <sstream>
+#include <stdexcept>
 #ifdef WAPMAP_ENABLE_IMGUI
 #include <imgui.h>
 #include "nativeContextMenu.h"
@@ -993,27 +996,78 @@ void cMDI::SetLevelAvailable(int level, bool available) {
     Reopen([&](auto *serializer) { return format->OpenWithLevels(*document->hParser, levels, serializer); }, true);
 }
 
-bool cMDI::CanBecomeJson() {
+bool cMDI::CanChangeFormat() {
     auto *document = GetActiveDoc();
-    return document && !document->hParser->GetFormat() &&
-           Games::GetInfo(document->hParser->GetGame()).GetPackageOfOtherLevels();
+    return document && Games::GetInfo(document->hParser->GetGame()).GetPackageOfOtherLevels();
 }
 
-bool cMDI::SaveAsJson(const std::string &path, bool closing) {
+// The game finds its files by the paths in a WWD. A map made in the common format doesn't have to have them.
+static void FillResources(MapFile::Map &map, const Games::Info &info, int level) {
+    if (map.resources.contains("tiles") || level <= 0 || info.newMap.file.empty()) return;
+    std::ifstream file(info.directory / Games::InsertNumber(info.newMap.file, level), std::ios::binary);
+    const std::string original(std::istreambuf_iterator<char>(file), {});
+    if (!original.empty()) map.resources = MapFile::Read(original, 0).resources;
+}
+
+// The games know only the low half of a tile's number in a WWD, so they would show tiles of the base level instead.
+// Returns how many places become empty.
+static int DropFurtherTiles(MapFile::Map &map) {
+    constexpr int setSize = 65536;
+    int dropped = 0;
+    for (auto &room : map.rooms)
+        for (auto &layer : room.layers) {
+            for (int &tile : layer.tiles)
+                if (tile >= setSize) tile = -1, ++dropped;
+            if (layer.tileSets.size() > 1) layer.tileSets.resize(1);
+        }
+    map.tiles.erase(map.tiles.lower_bound(setSize), map.tiles.end());
+    return dropped;
+}
+
+// False when the user would rather not lose what a WWD has no place for.
+static bool AcceptLosses(const std::vector<MapFile::Loss> &losses, int droppedTiles, bool otherLevels) {
+    if (losses.empty() && !otherLevels) return true;
+    std::string message;
+    const auto add = [&](const char *format, int count) {
+        char text[1024];
+        snprintf(text, sizeof(text), format, count);
+        message += std::string(text) + "\n\n";
+    };
+    if (otherLevels) message = std::string(GETL2S("Various", "WwdOtherLevels")) + "\n\n";
+    if (droppedTiles) add(GETL2S("Various", "WwdLosesTiles"), droppedTiles);
+    if (!losses.empty()) {
+        for (const auto &loss : losses) GV->Console->Printf("~y~%s~w~", engine::map::describe(loss).c_str());
+        add(GETL2S("Various", "WwdLosesOther"), static_cast<int>(losses.size()));
+    }
+    message += GETL2S("Various", "WwdSaveAnyway");
+    return State::MessageBox(PRODUCT_NAME, message.c_str(), ST_DIALOG_ICON_WARNING, ST_DIALOG_BUT_YESNO) == RETURN_YES;
+}
+
+bool cMDI::SaveInOtherFormat(const std::string &path, bool closing) {
     auto *document = GetActiveDoc();
     auto &parser = *document->hParser;
+    const auto &info = Games::GetInfo(parser.GetGame());
+    const bool toWwd = parser.GetFormat() != nullptr;
     GV->editState->SetTool(EWW_TOOL_NONE);
-    std::string json;
+    std::string content;
     try {
         PrepareDocToSave(GetActiveDocIt());
-        std::stringstream wwd(std::ios::binary | std::ios::in | std::ios::out);
-        parser.CompileToStream(&wwd);
+        std::stringstream current(std::ios::binary | std::ios::in | std::ios::out);
+        parser.CompileToStream(&current);
         std::vector<MapFile::Loss> losses;
-        auto map = MapFile::Read(wwd.str(), LegacyText::mapCodePage, &losses);
-        for (const auto &loss : losses) GV->Console->Printf("~r~%s~w~", engine::map::describe(loss).c_str());
-        map.game = Games::GetInfo(parser.GetGame()).id;
-        if (parser.GetBaseLevel() > 0) map.properties["baseLevel"] = parser.GetBaseLevel();
-        json = MapFile::ToJson(map);
+        auto map = MapFile::Read(current.str(), LegacyText::mapCodePage, &losses);
+        if (toWwd) {
+            FillResources(map, info, parser.GetBaseLevel());
+            map.properties.erase("baseLevel"); // the paths tell it
+            const int dropped = DropFurtherTiles(map);
+            content = MapFile::ToWwd(map, LegacyText::mapCodePage, losses);
+            if (!AcceptLosses(losses, dropped, !parser.GetFormat()->GetUsedLevels(parser).empty())) return false;
+        } else {
+            for (const auto &loss : losses) GV->Console->Printf("~y~%s~w~", engine::map::describe(loss).c_str());
+            map.game = info.id;
+            if (parser.GetBaseLevel() > 0) map.properties["baseLevel"] = parser.GetBaseLevel();
+            content = MapFile::ToJson(map);
+        }
     } catch (const WWD::Exception &exc) {
         ReportSaveError(exc, path.c_str());
         return false;
@@ -1021,7 +1075,7 @@ bool cMDI::SaveAsJson(const std::string &path, bool closing) {
         State::MessageBox(PRODUCT_NAME, error.what(), ST_DIALOG_ICON_ERROR);
         return false;
     }
-    if (!SHR::WriteFileAtomically(path, json, GV->iKeepBackups)) {
+    if (!SHR::WriteFileAtomically(path, content, GV->iKeepBackups)) {
         ReportSaveError(WWD_EXCEPTION(WWD::Error_SaveAccess), path.c_str());
         return false;
     }
@@ -1032,9 +1086,20 @@ bool cMDI::SaveAsJson(const std::string &path, bool closing) {
     }
     const bool wasSaved = document->bSaved;
     document->bSaved = true; // under the new name, the old file stays as it was
+    if (closing) return true;
     GV->editState->hMruList->PushNewFile(path.c_str(), true);
-    if (!closing && !Reopen([&](auto *serializer) { return WWD::LoadJsonMap(json, path.c_str(), serializer); }, true))
-        document->bSaved = wasSaved;
+    const auto open = [&](WWD::CustomMetaSerializer *serializer) -> WWD::Parser * {
+        if (!toWwd) return WWD::LoadJsonMap(content, path.c_str(), serializer);
+        auto result = std::make_unique<WWD::Parser>(path.c_str(), serializer);
+        std::istringstream stream(content, std::ios::binary);
+        try {
+            result->LoadFromStream(&stream);
+        } catch (const WWD::Exception &exc) {
+            throw std::runtime_error(std::string(GETL(Lang_ErrorOpeningFile)) + " (" + std::to_string(exc.iErrorCode) + ')');
+        }
+        return result.release();
+    };
+    if (!Reopen(open, true)) document->bSaved = wasSaved;
     return true;
 }
 

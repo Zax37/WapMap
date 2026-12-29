@@ -269,12 +269,12 @@ public:
     // the map uses stays available.
     void SetLevelAvailable(int level, bool available);
 
-    // Whether the active document is a WWD of a game that can also read maps in the common format.
-    bool CanBecomeJson();
+    // Whether the game of the active document reads both WWDs and maps in the common format.
+    bool CanChangeFormat();
 
-    // Writes the active document, a WWD, as a map in the common format and goes on with the new file, unless the
-    // document is about to be closed. False when it couldn't be saved.
-    bool SaveAsJson(const std::string &path, bool closing);
+    // Writes the active document in the other format and goes on with the new file, unless the document is about to be
+    // closed. Asks first when a WWD can't hold something. False when it wasn't saved.
+    bool SaveInOtherFormat(const std::string &path, bool closing);
 
     // For the tab: the file without its extension and, when there are many, the room.
     static std::string GetDocName(WWD::Parser &parser);

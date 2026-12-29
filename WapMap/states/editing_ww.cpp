@@ -2728,15 +2728,19 @@ bool State::EditingWW::OpenDocuments() {
 }
 
 void State::EditingWW::SaveAs(bool closing) {
-    // A map stays in the format it was opened in. Only a WWD can be turned into the common format, by choosing its
-    // extension, when the game reads both.
-    const bool wasJson = hParser->GetFormat() != nullptr, canConvert = MDI->CanBecomeJson();
-    std::vector<Platform::FileFilter> filters;
-    if (!wasJson) filters.push_back({GETL2S("FileDialogs", "Map"), "wwd"});
-    if (wasJson || canConvert) filters.push_back({GETL2S("FileDialogs", "JsonMap"), "json"});
+    // A map stays in the format it was opened in, unless the game reads both and the other extension is chosen.
+    const bool wasJson = hParser->GetFormat() != nullptr, canChange = MDI->CanChangeFormat();
+    std::vector<Platform::FileFilter> filters{{GETL2S("FileDialogs", "Map"), "wwd"}, {GETL2S("FileDialogs", "JsonMap"), "json"}};
+    if (wasJson) std::swap(filters[0], filters[1]);
+    if (!canChange) filters.pop_back();
     filters.push_back({GETL2S("FileDialogs", "AllFiles"), "*"});
     auto file = Platform::SaveFile(filters, GV->szLastSavePath);
-    const bool json = wasJson || (canConvert && file && file->extension() == ".json");
+    bool json = wasJson;
+    if (file && canChange) {
+        std::string extension = Platform::NarrowPath(file->extension());
+        std::ranges::transform(extension, extension.begin(), [](unsigned char c) { return static_cast<char>(tolower(c)); });
+        if (extension == (wasJson ? ".wwd" : ".json")) json = !wasJson;
+    }
     if (file && json != WWD::IsJsonMap(Platform::NarrowPath(*file))) {
         if (json) {
             if (file->extension() == ".json") file->replace_extension();
@@ -2755,8 +2759,8 @@ void State::EditingWW::SaveAs(bool closing) {
     if (file) {
         const std::string strFile = Platform::NarrowPath(*file);
         const char *szFileopen = strFile.c_str();
-        if (json && !wasJson) {
-            if (MDI->SaveAsJson(strFile, closing)) GV->SetLastSavePath(Platform::NarrowPath(file->parent_path()).c_str());
+        if (json != wasJson) {
+            if (MDI->SaveInOtherFormat(strFile, closing)) GV->SetLastSavePath(Platform::NarrowPath(file->parent_path()).c_str());
             return;
         }
         const std::string strPrevPath = hParser->GetFilePath();
