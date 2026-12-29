@@ -727,7 +727,7 @@ namespace Games {
             "api", "name", "wwdGame", "levelPrefix", "archive", "executable", "extension", "levels", "packages",
             "transparent", "startMarker", "logics", "types", "toolbar", "toolbarItems", "items", "launch", "editors",
             "offered", "levelName", "newMap", "brushPrefix", "brushConstant", "folders", "defaultDirection", "treasures",
-            "installKeys", "movedArea", "properties", "collisions", "assets", "roomName", "startLogic"
+            "installKeys", "movedArea", "properties", "collisions", "assets", "roomName", "startLogic", "mapBundles"
         });
 
         Info &info = game->info;
@@ -749,6 +749,12 @@ namespace Games {
                                                              GetBool(L, -1, "describesAssets", false),
                                                              GetBool(L, -1, "otherLevels", false)});
         });
+        lua_pop(L, 1);
+        if (GetRaw(L, -1, "mapBundles") == LUA_TTABLE) {
+            h.CheckKeys("mapBundles", {"withoutImages"});
+            info.mapBundles = true;
+            info.bundlesWithoutImages = GetStrings(L, -1, "withoutImages");
+        }
         lua_pop(L, 1);
         if (GetRaw(L, -1, "transparent") == LUA_TTABLE) {
             info.transparentIndex = GetInt(L, -1, "index", -1);

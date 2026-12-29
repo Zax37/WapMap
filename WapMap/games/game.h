@@ -177,6 +177,8 @@ namespace Games {
         std::vector<InstallKey> installKeys;
         std::vector<Property> properties;
         std::vector<Collision> collisions;
+        bool mapBundles = false; // maps in the common format have their own files in shared/assetBundle.h's bundles
+        std::vector<std::string> bundlesWithoutImages; // whose pictures the game doesn't take from a map
         bool describesAssets = false; // the script lists the graphics of each map
 
         const Collision *GetCollision(int value) const;

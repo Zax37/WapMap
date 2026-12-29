@@ -1,6 +1,7 @@
 #include "../shared/commonFunc.h"
 #include "games/editor.h"
 #include "cDataController.h"
+#include "cMapBundles.h"
 #include "cMapGraphics.h"
 #include "../shared/jsonMap.h"
 #include "../shared/cPID.h"
@@ -94,6 +95,20 @@ cDataController::cDataController(WWD::Parser* hParser, std::string strGD, std::s
         tmp.append(tmp2);
         delete[] tmp2;
         hCustom = new cDiscFeed(tmp);
+        if (info.mapBundles && hParser->GetFormat()) {
+            const int baseLevel = hParser->GetBaseLevel();
+            try {
+                _RunOnWorkers(1, [&](size_t) { hBundles = std::make_unique<cMapBundles>(tmp, baseLevel, info); });
+            } catch (...) {
+                delete hCustom;
+                delete hDisc;
+                delete hREZ;
+                delete hDefaultPalette;
+                throw;
+            }
+            for (const auto &problem : hBundles->GetProblems())
+                GV->Console->Printf("~r~The map's own files, ~y~%s", problem.c_str());
+        }
     } else {
         GV->Console->Printf("~r~Unable to mount custom assets directory due to virtual document.");
     }
@@ -127,6 +142,8 @@ cFileFeed *cDataController::GetFeed(int i) {
         return hDisc;
     } else if (i == DB_FEED_CUSTOM) {
         return hCustom;
+    } else if (i == DB_FEED_BUNDLES) {
+        return hBundles.get();
     }
     return 0;
 }
@@ -224,6 +241,10 @@ void cDataController::PrepareImages(const std::vector<cFile> &vFiles) {
     _RunOnWorkers(vFiles.size(), [&](size_t i) {
         const cFile &file = vFiles[i];
         cPreparedImage &image = *vImages[i];
+        if (_GetPictureInfo(file, image.info)) { // decoded already
+            image.bLoadable = true;
+            return;
+        }
         const std::string strExt = ImageFile::GetLowerExtension(file.strPath);
         const unsigned int headerSize = ImageFile::GetImageHeaderSize(strExt);
         if (headerSize == 0) return;
@@ -288,6 +309,12 @@ bool cDataController::IsLoadableImage(cFile hFile, cImageInfo *inf, cImageInfo::
         return prepared->bLoadable;
     }
 
+    cImageInfo info;
+    if (_GetPictureInfo(hFile, info)) {
+        if (inf != 0) *inf = info;
+        return 1;
+    }
+
     const std::string strExt = ImageFile::GetLowerExtension(hFile.strPath);
     const unsigned int headerSize = ImageFile::GetImageHeaderSize(strExt);
     if (headerSize == 0) return 0;
@@ -296,13 +323,34 @@ bool cDataController::IsLoadableImage(cFile hFile, cImageInfo *inf, cImageInfo::
     std::unique_ptr<unsigned char[]> header(hFile.hFeed->GetFileContent(hFile.strPath.c_str(), len, 0, headerSize));
     if (!header || len != headerSize) return 0;
 
-    cImageInfo info;
     if (!ImageFile::ReadImageInfo(strExt, header.get(), &info)) return 0;
     if (inf != 0) *inf = info;
     return 1;
 }
 
+bool cDataController::_GetPictureInfo(const cFile &hFile, cImageInfo &info) {
+    cFeedPicture picture;
+    if (!hFile.hFeed || !hFile.hFeed->GetPicture(hFile.strPath.c_str(), picture)) return false;
+    info = {};
+    info.iWidth = picture.width;
+    info.iHeight = picture.height;
+    info.iOffsetX = picture.offsetX;
+    info.iOffsetY = picture.offsetY;
+    return true;
+}
+
 bool cDataController::RenderImage(cFile hFile, HTEXTURE texDest, int iRx, int iRy, int iRowSpan) {
+    if (cFeedPicture picture; hFile.hFeed->GetPicture(hFile.strPath.c_str(), picture)) {
+        DWORD *td = hge->Texture_Lock(texDest, 0, iRx, iRy, picture.width, picture.height);
+        if (!td) return false;
+        for (int y = 0; y < picture.height; y++)
+            for (int x = 0; x < picture.width; x++) {
+                const unsigned char *p = picture.pixels + (size_t(y) * picture.rowLength + x) * 4;
+                td[y * iRowSpan + x] = p[3] ? DWORD(p[3]) << 24 | p[0] << 16 | p[1] << 8 | p[2] : 0x00FFFFFF;
+            }
+        hge->Texture_Unlock(texDest);
+        return true;
+    }
     int w, h;
     PID::Palette* palette = NULL;
     byte *data = GetImageRaw(hFile, &w, &h, &palette);
@@ -398,6 +446,9 @@ void cDataController::UpdateAllPackages() {
         for (auto & vhPackage : vhPackages) {
             vhPackage->Update(vhBank);
         }
+        if (hBundles)
+            for (const auto &[strPoint, strPath] : hBundles->GetMountPoints(vhBank->GetFolderName()))
+                MountFile(strPoint, {hBundles.get(), strPath});
         if (vhBank->GetFolderName() == "TILES") _JoinTileSets("/TILES/");
         auto needsAsset = [&](const cDC_MountEntry &entry) {
             return !entry.hAsset && !strncmp(vhBank->GetFolderName().c_str(), entry.strMountPoint.c_str() + 1,
@@ -478,7 +529,7 @@ PID::Palette *cDataController::_GetLevelPalette(const cFile &hFile) {
 }
 
 cAssetPackage *cDataController::GetAssetPackageByFile(const cFile& hFile) {
-    if (hFile.hFeed == hCustom) {
+    if (IsOwnFile(hFile)) {
         for (auto & vhPackage : vhPackages)
             if (vhPackage->GetLoadPolicy() == cDC_CUSTOM)
                 return vhPackage;
@@ -611,6 +662,8 @@ cFile cDataController::AssignFileForLogic(const std::string& strLogicName) {
 }
 
 int cDataController::GetFeedPriority(cFileFeed *hFeed) {
+    if (hBundles && hFeed == hBundles.get())
+        return 4;
     if (hCustom != 0 && hFeed == hCustom)
         return 3;
     if (hDisc != 0 && hFeed == hDisc)
@@ -618,6 +671,26 @@ int cDataController::GetFeedPriority(cFileFeed *hFeed) {
     if (hREZ != 0 && hFeed == hREZ)
         return 1;
     return -1;
+}
+
+bool cDataController::IsOwnFile(const cFile &hFile) {
+    return hFile.hFeed && (hFile.hFeed == hCustom || hFile.hFeed == hBundles.get());
+}
+
+bool cDataController::HasUnusedOwnFiles() {
+    if (!hBundles) return false;
+    const auto &folders = Games::GetInfo(GetGame()).folders;
+    return std::ranges::any_of(vMountEntries, [&](const cDC_MountEntry &entry) {
+        return !entry.strMountPoint.starts_with('/' + folders.logics + '/') &&
+               std::ranges::any_of(entry.vFiles, [&](const cFile &file) { return file.hFeed == hCustom; });
+    });
+}
+
+bool cDataController::HaveBundlesChanged() {
+    // Programs write files in parts, so the last change has to be a while ago.
+    if (fBundlesChangeTime < 0 || hge->Timer_GetTime() - fBundlesChangeTime < 1) return false;
+    fBundlesChangeTime = -1;
+    return true;
 }
 
 cDC_MountEntry* cDataController::GetMountEntry(const std::string& strMountPoint) {
@@ -669,6 +742,7 @@ void cDataController::Think() {
                         cFile n;
                         n.hFeed = vFeeds[i];
                         n.strPath = vstr[0];
+                        if (hBundles && n.hFeed == hCustom && AssetBundle::IsPart(n.strPath)) fBundlesChangeTime = hge->Timer_GetTime();
                         vFiles[f].push_back(n);
                         vstr.erase(vstr.begin());
                     }

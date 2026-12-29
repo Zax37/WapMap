@@ -8,6 +8,7 @@ else ()
 endif ()
 
 add_library(wapcore STATIC
+    assetBundle.cpp
     cANI.cpp
     cHistory.cpp
     commonFunc.cpp
