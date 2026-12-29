@@ -1403,6 +1403,9 @@ namespace State {
 
     void EditingWWMainListener::mousePressed(MouseEvent &mouseEvent) {
         lastPressedWasAlt = false;
+#ifdef WAPMAP_ENABLE_IMGUI
+        if (m_hOwn->MDI && m_hOwn->MDI->IsMapInputRouted()) return;
+#endif
         if (mouseEvent.getY() > 0 && mouseEvent.getY() < LAY_APPMENU_H) {
             if (m_hOwn->hAppMenu->IsMenuBarPoint(mouseEvent.getX(), mouseEvent.getY())) {
                 mTitleBarClickPending = false;

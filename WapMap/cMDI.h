@@ -103,9 +103,6 @@ struct DocumentData {
     // place of the map on the desktop
     float fViewportX = 0.0f;
     float fViewportY = 0.0f;
-#ifdef WAPMAP_ENABLE_IMGUI
-    ImGuiID iImGuiViewportId = 0;
-#endif
     int iTilesOnScreen = 0;
     int iObjectsOnScreen = 0;
     bool bImGuiOpen = true;
@@ -173,6 +170,7 @@ private:
     unsigned int m_iMapCaptureViewportId = 0;
     unsigned int m_iPendingMapMouseDown = 0;
     int m_iPendingMapWheel = 0;
+    bool m_bMapInputRouted = false;
     int m_iMainViewportDockedDocCount = 0;
     bool bBlock;
     bool bUpdateCrashList;
@@ -252,6 +250,8 @@ public:
     void DrawImGuiViews(unsigned int dockspaceId);
     void ProcessImGuiActions();
     void RouteImGuiInput();
+    // The mouse position is given in the coordinates of a map, not of the main window.
+    bool IsMapInputRouted() const { return m_bMapInputRouted; }
     bool HasDockedMainViewportDoc() const { return m_iMainViewportDockedDocCount > 0; }
     void RequestImGuiActiveDoc(DocumentData *doc) { m_pRequestedActiveDoc = doc; }
     void RequestImGuiCloseDoc(DocumentData *doc) { m_pRequestedCloseDoc = doc; }

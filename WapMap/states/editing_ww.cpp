@@ -3146,6 +3146,7 @@ void State::EditingWW::PrepareForDocumentSwitch() {
     toolsaCameFromObjProps = false;
     UndoFinishObjectEdit(false);
     if (bUndoStrokeActive) UndoEnd();
+    bDragSelection = bDragDropScroll = false;
     StoreDocumentState();
     SwitchPlane();
 }

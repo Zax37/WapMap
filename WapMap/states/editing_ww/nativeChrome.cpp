@@ -118,8 +118,9 @@ bool State::EditingWW::ThinkNativeChrome() {
     InitNativeChrome();
     auto& n=*nativeChrome;
     if (MDI) {
-        MDI->RouteImGuiInput();
+        // Switches to the clicked map first, so that it gets the click.
         MDI->ProcessImGuiActions();
+        MDI->RouteImGuiInput();
     }
     if(n.busy) return true;
     if(n.contextAction) {

@@ -636,20 +636,6 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
     const auto& io = ImGui::GetIO();
     const ImGuiID mainViewportId = ImGui::GetMainViewport()->ID;
     bool mapWindowFocused = false;
-    ImGuiWindowClass documentViewportClass;
-    documentViewportClass.ViewportFlagsOverrideSet = ImGuiViewportFlags_CanHostOtherWindows;
-    documentViewportClass.ViewportFlagsOverrideClear = ImGuiViewportFlags_NoTaskBarIcon;
-    const auto& platformViewports = ImGui::GetPlatformIO().Viewports;
-    for (int viewportIndex = 0; viewportIndex < platformViewports.Size; ++viewportIndex) {
-        const auto* viewport = platformViewports[viewportIndex];
-        if (viewport->ID == mainViewportId) continue;
-        const bool containsMap = std::any_of(m_vhDoc.begin(), m_vhDoc.end(),
-            [viewport](const DocumentData* doc) { return doc->iImGuiViewportId == viewport->ID; });
-        if (containsMap) {
-            ImGui::DockSpaceOverViewport(0, viewport, ImGuiDockNodeFlags_PassthruCentralNode,
-                                         &documentViewportClass);
-        }
-    }
     for (auto* doc : m_vhDoc) {
         const char* filePath = doc->hParser->GetFilePath();
         std::string stableId;
@@ -673,6 +659,7 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
         documentWindowClass.DockNodeFlagsOverrideSet = ImGuiDockNodeFlags_NoCloseButton;
         ImGui::SetNextWindowClass(&documentWindowClass);
         ImGui::SetNextWindowDockID(dockspaceId, ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSizeConstraints({320.f, 200.f}, {FLT_MAX, FLT_MAX});
         bool open = doc->bImGuiOpen;
         ImGui::PushStyleColor(ImGuiCol_ResizeGrip, IM_COL32(0, 0, 0, 0));
         ImGui::PushStyleColor(ImGuiCol_ResizeGripHovered, IM_COL32(0, 0, 0, 0));
@@ -705,7 +692,6 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
             }
         }
         doc->bImGuiDocked = ImGui::IsWindowDocked();
-        doc->iImGuiViewportId = ImGui::GetWindowViewport()->ID;
         doc->bImGuiOpen = open;
         if (open && ImGui::IsWindowDocked() &&
             ImGui::GetWindowViewport()->ID == mainViewportId)
@@ -793,6 +779,7 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
 }
 
 void cMDI::RouteImGuiInput() {
+    m_bMapInputRouted = false;
     // The map input widget is placed at (0,0) in legacy coordinates. Leaving
     // it visible over the main window intercepts welcome-screen links.
     struct MapInputVisibility {
@@ -816,8 +803,14 @@ void cMDI::RouteImGuiInput() {
     bool left = io.MouseDown[ImGuiMouseButton_Left];
     bool right = io.MouseDown[ImGuiMouseButton_Right];
     bool middle = io.MouseDown[ImGuiMouseButton_Middle];
-    if (bBlock && doc != GetActiveDoc()) {
-        if (m_pMapCapturedDoc && !left && !right && !middle) m_pMapCapturedDoc = nullptr;
+    // The coordinates below only make sense for the widget of the active map.
+    // Without it a click would reach the title bar or menus of the main window.
+    if (doc != GetActiveDoc()) {
+        m_iPendingMapWheel = 0;
+        if (!left && !right && !middle) {
+            m_pMapCapturedDoc = nullptr;
+            m_iPendingMapMouseDown = 0;
+        }
         return;
     }
     const float originX = m_pMapCapturedDoc ? m_fMapCaptureOriginX : m_fMapInputOriginX;
@@ -829,6 +822,8 @@ void cMDI::RouteImGuiInput() {
     left = left || (m_iPendingMapMouseDown & (1u << ImGuiMouseButton_Left));
     right = right || (m_iPendingMapMouseDown & (1u << ImGuiMouseButton_Right));
     middle = middle || (m_iPendingMapMouseDown & (1u << ImGuiMouseButton_Middle));
+    // A button pressed elsewhere, like on the title bar of a moved window, is not for the map.
+    if (!m_pMapCapturedDoc && (left || right || middle)) return;
     if (m_pMapCapturedDoc
             ? m_iMapCaptureViewportId == mainViewport->ID
             : m_iMapInputViewportId == mainViewport->ID) {
@@ -853,6 +848,7 @@ void cMDI::RouteImGuiInput() {
     const float scaleY = static_cast<float>(doc->hViewport->GetHeight()) /
                          std::max(1, doc->iViewportHeight);
     inputVisibility.visible=doc==GetActiveDoc();
+    m_bMapInputRouted = true;
     hge->Input_SetMouseStateOverride(mouseX * scaleX, mouseY * scaleY,
                                      left, right, middle, m_iPendingMapWheel);
     m_iPendingMapMouseDown = 0;
