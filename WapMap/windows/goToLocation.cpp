@@ -4,6 +4,8 @@
 #include "../langID.h"
 #include "../states/editing_ww.h"
 #include "../states/dialog.h"
+#include <algorithm>
+#include <climits>
 #include <unordered_set>
 #include <cwchar>
 #include <iterator>
@@ -109,22 +111,22 @@ void LocationsList::sort() {
     if (!isObjectList)
         return;
 
-    std::sort(v->begin(), v->end(), [](stLocation& a, stLocation& b) {
-        auto *meta = a.Object->GetMeta();
-        if (!meta)
-            return (bool)0;
-        int first = meta->locationListIndex;
-
-        meta = b.Object->GetMeta();
-        if (!meta)
-            return (bool)1;
-        int second = meta->locationListIndex;
-
-        return first < second;
+    // The ones without a number go to the end.
+    const auto number = [](const stLocation &location) {
+        const auto *meta = location.Object->GetMeta();
+        return meta ? meta->locationListIndex : INT_MAX;
+    };
+    std::stable_sort(v->begin(), v->end(), [&](const stLocation &a, const stLocation &b) {
+        return number(a) < number(b);
     });
 
-    for (int i = 0; i < v->size(); i++)
-        v->at(i).Object->SetMeta(i + 1);
+    // Numbers that give the order already stay as they are, so that an object
+    // restored by undoing its deletion fits in the gap it left.
+    int last = 0;
+    for (auto &location : *v) {
+        if (number(location) <= last || !location.Object->GetMeta()) location.Object->SetMeta(last + 1);
+        last = number(location);
+    }
 }
 
 bool LocationsList::moveElement(int index, int move) {
@@ -137,8 +139,10 @@ bool LocationsList::moveElement(int index, int move) {
         return 0;
 
     if (this->isObjectList) {
-        getLocation(index)->Object->SetMeta(dest + 1);
-        getLocation(dest)->Object->SetMeta(index + 1);
+        auto *moved = getLocation(index)->Object, *other = getLocation(dest)->Object;
+        const int number = moved->GetMeta()->locationListIndex;
+        moved->SetMeta(other->GetMeta()->locationListIndex);
+        other->SetMeta(number);
     }
 
     auto copy = v->at(dest);
