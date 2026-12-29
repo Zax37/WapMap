@@ -168,6 +168,9 @@ int main(int argc, char **argv) {
         // In the way the format is always written.
         const auto text = MapFile::ToJson(MapFile::Read(Source, 0));
         RoundTrip(text, "test.map.json");
+        std::string windows; // as git checks it out there
+        for (const char c : text) windows += c == '\n' ? std::string("\r\n") : std::string(1, c);
+        RoundTrip(windows, "windows.map.json");
         TestChanges(text);
         TestOrder(text);
         TestRooms(text);

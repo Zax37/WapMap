@@ -218,16 +218,25 @@ namespace WWD {
 
         Parser *OpenRoom(Parser &parser, int next, CustomMetaSerializer *serializer) override {
             Store(parser);
-            return Open(map, next, parser.GetFilePath(), serializer);
+            return Open(map, next, parser.GetFilePath(), serializer, windowsLines);
         }
 
         std::string Write(Parser &parser) override {
             Store(parser);
-            return MapFile::ToJson(map);
+            auto text = MapFile::ToJson(map);
+            if (!windowsLines) return text;
+            std::string result;
+            for (const char c : text) {
+                if (c == '\n') result += '\r';
+                result += c;
+            }
+            return result;
         }
 
-        static Parser *Open(Map map, int room, const char *path, CustomMetaSerializer *serializer) {
+        static Parser *Open(Map map, int room, const char *path, CustomMetaSerializer *serializer,
+                            bool windowsLines) {
             auto format = std::make_unique<JsonMap>(std::move(map), room);
+            format->windowsLines = windowsLines;
             auto parser = std::make_unique<Parser>(path, serializer);
             format->Read(*parser);
             parser->m_hFormat = std::move(format);
@@ -237,6 +246,7 @@ namespace WWD {
     private:
         Map map;
         int room;
+        bool windowsLines = false; // the file has \r\n, like files that git checks out on Windows
         Size tileSize; // of the main layer
         std::vector<ObjectProperty> properties;
         std::map<std::pair<std::string, std::string>, size_t> listLengths; // by type and property
@@ -661,7 +671,7 @@ void WWD::SetObjectProperties(std::function<std::vector<ObjectProperty>(GAME)> g
 }
 
 WWD::Parser *WWD::LoadJsonMap(const std::string &text, const char *path, CustomMetaSerializer *serializer, int room) {
-    return JsonMap::Open(MapFile::Read(text, 0), room, path, serializer);
+    return JsonMap::Open(MapFile::Read(text, 0), room, path, serializer, text.find("\r\n") != std::string::npos);
 }
 
 const WWD::JsonMapInfo *WWD::GetJsonMapInfo(Parser &parser) {

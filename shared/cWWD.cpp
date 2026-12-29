@@ -1592,7 +1592,8 @@ void WWD::Parser::SetTileAttribs(int piTile, TileAttrib* htaAttribs)
 void WWD::Parser::SetTileAttribsCount(int i) {
     if (i == m_hTileAttribs.size())
         return;
-    if (i > m_hTileAttribs.size()) {
+    const bool addsMissing = i > m_hTileAttribs.size();
+    if (addsMissing) {
         int num = i - m_hTileAttribs.size();
         for (int x = 0; x < num; x++) {
             int w = mainPlane? mainPlane->GetTileWidth() : 64,
@@ -1608,6 +1609,7 @@ void WWD::Parser::SetTileAttribsCount(int i) {
         m_hTileAttribs.erase(m_hTileAttribs.begin() + start, m_hTileAttribs.begin() + start + num);
     }
 #ifdef WAP_MAP
-    GV->editState->MarkUnsaved(this);
+    // The common format leaves out tiles without properties, so adding them doesn't change the file.
+    if (!m_hFormat || !addsMissing) GV->editState->MarkUnsaved(this);
 #endif // WAP_MAP
 }
