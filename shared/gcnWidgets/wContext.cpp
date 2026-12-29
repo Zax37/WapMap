@@ -386,6 +386,10 @@ namespace SHR {
             vElement->SetParent(this);
     };
 
+    void Context::HideElementOfModel(int id) {
+        std::erase_if(vElements, [id](ContextEl *element) { return element->GetID() == id; });
+    }
+
     void Context::widgetShown(const Event &event) {
         bHide = false;
         if (iSelected != -1 && iSelected < vElements.size()) vElements[iSelected]->SetFocused(0);

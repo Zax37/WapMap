@@ -223,7 +223,7 @@ namespace WWD {
             if (!tileSize.width) tileSize = {64, 64};
             if (tileSize.width > 1024 || tileSize.height > 1024) FailTooBig("the tiles are too big");
             NumberTiles();
-            opened = {map.tiles, map.resources, map.editor, {}};
+            opened = {map.tiles, map.resources, map.editor, {}, {map.start, map.startRoom}};
             const auto &layers = CurrentRoom().layers;
             for (size_t i = 0; i < layers.size(); ++i)
                 if (layers[i].kind == Layer::Kind::Picture) opened.pictures.emplace_back(static_cast<int>(i), layers[i]);
@@ -264,6 +264,13 @@ namespace WWD {
                 result += c;
             }
             return result;
+        }
+
+        bool KeepsFillColor(const Plane &plane) const override {
+            if (!plane.m_hSource || plane.m_hSource->layer.kind == Layer::Kind::Tiles) return true;
+            // It becomes a layer of tiles with the first one, see WriteLayer.
+            const int count = plane.m_Header.m_iW * plane.m_Header.m_iH;
+            return std::any_of(plane.m_hTiles, plane.m_hTiles + count, [](Tile &tile) { return !tile.IsInvisible(); });
         }
 
         const std::set<int> &GetLevels() const override { return levels; }
@@ -308,6 +315,7 @@ namespace WWD {
             decltype(Map::tiles) tiles;
             Json resources, editor;
             std::vector<std::pair<int, Layer>> pictures; // layers that aren't planes, and their places in the room
+            Start start; // can be in another room
         } opened;
         int room;
         Start fileStart; // as it was in the opened file
@@ -660,12 +668,13 @@ namespace WWD {
             const auto isShown = [&](const std::optional<Pair> &start, const std::string &startRoom) {
                 return start && IsHere(startRoom) ? x == ToInt(start->x) && y == ToInt(start->y) : !x && !y;
             };
-            if (isShown(map.start, map.startRoom)) return;
-            if (isShown(fileStart.place, fileStart.room)) { // moved back
-                map.start = fileStart.place;
-                map.startRoom = fileStart.room;
-                return;
-            }
+            // Not compared with the one stored last, which isn't what it was before a change that is undone now.
+            for (const auto *before : {&opened.start, &fileStart})
+                if (isShown(before->place, before->room)) {
+                    map.start = before->place;
+                    map.startRoom = before->room;
+                    return;
+                }
             map.start = Pair{double(x), double(y)};
             map.startRoom = HasRooms() ? CurrentRoom().name : "";
         }

@@ -3768,6 +3768,8 @@ void State::EditingWW::showObjectModeContextMenu(MouseEvent& mouseEvent) {
 
             objContext->SetModel(conmodAtEmptyPaste);
         }
+        // There an object tells where the player starts.
+        if (!Games::GetInfo(hParser->GetGame()).startLogic.empty()) objContext->HideElementOfModel(OBJMENU_SETSPAWNP);
     } else {
         int x = Scr2WrdX(GetActivePlane(), contextX),
                 y = Scr2WrdY(GetActivePlane(), contextY);
@@ -3892,6 +3894,11 @@ void State::EditingWW::PutToBottomRight(SHR::Win *window) {
         vPort->GetX() + vPort->GetWidth() - window->getWidth() - 10,
         vPort->GetY() + vPort->GetHeight() - window->getHeight() - 10
     );
+}
+
+bool State::EditingWW::CanSetFillColor() {
+    auto *plane = hParser ? GetActivePlane() : nullptr;
+    return plane && (!hParser->GetFormat() || hParser->GetFormat()->KeepsFillColor(*plane));
 }
 
 cUndoManager *State::EditingWW::GetHistory() {

@@ -39,7 +39,7 @@ windows. The file returns a table:
 | `brushPrefix`, `brushConstant` | What names of the game's files in `brush` begin with, and the name of the game in them. |
 | `installKeys` | List of `{ key, prefix, subkey, value }`: where in `HKEY_LOCAL_MACHINE` the installation directory is written. With `prefix` the first subkey of `key` that begins with it is searched. |
 | `launch` | Parameters for testing a map, below. |
-| `startLogic` | Logic of the object where the player starts, for games that don't use the place from the map's header. |
+| `startLogic` | Logic of the object where the player starts, for games that don't use the place from the map's header. The menu has no item for that place then. |
 | `properties`, `collisions`, `assets`, `roomName` | For maps in the common format, below. |
 
 Everything except `api` is optional. `toolbar` and `items` can also be functions that take the level number and return the

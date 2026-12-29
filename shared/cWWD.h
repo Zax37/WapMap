@@ -228,6 +228,8 @@ namespace WWD {
 
     class Parser;
 
+    class Plane;
+
     class JsonMap;
 
     struct JsonSource; // what an object or a plane was read from
@@ -254,6 +256,9 @@ namespace WWD {
 
         // The same file with another room in a new parser, together with the unsaved changes of the given one.
         virtual Parser *OpenRoom(Parser &parser, int room, CustomMetaSerializer *serializer) = 0;
+
+        // A layer that has no tiles may have no place for it.
+        virtual bool KeepsFillColor(const Plane &plane) const = 0;
 
         // Levels of the game whose files the map can use now, in addition to the base one.
         virtual const std::set<int> &GetLevels() const = 0;

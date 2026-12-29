@@ -1226,6 +1226,9 @@ namespace State {
         // before it does; what changed is found out in UndoEnd. UndoCancel puts it back. Descriptions are keys from
         // the [History] section of languages.
         cUndoManager *GetHistory();
+
+        // Whether the map keeps the fill color of the active plane.
+        bool CanSetFillColor();
         void UndoBegin(const char *description);
         void UndoSnapshotTiles(WWD::Plane *plane);
         void UndoSnapshotObjects(WWD::Plane *plane); // including the start position

@@ -155,6 +155,54 @@ static void TestStart(const std::string &text) {
     CHECK(Save(*map) == started);
 }
 
+// The start is one for all rooms, so changing it in one room takes it away from another.
+static void TestStartInRooms(const std::string &text) {
+    for (const bool saves : {false, true}) {
+        const auto change = [&](WWD::Parser &map, WWD::History &history, int x) {
+            history.Begin("MoveStartPosition");
+            history.CaptureProperties();
+            map.SetStartX(x), map.SetStartY(x);
+            CHECK(history.End());
+            if (saves) CHECK(Json::parse(Save(map))["start"]["x"] == x);
+        };
+        std::unique_ptr<WWD::Parser> first(WWD::LoadJsonMap(text, "test.map.json"));
+        WWD::History firstHistory(first.get());
+        change(*first, firstHistory, 5);
+        const auto before = Save(*first);
+        std::unique_ptr<WWD::Parser> second(first->GetFormat()->OpenRoom(*first, 1, nullptr));
+        WWD::History secondHistory(second.get());
+        change(*second, secondHistory, 7);
+        change(*second, secondHistory, 9);
+        const auto after = Save(*second);
+        for (int time = 0; time < 2; ++time) {
+            CHECK(secondHistory.Undo());
+            if (saves) CHECK(Json::parse(Save(*second))["start"]["x"] == 7);
+            CHECK(secondHistory.Undo() && Save(*second) == before);
+            first->GetFormat()->Resume(*first, *second, nullptr);
+            CHECK(Save(*first) == before);
+            CHECK(firstHistory.Undo() && Save(*first) == text);
+            CHECK(firstHistory.Redo() && Save(*first) == before);
+            second->GetFormat()->Resume(*second, *first, nullptr);
+            CHECK(secondHistory.Redo() && secondHistory.Redo() && Save(*second) == after);
+        }
+        // Looking at the first room again doesn't change it either.
+        std::unique_ptr<WWD::Parser> again(second->GetFormat()->OpenRoom(*second, 0, nullptr));
+        CHECK(Save(*again) == after);
+    }
+}
+
+static void TestFillColor(const std::string &text) {
+    std::unique_ptr<WWD::Parser> map(WWD::LoadJsonMap(text, "test.map.json"));
+    CHECK(map->GetFormat()->KeepsFillColor(*map->GetMainPlane()));
+    map.reset(map->GetFormat()->OpenRoom(*map, 1, nullptr)); // only objects
+    auto *plane = map->GetMainPlane();
+    CHECK(!map->GetFormat()->KeepsFillColor(*plane));
+    plane->GetTile(0, 0)->SetFilled();
+    CHECK(map->GetFormat()->KeepsFillColor(*plane));
+    plane->SetFillColor(7);
+    CHECK(Json::parse(Save(*map))["rooms"][1]["layers"][0]["fill"] == 7);
+}
+
 static void TestMistakes() {
     using Error = WWD::JsonMapError;
     const std::pair<const char *, Error::Reason> files[] = {
@@ -324,6 +372,8 @@ int main(int argc, char **argv) {
         TestStart(text);
         TestHistory(text, "test.map.json");
         TestResume(text);
+        TestStartInRooms(text);
+        TestFillColor(text);
         TestMistakes();
         for (int i = 1; i < argc; ++i) {
             std::ifstream file(argv[i], std::ios::binary);
