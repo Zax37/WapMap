@@ -295,6 +295,9 @@ enum Gfx16Icons {
     Icon16_Coords,
     Icon16_Location,
     Icon16_Refresh,
+    Icon16_Undo,
+    Icon16_Redo,
+    Icon16_History,
     Gfx16Icons_Count
 };
 

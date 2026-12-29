@@ -343,6 +343,8 @@ void State::EditingWW::Init() {
     hWindows.push_back(hwinGoToCoords);
     hWindows.push_back(hwinLocationsBrowser);
     hWindows.push_back(hwinTilePicker);
+    hwinHistory = new winHistory();
+    hWindows.push_back(hwinHistory);
 #ifdef WAPMAP_ENABLE_IMGUI
     hwinMapProperties = new winMapProperties();
     hWindows.push_back(hwinMapProperties);
@@ -2428,8 +2430,14 @@ void State::EditingWW::GainFocus(const ReturnCode& code, bool bFlipped) {
                 toolsaCameFromObjProps = true;
             } else if (code.value == 1) {
                 objContext->EmulateClickID(OBJMENU_MOVE);
+                bEditObjDelete = GV->tempObjBeingCreated != nullptr;
             } else if (code.value == 2 && !vObjectsPicked.empty()) {
                 GetActivePlane()->DeleteObject(vObjectsPicked[0]);
+                UndoFinishObjectEdit(false);
+                GV->tempObjBeingCreated = nullptr;
+            } else if (!bFlipped) {
+                UndoFinishObjectEdit(code.value == 0);
+                GV->tempObjBeingCreated = nullptr;
             }
         break;
     }
@@ -2556,6 +2564,22 @@ void State::EditingWW::OpenTool(int iNewTool) {
 }
 
 void State::EditingWW::CloseTool(int iNewTool) {
+    if (iActiveTool == EWW_TOOL_MOVEOBJECT) {
+        auto objects = vObjectsPicked;
+        for (auto* object : objects) {
+            if (bEditObjDelete) GetActivePlane()->DeleteObject(object);
+            else GetUserDataFromObj(object)->SyncToObj();
+        }
+        UndoFinishObjectEdit(false);
+        UndoCancel();
+        bEditObjDelete = false;
+        GV->tempObjBeingCreated = nullptr;
+    }
+    if (bUndoStrokeActive) UndoEnd();
+    if (iMode == EWW_MODE_TILE) {
+        iTileDrawStartX = iTileDrawStartY = -1;
+        iLastBrushPlacedX = iLastBrushPlacedY = -1;
+    }
     if (iActiveTool == EWW_TOOL_PENCIL || iActiveTool == EWW_TOOL_FILL || iActiveTool == EWW_TOOL_PIPETTE) {
         hmbTile->butIconPencil->setHighlight(false);
         hmbTile->butIconFill->setHighlight(false);
@@ -2699,6 +2723,12 @@ void State::EditingWW::UpdateScrollBars() {
 }
 
 void State::EditingWW::SwitchPlane() {
+    if (bUndoStrokeActive) UndoEnd();
+    iTileDrawStartX = iTileDrawStartY = -1;
+    iLastBrushPlacedX = iLastBrushPlacedY = -1;
+    vTileGhosting.clear();
+    conWriteID->setShow(false);
+    iTileWriteIDx = iTileWriteIDy = -1;
     UpdateScrollBars();
     if (iMode == EWW_MODE_OBJECT && !(GetActivePlane()->GetFlags() & WWD::Flag_p_MainPlane)) {
         SetTool(EWW_TOOL_NONE);
@@ -2801,6 +2831,8 @@ void State::EditingWW::Export() {
 
 void State::EditingWW::SetMode(int piMode) {
     if (iMode == piMode) return;
+    if (iMode == EWW_MODE_OBJECT && iActiveTool != EWW_TOOL_NONE) SetTool(EWW_TOOL_NONE);
+    if (bUndoStrokeActive) UndoEnd();
     ExitMode(iMode);
     EnterMode(piMode);
     iMode = piMode;
@@ -3090,6 +3122,11 @@ void State::EditingWW::GfxRestore() {
 
 void State::EditingWW::PrepareForDocumentSwitch() {
     if (hParser == NULL) return;
+    // a tool that works on objects can't go on in another map
+    if (iMode == EWW_MODE_OBJECT && iActiveTool != EWW_TOOL_NONE) SetTool(EWW_TOOL_NONE);
+    toolsaCameFromObjProps = false;
+    UndoFinishObjectEdit(false);
+    if (bUndoStrokeActive) UndoEnd();
     StoreDocumentState();
     SwitchPlane();
 }
@@ -3480,6 +3517,8 @@ bool State::EditingWW::SaveWorldOptions() {
         return false;
     }
     winWorld->setVisible(false);
+    UndoBegin("MapProperties");
+    UndoSnapshotProperties();
     bool bchange = false;
     if (strcmp(hParser->GetName(), tfwpName->getText().c_str()) != 0) {
         bchange = true;
@@ -3529,6 +3568,7 @@ bool State::EditingWW::SaveWorldOptions() {
         bchange = 1;
         MDI->GetActiveDoc()->iMapBuild = atoi(tfwpMapBuild->getText().c_str());
     }*/
+    UndoEnd();
     if (bchange)
         MarkUnsaved();
     return true;
@@ -3616,12 +3656,24 @@ char *State::EditingWW::FixLevelName(int iLevelsCount, int iBaseLvl, const char 
 
 void State::EditingWW::AppFocus(bool bGain) {
     bWindowFocused = bGain;
+    if (!bGain && iActiveTool == EWW_TOOL_BRUSHOBJECT && bUndoStrokeActive) {
+        UndoEnd();
+        bObjBrushDrawing = false;
+    }
+    if (!bGain && iMode == EWW_MODE_TILE) {
+        if (bUndoStrokeActive) UndoEnd();
+        iTileDrawStartX = iTileDrawStartY = -1;
+        iLastBrushPlacedX = iLastBrushPlacedY = -1;
+        vTileGhosting.clear();
+    }
 }
 
 void State::EditingWW::TextEditMoveToNextTile(bool saving) {
     WWD::Tile* tile = GetActivePlane()->GetTile(iTileWriteIDx, iTileWriteIDy);
     if (!tile) return;
     if (saving) {
+        UndoBegin("EditTileID");
+        UndoSnapshotTiles(GetActivePlane());
         const char* text = tfWriteID->getText().c_str();
         if (text[0] == 'f' || text[0] == 'F') {
             if (!tile->IsFilled()) {
@@ -3635,27 +3687,29 @@ void State::EditingWW::TextEditMoveToNextTile(bool saving) {
                     tile->SetInvisible();
                     MarkUnsaved();
                 }
-            } else if (tile->GetID() != tid) {
+            } else if (tile->GetID() != tid || tile->IsInvisible() || tile->IsFilled()) {
                 tile->SetID(tid);
                 MarkUnsaved();
             }
         }
+        hPlaneData[GetActivePlaneID()]->bUpdateBuffer = true;
+        UndoEnd();
     }
-    ++tile;
     if (++iTileWriteIDx == GetActivePlane()->GetPlaneWidth()) {
         fCamX = 0;
         iTileWriteIDx = 0;
-        if (iTileWriteIDy == GetActivePlane()->GetPlaneHeight()) {
+        if (++iTileWriteIDy == GetActivePlane()->GetPlaneHeight()) {
             iTileWriteIDy = 0;
             tile = GetActivePlane()->GetTile(0);
             fCamY = 0;
         } else {
-            ++iTileWriteIDy;
             fCamY += GetActivePlane()->GetTileHeight() / fZoom;
         }
     } else {
         fCamX += GetActivePlane()->GetTileWidth() / fZoom;
     }
+
+    tile = GetActivePlane()->GetTile(iTileWriteIDx, iTileWriteIDy);
 
     if (tile->IsFilled()) {
         tfWriteID->setText("FILL");
@@ -3819,4 +3873,138 @@ void State::EditingWW::PutToBottomRight(SHR::Win *window) {
         vPort->GetX() + vPort->GetWidth() - window->getWidth() - 10,
         vPort->GetY() + vPort->GetHeight() - window->getHeight() - 10
     );
+}
+
+cUndoManager *State::EditingWW::GetHistory() {
+    auto *document = MDI ? MDI->GetActiveDoc() : nullptr;
+    return document ? document->hUndoMgr : nullptr;
+}
+
+void State::EditingWW::UndoBegin(const char *description) {
+    if (auto *history = GetHistory()) history->Begin(description);
+    hAppMenu->SyncUndoState();
+}
+
+void State::EditingWW::UndoBeginStroke(const char *description) {
+    if (bUndoStrokeActive) return;
+    UndoBegin(description);
+    bUndoStrokeActive = true;
+}
+
+void State::EditingWW::UndoSnapshotTiles(WWD::Plane *plane) {
+    if (auto *history = GetHistory()) history->CaptureTiles(plane);
+}
+
+void State::EditingWW::UndoSnapshotObjects(WWD::Plane *plane) {
+    auto *history = GetHistory();
+    if (!history) return;
+    history->CaptureObjects(plane);
+    history->CaptureProperties();
+}
+
+void State::EditingWW::UndoSnapshotFillColor(WWD::Plane *plane) {
+    if (auto *history = GetHistory()) history->CaptureFillColor(plane);
+}
+
+void State::EditingWW::UndoSnapshotTileAttributes(int tileID) {
+    if (auto *history = GetHistory()) history->CaptureTileAttribs(tileID);
+}
+
+void State::EditingWW::UndoSnapshotProperties() {
+    if (auto *history = GetHistory()) history->CaptureProperties();
+}
+
+void State::EditingWW::UndoSnapshotLocations() {
+    if (auto *history = GetHistory()) history->CaptureExtra();
+}
+
+void State::EditingWW::UndoSnapshotPlanes() {
+    auto *history = GetHistory();
+    if (!history) return;
+    history->CapturePlanes();
+    history->CaptureProperties();
+}
+
+void State::EditingWW::UndoEnd() {
+    bUndoStrokeActive = false;
+    if (auto *history = GetHistory()) history->End();
+    hAppMenu->SyncUndoState();
+}
+
+void State::EditingWW::UndoCancel() {
+    bUndoStrokeActive = false;
+    if (auto *history = GetHistory()) history->Cancel();
+    hAppMenu->SyncUndoState();
+}
+
+void State::EditingWW::UndoBeginObjectEdit(const char *description) {
+    auto *history = GetHistory();
+    if (!history || history->IsInSession()) return;
+    bUndoStrokeActive = false;
+    history->BeginSession(description);
+    UndoSnapshotObjects(GetActivePlane());
+    hAppMenu->SyncUndoState();
+}
+
+void State::EditingWW::UndoFinishObjectEdit(bool accepted) {
+    if (auto *history = GetHistory()) history->FinishSession(accepted);
+    hAppMenu->SyncUndoState();
+}
+
+void State::EditingWW::ClearUndoHistory() {
+    bUndoStrokeActive = false;
+    if (auto *history = GetHistory()) history->Clear();
+    hAppMenu->SyncUndoState();
+}
+
+// Tools that hold objects in the middle of an operation have to be finished first.
+bool State::EditingWW::CanUseHistory() {
+    const auto *history = GetHistory();
+    const bool toolAllows = iMode != EWW_MODE_OBJECT || iActiveTool == EWW_TOOL_NONE ||
+                            iActiveTool == EWW_TOOL_BRUSHOBJECT || iActiveTool == EWW_TOOL_ZOOM;
+    return history && toolAllows && !history->IsRecording();
+}
+
+void State::EditingWW::PerformUndo() {
+    if (auto *history = GetHistory(); history && history->CanUndo()) GoToHistoryStep(int(history->GetPosition()) - 1);
+}
+
+void State::EditingWW::PerformRedo() {
+    if (auto *history = GetHistory(); history && history->CanRedo()) GoToHistoryStep(int(history->GetPosition()) + 1);
+}
+
+void State::EditingWW::GoToHistoryStep(int position) {
+    auto *history = GetHistory();
+    if (!CanUseHistory() || position < 0 || position > int(history->GetStepsCount()) ||
+        position == int(history->GetPosition()))
+        return;
+    vTileGhosting.clear();
+    iTileDrawStartX = iTileDrawStartY = -1;
+    iLastBrushPlacedX = iLastBrushPlacedY = lastbrushx = lastbrushy = -1;
+    const auto [version, own] = history->Locate(position);
+    if (version != MDI->GetActiveDoc()->versions->active) {
+        MDI->GoToVersion(version, own);
+        hAppMenu->SyncUndoState();
+        return;
+    }
+    history->MoveTo(own);
+    if (winTileProp->isVisible() && !hParser->GetTileAttribs(itpSelectedTile)) winTileProp->setVisible(false);
+    MarkUnsaved();
+    vPort->MarkToRedraw();
+    hAppMenu->SyncUndoState();
+}
+
+void State::EditingWW::PlanesReplaced() {
+    auto *document = MDI->GetActiveDoc();
+    hPlaneData = document->hPlaneData;
+    plMain = hParser->GetMainPlane();
+    hmbTile->ddActivePlane->setSelected(document->iSelectedPlane, false);
+    if (ddmsPlane->getSelected() >= hParser->GetPlanesCount()) ddmsPlane->setSelected(document->iSelectedPlane, false);
+    if (lbpmPlanes->getSelected() >= hParser->GetPlanesCount()) lbpmPlanes->setSelected(-1, false);
+    iTileSelectX1 = iTileSelectY1 = iTileSelectX2 = iTileSelectY2 = -1;
+    hAppMenu->SyncPlanes();
+    SwitchPlane();
+    SyncPlaneProperties();
+    UpdateSearchResults();
+    vPort->MarkToRedraw();
 }

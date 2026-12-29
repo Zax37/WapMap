@@ -196,6 +196,14 @@ static void TestManyTiles() {
     CHECK(failed);
 }
 
+static void TestResuming() {
+    const auto map = Open(Mixed);
+    const auto more = With(map, {3, 5, 8});
+    CHECK(more->GetFormat()->GetLevels().contains(8) && !map->GetFormat()->GetLevels().contains(8));
+    map->GetFormat()->Resume(*map, *more, nullptr);
+    CHECK(Save(*map) == Mixed);
+}
+
 int main() {
     constexpr auto game = static_cast<WWD::GAME>(3);
     WWD::SetGameFinder([](std::string_view id) { return id == "test" ? game : WWD::Game_Unknown; });
@@ -220,6 +228,7 @@ int main() {
         TestLayersWithoutSets();
         TestUnnamedSets();
         TestManyTiles();
+    TestResuming();
     } catch (const std::exception &e) {
         printf("%s\n", e.what());
         ++failures;

@@ -223,6 +223,10 @@ namespace WWD {
             if (!tileSize.width) tileSize = {64, 64};
             if (tileSize.width > 1024 || tileSize.height > 1024) FailTooBig("the tiles are too big");
             NumberTiles();
+            opened = {map.tiles, map.resources, map.editor, {}};
+            const auto &layers = CurrentRoom().layers;
+            for (size_t i = 0; i < layers.size(); ++i)
+                if (layers[i].kind == Layer::Kind::Picture) opened.pictures.emplace_back(static_cast<int>(i), layers[i]);
         }
 
         std::vector<MapFormat::Room> GetRooms() const override {
@@ -274,6 +278,17 @@ namespace WWD {
             return Open(Compacted(), room, parser.GetFilePath(), serializer, windowsLines, extraLevels, fileStart);
         }
 
+        void Resume(Parser &parser, Parser &left, CustomMetaSerializer *serializer) override {
+            if (auto *from = dynamic_cast<JsonMap *>(left.GetFormat()); from && from != this) {
+                from->Store(left);
+                TakeGuides(from->map.editor);
+                parser.m_strDate = left.m_strDate;
+                parser.SetFilePath(left.GetFilePath());
+            }
+            parser.hMetaSerializer = serializer;
+            ReadEditorData(serializer);
+        }
+
         static Parser *Open(Map map, int room, const char *path, CustomMetaSerializer *serializer, bool windowsLines,
                             const std::set<int> &extraLevels = {}, std::optional<Start> fileStart = {}) {
             auto format = std::make_unique<JsonMap>(std::move(map), room, extraLevels);
@@ -287,6 +302,13 @@ namespace WWD {
 
     private:
         Map map; // with sets of tiles from all chosen levels; the file gets only those that are used
+        // What the map had when it was opened. It's the start of each writing, so that a change that was saved and undone
+        // leaves no trace.
+        struct {
+            decltype(Map::tiles) tiles;
+            Json resources, editor;
+            std::vector<std::pair<int, Layer>> pictures; // layers that aren't planes, and their places in the room
+        } opened;
         int room;
         Start fileStart; // as it was in the opened file
         bool windowsLines = false; // the file has \r\n, like files that git checks out on Windows
@@ -446,16 +468,44 @@ namespace WWD {
                 attribute = ReadAttribute(&tile, tileSize).release();
             }
 
-            if (auto *serializer = parser.hMetaSerializer) {
-                Json data = map.editor;
-                data.erase("rooms");
-                if (HasRooms()) {
-                    for (const char *key : RoomEditorKeys) data.erase(key);
-                    if (const auto *own = EditorOfRoom())
-                        for (const auto &[key, value] : own->items()) data[key] = value;
-                }
-                if (!data.empty()) serializer->SetEditorData(data.dump());
+            ReadEditorData(parser.hMetaSerializer);
+        }
+
+        void ReadEditorData(CustomMetaSerializer *serializer) const {
+            if (!serializer) return;
+            Json data = map.editor;
+            data.erase("rooms");
+            if (HasRooms()) {
+                for (const char *key : RoomEditorKeys) data.erase(key);
+                if (const auto *own = EditorOfRoom())
+                    for (const auto &[key, value] : own->items()) data[key] = value;
             }
+            if (!data.empty()) serializer->SetEditorData(data.dump());
+        }
+
+        // Everything that the editor adds to the map, except for the places, because only they can be undone.
+        void TakeGuides(const Json &from) {
+            const auto take = [](Json &to, const Json *source, const char *key) {
+                if (const auto *value = source ? Find(*source, key) : nullptr) to[key] = *value;
+                else to.erase(key);
+            };
+            Json editor = map.editor.is_object() ? map.editor : Json::object();
+            for (const char *key : {"version", "build", "description"}) take(editor, &from, key);
+            if (!HasRooms()) take(editor, &from, "guides");
+            else {
+                const auto *theirs = Find(from, "rooms"), *ours = Find(map.editor, "rooms");
+                Json rooms = ours ? *ours : Json::object();
+                for (const auto &each : map.rooms) {
+                    Json own = rooms.contains(each.name) ? rooms[each.name] : Json::object();
+                    if (!own.is_object()) continue;
+                    take(own, theirs ? Find(*theirs, each.name.c_str()) : nullptr, "guides");
+                    if (!own.empty()) rooms[each.name] = std::move(own);
+                    else rooms.erase(each.name);
+                }
+                if (!rooms.empty()) editor["rooms"] = std::move(rooms);
+                else editor.erase("rooms");
+            }
+            opened.editor = map.editor = std::move(editor);
         }
 
         static constexpr const char *RoomEditorKeys[] = {"guides", "places"};
@@ -573,6 +623,7 @@ namespace WWD {
             map.name = parser.m_strMapName;
             map.author = parser.m_strAuthor;
             if (!map.date.empty()) map.date = parser.m_strDate; // some games leave it out
+            map.resources = opened.resources;
             const auto resource = [&](const char *key, const std::string &value) {
                 if (value != Resource(key)) Put(map.resources, key, value, std::string());
             };
@@ -585,23 +636,21 @@ namespace WWD {
             for (auto *plane : parser.m_hPlanes)
                 for (auto *object : plane->m_vObjects) ids.insert(object->GetParam(Param_ID));
 
-            auto &layers = CurrentRoom().layers;
             std::vector<Layer> result;
-            std::vector<bool> written(layers.size());
+            size_t written = 0;
+            const auto &pictures = opened.pictures;
             // Pictures aren't planes, they stay in front of the layers they were in front of.
-            const auto writePictures = [&](size_t end) {
-                for (size_t i = 0; i < std::min(end, layers.size()); ++i)
-                    if (!written[i] && layers[i].kind == Layer::Kind::Picture) {
-                        written[i] = true;
-                        result.push_back(layers[i]);
-                    }
+            const auto writePictures = [&](int end) {
+                for (; written < pictures.size() && pictures[written].first < end; ++written)
+                    result.push_back(pictures[written].second);
             };
+            const size_t count = parser.m_hPlanes.size() + pictures.size();
             for (auto *plane : parser.m_hPlanes) {
                 if (plane->m_hSource) writePictures(plane->m_hSource->index);
-                result.push_back(WriteLayer(*plane, parser, ids));
+                result.push_back(WriteLayer(*plane, parser, ids, count));
             }
-            writePictures(layers.size());
-            layers = std::move(result);
+            writePictures(INT_MAX);
+            CurrentRoom().layers = std::move(result);
 
             if (auto *serializer = parser.hMetaSerializer) StoreEditorData(serializer->GetEditorData());
         }
@@ -622,6 +671,7 @@ namespace WWD {
         }
 
         void StoreEditorData(const std::string &text) {
+            map.editor = opened.editor;
             const Json data = text.empty() ? Json::object() : Json::parse(text);
             Json own = HasRooms() && EditorOfRoom() ? *EditorOfRoom() : HasRooms() ? Json::object() : map.editor;
             for (const char *key : RoomEditorKeys) {
@@ -642,6 +692,7 @@ namespace WWD {
         }
 
         void StoreTiles(Parser &parser) {
+            map.tiles = opened.tiles;
             for (int id = 0; id < static_cast<int>(parser.m_hTileAttribs.size()); ++id) {
                 auto *attribute = parser.m_hTileAttribs[id];
                 if (!attribute) continue;
@@ -656,7 +707,7 @@ namespace WWD {
             }
         }
 
-        Layer WriteLayer(Plane &plane, Parser &parser, const std::set<int> &ids) {
+        Layer WriteLayer(Plane &plane, Parser &parser, const std::set<int> &ids, size_t layersCount) {
             Layer layer = plane.m_hSource ? plane.m_hSource->layer : Layer{};
             const auto shownSet = ShownSet(layer);
             const bool newTiles = !plane.m_hSource || layer.kind != Layer::Kind::Tiles;
@@ -667,7 +718,7 @@ namespace WWD {
             layer.wrapY = header.m_iFlags & Flag_p_YWrapping;
             // The only layer is the main one also without saying it.
             const bool main = &plane == parser.mainPlane;
-            if (!main || !plane.m_hSource || CurrentRoom().layers.size() > 1) layer.main = main;
+            if (!main || !plane.m_hSource || layersCount > 1) layer.main = main;
             layer.z = header.m_iZCoord;
             if (header.m_iMoveX != Percent(layer.parallax.x) || header.m_iMoveY != Percent(layer.parallax.y))
                 layer.parallax = {header.m_iMoveX / 100.0, header.m_iMoveY / 100.0};

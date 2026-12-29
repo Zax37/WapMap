@@ -318,7 +318,10 @@ void winTileProperties::Think() {
     auto& e = *GV->editState;
     if (document != e.hParser || !document || e.itpSelectedTile != tileID) { Close(); return; }
     if (tileID < 0 || tileID >= document->GetTileAttribsCount() || !draft) return;
+    e.UndoBegin("TileProperties");
+    e.UndoSnapshotTileAttributes(tileID);
     document->SetTileAttribs(tileID, draft.get());
+    e.UndoEnd();
     e.SyncAttribMenuWithTile();
     e.vPort->MarkToRedraw();
 }

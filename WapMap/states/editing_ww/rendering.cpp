@@ -2064,7 +2064,11 @@ void State::EditingWW::DrawSelectFillColor() {
         selx = (mx - (baseX + 6)) / 12;
         sely = (my - (baseY + 29)) / 12;
         if (hge->Input_KeyDown(HGEK_LBUTTON) && sely * 16 + selx != GetActivePlane()->GetFillColor()) {
+            UndoBegin("TileFillColor");
+            UndoSnapshotFillColor(GetActivePlane());
             GetActivePlane()->SetFillColor(sely * 16 + selx);
+            hPlaneData[GetActivePlaneID()]->bUpdateBuffer = true;
+            UndoEnd();
             vPort->MarkToRedraw();
             MarkUnsaved();
         }

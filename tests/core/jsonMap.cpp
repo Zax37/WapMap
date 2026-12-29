@@ -1,8 +1,11 @@
 // Maps in the common format, as the editor opens, changes and saves them. Also takes names of *.map.json files and checks
 // that opening each of their rooms and saving changes nothing.
+#include "cHistory.h"
 #include "jsonMap.h"
 #include "mapFile.h"
+#include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <functional>
 #include <iterator>
@@ -187,6 +190,116 @@ static void RoundTrip(const std::string &text, const char *name) {
     }
 }
 
+// Every step is saved, undone and redone. Saving in between must not leave a trace of what was undone.
+static void TestHistory(const std::string &text, const char *name) {
+    using WWD::History, WWD::Parser;
+    std::unique_ptr<Parser> map(WWD::LoadJsonMap(text, name));
+    const int rooms = std::max(1, static_cast<int>(map->GetFormat()->GetRooms().size()));
+    for (int room = 0; room < rooms; ++room) {
+        if (room) map.reset(map->GetFormat()->OpenRoom(*map, room, nullptr));
+        History history(map.get());
+        const auto main = [&] { return map->GetMainPlane(); };
+        std::vector<std::string> saved{Save(*map)};
+        CHECK(saved[0] == text);
+        const auto step = [&](const std::function<void()> &capture, const std::function<void()> &change) {
+            history.Begin("Step");
+            capture();
+            change();
+            if (history.End()) saved.push_back(Save(*map));
+        };
+        const auto objects = [&] { history.CaptureObjects(main()), history.CaptureProperties(); };
+        if (main()->GetObjectsCount()) {
+            step(objects, [&] {
+                auto *object = main()->GetObjectByIterator(0);
+                object->SetParam(WWD::Param_LocationX, object->GetParam(WWD::Param_LocationX) + 3);
+                object->SetLogic("Changed");
+                object->SetUserValue(0, 12);
+                object->SetParam(WWD::Param_Smarts, 5);
+            });
+            step(objects, [&] { // like the windows of the editor: the changed one goes to the end
+                auto *copy = new WWD::Object(main()->GetObjectByIterator(0));
+                copy->SetName("copy");
+                main()->DeleteObject(main()->GetObjectByIterator(0));
+                main()->AddObjectAndCalcID(copy);
+            });
+            step(objects, [&] { main()->DeleteObject(main()->GetObjectByIterator(main()->GetObjectsCount() / 2)); });
+        }
+        step(objects, [&] {
+            auto *object = new WWD::Object();
+            object->SetLogic("New");
+            main()->AddObjectAndCalcID(object);
+        });
+        step([&] { history.CaptureProperties(); }, [&] { map->SetStartX(map->GetStartX() + 9), map->SetStartY(5); });
+        step([&] { history.CaptureProperties(); }, [&] { map->SetName("Other"), map->SetAuthor("Somebody"); });
+        step([&] { history.CaptureTiles(main()); }, [&] { main()->GetTile(0, 0)->SetID(1); });
+        step([&] { history.CaptureFillColor(main()); }, [&] { main()->SetFillColor(main()->GetFillColor() ^ 1); });
+        for (int id = 0; id < std::min(4, map->GetTileAttribsCount()); ++id)
+            step([&] { history.CaptureTileAttribs(id); },
+                 [&] { map->SetTileAttribs(id, new WWD::SingleTileAttrib(16, 16, static_cast<WWD::TILE_ATTRIB>(id % 2 ? 0 : 2))); });
+        step([&] { history.CapturePlanes(); }, [&] {
+            auto *plane = new WWD::Plane(5, 6);
+            plane->SetFlag(WWD::Flag_p_MainPlane, false);
+            plane->SetName("New");
+            map->AddPlane(plane);
+            map->SortPlanes();
+            map->UpdateMainPlane();
+        });
+        step([&] { history.CapturePlanes(); }, [&] { main()->Resize(main()->GetPlaneWidth() + 3, main()->GetPlaneHeight() + 2, 1, 1, false); });
+        for (int i = 0; i < map->GetPlanesCount() && map->GetPlanesCount() > 1; ++i)
+            if (map->GetPlane(i) != main()) {
+                step([&] { history.CapturePlanes(); }, [&] { map->DeletePlane(i); });
+                break;
+            }
+        CHECK(history.GetPosition() + 1 == saved.size() && saved.size() > 7);
+        for (int time = 0; time < 2; ++time) {
+            while (history.Undo())
+                if (Save(*map) != saved[history.GetPosition()]) {
+                    printf("%s, room %d: undoing step %d gives another map\n", name, room, int(history.GetPosition()) + 1);
+                    ++failures;
+                }
+            CHECK(!history.GetPosition() && Save(*map) == text);
+            while (history.Redo())
+                if (Save(*map) != saved[history.GetPosition()]) {
+                    printf("%s, room %d: redoing step %d gives another map\n", name, room, int(history.GetPosition()));
+                    ++failures;
+                }
+            CHECK(history.GetPosition() + 1 == saved.size());
+        }
+        // Another room can be opened and left without losing anything of this one.
+        std::unique_ptr<Parser> other(map->GetFormat()->OpenRoom(*map, (room + 1) % rooms, nullptr));
+        CHECK(Save(*other) == saved.back());
+        other->SetFilePath("renamed.map.json");
+        map->GetFormat()->Resume(*map, *other, nullptr);
+        CHECK(Save(*map) == saved.back() && !strcmp(map->GetFilePath(), "renamed.map.json"));
+        while (history.Undo());
+        CHECK(Save(*map) == text);
+    }
+}
+
+// Keeps what the editor adds to the map, as the editor does.
+class EditorData : public WWD::CustomMetaSerializer {
+public:
+    Json data = Json::object();
+
+    std::string GetEditorData() override { return data.dump(); }
+
+    void SetEditorData(const std::string &json) override { data = Json::parse(json); }
+};
+
+static void TestResume(const std::string &text) {
+    EditorData first, second, again;
+    std::unique_ptr<WWD::Parser> map(WWD::LoadJsonMap(text, "test.map.json", &first));
+    first.data["places"] = {{{"name", "a"}, {"x", 1}, {"y", 2}}};
+    std::unique_ptr<WWD::Parser> other(map->GetFormat()->OpenRoom(*map, 1, &second));
+    second.data["guides"] = {{{"y", 7}}};
+    second.data["places"] = {{{"name", "undone"}, {"x", 1}, {"y", 2}}};
+    second.data["description"] = "new";
+    map->GetFormat()->Resume(*map, *other, &again);
+    CHECK(again.data["places"][0]["name"] == "a" && again.data["guides"][0]["x"] == 5 && again.data["description"] == "new");
+    const auto saved = Json::parse(Save(*map));
+    CHECK(saved["editor"]["rooms"]["second"] == Json({{"guides", {{{"y", 7}}}}}));
+}
+
 int main(int argc, char **argv) {
     constexpr auto game = static_cast<WWD::GAME>(3);
     WWD::SetGameFinder([](std::string_view id) { return id == "test" || id == "lomax" ? game : WWD::Game_Unknown; });
@@ -209,10 +322,14 @@ int main(int argc, char **argv) {
         TestOrder(text);
         TestRooms(text);
         TestStart(text);
+        TestHistory(text, "test.map.json");
+        TestResume(text);
         TestMistakes();
         for (int i = 1; i < argc; ++i) {
             std::ifstream file(argv[i], std::ios::binary);
-            RoundTrip({std::istreambuf_iterator<char>(file), {}}, argv[i]);
+            const std::string map{std::istreambuf_iterator<char>(file), {}};
+            RoundTrip(map, argv[i]);
+            TestHistory(map, argv[i]);
         }
     } catch (const std::exception &e) {
         printf("%s\n", e.what());

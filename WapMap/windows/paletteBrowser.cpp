@@ -187,7 +187,10 @@ void winFillColor::Think() {
     if (pendingColor >= 0) {
         auto* plane = e.GetActivePlane();
         if (plane == pendingPlane && pendingColor < 256 && plane->GetFillColor() != pendingColor) {
+            e.UndoBegin("TileFillColor");
+            e.UndoSnapshotFillColor(plane);
             plane->SetFillColor(pendingColor);
+            e.UndoEnd();
             e.vPort->MarkToRedraw();
             e.MarkUnsaved();
         }

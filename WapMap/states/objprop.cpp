@@ -1619,7 +1619,7 @@ bool State::ObjProp::Think() {
     }
 #endif
     if (hProp->Kill()) {
-        int value = bMoveObject;
+        int value = hProp->Canceled() ? -1 : bMoveObject;
         if ((bMoveObject || mainSt->bEditObjDelete) && hProp->Canceled()) {
             value = 2;
             mainSt->bEditObjDelete = false;

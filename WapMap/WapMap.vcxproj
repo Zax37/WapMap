@@ -365,6 +365,7 @@
     <ClCompile Include="..\shared\levelSets.cpp" />
     <ClCompile Include="..\shared\mapFile.cpp" />
     <ClCompile Include="cMapGraphics.cpp" />
+    <ClCompile Include="..\shared\cHistory.cpp" />
     <ClCompile Include="..\shared\gcnwidgets\cTooltip.cpp" />
     <ClCompile Include="..\shared\gcnwidgets\wButton.cpp" />
     <ClCompile Include="..\shared\gcnwidgets\wCheckbox.cpp" />
@@ -466,6 +467,7 @@
     <ClCompile Include="platform\platform.cpp" />
     <ClCompile Include="cModeMenuBar.cpp" />
     <ClCompile Include="cMRUList.cpp" />
+    <ClCompile Include="cUndoManager.cpp" />
     <ClCompile Include="cNativeController.cpp" />
     <ClCompile Include="cObjectUserData.cpp" />
     <ClCompile Include="cParallelLoop.cpp" />
@@ -531,6 +533,7 @@
     <ClCompile Include="windows\planeProperties.cpp" />
     <ClCompile Include="windows\tileProperties.cpp" />
     <ClCompile Include="windows\measureOptions.cpp" />
+    <ClCompile Include="windows\history.cpp" />
     <ClCompile Include="windows\objectToolOptions.cpp" />
     <ClCompile Include="windows\objectSearchWindow.cpp" />
     <ClCompile Include="windows\logicBrowser.cpp" />
@@ -581,6 +584,7 @@
     <ClInclude Include="..\shared\engine\wap\WWDFile.h" />
     <ClInclude Include="..\incl\json.hpp" />
     <ClInclude Include="cMapGraphics.h" />
+    <ClInclude Include="..\shared\cHistory.h" />
     <ClInclude Include="..\shared\gcnwidgets\cTooltip.h" />
     <ClInclude Include="..\shared\gcnwidgets\wButton.h" />
     <ClInclude Include="..\shared\gcnwidgets\wCheckbox.h" />
@@ -641,6 +645,7 @@
     <ClInclude Include="cMDI.h" />
     <ClInclude Include="cModeMenuBar.h" />
     <ClInclude Include="cMRUList.h" />
+    <ClInclude Include="cUndoManager.h" />
     <ClInclude Include="cNativeController.h" />
     <ClInclude Include="cObjectUserData.h" />
     <ClInclude Include="cParallelLoop.h" />
@@ -693,6 +698,7 @@
     <ClInclude Include="windows\planeProperties.h" />
     <ClInclude Include="windows\tileProperties.h" />
     <ClInclude Include="windows\measureOptions.h" />
+    <ClInclude Include="windows\history.h" />
     <ClInclude Include="windows\objectToolOptions.h" />
     <ClInclude Include="windows\objectSearchWindow.h" />
     <ClInclude Include="windows\logicBrowser.h" />

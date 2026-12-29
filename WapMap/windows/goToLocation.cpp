@@ -258,7 +258,10 @@ void winLocationsBrowser::AddFavLocation(int x, int y) {
     int ret = State::InputDialog(GETL(Lang_WM), getStr(L"DialogInputName"), ST_DIALOG_BUT_OKCANCEL, NULL);
     if (ret != RETURN_OK)
         return;
+    GV->editState->UndoBegin("AddLocation");
+    GV->editState->UndoSnapshotLocations();
     int rr = lmLocs[Locs::Favourites]->addLocation(GV->szLastInputDialogText, x, y);
+    GV->editState->UndoEnd();
     if (rr == LocName_Success) {
         GV->editState->MarkUnsaved();
     } else {
@@ -349,7 +352,10 @@ void winLocationsBrowser::action(const ActionEvent &actionEvent) {
         std::string init = lmLocs[m_selectedTab]->getElementAt(i);
         int ret = State::InputDialog(GETL(Lang_WM), getStr(L"DialogInputName"), ST_DIALOG_BUT_OKCANCEL, init.c_str());
         if (ret == RETURN_OK) {
+            GV->editState->UndoBegin("AddLocation");
+            GV->editState->UndoSnapshotLocations();
             const int result = lmLocs[Locs::Favourites]->addLocation(GV->szLastInputDialogText, location->X, location->Y);
+            GV->editState->UndoEnd();
             if (result == LocName_Success) GV->editState->MarkUnsaved();
             else {
                 wchar_t key[32]; swprintf(key, std::size(key), L"DialogInputNameError_%d", result);
@@ -359,10 +365,19 @@ void winLocationsBrowser::action(const ActionEvent &actionEvent) {
         return;
     }
 
+    const auto beginStep = [this](const char *description) {
+        GV->editState->UndoBegin(description);
+        if (lmLocs[m_selectedTab]->isObjectList)
+            GV->editState->UndoSnapshotObjects(GV->editState->hParser->GetMainPlane());
+        else
+            GV->editState->UndoSnapshotLocations();
+    };
+
     if (actionEvent.getSource() == lbLocs) {
         GV->editState->NavigateToPoint(location->X, location->Y);
     }
     else if (actionEvent.getSource() == butDelete) {
+        beginStep("DeleteLocation");
         if (m_selectedTab == Locs::Checkpoints || m_selectedTab == Locs::Warps) {
             if (validateObjectPtr(location->Object)) {
                 GV->editState->hParser->GetMainPlane()->DeleteObject(location->Object);
@@ -370,6 +385,7 @@ void winLocationsBrowser::action(const ActionEvent &actionEvent) {
             }
         }
         lmLocs[m_selectedTab]->deleteLocation(i);
+        GV->editState->UndoEnd();
         GV->editState->MarkUnsaved();
     }
     else if (actionEvent.getSource() == butEdit) {
@@ -381,7 +397,9 @@ void winLocationsBrowser::action(const ActionEvent &actionEvent) {
          
         int ret = State::InputDialog(GETL(Lang_WM), getStr(L"DialogInputName"), ST_DIALOG_BUT_OKCANCEL, initStr.c_str());
         if (ret == RETURN_OK && initStr != GV->szLastInputDialogText) {
+            beginStep("RenameLocation");
             int rr = lmLocs[m_selectedTab]->renameLocation(i, GV->szLastInputDialogText);
+            GV->editState->UndoEnd();
             if (rr == LocName_Success) {
                 GV->editState->MarkUnsaved();
             } else {
@@ -394,14 +412,20 @@ void winLocationsBrowser::action(const ActionEvent &actionEvent) {
     }
     else if (actionEvent.getSource() == butMoveDown) {
         int selected = lbLocs->getSelected();
-        if (lmLocs[m_selectedTab]->moveElement(selected, 1)) {
+        beginStep("MoveLocation");
+        const bool moved = lmLocs[m_selectedTab]->moveElement(selected, 1);
+        GV->editState->UndoEnd();
+        if (moved) {
             lbLocs->setSelected(selected + 1);
             GV->editState->MarkUnsaved();
         }
     }
     else if (actionEvent.getSource() == butMoveUp) {
         int selected = lbLocs->getSelected();
-        if (lmLocs[m_selectedTab]->moveElement(selected, -1)) {
+        beginStep("MoveLocation");
+        const bool moved = lmLocs[m_selectedTab]->moveElement(selected, -1);
+        GV->editState->UndoEnd();
+        if (moved) {
             lbLocs->setSelected(selected - 1);
             GV->editState->MarkUnsaved();
         }

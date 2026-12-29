@@ -20,6 +20,7 @@ void EditingWW_ObjDeletionCB(WWD::Object *obj, int i) {
 }
 
 void State::EditingWW::NotifyObjectDeletion(WWD::Object *obj, int it) {
+    if (selectionKeyObject == obj) selectionKeyObject = nullptr;
     GetUserDataFromObj(obj)->ClearCellReferences();
     delete GetUserDataFromObj(obj);
     for (int i = 0; i < vObjectsBrushCB.size(); i++)
@@ -184,6 +185,11 @@ void State::EditingWW::HandleToolsaClick() {
 }
 
 bool State::EditingWW::ObjectThink(bool pbConsumed) {
+    // Finish a brush gesture even when release happens over another widget.
+    if (iActiveTool == EWW_TOOL_BRUSHOBJECT && bUndoStrokeActive && !hge->Input_GetKeyState(HGEK_LBUTTON)) {
+        UndoEnd();
+        bObjBrushDrawing = false;
+    }
     if (iActiveTool == EWW_TOOL_EDITOBJ && hEditObj->Kill()) {
         bool bAddNext = hEditObj->IsAddingNext();
         int objectMoveRelX, objectMoveRelY;
@@ -202,6 +208,7 @@ bool State::EditingWW::ObjectThink(bool pbConsumed) {
         SetTool(EWW_TOOL_NONE);
         vObjectsPicked.insert(vObjectsPicked.end(), vOthers.begin(), vOthers.end());
         if (bAddNext) {
+            UndoBeginObjectEdit("CreateObject");
             auto *newObj = new WWD::Object(vObjectsPicked[0]);
             GV->tempObjBeingCreated = newObj;
             newObj->SetParam(WWD::Param_LocationX, Scr2WrdX(GetActivePlane(), vPort->GetX() + vPort->GetWidth() / 2));
@@ -222,6 +229,7 @@ bool State::EditingWW::ObjectThink(bool pbConsumed) {
             for (auto& object : tmp) {
                 GetActivePlane()->DeleteObject(object);
             }
+            UndoFinishObjectEdit(false);
             bEditObjDelete = false;
             GV->tempObjBeingCreated = 0;
         }
@@ -250,6 +258,8 @@ bool State::EditingWW::ObjectThink(bool pbConsumed) {
                         break;
                     }
                 if (alignToObj != 0) {
+                    UndoBegin("AlignObjects");
+                    UndoSnapshotObjects(GetActivePlane());
                     for (auto & object : vObjectsPicked) {
                         if (bObjectAlignAxis)
                             object->SetParam(WWD::Param_LocationY,
@@ -259,6 +269,8 @@ bool State::EditingWW::ObjectThink(bool pbConsumed) {
                                              alignToObj->GetParam(WWD::Param_LocationX));
                         GetUserDataFromObj(object)->SyncToObj();
                     }
+                    UndoEnd();
+                    MarkUnsaved();
                     SetTool(EWW_TOOL_NONE);
                     vPort->MarkToRedraw();
                 }
@@ -297,6 +309,7 @@ bool State::EditingWW::ObjectThink(bool pbConsumed) {
             if (bObjBrushDrawing) {
                 if (!hge->Input_GetKeyState(HGEK_LBUTTON)) {
                     bObjBrushDrawing = false;
+                    if (bUndoStrokeActive) UndoEnd();
                 } else {
                     float distance = DISTANCE(iobjbrLastDrawnX,
                                               iobjbrLastDrawnY,
@@ -326,8 +339,10 @@ bool State::EditingWW::ObjectThink(bool pbConsumed) {
 }
 
 void State::EditingWW::OpenObjectWindow(WWD::Object *obj, bool bMove) {
-    if (obj != hStartingPosObj)
+    if (obj != hStartingPosObj) {
+        UndoBeginObjectEdit("ObjectProperties");
         GV->StateMgr->Push(new ObjProp(this, obj, bMove));
+    }
 }
 
 WWD::Object *State::EditingWW::GetObjUnderWorldPos(int mx, int my) {
@@ -418,6 +433,7 @@ void State::EditingWW::CreateObjectWithEasyEdit(gcn::Widget *widg) {
     auto *obj = new WWD::Object();
     Games::FromScript(created->object, *obj);
     GV->tempObjBeingCreated = obj;
+    UndoBeginObjectEdit("CreateObject");
     GetActivePlane()->AddObjectAndCalcID(obj);
     obj->SetUserData(new cObjUserData(obj));
     hPlaneData[GetActivePlaneID()]->ObjectData.hQuadTree->UpdateObject(obj);
@@ -584,6 +600,8 @@ bool State::EditingWW::UpdateMovedObjectWithRects(std::vector<WWD::Object *>& ve
 }
 
 void State::EditingWW::ObjectBrush(int x, int y) {
+    UndoBeginStroke("ObjectBrush");
+    UndoSnapshotObjects(GetActivePlane());
     std::vector<WWD::Object*> createdObjects;
     int scatterX = atoi(tfobrDispX->getText().c_str()),
         scatterY = atoi(tfobrDispY->getText().c_str());
@@ -629,6 +647,8 @@ void State::EditingWW::OnResize() {
 
 void State::EditingWW::FlipObjects(std::vector<WWD::Object *>& objects, bool horizontally, bool vertically) {
     if (objects.size() < 2 || (!horizontally && !vertically)) return;
+    UndoBegin("FlipObjects");
+    UndoSnapshotObjects(GetActivePlane());
     int minX = objects[0]->GetX(), minY = objects[0]->GetY(), maxX = minX, maxY = minY;
 
     for (int i = 1; i < objects.size(); ++i) {
@@ -650,17 +670,26 @@ void State::EditingWW::FlipObjects(std::vector<WWD::Object *>& objects, bool hor
         MarkUnsaved();
         vPort->MarkToRedraw();
     }
+    UndoEnd();
 }
 
 void State::EditingWW::MirrorObjects(std::vector<WWD::Object *>& objects, bool horizontally, bool vertically)
 {
     if (!horizontally && !vertically) return;
+    UndoBegin("MirrorObjects");
+    UndoSnapshotObjects(GetActivePlane());
 
-    for (auto & object : vObjectsPicked) {
+    for (auto & object : objects) {
         bool flipX = horizontally == !(object->GetFlipX()),
              flipY = vertically == !(object->GetFlipY());
         object->SetFlip(flipX, flipY);
+        int flags = object->GetDrawFlags() & (WWD::Flag_dr_NoDraw | WWD::Flag_dr_Flash);
+        if (object->GetFlipX()) flags |= WWD::Flag_dr_Mirror;
+        if (object->GetFlipY()) flags |= WWD::Flag_dr_Invert;
+        object->SetDrawFlags((WWD::OBJ_DRAW_FLAGS)flags);
     }
 
     vPort->MarkToRedraw();
+    MarkUnsaved();
+    UndoEnd();
 }

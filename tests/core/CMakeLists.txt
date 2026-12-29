@@ -21,3 +21,7 @@ add_test(NAME json_map_tests COMMAND json_map_tests)
 add_executable(level_sets_tests levelSets.cpp)
 target_link_libraries(level_sets_tests PRIVATE wapcore)
 add_test(NAME level_sets_tests COMMAND level_sets_tests)
+
+add_executable(history_tests history.cpp)
+target_link_libraries(history_tests PRIVATE wapcore)
+add_test(NAME history_tests COMMAND history_tests)

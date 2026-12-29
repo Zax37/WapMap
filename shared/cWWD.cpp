@@ -1540,6 +1540,12 @@ void WWD::Parser::SortPlanes() {
     std::sort(m_hPlanes.begin(), m_hPlanes.end(), WWD::SortPlanes);
 }
 
+void WWD::Parser::UpdateMainPlane() {
+    mainPlane = nullptr;
+    for (auto *plane : m_hPlanes)
+        if (plane->GetFlag(Flag_p_MainPlane)) mainPlane = plane; // the last one, as in LoadFromStream
+}
+
 void WWD::Plane::SetFlag(PLANE_FLAGS piFlag, bool pbValue) {
     if (pbValue && (m_Header.m_iFlags & piFlag) ||
         !pbValue && !(m_Header.m_iFlags & piFlag))
@@ -1570,6 +1576,17 @@ void WWD::Plane::ClearImageSets() {
 
 void WWD::Parser::SetTileAttribs(int piTile, TileAttrib* htaAttribs)
 {
+    if (piTile < 0 || piTile >= (int)m_hTileAttribs.size()) return;
+    if (!htaAttribs) {
+        if (m_hTileAttribs[piTile]) {
+            delete m_hTileAttribs[piTile];
+            m_hTileAttribs[piTile] = nullptr;
+#ifdef WAP_MAP
+            GV->editState->MarkUnsaved(this);
+#endif // WAP_MAP
+        }
+        return;
+    }
     if (!m_hTileAttribs[piTile] || *m_hTileAttribs[piTile] != *htaAttribs) {
         delete m_hTileAttribs[piTile];
         switch (htaAttribs->getType()) {

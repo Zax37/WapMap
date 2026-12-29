@@ -56,6 +56,7 @@
 #include "../windows/tilePicker.h"
 #include "../windows/mediaBrowser.h"
 #include "../windows/goToLocation.h"
+#include "../windows/history.h"
 #include "../windows/hotkeys.h"
 #include "../../shared/platformTypes.h"
 #include "../platform/platform.h"
@@ -1176,6 +1177,7 @@ namespace State {
         winMediaBrowser *hwinAnimationBrowser, *hwinSoundBrowser;
 #endif
         winLocationsBrowser *hwinLocationsBrowser;
+        winHistory *hwinHistory = nullptr;
         winTilePicker *hwinTilePicker;
 
         void TextEditMoveToNextTile(bool saving = false);
@@ -1219,6 +1221,34 @@ namespace State {
         void CopyObjects();
         void CutObjects();
         void PasteObjects();
+
+        // Undo and redo of the active map. Between UndoBegin and UndoEnd, what is about to change has to be captured
+        // before it does; what changed is found out in UndoEnd. UndoCancel puts it back. Descriptions are keys from
+        // the [History] section of languages.
+        cUndoManager *GetHistory();
+        void UndoBegin(const char *description);
+        void UndoSnapshotTiles(WWD::Plane *plane);
+        void UndoSnapshotObjects(WWD::Plane *plane); // including the start position
+        void UndoSnapshotFillColor(WWD::Plane *plane);
+        void UndoSnapshotTileAttributes(int tileID);
+        void UndoSnapshotProperties();
+        void UndoSnapshotLocations();
+        void UndoSnapshotPlanes();
+        void UndoEnd();
+        void UndoCancel();
+        // A stroke of a brush is one step, ended when the button of the mouse is released.
+        void UndoBeginStroke(const char *description);
+        // For windows and tools that change objects before the user accepts it
+        void UndoBeginObjectEdit(const char *description);
+        void UndoFinishObjectEdit(bool accepted);
+        void ClearUndoHistory();
+        bool CanUseHistory();
+        void PerformUndo();
+        void PerformRedo();
+        void GoToHistoryStep(int position);
+        // Called by the history after it exchanged all planes.
+        void PlanesReplaced();
+        bool bUndoStrokeActive = false;
     };
 };
 

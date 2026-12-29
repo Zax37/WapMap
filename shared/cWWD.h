@@ -263,6 +263,11 @@ namespace WWD {
 
         // Like OpenRoom, but with the files of these levels and the used ones. The file keeps only what is used.
         virtual Parser *OpenWithLevels(Parser &parser, const std::set<int> &levels, CustomMetaSerializer *serializer) = 0;
+
+        // Goes back to a parser that OpenRoom or OpenWithLevels was called with, when the changes made since then are
+        // undone. Its format has to be this one. What isn't undone, like the name of the file and the guides, is taken
+        // from the parser that is being left.
+        virtual void Resume(Parser &parser, Parser &left, CustomMetaSerializer *serializer) = 0;
     };
 
     class Exception {
@@ -488,6 +493,8 @@ namespace WWD {
     };
     /* Object's metadata reside in the WWD past the null terminator in the object's name.*/
 
+    class History; // undo and redo, see cHistory.h
+
     class Object {
     private:
         OBJ_ADD_FLAGS m_iFlagsAdd;
@@ -508,6 +515,8 @@ namespace WWD {
         friend class Parser;
 
         friend class Plane;
+
+        friend class History;
 
     public:
         Object();
@@ -627,7 +636,7 @@ namespace WWD {
         PlaneHeader m_Header;
         std::string m_strName;
         std::vector<std::string> m_vImageSets;
-        Tile *m_hTiles; unsigned *rowOffsets;
+        Tile *m_hTiles = nullptr; unsigned *rowOffsets = nullptr;
         std::vector<Object *> m_vObjects;
         std::shared_ptr<const JsonSource> m_hSource;
         int m_iFirstFreeID = 0; // for new objects; ids of a map with rooms don't repeat in other rooms
@@ -639,6 +648,8 @@ namespace WWD {
         void (*m_hObjDeletionCB)(Object *obj, int i) = nullptr;
 
         friend class Parser;
+
+        friend class History;
 
     public:
         Plane(bool zeroFillHeader = true) {
@@ -838,6 +849,9 @@ namespace WWD {
 
         void Deflate(std::istream *psSource, std::ostream *psDest, int iLevel = 0);
         //void PerformStep();
+
+        friend class History;
+
     public:
         Parser(GAME game, int baseLevel, int width, int height);
 
@@ -914,6 +928,9 @@ namespace WWD {
         void DeletePlane(int piID);
 
         void SortPlanes();
+
+        // Has to be called after changing which plane has the flag of the main one.
+        void UpdateMainPlane();
 
         void CompileToStream(std::iostream *psDestination);
 
