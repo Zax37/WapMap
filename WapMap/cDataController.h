@@ -3,6 +3,7 @@
 
 #include "../shared/cWWD.h"
 #include "../shared/cPID.h"
+#include "../shared/imageFile.h"
 #include "cFileSystem.h"
 #include <hge.h>
 #include <hgesprite.h>
@@ -167,27 +168,6 @@ public:
     cDataController *GetParent() { return hParent; };
 
     int GetLoadPolicy() { return iLoadPolicy; };
-};
-
-struct cImageInfo {
-    enum Format {
-        PID = 0,
-        BMP,
-        PCX
-    };
-    enum Level {
-        Dimensions,
-        Full
-    };
-
-    Format iType;
-
-    int iWidth;
-    int iHeight;
-
-    int iOffsetX, iOffsetY;
-    int iUser1, iUser2;
-    PID::FLAGS iFlags;
 };
 
 struct cPreparedImage {

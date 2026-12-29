@@ -79,6 +79,19 @@ else()
     set(OTHER_LIBS OpenGL::GL Threads::Threads)
 endif()
 
+option(WAPMAP_BUILD_MCP "Build the MCP server, which lets AI agents edit maps" ON)
+if(WAPMAP_BUILD_MCP)
+    # before the settings below, which are only for the editor
+    set(LUA_LIBRARIES ${LUA_LIB})
+    if(WIN32)
+        set(LUA_INCLUDE_DIR "${LUA_DIR}")
+    endif()
+    add_subdirectory(mcp)
+    if(WIN32)
+        target_link_directories(wapmap-mcp PRIVATE "${LUA_LIBRARY_DIR}/$<CONFIG>")
+    endif()
+endif()
+
 add_compile_definitions(WAP_MAP WAP_TOOLS $<$<CONFIG:Debug>:BUILD_DEBUG>)
 if(WIN32)
     add_compile_definitions(NOMINMAX CURL_STATICLIB $<$<CONFIG:Debug>:SHOWMEMUSAGE>)
@@ -121,6 +134,7 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/shared/jsonMap.cpp
 	${PROJECT_SOURCE_DIR}/shared/mapFile.cpp
 	${PROJECT_SOURCE_DIR}/shared/fileUtils.cpp
+	${PROJECT_SOURCE_DIR}/shared/imageFile.cpp
 	${PROJECT_SOURCE_DIR}/shared/ZipLib/detail/EndOfCentralDirectoryBlock.cpp
 	${PROJECT_SOURCE_DIR}/shared/ZipLib/detail/ZipCentralDirectoryFileHeader.cpp
 	${PROJECT_SOURCE_DIR}/shared/ZipLib/detail/ZipGenericExtraField.cpp
@@ -236,6 +250,7 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/WapMap/games/editor.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/games/support.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/games/game.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/games/wwdObject.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/globals.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/globlua.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/io/cWWDx.cpp

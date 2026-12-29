@@ -1471,6 +1471,28 @@ namespace Games {
         }
     }
 
+    std::string *FindTextField(Object &object, const std::string &name) { return StringField(object, name.c_str()); }
+
+    int *FindNumberField(Object &object, const std::string &name) { return IntField(object, name.c_str()); }
+
+    Rect *FindRectField(Object &object, const std::string &name) { return RectField(object, name.c_str()); }
+
+    const std::vector<std::string> &GetNumberFields() {
+        static const std::vector<std::string> names = [] {
+            std::vector<std::string> result(std::begin(ParamNames), std::end(ParamNames));
+            for (char i = '1'; i <= '8'; ++i) result.push_back(std::string("user") + i);
+            for (const char *flags : {"drawFlags", "dynamicFlags", "addFlags", "userFlags", "typeFlags", "hitTypeFlags"})
+                result.emplace_back(flags);
+            return result;
+        }();
+        return names;
+    }
+
+    const std::vector<std::string> &GetRectFields() {
+        static const std::vector<std::string> names = {"moveRect", "hitRect", "attackRect", "clipRect", "userRect1", "userRect2"};
+        return names;
+    }
+
     std::string InsertNumber(std::string text, int number) {
         if (const auto position = text.find("%d"); position != std::string::npos)
             text.replace(position, 2, std::to_string(number));

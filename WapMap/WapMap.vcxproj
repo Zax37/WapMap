@@ -356,6 +356,7 @@
     <ClCompile Include="..\shared\cProgressInfo.cpp" />
     <ClCompile Include="..\shared\cREZ.cpp" />
     <ClCompile Include="..\shared\fileUtils.cpp" />
+    <ClCompile Include="..\shared\imageFile.cpp" />
     <ClCompile Include="..\shared\cSFS.cpp" />
     <ClCompile Include="..\shared\cStateMgr.cpp" />
     <ClCompile Include="..\shared\cWMD.cpp" />
@@ -482,6 +483,7 @@
     <ClCompile Include="games\editor.cpp" />
     <ClCompile Include="games\support.cpp" />
     <ClCompile Include="games\game.cpp" />
+    <ClCompile Include="games\wwdObject.cpp" />
     <ClCompile Include="globals.cpp" />
     <ClCompile Include="globlua.cpp" />
     <ClCompile Include="io\cWWDx.cpp" />
@@ -559,6 +561,7 @@
     <ClInclude Include="..\shared\cREZ.h" />
     <ClInclude Include="..\shared\parallelFor.h" />
     <ClInclude Include="..\shared\fileUtils.h" />
+    <ClInclude Include="..\shared\imageFile.h" />
     <ClInclude Include="..\shared\platformTypes.h" />
     <ClInclude Include="..\shared\cSFS.h" />
     <ClInclude Include="..\shared\cStateMgr.h" />
@@ -697,6 +700,7 @@
     <ClInclude Include="hgecompat\src\win32.h" />
     <ClInclude Include="games\editor.h" />
     <ClInclude Include="games\game.h" />
+    <ClInclude Include="games\wwdObject.h" />
     <ClInclude Include="games\gameObject.h" />
     <ClInclude Include="platform\platform.h" />
     <ClInclude Include="platform\cursorImages.h" />

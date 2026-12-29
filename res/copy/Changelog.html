@@ -14,6 +14,7 @@
     <li>Added a Linux version. It has to be built from the source code for now, see README.md.</li>
     <li>Added support for maps in the common format (*.map.json). They are opened and saved like WWDs, and what the editor doesn't show in them is kept.</li>
     <li>Added editing of The Adventures of Lomax: all rooms (Navigation, Rooms), graphics from the files next to the map, kinds of ground with slopes and easy editors.</li>
+    <li>Added wapmap-mcp, an MCP server that lets AI agents open, edit, view and save maps, see docs/MCP.md.</li>
     <li>New brushes for all 14 levels of Claw. They choose edges, corners and variants of tiles the way the original maps do, can paint up to 5 x 5 tiles at once, and include whole houses, ships and trees. They replace the old brushes; your own ones in the brush folder still work.</li>
     <li>Brushes for all areas of Gruntz (water, pits, hills with ramps, bridges, rocks, arrows and more) and all dungeons of Get Medieval (floor, walls, doors and tables), also made after the original maps.</li>
     <li>Toolbar buttons and the menu for adding objects show images from the game of the open map, and every game has its own list of them.</li>
@@ -27,6 +28,8 @@
     <li>Redrawn the Russian font, so that all letters, including "я", show correctly and look like in the other languages.</li>
     <li>Fixed newly created maps for games other than Claw not opening after being saved. Maps already saved that way can be opened again.</li>
     <li>Fixed reading guides and favourite locations of a map in 64-bit versions.</li>
+    <li>Fixed maps saved without compression not opening again.</li>
+    <li>Fixed losing the lowest rows of tiles when adding rows at the top of a plane.</li>
     <li>Fixed testing maps of other games from a chosen place using the options of Claw.</li>
     <li>Fixed not finding the game when WapMap is in a subfolder of it.</li>
     <li>Fixed custom assets not being copied when saving a map under another name.</li>
