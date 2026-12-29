@@ -205,6 +205,18 @@ static void WarnAboutMissingGame(WWD::GAME game) {
     if (warned.insert(game).second) State::MessageBox(PRODUCT_NAME, message.c_str(), ST_DIALOG_ICON_WARNING);
 }
 
+void State::LoadMap::ShowError(const std::exception &error) {
+    std::string message = std::string(GETL(Lang_ErrorOpeningFile)) + ".\n";
+    if (const auto *map = dynamic_cast<const WWD::JsonMapError *>(&error)) {
+        const auto reason = map->reason;
+        message += reason == WWD::JsonMapError::NotMap ? GETL2S("MapErrors", "NotMap")
+            : reason == WWD::JsonMapError::NewerVersion ? GETL2S("MapErrors", "NewerVersion")
+            : reason == WWD::JsonMapError::TooBig ? GETL2S("MapErrors", "TooBig") : GETL2S("MapErrors", "Damaged");
+        if (reason == WWD::JsonMapError::Damaged) message += std::string("\n") + GETL2S("MapErrors", "Details") + ": " + error.what();
+    } else message += std::string(GETL(Lang_ErrorInfo)) + ":\n" + error.what();
+    State::MessageBox(PRODUCT_NAME, message.c_str(), ST_DIALOG_ICON_ERROR);
+}
+
 bool State::LoadMap::Think() {
     if (finishing || !wasRendered) return false;
     GV->Console->Think();
@@ -222,8 +234,7 @@ bool State::LoadMap::Think() {
         DocumentData* dd = nullptr;
         try { dd = mapLoading.get(); }
         catch (const std::exception& error) {
-            const std::string message = std::string(GETL(Lang_ErrorOpeningFile)) + ".\n" + GETL(Lang_ErrorInfo) + ":\n" + error.what();
-            State::MessageBox(PRODUCT_NAME, message.c_str(), ST_DIALOG_ICON_ERROR);
+            ShowError(error);
         }
         if (loadError >= 0) {
             char message[512];

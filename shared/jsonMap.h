@@ -2,6 +2,7 @@
 #define H_JSONMAP
 
 #include "cWWD.h"
+#include <stdexcept>
 
 // Maps in the common format of the games on RebornEngine, "*.map.json" (docs/MAP-FORMAT.md of the engine).
 //
@@ -22,7 +23,17 @@ namespace WWD {
     // What the map of a game needs besides the format itself.
     void SetObjectProperties(std::function<std::vector<ObjectProperty>(GAME game)> getter);
 
-    // Throws std::runtime_error that says what is wrong with the file. "path" can be empty.
+    // Why a map can't be opened; what() has the details in English.
+    class JsonMapError : public std::runtime_error {
+    public:
+        enum Reason { Damaged, NotMap, NewerVersion, TooBig };
+
+        const Reason reason;
+
+        JsonMapError(Reason reason, const std::string &what) : std::runtime_error(what), reason(reason) {}
+    };
+
+    // Throws JsonMapError. "path" can be empty.
     Parser *LoadJsonMap(const std::string &text, const char *path, CustomMetaSerializer *serializer = nullptr,
                         int room = 0);
 

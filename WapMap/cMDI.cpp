@@ -978,7 +978,7 @@ void cMDI::OpenRoom(int room) {
     try {
         next->hParser = format->OpenRoom(*document->hParser, room, serializer.get());
     } catch (const std::exception &error) {
-        State::MessageBox(PRODUCT_NAME, error.what(), ST_DIALOG_ICON_ERROR);
+        State::LoadMap::ShowError(error);
         return;
     }
     serializer.release();

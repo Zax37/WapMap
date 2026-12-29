@@ -37,6 +37,9 @@ namespace State {
 
         ~LoadMap();
 
+        // Tells the user why a map couldn't be opened.
+        static void ShowError(const std::exception &error);
+
         virtual bool Opaque();
 
         virtual void Init();
