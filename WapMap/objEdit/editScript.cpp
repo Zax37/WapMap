@@ -854,14 +854,15 @@ namespace ObjEdit {
             hState->vPort->MarkToRedraw();
             return true;
         }
-        const bool pressed = strHandle.empty() && mouseOnMap && hge->Input_KeyDown(HGEK_LBUTTON);
-        if (strNumberHandle.empty() && !pressed) return false;
+        if (strNumberHandle.empty() && (!strHandle.empty() || !mouseOnMap)) return false;
         const auto handles = hState->GetScriptHandles(hTempObj);
         if (strNumberHandle.empty()) {
             float mx, my;
             hge->Input_GetMousePos(&mx, &my);
             const auto *handle = hState->FindScriptHandle(handles, mx, my);
             if (!handle || std::ranges::find(hForm->GetFields(), handle->input, &Field::id) == hForm->GetFields().end()) return false;
+            hState->SetHandleCursor(handle->stepX, handle->stepY);
+            if (!hge->Input_KeyDown(HGEK_LBUTTON)) return false;
             const auto [handleX, handleY] = handle->GetPlace();
             strNumberHandle = handle->field;
             iHandleX = static_cast<int>(std::lround(handleX)) - x;
@@ -871,6 +872,7 @@ namespace ObjEdit {
             return true;
         }
         const auto handle = std::ranges::find(handles, strNumberHandle, &Games::Handle::field);
+        if (handle != handles.end()) hState->SetHandleCursor(handle->stepX, handle->stepY);
         if (handle != handles.end() && mouseOnMap) SetNumberHandle(*handle, handle->GetValueAt(x + iHandleX, y + iHandleY));
         return true;
     }

@@ -136,6 +136,14 @@ namespace {
                 return SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT);
             case Platform::Cursor::Move:
                 return SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_MOVE);
+            case Platform::Cursor::ResizeX:
+                return SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_EW_RESIZE);
+            case Platform::Cursor::ResizeY:
+                return SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NS_RESIZE);
+            case Platform::Cursor::ResizeDown:
+                return SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NWSE_RESIZE);
+            case Platform::Cursor::ResizeUp:
+                return SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NESW_RESIZE);
             case Platform::Cursor::Hand:
                 image = CursorImages::hand;
                 break;

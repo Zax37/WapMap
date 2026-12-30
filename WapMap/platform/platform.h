@@ -85,7 +85,7 @@ namespace Platform {
     void Beep();
 
     enum class Cursor {
-        Default, Text, Move, Hand, Grab, ZoomIn, ZoomOut, Count
+        Default, Text, Move, Hand, Grab, ZoomIn, ZoomOut, ResizeX, ResizeY, ResizeDown, ResizeUp, Count
     };
 
     void SetCursor(Cursor cursor);

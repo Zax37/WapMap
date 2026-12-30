@@ -1489,9 +1489,9 @@ namespace State {
             fCamY -= ((mouseEvent.getY() - dragDropY) / fZoom);
             dragDropX = mouseEvent.getX();
             dragDropY = mouseEvent.getY();
-        } else if (IsOverHandle(mouseEvent.getX() + vPort->GetX(), mouseEvent.getY() + vPort->GetY()) &&
-                   !hge->Input_GetKeyState(HGEK_SPACE)) {
-            SetHandleCursor();
+        } else if (!hge->Input_GetKeyState(HGEK_SPACE) &&
+                   ShowHandleCursor(mouseEvent.getX() + vPort->GetX(), mouseEvent.getY() + vPort->GetY())) {
+            return;
         } else if (hge->Input_GetKeyState(HGEK_SPACE)) {
             if (!tilContext->isVisible()) {
                 GV->SetCursor(HAND);
@@ -1617,7 +1617,7 @@ namespace State {
             dragDropX = dragEvent.getX();
             dragDropY = dragEvent.getY();
         } else if (DragHandle(dragEvent.getX() + vPort->GetX(), dragEvent.getY() + vPort->GetY())) {
-            SetHandleCursor();
+            return;
         } else if (iActiveTool == EWW_TOOL_ZOOM) {
             GV->SetCursor(ZOOM_IN);
             fDestZoom = fStartZoom + (dragEvent.getX() - dragDropX) * 2.5f / hge->System_GetState(HGE_SCREENWIDTH);

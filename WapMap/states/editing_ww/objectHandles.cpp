@@ -30,17 +30,20 @@ void State::EditingWW::RenderScriptHandles(WWD::Object *obj, const std::string &
     }
 }
 
-bool State::EditingWW::IsOverHandle(float screenX, float screenY) {
-    if (hDraggedHandle.object) return true;
+bool State::EditingWW::ShowHandleCursor(float screenX, float screenY) {
     if (iMode != EWW_MODE_OBJECT || iActiveTool != EWW_TOOL_NONE || vObjectsPicked.size() != 1) return false;
-    return FindScriptHandle(GetScriptHandles(vObjectsPicked[0]), screenX, screenY) != nullptr;
+    const auto handles = GetScriptHandles(vObjectsPicked[0]);
+    const auto *handle = FindScriptHandle(handles, screenX, screenY);
+    if (handle) SetHandleCursor(handle->stepX, handle->stepY);
+    return handle != nullptr;
 }
 
 bool State::EditingWW::GrabHandle(float screenX, float screenY) {
-    if (hDraggedHandle.object || !IsOverHandle(screenX, screenY)) return false;
+    if (hDraggedHandle.object || iMode != EWW_MODE_OBJECT || iActiveTool != EWW_TOOL_NONE || vObjectsPicked.size() != 1) return false;
     auto *object = vObjectsPicked[0];
     const auto handles = GetScriptHandles(object);
     const auto *handle = FindScriptHandle(handles, screenX, screenY);
+    if (!handle) return false;
     const auto [x, y] = handle->GetPlace();
     hDraggedHandle = {object, handle->field, x - Scr2WrdX(GetActivePlane(), screenX), y - Scr2WrdY(GetActivePlane(), screenY)};
     UndoBegin("EditObject");
@@ -58,6 +61,7 @@ bool State::EditingWW::DragHandle(float screenX, float screenY) {
     }
     for (const auto &handle : GetScriptHandles(dragged.object)) {
         if (handle.field != dragged.field) continue;
+        SetHandleCursor(handle.stepX, handle.stepY);
         const int value = handle.GetValueAt(Scr2WrdX(GetActivePlane(), screenX) + dragged.offsetX,
                                             Scr2WrdY(GetActivePlane(), screenY) + dragged.offsetY);
         if (value == handle.value) break;
