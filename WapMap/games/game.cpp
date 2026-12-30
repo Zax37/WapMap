@@ -1793,7 +1793,7 @@ namespace Games {
         : game(game), object(std::move(object)), context(std::move(context)) {}
 
     Form::~Form() {
-        for (int *reference : {&values, &open, &layout, &changed, &save, &next, &moved, &overlay, &makeOthers}) game.host->Unref(*reference);
+        for (int *reference : {&values, &titleOf, &open, &layout, &changed, &save, &next, &moved, &overlay, &makeOthers}) game.host->Unref(*reference);
     }
 
     bool Form::Open(const std::string &editor) {
@@ -1805,7 +1805,8 @@ namespace Games {
             return false;
         }
         h.CheckKeys("editor '" + editor + "'", {"title", "open", "layout", "changed", "save", "next", "moved", "overlay", "others", "single"});
-        title = GetString(L, -1, "title");
+        titleOf = GetFunction(L, -1, "title");
+        if (titleOf < 0) title = GetString(L, -1, "title");
         open = GetFunction(L, -1, "open");
         layout = GetFunction(L, -1, "layout");
         changed = GetFunction(L, -1, "changed");
@@ -1927,6 +1928,10 @@ namespace Games {
         });
         lua_settop(L, 0);
         fields = std::move(result);
+        if (titleOf >= 0) {
+            if (h.CallWithObject(titleOf, object, false, context, 1, values)) title = ToString(L, -1);
+            lua_settop(L, 0);
+        }
         return makeOthers < 0 || MakeOthers();
     }
 

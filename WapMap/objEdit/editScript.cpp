@@ -593,6 +593,7 @@ namespace ObjEdit {
 
     // Brings the widgets up to date with the script. The text being typed is left alone.
     void cEditObjScript::Refresh(const Control *edited) {
+        if (const auto title = Games::GetText(hForm->GetTitle()); title != win->getCaption()) win->setCaption(title);
         const auto fields = GetOrderedFields();
         const auto *picked = GetPicked();
         for (auto &pointer : vControls) {

@@ -538,7 +538,7 @@ namespace Games {
         std::vector<Field> fields;
         std::vector<Object> others;
         LinkMap incoming, savedIncoming; // objects that keep the id of this one
-        int values = -1, open = -1, layout = -1, changed = -1, save = -1, next = -1, moved = -1, overlay = -1,
+        int values = -1, titleOf = -1, open = -1, layout = -1, changed = -1, save = -1, next = -1, moved = -1, overlay = -1,
             makeOthers = -1; // registry references
         bool single = false;
     };

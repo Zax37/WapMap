@@ -130,7 +130,10 @@ local function powerFields(v, fields)
 end
 
 return { object = {
-    title = text("Object"),
+    title = function(obj, v)
+        if v.new and v.kind == "" then return text("Object") end
+        return text(v.known.power and "Power" or v.known.name)
+    end,
     open = function(obj, v)
         v.new, v.kind, v.details = obj.logic == "", obj.logic, false
         read(obj, v)
@@ -146,14 +149,13 @@ return { object = {
         if known.power then
             powerFields(v, fields)
         else
-            add({ kind = "label", label = text(known.name) })
             local sort = known.sort or known.name
             if objects.explained[sort] then add({ kind = "label", label = text(sort .. "Hint") }) end
         end
         if known.text or v.text ~= "" then add({ kind = "text", id = "text", label = text("Text"), rows = 4 }) end
         local left = false
         for _, entry in ipairs(known.registers or {}) do left = addRegister(v, entry[1], entry[2], add, left) end
-        add({ kind = "separator" })
+        if #fields > 0 then add({ kind = "separator" }) end
         add({ kind = "choice", id = "layer", label = text("Layer"), options = withCurrent(layers, obj.z), hint = text("LayerHint") })
         add({ kind = "checkbox", id = "fromStart", label = text("FromStart"), hint = text("FromStartHint") })
         add({ kind = "links", link = "with", hint = text("WithHint"), rows = 3 })

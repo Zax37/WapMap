@@ -300,7 +300,8 @@ copies of whole objects, saved in the map; scripts have nothing to do with them 
 
 ## Editors
 
-An editor has a `title` and these functions, of which `layout` and `save` are required. All but `layout` can change `obj`; `v` holds
+An editor has a `title`, a text or a function `title(obj, v, ctx)` when the same window serves more kinds of objects: the title says
+what the object is, so don't repeat it in a label. It also has these functions, of which `layout` and `save` are required. All but `layout` can change `obj`; `v` holds
 the values of the fields.
 
 - `open(obj, v, ctx)` prepares the object and fills `v`.

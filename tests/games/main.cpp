@@ -1584,6 +1584,13 @@ namespace {
         chooses("Magic", 6, 4, 4);
         chooses("Magic", 1, 0, 0);
         chooses("Mega", 24 + 2, 6, 24 + 6);
+        Object music;
+        music.logic = "Music";
+        if (auto form = game.OpenEditor(music, context)) {
+            const auto repeated = [&](const Field &field) { return field.kind == Field::Label && field.label == form->GetTitle(); };
+            Equal(form->GetTitle(), std::string("EditObj_Lomax.Category_control"), "lomax: title");
+            Check(std::ranges::none_of(form->GetFields(), repeated), "lomax: the title isn't repeated");
+        } else Check(false, "lomax: window of music");
 
         // Paths of platforms. The places were found by running the formulas of the game.
         const auto ends = [&](const char *logic, const std::vector<int> &numbers, int smarts = 0) {
@@ -1837,6 +1844,9 @@ namespace {
             if (item.id == "enemy") {
                 Check(form && !form->CanSave() && form->Set("kind", Value("Tank")) && form->Save(), "microman: the kind is chosen");
                 Check(form && form->GetObject().logic == "Tank" && form->GetObject().imageSet == "GAME_SET25", "microman: enemy");
+                Check(form && form->GetTitle() == "EditObj_MicroMan.Enemy", "microman: title of a new enemy");
+                if (form) form = game.OpenEditor(form->GetObject(), context);
+                Check(form && form->GetTitle() == "EditObj_MicroMan.Tank", "microman: title of an enemy");
                 continue;
             }
             Check(form && form->Save(), "microman: window of " + item.id);
@@ -1967,6 +1977,7 @@ namespace {
         if (auto form = window(0x73)) {
             const auto *level = FindField(*form, "register6");
             Check(level && level->options.size() == 3 && form->Set("register6", 1) && form->Save(), "gex: levels by name");
+            Equal(form->GetTitle(), std::string("EditObj_Gex.Door"), "gex: title");
         } else Check(false, "gex: window of a door");
 
         for (const auto &item : game.GetToolbar(AtLevel(1))) {
@@ -1981,6 +1992,7 @@ namespace {
             }
             if (made->object.logic.empty()) {
                 Check(form && !form->CanSave() && form->Set("kind", Value("2")) && form->Save(), "gex: the type is chosen for " + item.id);
+                if (form && item.id == "fly") Equal(form->GetTitle(), std::string("EditObj_Gex.Fly"), "gex: title after the type is chosen");
                 if (form && item.id == "fly") Check(form->GetObject().params[ParamSmarts] % 16384 == 0x137, "gex: the value of the button stays");
                 if (form && item.id == "other") Check(form->GetObject().params[ParamSmarts] == 16697, "gex: the value of the level");
                 continue;
