@@ -268,8 +268,21 @@ namespace WWD {
             if (ShowsAll())
                 for (int i = 0; i < static_cast<int>(map.rooms.size()); ++i) {
                     const auto [x, y] = PlaceOf(i);
-                    result.push_back({map.rooms[i].name, x, y, x + RoomWidth(), y + RoomHeight()});
+                    result.push_back({map.rooms[i].name, x, y, x + RoomWidth(), y + RoomHeight(), bool(joined->reachable[i])});
                 }
+            return result;
+        }
+
+        std::vector<RoomExit> GetRoomExits() const override {
+            std::vector<RoomExit> result;
+            if (!ShowsAll()) return result;
+            const int width = RoomWidth(), height = RoomHeight();
+            for (const auto &[from, to, sideX, sideY] : joined->exits) {
+                const auto [x, y] = PlaceOf(from);
+                const auto [toX, toY] = PlaceOf(to);
+                result.push_back({from, to, x + width * (1 + sideX) / 2, y + height * (1 + sideY) / 2,
+                                  toX + width * (1 - sideX) / 2, toY + height * (1 - sideY) / 2});
+            }
             return result;
         }
 
@@ -477,6 +490,9 @@ namespace WWD {
             int columns = 0, rows = 0; // of rooms
             std::vector<std::pair<int, int>> cells; // of each room
             std::map<std::pair<int, int>, int> rooms; // in each cell
+            struct Exit { int from, to, sideX, sideY; };
+            std::vector<Exit> exits; // to rooms that aren't on that side
+            std::vector<bool> reachable; // rooms, from the first one
         };
         std::optional<Joined> joined;
 
@@ -577,6 +593,20 @@ namespace WWD {
                 result.rows = std::max(result.rows, row + height);
                 column += width + 1;
             }
+            result.reachable.resize(count);
+            result.reachable[0] = true;
+            for (std::vector<int> queue{0}; !queue.empty();) {
+                const int from = queue.back();
+                queue.pop_back();
+                for (const auto &way : ways)
+                    if (const int to = next(from, way.there); to >= 0 && !result.reachable[to]) result.reachable[to] = true, queue.push_back(to);
+            }
+            for (int from = 0; from < count; ++from)
+                for (const auto &way : ways) {
+                    const auto [x, y] = result.cells[from];
+                    if (const int to = next(from, way.there); to >= 0 && result.cells[to] != std::pair(x + way.x, y + way.y))
+                        result.exits.push_back({from, to, way.x, way.y});
+                }
             if (std::int64_t(result.columns) * result.size.width * result.rows * result.size.height > engine::map::MaxTiles) return;
             joined = std::move(result);
         }

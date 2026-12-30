@@ -3811,6 +3811,7 @@ void State::EditingWW::showObjectModeContextMenu(MouseEvent& mouseEvent) {
         }
         // There an object tells where the player starts.
         if (!Games::GetInfo(hParser->GetGame()).startLogic.empty()) objContext->HideElementOfModel(OBJMENU_SETSPAWNP);
+        AddRoomsToContext(objContext, Scr2WrdX(hParser->GetMainPlane(), contextX), Scr2WrdY(hParser->GetMainPlane(), contextY));
     } else {
         int x = Scr2WrdX(GetActivePlane(), contextX),
                 y = Scr2WrdY(GetActivePlane(), contextY);

@@ -251,6 +251,14 @@ namespace WWD {
         struct RoomArea {
             std::string name;
             int x1, y1, x2, y2; // in pixels
+            bool reachable = true; // from the first room
+        };
+
+        // A way to a room that isn't on that side of this one, both are numbers in the list of rooms.
+        struct RoomExit {
+            int from, to;
+            int x, y; // in the middle of the edge that leads there
+            int toX, toY; // on the opposite edge of the other room
         };
 
         // The parser shows one room at a time. Maps without rooms have none. What was changed in the parser since the
@@ -262,6 +270,8 @@ namespace WWD {
         // Rooms that make up one map can be opened all at once, as one more room at the end of the list, without a name.
         // These are their places then; there are none when a single room is open. Nothing outside of them is saved.
         virtual std::vector<RoomArea> GetRoomAreas() const { return {}; }
+
+        virtual std::vector<RoomExit> GetRoomExits() const { return {}; }
 
         // Removes the tiles that wouldn't be saved.
         virtual void Tidy(Parser &parser) {}
