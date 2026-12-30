@@ -28,7 +28,14 @@ public:
     virtual void DrawImGui() {};
 #endif
 
+    // Another map is active, or the active one has new assets.
     virtual void OnDocumentChange() {};
+
+    // The map is about to be deleted; the active one is another already.
+    virtual void OnDocumentClosed(const WWD::Parser*) {};
+
+    // Whether closing the map would lose something typed into this window.
+    virtual bool HasUnappliedChanges(const WWD::Parser*) { return false; }
 
     virtual void Open() {
         myWin.setPosition((hge->System_GetState(HGE_SCREENWIDTH) - myWin.getWidth()) / 2,

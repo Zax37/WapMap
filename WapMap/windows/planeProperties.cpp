@@ -21,7 +21,42 @@ std::array<SHR::CBox*, 5> checkboxes(State::EditingWW& e) {
 }
 }
 
-winPlaneProperties::winPlaneProperties() : cWindow(GETL2S("PlaneProperties", "Caption"), 735, 300) {}
+bool cPlanePropertiesDraft::IsChanged() const {
+    for (size_t i = 0; i < fields.size(); ++i) if (savedFields[i] != fields[i].data()) return true;
+    return flags != savedFlags || GetTileSet() != savedTileSet;
+}
+
+winPlaneProperties::winPlaneProperties() : cDraftWindow(GETL2S("PlaneProperties", "Caption"), 735, 300) {}
+
+void winPlaneProperties::ListTileSets() {
+    auto& e = *GV->editState;
+    // Resource banks can be empty when opening a map without its REZ/custom
+    // graphics. Keep the map's declared sets available in that case as well.
+    tileSets.names.clear();
+    const auto addSet = [&](const char* name) {
+        if (name && *name && std::find(tileSets.names.begin(), tileSets.names.end(), name) == tileSets.names.end())
+            tileSets.names.emplace_back(name);
+    };
+    for (int i = 0; i < e.hTileset->GetSetsCount(); ++i) addSet(e.hTileset->GetSet(i)->GetName());
+    for (int i = 0; i < document->GetPlanesCount(); ++i)
+        for (int j = 0; j < document->GetPlane(i)->GetImageSetsCount(); ++j)
+            addSet(document->GetPlane(i)->GetImageSet(j));
+}
+
+void winPlaneProperties::Attach() {
+    auto& e = *GV->editState;
+    pending = 0;
+    if (selected <= document->GetPlanesCount()) e.lbpmPlanes->setSelected(selected);
+    e.SyncPlaneProperties();
+    e.winpmMain->setVisible(false);
+    const auto name = GetTileSet();
+    const bool sameTileSet = name == savedTileSet;
+    ListTileSets();
+    auto& names = tileSets.names;
+    const auto found = std::find(names.begin(), names.end(), name);
+    tileSet = found != names.end() ? static_cast<int>(found - names.begin()) : names.empty() ? -1 : 0;
+    if (sameTileSet) savedTileSet = GetTileSet();
+}
 
 void winPlaneProperties::load(int index) {
     auto& e = *GV->editState;
@@ -34,26 +69,18 @@ void winPlaneProperties::load(int index) {
     for (int i = 0; i < 10; ++i) {
         const auto text = i == 0 ? std::string(targets[i]->getText()) : targets[i]->getText();
         std::snprintf(fields[i].data(), fields[i].size(), "%s", text.c_str());
+        savedFields[i] = fields[i].data();
     }
-    // Resource banks can be empty when opening a map without its REZ/custom
-    // graphics. Keep the map's declared sets available in that case as well.
-    tileSets.names.clear();
-    const auto addSet = [&](const char* name) {
-        if (name && *name && std::find(tileSets.names.begin(), tileSets.names.end(), name) == tileSets.names.end())
-            tileSets.names.emplace_back(name);
-    };
-    for (int i = 0; i < e.hTileset->GetSetsCount(); ++i) addSet(e.hTileset->GetSet(i)->GetName());
-    for (int i = 0; i < planeCount; ++i)
-        for (int j = 0; j < document->GetPlane(i)->GetImageSetsCount(); ++j)
-            addSet(document->GetPlane(i)->GetImageSet(j));
+    ListTileSets();
     tileSet = tileSets.names.empty() ? -1 : 0;
     if (plane && plane->GetImageSetsCount()) {
         const auto found = std::find(tileSets.names.begin(), tileSets.names.end(), plane->GetImageSet(0));
         if (found != tileSets.names.end()) tileSet = static_cast<int>(found - tileSets.names.begin());
     }
+    savedTileSet = GetTileSet();
     anchor = 5;
     const auto boxes = checkboxes(e);
-    for (int i = 0; i < 5; ++i) flags[i] = boxes[i]->isSelected();
+    for (int i = 0; i < 5; ++i) flags[i] = savedFlags[i] = boxes[i]->isSelected();
     e.winpmMain->setVisible(false);
 }
 
@@ -90,13 +117,15 @@ void winPlaneProperties::DrawImGui() {
         positionOnOpen = false;
     }
     ImGui::SetNextWindowSize(ImVec2(735.f, 300.f), ImGuiCond_Always);
-    const auto title = std::string(GETL2S("PlaneProperties", "Caption")) + "###WapMapPlaneProperties";
+    const auto caption = cMDI::GetWindowCaption(GETL2S("PlaneProperties", "Caption"), 735);
+    const auto title = caption + "###WapMapPlaneProperties";
     bool visible = true;
     bool save = false, remove = false;
     const bool content = WapMapImGui::BeginFixedWindow(title.c_str(), &visible,
-        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar);
+        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar | AppearingFlags());
     if (content) {
-        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, GETL2S("PlaneProperties", "Caption"));
+        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, caption.c_str());
+        ImGui::PushID(document); // a field being edited must not carry its text over to another map
         const auto origin = ImGui::GetWindowPos();
         const auto area = myWin.getChildrenArea();
         const auto label = [&](const char* text, float x, float y) {
@@ -216,6 +245,7 @@ void winPlaneProperties::DrawImGui() {
             ImGui::GetWindowDrawList()->AddLine(ImVec2(origin.x + divider, origin.y + 32.f),
                 ImVec2(origin.x + divider, origin.y + 292.f), IM_COL32(86, 86, 86, 127));
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape)) visible = false;
+        ImGui::PopID();
     }
     ImGui::End();
     if (!visible) { Close(); return; }

@@ -29,6 +29,8 @@ private:
     int iSelectedImageSet, iSelectedFrame, iHighlightedIS, iHighlightedF;
 #ifdef WAPMAP_ENABLE_IMGUI
     AssetBrowserUi::State native;
+    std::string selectedSet; // to find the same frame in another map
+    int selectedFrameID = -1;
     void ThinkNative();
     void DrawImGui() override;
 #endif

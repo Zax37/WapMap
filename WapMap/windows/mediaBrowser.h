@@ -23,6 +23,7 @@ class winMediaBrowser : public cWindow {
     cAsset* Resolve();
     ANI::Animation* Animation();
     void Select(cAsset* asset, bool autoPlay);
+    void SelectFirst();
     void PlaySound();
     void StopSound();
     void DrawAnimation();

@@ -220,6 +220,7 @@ DocumentData *cMDI::AddDocument(DocumentData *dd) {
     dd->iViewportHeight = std::max(1, GV->editState->vPort->GetHeight());
     dd->hViewport = new State::Viewport(GV->editState, 0, 0,
                                         dd->iViewportWidth, dd->iViewportHeight);
+    dd->bTakeFocus = true; // a tool window may have it, and then the tab of the map wouldn't be shown
 #endif
     GV->Console->Printf("~g~Document added.");
     UpdateCrashList();
@@ -307,11 +308,15 @@ void cMDI::DeleteDocByIt(int i) {
     if (m_pMapHoveredDoc == dd) m_pMapHoveredDoc = nullptr;
     if (m_pMapCapturedDoc == dd) m_pMapCapturedDoc = nullptr;
 
+    [[maybe_unused]] const bool wasActive = m_iActiveDoc == i;
     m_vhDoc.erase(m_vhDoc.begin() + i);
     if (m_vhDoc.empty()) SetActiveDocIt(-1);
     else if (m_iActiveDoc > i) m_iActiveDoc--;
     else if (m_iActiveDoc == i && m_iActiveDoc >= m_vhDoc.size()) SetActiveDocIt(m_iActiveDoc - 1);
     else if (m_iActiveDoc == i) SetActiveDocIt(m_iActiveDoc);
+#ifdef WAPMAP_ENABLE_IMGUI
+    if (wasActive && GetActiveDoc()) GetActiveDoc()->bTakeFocus = true;
+#endif
 
     for (; i < m_vhDoc.size(); ++i) {
         --m_vhDoc[i]->hTab->index;
@@ -319,6 +324,8 @@ void cMDI::DeleteDocByIt(int i) {
 
     // the list may still point to the locations of the closed map
     GV->editState->hwinLocationsBrowser->RefreshLists();
+
+    for (auto *window : GV->editState->hWindows) window->OnDocumentClosed(dd->hParser);
 
     CancelDocumentAssetLoading(dd);
     cIO_WWDx *meta = (cIO_WWDx *) dd->hParser->GetCustomMetaSerializer();
@@ -451,10 +458,16 @@ void cMDI::Think(bool bConsumed) {
 
 bool cMDI::IsAnyDocUnsaved() {
     for (auto & doc : m_vhDoc) {
-        if (!doc->bSaved)
+        if (!doc->bSaved || HasUnappliedChanges(doc))
             return true;
     }
     return false;
+}
+
+bool cMDI::HasUnappliedChanges(DocumentData *document) {
+    return std::ranges::any_of(GV->editState->hWindows, [document](cWindow *window) {
+        return window->HasUnappliedChanges(document->hParser);
+    });
 }
 
 void cMDI::PrepareDocToSave(int i) {
@@ -467,6 +480,12 @@ void cMDI::PrepareDocToSave(int i) {
 }
 
 bool cMDI::CanBeClosed(int i) {
+    if (HasUnappliedChanges(m_vhDoc[i])) {
+        std::string text = GETL2S("Various", "UnappliedPrompt");
+        if (const auto place = text.find("%s"); place != std::string::npos) text.replace(place, 2, m_vhDoc[i]->szFileName);
+        if (State::MessageBox(PRODUCT_NAME, text.c_str(), ST_DIALOG_ICON_WARNING, ST_DIALOG_BUT_YESNO) != RETURN_YES)
+            return false;
+    }
     if (!m_vhDoc[i]->bSaved) {
         char text[1024];
         snprintf(text, sizeof(text), GETL2S("Various", "FileUnsavedPrompt"), m_vhDoc[i]->szFileName);
@@ -807,8 +826,10 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
         ImGui::PushStyleColor(ImGuiCol_TitleBgActive, titleColor);
         ImGui::PushStyleColor(ImGuiCol_Text, WapMapImGui::Grey(active ? 0xe1 : 0x90));
         if (interactive && doc->bTakeFocus) {
-            ImGui::SetNextWindowFocus();
-            doc->bTakeFocus = false;
+            // Tool windows that appear again after a dialog take the focus too, so it's checked in the next frame.
+            const auto* focused = GImGui->NavWindow ? GImGui->NavWindow->RootWindow : nullptr;
+            if (!active || (focused && focused == ImGui::FindWindowByName(title.c_str()))) doc->bTakeFocus = false;
+            else ImGui::SetNextWindowFocus();
         }
         const bool visible = ImGui::Begin(title.c_str(), interactive && doc->bImGuiDocked ? &open : nullptr, flags);
         auto* window = ImGui::GetCurrentWindow();
@@ -1405,6 +1426,20 @@ bool cMDI::Reopen(const Opener &open, bool keepView, const cMapVersions::Version
     bReloadingMap = true;
     GV->StateMgr->Push(new State::LoadMap(next.release()));
     return true;
+}
+
+WWD::Parser *cMDI::GetActiveParser() {
+    return GV->editState->hParser;
+}
+
+std::string cMDI::GetWindowCaption(const char *caption, int windowWidth) {
+    auto *mdi = GV->editState->MDI;
+    const auto *document = mdi ? mdi->GetActiveDoc() : nullptr;
+    if (!document || mdi->GetDocsCount() < 2) return caption;
+    const std::string start = std::string(caption) + ": ";
+    const int closeButton = 24; // the text is centred, so the space is taken on both sides
+    return start + ShortenFileName(document->szFileName,
+                                   windowWidth - 2 * closeButton - int(GV->fntMyriad16->GetStringWidth(start.c_str())));
 }
 
 std::string cMDI::GetDocName(WWD::Parser &parser) {

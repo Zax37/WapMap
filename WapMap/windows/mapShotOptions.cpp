@@ -31,6 +31,16 @@ void winMapShotOptions::Close() {
     document = nullptr;
     cWindow::Close();
 }
+void winMapShotOptions::OnDocumentChange() {
+    if (!open) return;
+    browseRequested = saveRequested = false;
+    if (document == GV->editState->hParser) { // only its assets were replaced
+        GV->editState->tfmsSaveAs->setText(path.data(), true);
+        return;
+    }
+    document = GV->editState->hParser;
+    std::snprintf(path.data(), path.size(), "%s", GV->editState->tfmsSaveAs->getText().c_str());
+}
 void winMapShotOptions::Think() {
     if (!open || busy) return;
     auto& e = *GV->editState;
@@ -39,10 +49,11 @@ void winMapShotOptions::Think() {
     if (browseRequested) {
         browseRequested = false;
         busy = true;
+        const auto* edited = document;
         const auto file = Platform::SaveFile({{"PNG (*.png)", "png"}, {"JPEG (*.jpg;*.jpeg)", "jpg;jpeg"}},
                                              std::filesystem::u8path(path.data()));
         busy = false;
-        if (file) {
+        if (file && edited == document) {
             const auto utf8 = file->u8string();
             std::snprintf(path.data(), path.size(), "%s", reinterpret_cast<const char*>(utf8.c_str()));
             e.tfmsSaveAs->setText(path.data(), true);
@@ -57,9 +68,10 @@ void winMapShotOptions::Think() {
         if (!MapShotValidation::CanSave(output) || !MapShotValidation::Dimensions(selectedPlane->GetPlaneWidthPx(), selectedPlane->GetPlaneHeightPx(), e.slimsScale->getValue())) return;
         if (SHR::PathExists(output)) {
             busy = true;
+            const auto* edited = document;
             const int result = State::MessageBox(GETL(Lang_MapShot), GETL2S("MapshotNative", "Overwrite"), ST_DIALOG_ICON_QUESTION, ST_DIALOG_BUT_YESNO);
             busy = false;
-            if (result != RETURN_YES || document != e.hParser) return;
+            if (result != RETURN_YES || edited != e.hParser) return;
         }
         e.tfmsSaveAs->setText(output);
         // Existing progress/export state remains the owner of rendering and IO.
@@ -125,10 +137,11 @@ void winMapShotOptions::DrawImGui() {
         ImGui::SetNextWindowFocus(); positionOnOpen = false;
     }
     ImGui::SetNextWindowSize({500, 300}, ImGuiCond_Always);
-    const auto title = std::string(GETL(Lang_MapShot)) + "###WapMapMapshotOptions";
+    const auto caption = cMDI::GetWindowCaption(GETL(Lang_MapShot), 500);
+    const auto title = caption + "###WapMapMapshotOptions";
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse)) {
-        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, GETL(Lang_MapShot));
+        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, caption.c_str());
         const auto label = [&](const char* text, float x, float y) {
             ImGui::SetCursorPos({x, y});
             WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), *hge, *GV->fntMyriad16, ImGui::GetCursorScreenPos(), text);
@@ -142,7 +155,12 @@ void winMapShotOptions::DrawImGui() {
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {4.f, 2.f});
         label(GETL(Lang_SaveAs), left + 5, top + 15);
         place(100, 15); ImGui::SetNextItemWidth(348);
-        const bool edited = ImGui::InputText("##path", path.data(), path.size());
+        const bool edited = [&] {
+            ImGui::PushID(document); // a path being edited must not carry over to another map
+            const bool changed = ImGui::InputText("##path", path.data(), path.size());
+            ImGui::PopID();
+            return changed;
+        }();
         if (edited) e.tfmsSaveAs->setText(path.data(), true);
         place(458, 9);
         if (WapMapImGui::BitmapButton(*hge, font, skin, "", {32, 32})) browseRequested = true;

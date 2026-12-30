@@ -14,19 +14,29 @@ void winObjectSearch::Open() {
     if (!GV->editState->hParser) return;
     document = GV->editState->hParser;
     open = positionOnOpen = true;
+    waiting = false;
     pendingSelection.clear();
     GV->editState->winSearchObj->setVisible(false);
 }
 void winObjectSearch::Close() {
-    open = false;
+    open = waiting = false;
     pendingSelection.clear();
     pendingPlane = nullptr;
     document = nullptr;
     cWindow::Close();
 }
+void winObjectSearch::OnDocumentChange() {
+    if (!open) return;
+    document = GV->editState->hParser;
+    pendingSelection.clear();
+    pendingPlane = nullptr;
+    waiting = GV->editState->GetActiveMode() != EWW_MODE_OBJECT;
+}
 void winObjectSearch::Think() {
     if (!open) return;
     auto& e = *GV->editState;
+    if (waiting && e.GetActiveMode() == EWW_MODE_OBJECT) waiting = false;
+    if (waiting) return;
     if (document != e.hParser || !e.hParser || e.GetActiveMode() != EWW_MODE_OBJECT) { Close(); return; }
     if (!e._isOnTop() || pendingSelection.empty()) return;
     auto* plane = e.GetActivePlane();
@@ -43,7 +53,7 @@ void winObjectSearch::Think() {
     e.vPort->MarkToRedraw();
 }
 void winObjectSearch::DrawImGui() {
-    if (!open) return;
+    if (!open || waiting) return;
     auto& e = *GV->editState;
     if (document != e.hParser || !e.hParser || e.GetActiveMode() != EWW_MODE_OBJECT) { Close(); return; }
     if (!e._isOnTop()) return;
@@ -53,11 +63,12 @@ void winObjectSearch::DrawImGui() {
         ImGui::SetNextWindowFocus();
         positionOnOpen = false;
     }
-    const auto title = std::string(GETL(Lang_SearchObject)) + "###WapMapObjectSearch";
+    const auto caption = cMDI::GetWindowCaption(GETL(Lang_SearchObject), 490);
+    const auto title = caption + "###WapMapObjectSearch";
     ImGui::SetNextWindowSize({490, 550}, ImGuiCond_Always);
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse)) {
-        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, GETL(Lang_SearchObject));
+        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, caption.c_str());
         ImGui::SetCursorPos({8, 34});
         WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), *hge, *GV->fntMyriad16, ImGui::GetCursorScreenPos(), e.labobjseaInfo->getCaption().c_str());
         ImGui::SetCursorPos({static_cast<float>(e.labobjseaInfo->getWidth() + 16), 32});

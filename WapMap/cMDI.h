@@ -108,7 +108,7 @@ struct DocumentData {
     int iTilesOnScreen = 0;
     int iObjectsOnScreen = 0;
     bool bImGuiOpen = true;
-    bool bTakeFocus = false; // instead of the document that it replaces
+    bool bTakeFocus = false; // the window of the map gets the focus, which also shows its tab
     bool bImGuiDocked = false;
 
     WWD::Parser *hParser;
@@ -242,6 +242,9 @@ public:
 
     bool IsAnyDocUnsaved();
 
+    // Something typed into a properties window hasn't been written to the map yet.
+    static bool HasUnappliedChanges(DocumentData *document);
+
     void SaveCurrent();
 
     void ReportSaveError(const WWD::Exception &exc, const char *pszPath);
@@ -314,6 +317,11 @@ public:
 
     // For the tab: the file without its extension and, when there are many, the room.
     static std::string GetDocName(WWD::Parser &parser);
+
+    static WWD::Parser *GetActiveParser();
+
+    // Caption of a tool window that shows the active map; names the map when more than one is open.
+    static std::string GetWindowCaption(const char *caption, int windowWidth);
 
     void UnlockMapReload() { bReloadingMap = 0; };
 

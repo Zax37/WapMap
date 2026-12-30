@@ -3346,6 +3346,10 @@ void State::EditingWW::DocumentSwitched() {
     lbpmPlanes->setSelected(-1);
     SyncPlaneProperties();
 
+    // the previous map could have more planes
+    if (ddmsPlane->getSelected() < 0 || ddmsPlane->getSelected() >= hParser->GetPlanesCount())
+        ddmsPlane->setSelected(MDI->GetActiveDoc()->iSelectedPlane, false);
+
     char tmp[128];
     sprintf(tmp, GETL(Lang_MapShotDimensions),
             int(hParser->GetPlane(ddmsPlane->getSelected())->GetPlaneWidthPx() * (slimsScale->getValue() / 100)),

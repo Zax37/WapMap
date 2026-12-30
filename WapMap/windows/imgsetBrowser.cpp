@@ -404,9 +404,20 @@ void winImageSetBrowser::Draw(int piCode) {
 
 void winImageSetBrowser::OnDocumentChange() {
 #ifdef WAPMAP_ENABLE_IMGUI
-    Close();
-#endif
     iSelectedImageSet = iSelectedFrame = 0;
+    auto* bank = GV->editState->SprBank;
+    for (int i = 0; bank && i < bank->getNumberOfElements(); ++i) {
+        auto* set = bank->GetAssetByIterator(i);
+        if (selectedSet != set->GetID()) continue;
+        iSelectedImageSet = i;
+        for (int j = 0; j < set->GetSpritesCount(); ++j)
+            if (set->GetIMGByIterator(j)->GetID() == selectedFrameID) { iSelectedFrame = j; break; }
+        break;
+    }
+    native.Follow(GV->editState->hParser);
+#else
+    iSelectedImageSet = iSelectedFrame = 0;
+#endif
     iHighlightedIS = iHighlightedF = -1;
     Synchronize();
 }
@@ -452,6 +463,11 @@ void winImageSetBrowser::Synchronize() {
         bSingleGroup = false; hSingleGroup = nullptr;
         return;
     }
+
+#ifdef WAPMAP_ENABLE_IMGUI
+    selectedSet = ts->GetID();
+    selectedFrameID = img->GetID();
+#endif
 
     sprintf(tmp, "%d", img->GetID());
     labFrameIDV->setCaption(tmp);
@@ -770,10 +786,11 @@ void winImageSetBrowser::DrawImGui() {
         ImGui::SetNextWindowFocus(); native.position = false;
     }
     ImGui::SetNextWindowSize({950.f, 600}, ImGuiCond_Always);
-    const auto title = std::string(GETL2S("Win_ImageSetBrowser", "WinCaption")) + "###winImageSetBrowser";
+    const auto caption = cMDI::GetWindowCaption(GETL2S("Win_ImageSetBrowser", "WinCaption"), 950);
+    const auto title = caption + "###winImageSetBrowser";
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar)) {
-        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, GETL2S("Win_ImageSetBrowser", "WinCaption"));
+        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, caption.c_str());
         auto* draw = ImGui::GetWindowDrawList(); const auto origin = ImGui::GetWindowPos(); const auto area = myWin.getChildrenArea();
         AssetBrowserUi::Label(*hge, *GV->fntMyriad16, origin, area, labImageSets);
         AssetBrowserUi::Position(area, 5, 35);
