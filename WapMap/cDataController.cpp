@@ -132,7 +132,7 @@ bool cDataController::_MountBundles() {
     std::unique_ptr<AssetBundles> bundles;
     _RunOnWorkers(1, [&](size_t) {
         bundles = std::make_unique<AssetBundles>(directory, packages,
-            AssetBundles::Folders{info.folders.images, info.folders.tiles, info.folders.anims}, transparent, errors);
+            AssetBundles::Folders{info.folders.images, info.folders.tiles, info.folders.anims, info.teamColors.folder}, transparent, errors);
     });
     for (const auto &error : errors) GV->Console->Printf("~r~Can't use ~y~%s", error.c_str());
     auto feed = std::make_unique<cBundleFeed>(directory, std::move(bundles));
@@ -366,7 +366,7 @@ bool cDataController::_GetPictureInfo(const cFile &hFile, cImageInfo &info) {
     return true;
 }
 
-bool cDataController::RenderImage(cFile hFile, HTEXTURE texDest, int iRx, int iRy, int iRowSpan) {
+bool cDataController::RenderImage(cFile hFile, HTEXTURE texDest, int iRx, int iRy, int iRowSpan, const std::string &colors) {
     if (cFeedPicture picture; hFile.hFeed->GetPicture(hFile.strPath.c_str(), picture)) {
         DWORD *td = hge->Texture_Lock(texDest, 0, iRx, iRy, picture.width, picture.height);
         if (!td) return false;
@@ -382,12 +382,49 @@ bool cDataController::RenderImage(cFile hFile, HTEXTURE texDest, int iRx, int iR
     PID::Palette* palette = NULL;
     byte *data = GetImageRaw(hFile, &w, &h, &palette);
     if (!data) return false;
+    if (!colors.empty()) {
+        if (!palette) {
+            auto *current = _GetLevelPalette(hFile);
+            palette = new PID::Palette(*(current ? current : GetPalette()));
+        }
+        const ColorChanges *best = nullptr; // from the palette that the image was made with
+        int most = 0;
+        for (const auto &changes : _GetTeamColors(colors)) {
+            int count = 0;
+            for (int i = 0; i < 256; i++) count += changes.contains(palette->GetColor(i));
+            if (count > most) most = count, best = &changes;
+        }
+        if (best)
+            for (int i = 0; i < 256; i++)
+                if (const auto found = best->find(palette->GetColor(i)); found != best->end())
+                    palette->SetColorRGB(i, GETR(found->second), GETG(found->second), GETB(found->second));
+    }
     bool ret = RenderImageRaw(data, texDest, iRx, iRy, iRowSpan, w, h, palette ? palette : _GetLevelPalette(hFile));
     if (palette) {
         delete palette;
     }
     delete[] data;
     return ret;
+}
+
+const std::vector<cDataController::ColorChanges> &cDataController::_GetTeamColors(const std::string &colors) {
+    const auto [place, isNew] = mapTeamColors.try_emplace(colors);
+    if (!isNew || !hREZ) return place->second;
+    const auto &team = Games::GetInfo(GetGame()).teamColors;
+    const auto read = [&](const std::string &name) -> std::unique_ptr<PID::Palette> {
+        unsigned int length = 0;
+        std::unique_ptr<unsigned char[]> data(hREZ->GetFileContent((team.folder + '/' + name + ".PAL").c_str(), length));
+        return data && length == 768 ? std::make_unique<PID::Palette>(data.get(), length) : nullptr;
+    };
+    for (const auto &name : team.from) {
+        const auto from = read(name), to = read(colors + name);
+        if (!from || !to) continue;
+        ColorChanges changes;
+        for (int i = 0; i < 256; i++)
+            if (from->GetColor(i) != to->GetColor(i)) changes[from->GetColor(i)] = to->GetColor(i);
+        if (!changes.empty()) place->second.push_back(std::move(changes));
+    }
+    return place->second;
 }
 
 void cDataController::RelocateDocument(std::string strDocPath) {

@@ -120,6 +120,7 @@ int main() {
         "image": "GAME.png", "teamAtlas": {"image": "GAME_TEAM.png", "clawPalette": {"version": 4, "colors": [)" << colors << R"(]}},
         "frames": [
             {"filename": "ITEM_FRAME001", "frame": {"x": 0, "y": 0, "w": 3, "h": 1}, "offset": {"x": -4, "y": 5}},
+            {"filename": "MARKER_BRICK_BRICK", "frame": {"x": 0, "y": 0, "w": 3, "h": 1}},
             {"filename": "SHADE_FRAME001", "frame": {"x": 0, "y": 1, "w": 2, "h": 1}, "light": true},
             {"filename": "FLAG_KING_FRAME002", "frame": {"x": 0, "y": 0, "w": 2, "h": 1}, "atlas": "team"},
             {"filename": "ITEM_FRAME002", "frame": {"x": 0, "y": 9, "w": 3, "h": 1},
@@ -130,6 +131,8 @@ int main() {
         "animations": {"SPIN": {"sequence": "a"}},
         "sequences": {"a": {"legacyField": 0, "imageSet": "", "frames": [
             {"flags": 0, "imageArgument": 3, "duration": 50, "sounds": ""}, {"flags": 2, "imageArgument": 4, "duration": 70, "sounds": "GAME_BELL"}]}}})";
+    fs::create_directories(root / "PALETTES");
+    std::ofstream(root / "PALETTES" / "RedTool.pal") << "colors";
     std::ofstream(root / "ASSETS" / "GAMES.json") << "{"; // of no package
     std::ofstream(root / "ASSETS" / "AREA1.json") << "{";
     WritePng(root / "TILES" / "AREA1" / "ACTION.png", 2, {{1, 1, 1, 255}, {2, 2, 2, 255}});
@@ -141,10 +144,11 @@ int main() {
     CHECK(AssetBundles::Find("", "").empty());
 
     std::vector<std::string> errors;
-    AssetBundles bundles(directory, {"GAME", "AREA1"}, {"IMAGEZ", "TILEZ", "ANIZ"}, {255, 0, 132}, errors);
+    AssetBundles bundles(directory, {"GAME", "AREA1"}, {"IMAGEZ", "TILEZ", "ANIZ", "GAME/PALETTEZ"}, {255, 0, 132}, errors);
     CHECK(errors.size() == 1); // the damaged one
     CHECK((bundles.GetFiles() == std::vector<std::string>{"AREA1/TILEZ/ACTION/007.PID", "GAME/ANIZ/SPIN.ANI", "GAME/IMAGEZ/FLAG_KING/002.PID",
-        "GAME/IMAGEZ/ITEM/001.PID", "GAME/IMAGEZ/ITEM/002.PID", "GAME/IMAGEZ/SHADE/001.PID"}));
+        "GAME/IMAGEZ/ITEM/001.PID", "GAME/IMAGEZ/ITEM/002.PID", "GAME/IMAGEZ/MARKER_BRICK/BRICK.PID", "GAME/IMAGEZ/SHADE/001.PID", "GAME/PALETTEZ/REDTOOL.PAL"}));
+    CHECK(bundles.Read("GAME/PALETTEZ/REDTOOL.PAL").size() == 6);
 
     int width = 0;
     const auto item = bundles.Read("GAME/IMAGEZ/ITEM/001.PID");

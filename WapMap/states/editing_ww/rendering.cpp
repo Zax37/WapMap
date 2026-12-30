@@ -1881,13 +1881,16 @@ int State::EditingWW::RenderObject(WWD::Object *hObj, int x, int y, DWORD col) {
     spr->SetColor(isInvisibleInGame? col & 0xA0FFFFFF : col);
     spr->SetFlip(hObj->GetFlipX(), hObj->GetFlipY(), true);
 
-    if (script) for (const auto &part : script->behind) {
-        if (auto *sprite = SprBank->GetSprite(part.imageSet.c_str(), part.frame)) {
+    const auto renderParts = [&, x, y](const std::vector<Games::Sprite::Part> &parts, bool flip) {
+        for (const auto &part : parts) {
+            auto *sprite = SprBank->GetSprite(part.imageSet.c_str(), part.frame, part.colors);
+            if (!sprite) continue;
             sprite->SetColor(col);
-            sprite->SetFlip(hObj->GetFlipX(), false, true);
+            sprite->SetFlip(flip, false, true);
             sprite->RenderEx(x + part.x * fZoom, y + part.y * fZoom, 0, fZoom);
         }
-    }
+    };
+    if (script) renderParts(script->behind, hObj->GetFlipX());
 
     float hx, hy;
     spr->GetHotSpot(&hx, &hy);
@@ -1900,6 +1903,7 @@ int State::EditingWW::RenderObject(WWD::Object *hObj, int x, int y, DWORD col) {
     }
     for (int i = 0; i < script->copies; ++i)
         spr->RenderEx(x + (script->x + i * script->stepX) * fZoom, y + (script->y + i * script->stepY) * fZoom, 0, fZoom);
+    renderParts(script->front, false);
     return script->copies;
 }
 

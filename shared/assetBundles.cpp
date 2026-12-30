@@ -99,6 +99,15 @@ AssetBundles::AssetBundles(const std::string &directory, const std::vector<std::
         const auto path = assets + '/' + entry.strName;
         attempt(path, [&] { AddBundle(path, *package, folders); });
     }
+    if (!folders.palettes.empty()) {
+        const auto palettes = SHR::FindPath(directory + "/PALETTES");
+        for (const auto &entry : SHR::ListDirectory(palettes)) {
+            const auto name = ToUpper(entry.strName);
+            if (entry.bDirectory || !name.ends_with(".PAL")) continue;
+            const auto path = palettes + '/' + entry.strName;
+            attempt(path, [&] { files[folders.palettes + '/' + name].content = ReadFile(path); });
+        }
+    }
     for (const auto &package : packages) {
         if (package.empty()) continue;
         const auto tiles = SHR::FindPath(directory + "/TILES/" + package);
@@ -169,9 +178,12 @@ void AssetBundles::AddBundle(const std::string &path, const std::string &package
             }
         if (hasText || picture.width <= 0 || picture.height <= 0 || picture.width > MaxImageSize || picture.height > MaxImageSize) continue;
         (*pictures)[name] = std::move(picture);
-        const auto end = name.rfind("_FRAME");
+        // Most files are called FRAME and a number; the names of others are kept: WAPWORLDONLY_BRICK_BRICK.
+        const auto frameEnd = name.rfind("_FRAME");
+        const auto end = frameEnd != std::string::npos ? frameEnd : name.rfind('_');
         if (end == std::string::npos || end == 0) continue;
-        names.emplace_back(package + '/' + folders.images + '/' + name.substr(0, end) + '/' + name.substr(end + 6) + ".PID", name);
+        names.emplace_back(package + '/' + folders.images + '/' + name.substr(0, end) + '/' +
+                           name.substr(end + (frameEnd != std::string::npos ? 6 : 1)) + ".PID", name);
     }
     for (const auto &[file, name] : names) {
         files[file].pictures = pictures;

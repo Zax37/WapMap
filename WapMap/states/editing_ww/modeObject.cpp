@@ -395,6 +395,14 @@ Games::Context State::EditingWW::GetScriptContext(int x, int y) {
                 return Games::ToScriptAsDrawn(*object);
         return {};
     };
+    context.objects = [this](const std::string &logic) {
+        std::vector<Games::Object> result;
+        auto *plane = hParser->GetMainPlane();
+        for (int i = 0; i < plane->GetObjectsCount(); ++i)
+            if (auto *object = plane->GetObjectByIterator(i); logic == object->GetLogic())
+                result.push_back(Games::ToScriptAsDrawn(*object));
+        return result;
+    };
     return context;
 }
 

@@ -36,6 +36,7 @@ namespace Games {
         std::function<int(const std::string &, int)> imageWidth;
         std::function<std::string(const std::string &)> text; // from the language file
         std::function<std::optional<Object>(int)> object; // of the map, by its id
+        std::function<std::vector<Object>(const std::string &)> objects; // of the map, by their logic
         std::function<std::vector<std::string>()> logics; // what objects of the map can be
     };
 
@@ -152,9 +153,17 @@ namespace Games {
         std::vector<std::string> logics; // that this map can have, instead of all of the game
     };
 
+    // Images in the colors of a team: a color of one of the palettes in "from" becomes the one at the same place of the palette
+    // whose name has the name of the team before it.
+    struct TeamColors {
+        std::string folder; // with the palettes, in the archive
+        std::vector<std::string> from;
+    };
+
     // Texts are either "Section.Key" of the language file or a literal; the editor resolves them.
     struct Info {
         std::string id, name;
+        TeamColors teamColors;
         int wwdGame = 0; // only identifies the game while the editor is running; given automatically when not set
         std::filesystem::path directory;
         bool offered = true; // in the options and as the game of a new map
@@ -225,13 +234,16 @@ namespace Games {
             std::string imageSet;
             int frame = -1; // id of the image in the set, -1 for the first one
             int x = 0, y = 0; // from the object
+            std::string colors; // of a team, the image's own ones when empty
         };
 
         std::string imageSet;
         int frame = 0;
+        std::string colors;
         int copies = 1, stepX = 0, stepY = 0; // the sprite repeated in a row
         int x = 0, y = 0; // moves the sprite
         std::vector<Part> behind; // drawn before the sprite
+        std::vector<Part> front; // drawn after it, never turned over
         Rect margin; // how much further than the sprite the drawing reaches, x1 and y1 are negative then
     };
 

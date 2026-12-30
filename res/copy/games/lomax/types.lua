@@ -2,14 +2,16 @@
 -- come from the files of the map.
 return function(assets)
 
+local hints = include("hints")
+
 local linkColor, reachColor = 0xFFFFC000, 0xFF60E0FF
 
 local function sprite(obj, ctx) return assets.picture(obj.logic, ctx) end
 
 local function potSprite(obj, ctx)
     local set = assets.imageSet("Krug")
-    if ctx.hasImageSet(set) then return { imageSet = set, frame = 1 } end
-    return { imageSet = assets.markers, frame = assets.marker("pot") }
+    if ctx.hasImageSet(set) then return hints.pot(obj, ctx, { imageSet = set, frame = 1 }) end
+    return hints.pot(obj, ctx, { imageSet = assets.markers, frame = assets.marker("pot") })
 end
 
 -- The object that this one brings to life, or that belongs to it.

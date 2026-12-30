@@ -290,6 +290,77 @@ namespace {
         }
     }
 
+    // What the game puts in place of markers.
+    void GruntzLooks(Game &gruntz) {
+        Check(gruntz.GetInfo().teamColors.folder == "GRUNTZ/PALETTEZ" && gruntz.GetInfo().teamColors.from.size() == 2, "colors of teams");
+        Context context;
+        context.hasImageSet = [](const std::string &set) { return set != "GRUNTZ_SCROLLGRUNT_SOUTH_IDLE" && set != "GRUNTZ_SCROLLGRUNT_SOUTH"; };
+        Object grunt;
+        grunt.logic = "GruntStartingPoint";
+        grunt.imageSet = "GAME_WAPWORLDONLY_TRIGGER";
+        grunt.params[ParamX] = 32 * 3 + 16;
+        grunt.params[ParamY] = 32 * 5 + 10;
+        grunt.params[ParamPowerup] = 4;
+        auto sprite = gruntz.GetSprite(grunt, context);
+        Check(sprite && sprite->imageSet == "GRUNTZ_CLUBGRUNT_SOUTH_IDLE" && sprite->colors == "ORANGE" && sprite->front.empty() &&
+              sprite->x == 0 && sprite->y == 6, "the player's grunt with a tool");
+        grunt.params[ParamSmarts] = 1;
+        grunt.params[ParamPoints] = 14;
+        grunt.params[ParamDamage] = 23;
+        sprite = gruntz.GetSprite(grunt, context);
+        Check(sprite && sprite->colors == "WHITE" && sprite->front.size() == 1 && sprite->front[0].imageSet == "GAME_INGAMEICONZ_TOYZ_BABYWALKERZ" &&
+              sprite->front[0].y == -26, "an enemy with a toy");
+        grunt.params[ParamPoints] = 7;
+        sprite = gruntz.GetSprite(grunt, context);
+        Check(sprite && sprite->imageSet == "GRUNTZ_BOMBGRUNT_SOUTH_IDLE" && sprite->colors == "RED", "bombers always have a bomb");
+        grunt.params[ParamPowerup] = 999;
+        grunt.params[ParamPoints] = 0;
+        sprite = gruntz.GetSprite(grunt, context);
+        Check(sprite && sprite->imageSet == "GRUNTZ_NORMALGRUNT_SOUTH_IDLE" && sprite->colors == "GREEN", "a grunt with an unknown tool");
+        Check(!gruntz.GetSprite(grunt, {}), "no images of grunts");
+
+        Object fort;
+        fort.logic = "ExitTrigger";
+        fort.imageSet = "LEVEL_FORT";
+        sprite = gruntz.GetSprite(fort, context);
+        Check(sprite && sprite->imageSet == "LEVEL_FORT" && sprite->front.size() == 1 && sprite->front[0].colors == "ORANGE" &&
+              sprite->front[0].imageSet == "GRUNTZ_WARLORDZ_KING_IDLE", "the king on a fort");
+        fort.params[ParamSmarts] = 3;
+        sprite = gruntz.GetSprite(fort, context);
+        Check(sprite && sprite->front[0].imageSet == "GRUNTZ_WARLORDZ_VIKING_IDLE" && sprite->front[0].colors == "RED", "another leader");
+        fort.params[ParamSmarts] = 4;
+        Check(!gruntz.GetSprite(fort, context), "no such team");
+
+        Object trigger, button;
+        trigger.logic = "TileTrigger";
+        trigger.params[ParamID] = 20;
+        trigger.params[ParamX] = 500;
+        trigger.moveRect = {7, 8, 0, 9};
+        button.logic = "TileTriggerSwitch";
+        button.params[ParamID] = 7;
+        button.params[ParamX] = 100;
+        context.object = [&](int id) { return id == 7 ? std::optional(button) : std::nullopt; };
+        context.objects = [&](const std::string &logic) { return logic == trigger.logic ? std::vector{trigger} : std::vector<Object>(); };
+        for (const auto *object : {&trigger, &button}) {
+            const auto links = gruntz.GetOverlay(*object, context);
+            Check(links.size() == 1 && links[0].kind == DrawCommand::Arrow && links[0].rect.x1 == 100 && links[0].rect.x2 == 500,
+                  object->logic + ": what works with it");
+        }
+        button.params[ParamID] = 9;
+        Check(gruntz.GetOverlay(button, context).empty(), "the list of switches ends with the first zero");
+
+        Object ufo;
+        ufo.logic = "UFO";
+        ufo.params[ParamX] = 40;
+        ufo.params[ParamY] = 50;
+        ufo.moveRect = {1, 1, 4, 1};
+        ufo.hitRect = {4, 6, 0, 0};
+        ufo.attackRect = {9, 9, 9, 9};
+        const auto way = gruntz.GetOverlay(ufo, context);
+        Check(way.size() == 5 && way[2].rect.x1 == 144 && way[2].rect.y1 == 208 && way[2].rect.x2 == 48 && way[2].rect.y2 == 48, "the way goes round");
+        Check(way[4].imageSet == "LEVEL_SPOTLIGHT" && way[4].rect.x1 == 104, "lights");
+    }
+
     void Gruntz(Game &gruntz) {
         Context context;
         context.level = 1;
@@ -376,12 +447,16 @@ namespace {
         Check(form && Get(*form, "time") == Value(30000) && Get(*form, "tile") == Value(7), "hidden item");
         Check(form && form->Set("id", Value(50)) && !form->CanSave() && form->Set("order", Value(1)) && form->Save() &&
               form->GetObject().params[ParamScore] == 1 && form->GetObject().params[ParamFaceDir] == 0, "megaphone");
-        const auto overlay = gruntz.GetOverlay(covered, context);
-        Check(overlay.size() == 1 && overlay[0].imageSet == "GAME_INGAMEICONZ_POWERUPZ_DEATHTOUCH", "a hidden item is shown");
+        covered.params[ParamX] = 70;
+        covered.params[ParamY] = 95;
+        auto hidden = gruntz.GetSprite(covered, context);
+        Check(hidden && hidden->imageSet == covered.imageSet && hidden->front.size() == 1 && hidden->front[0].x == 10 &&
+              hidden->front[0].y == -15 && hidden->front[0].imageSet == "GAME_INGAMEICONZ_POWERUPZ_DEATHTOUCH", "a hidden item is shown");
         covered.logic = "GiantRock";
         form = gruntz.OpenEditor(covered, context);
         Check(form && form->Save() && form->GetObject().params[ParamSmarts] == 7, "a giant rock doesn't uncover a tile");
         Equal(gruntz.GetInfo().GetTilesPath(3), std::string("\\AREA3\\TILEZ"), "tiles path of a new map");
+        GruntzLooks(gruntz);
     }
 
     void GetMedieval(Game &game) {
@@ -413,8 +488,18 @@ namespace {
         Equal(Fields(*form), std::string("item "), "fields of a chest");
         Check(form->Set("item", Value(30)) && Get(*form, "time") == Value(30000) && form->Set("time", Value(25000)) && form->Save() &&
               form->GetObject().params[ParamPowerup] == 30 && form->GetObject().params[ParamSmarts] == 25000, "an artifact in a chest");
-        const auto inside = game.GetOverlay(form->GetObject(), context);
-        Check(inside.size() == 1 && inside[0].imageSet == "GAME_POWERUPS_ARTIFACT1", "the content is shown");
+        const auto inside = [&](const char *logic, int content) {
+            Object object;
+            object.logic = logic;
+            object.params[ParamPowerup] = object.params[ParamSmarts] = content;
+            const auto sprite = game.GetSprite(object, context);
+            return sprite && sprite->front.size() == 1 ? sprite->front[0].imageSet : "";
+        };
+        Equal(inside("TreasureChest", 30), std::string("GAME_POWERUPS_ARTIFACT1"), "the content is shown");
+        Equal(inside("TreasureChest", 50), std::string("ENEMIES_ROBBERTHIEF_SOUTH_WALK"), "a thief in a chest");
+        Equal(inside("TreasureChest", 77) + inside("TreasureChest", 0) + inside("Spawner", 9), std::string(), "nothing is shown");
+        Equal(inside("Spawner", 104), std::string("GAME_CURSEICONS_CURSE104"), "a curse in a spawner");
+        Equal(inside("HorzDoor", 2) + inside("HorzDoor", 5), std::string("GAME_POWERUPS_KEY2"), "keys of doors");
         Check(form->Set("item", Value(1)) && form->Save() && form->GetObject().params[ParamSmarts] == 0, "no time for a treasure");
         chest.params[ParamPowerup] = 77;
         chest.params[ParamSmarts] = 5;
@@ -445,6 +530,19 @@ namespace {
         form = game.OpenEditor(door, context);
         Check(form && Get(*form, "lock") == Value(3) && form->Set("vertical", Value(false)) && form->Set("lock", Value(5)) && form->Save() &&
               form->GetObject().logic == "HorzDoor" && form->GetObject().params[ParamSmarts] == 5, "a door");
+        Object lever;
+        lever.logic = "DoorTrigger";
+        lever.params[ParamSmarts] = door.params[ParamID] = 12;
+        door.params[ParamX] = 400;
+        context.object = [&](int id) { return id == 12 ? std::optional(door) : std::nullopt; };
+        context.objects = [&](const std::string &logic) { return logic == lever.logic ? std::vector{lever} : std::vector<Object>(); };
+        Object boss;
+        boss.logic = "OgreBoss";
+        boss.params[ParamPowerup] = 12;
+        for (const auto &object : {door, lever, boss}) {
+            const auto links = game.GetOverlay(object, context);
+            Check(links.size() == 1 && links[0].kind == DrawCommand::Arrow && links[0].rect.x2 == 400, object.logic + ": what opens the door");
+        }
         for (const char *logic : {"Orc", "Dragon", "EndOfLevel", "Teleporter"}) {
             Object object;
             object.logic = logic;
@@ -1106,6 +1204,10 @@ namespace {
         map.room = {"2", 2, 10, 5, {"Start"}};
         map.tileSets = {"TEST-tiles-1", "other"};
         map.readFile = [](const std::string &name) -> std::optional<std::string> {
+            if (name == "MAIN.json") return R"({"kinds": [
+                {"name": "Items", "motions": [{"name": "UP  ", "parts": [[1, 1, 0, 0, 128]]}, {"name": "COIN", "parts": [[1, 1, 2, 0, 128]]}]},
+                {"name": "Icons", "motions": [{"name": "ZWEI", "parts": [[1, 1, 3, 0, 128], [1, 1, 4, 0, 128]]}]}
+            ], "pictures": {"1": {"palette": 0, "frames": [[1, 2, 3, 4]]}}})";
             if (name != "TEST.json") return {};
             return R"({"kinds": [
                 {"name": "Thing", "params": 2, "motions": [{"parts": [[7, 1, -5, 3, 8], [7, 2, 0, 0, 144], [7, 1, 1, 1, 128]]}]},
@@ -1132,6 +1234,10 @@ namespace {
                   part.height == 40 && part.offsetX == -5 && part.offsetY == 3 && part.flipX && !part.flipY, "lomax: part");
             Check(thing->second.at(1)[1].flipY && !thing->second.at(1)[1].flipX, "lomax: turned over");
         }
+        const auto inPot = assets->images.find("POT CONTENTS'");
+        Check(inPot != assets->images.end() && inPot->second.size() == 3 && inPot->second.count(2) && inPot->second.count(9) &&
+              inPot->second.count(4) && inPot->second.at(4)[0].offsetX == 3 && inPot->second.at(4)[0].file == "MAIN-pictures-0.png",
+              "lomax: things in pots");
         Check(assets->images.count("BIG THING") && !assets->images.count("THING 2"), "lomax: kinds with pictures");
         Check(game.GetRoomLabel(map.room).find("(10 x 5)") != std::string::npos, "lomax: name of a room");
 
@@ -1143,6 +1249,16 @@ namespace {
             other.params[ParamX] = 300;
             return other;
         };
+        Object pot;
+        pot.logic = "Pots";
+        const auto potHolds = [&](int number) {
+            pot.userValues[0] = number;
+            const auto sprite = game.GetSprite(pot, context);
+            return sprite ? sprite->front : std::vector<Sprite::Part>();
+        };
+        Check(potHolds(3).size() == 1 && potHolds(3)[0].frame == 4 && potHolds(200).empty() && potHolds(-9).empty(), "lomax: a pot");
+        Check(potHolds(-3).size() == 3 && potHolds(-3)[0].frame == 9 && potHolds(-3)[0].x == -10 && potHolds(-3)[2].x == 10, "lomax: coins in a pot");
+
         Object object;
         object.logic = "Thing";
         object.params[ParamSmarts] = 1024 * 6 + 512 + 32768;

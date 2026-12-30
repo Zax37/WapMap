@@ -338,10 +338,51 @@ namespace Games {
         // A copy of what other objects usually need; nil when there is no such object.
         void PushMapObject(int id) {
             const auto object = context->object ? context->object(id) : std::nullopt;
-            if (!object) {
-                lua_pushnil(L);
-                return;
+            if (object) PushMapObject(*object, id);
+            else lua_pushnil(L);
+        }
+
+        // objects("Logic", { "smarts", "moveRect" }) gives a list of copies like above, with these fields too.
+        static int LuaObjects(lua_State *L) {
+            Host *host = From(L);
+            const char *logic = luaL_checkstring(L, 1);
+            if (!host->context) return luaL_error(L, "objects can only be used during the call it was passed to");
+            if (!lua_isnoneornil(L, 2)) luaL_checktype(L, 2, LUA_TTABLE);
+            lua_settop(L, 2);
+            if (const char *unknown = host->PushMapObjects(logic)) return luaL_error(L, "objects have no field '%s'", unknown);
+            return 1;
+        }
+
+        // Fields are listed in the table at 2. Returns the name of one that doesn't exist, which the table keeps alive.
+        const char *PushMapObjects(const char *logic) {
+            std::vector<const char *> fields;
+            Object sample;
+            bool isText = true;
+            ForEach(L, 2, [&] {
+                if (lua_type(L, -1) == LUA_TSTRING) fields.push_back(lua_tostring(L, -1));
+                else isText = false;
+            });
+            if (!isText) return "?";
+            for (const char *field : fields)
+                if (!StringField(sample, field) && !IntField(sample, field) && !RectField(sample, field)) return field;
+            auto objects = context->objects ? context->objects(logic) : std::vector<Object>();
+            lua_createtable(L, static_cast<int>(objects.size()), 0);
+            int i = 0;
+            for (auto &object : objects) {
+                PushMapObject(object, object.params[ParamID]);
+                for (const char *field : fields) {
+                    if (const auto *text = StringField(object, field)) lua_pushlstring(L, text->data(), text->size());
+                    else if (const int *number = IntField(object, field)) lua_pushinteger(L, *number);
+                    else PushRect(L, *RectField(object, field));
+                    lua_setfield(L, -2, field);
+                }
+                lua_rawseti(L, -2, ++i);
             }
+            return nullptr;
+        }
+
+        void PushMapObject(const Object &found, int id) {
+            const auto *object = &found;
             lua_createtable(L, 0, 5);
             lua_pushinteger(L, id);
             lua_setfield(L, -2, "id");
@@ -577,7 +618,7 @@ namespace Games {
             lua_setfield(L, -2, "hasSound");
             const std::pair<const char *, lua_CFunction> functions[] = {
                 {"images", LuaImages}, {"imageWidth", LuaImageWidth}, {"text", LuaText},
-                {"object", LuaObject}, {"logics", LuaLogics}
+                {"object", LuaObject}, {"objects", LuaObjects}, {"logics", LuaLogics}
             };
             for (const auto &[name, function] : functions) {
                 lua_pushlightuserdata(L, this);
@@ -727,7 +768,8 @@ namespace Games {
             "api", "name", "wwdGame", "levelPrefix", "archive", "executable", "extension", "levels", "packages",
             "transparent", "startMarker", "logics", "types", "toolbar", "toolbarItems", "items", "launch", "editors",
             "offered", "levelName", "newMap", "brushPrefix", "brushConstant", "folders", "defaultDirection", "treasures",
-            "installKeys", "movedArea", "properties", "collisions", "assets", "roomName", "startLogic", "mapBundles"
+            "installKeys", "movedArea", "properties", "collisions", "assets", "roomName", "startLogic", "mapBundles",
+            "teamColors"
         });
 
         Info &info = game->info;
@@ -870,6 +912,12 @@ namespace Games {
             });
             lua_pop(L, 1);
             h.launch = GetFunction(L, -1, "arguments");
+        }
+        lua_pop(L, 1);
+
+        if (GetRaw(L, -1, "teamColors") == LUA_TTABLE) {
+            h.CheckKeys("teamColors", {"folder", "from"});
+            info.teamColors = {GetString(L, -1, "folder"), GetStrings(L, -1, "from")};
         }
         lua_pop(L, 1);
 
@@ -1117,11 +1165,18 @@ namespace Games {
             s.stepY = GetInt(L, table, "stepY");
             s.x = GetInt(L, table, "x");
             s.y = GetInt(L, table, "y");
-            GetRaw(L, table, "behind");
-            ForEach(L, -1, [&] {
-                if (lua_istable(L, -1))
-                    s.behind.push_back({GetString(L, -1, "imageSet"), GetInt(L, -1, "frame", -1), GetInt(L, -1, "x"), GetInt(L, -1, "y")});
-            });
+            s.colors = GetString(L, table, "colors");
+            const auto readParts = [&](const char *key, std::vector<Sprite::Part> &parts) {
+                GetRaw(L, table, key);
+                ForEach(L, -1, [&] {
+                    if (lua_istable(L, -1))
+                        parts.push_back({GetString(L, -1, "imageSet"), GetInt(L, -1, "frame", -1), GetInt(L, -1, "x"),
+                                         GetInt(L, -1, "y"), GetString(L, -1, "colors")});
+                });
+                lua_settop(L, table);
+            };
+            readParts("behind", s.behind);
+            readParts("front", s.front);
             if (GetRaw(L, table, "margin") == LUA_TTABLE) s.margin = GetRect(L, -1);
             result = std::move(s);
         }

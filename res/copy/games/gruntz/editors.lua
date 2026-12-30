@@ -267,6 +267,14 @@ local rollingBall = {
     next = function() end,
 }
 
+-- Shown on the map right away.
+local function setItems(obj, v)
+    obj.powerup = v.tool
+    local same, enemy = isSameKind(v), v.team ~= 0
+    obj.points = same and v.original.points or enemy and v.behaviour or 0
+    obj.damage = enemy and v.behaviour == toyer and v.toy or same and v.original.damage or 0
+end
+
 local grunt = {
     title = "EditObj_Gruntz.Grunt",
     open = function(obj, v)
@@ -323,13 +331,11 @@ local grunt = {
         else
             obj.direction, obj.moveRect = 0, { x1 = 0, y1 = 0, x2 = 0, y2 = 0 }
         end
+        setItems(obj, v)
     end,
     moved = place,
     save = function(obj, v)
-        obj.powerup = v.tool
-        local same, enemy = isSameKind(v), v.team ~= 0
-        obj.points = same and v.original.points or enemy and v.behaviour or 0
-        obj.damage = enemy and v.behaviour == toyer and v.toy or same and v.original.damage or 0
+        setItems(obj, v)
         rememberGrunt(obj, v)
     end,
     next = function() end,

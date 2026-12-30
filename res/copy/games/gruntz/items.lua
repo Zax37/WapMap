@@ -42,14 +42,14 @@ local items = {
     { id = 53, name = "Zap Cola Keg", icon = "POWERUPZ_HEALTH3" },
     { id = 54, name = "Invisibility", icon = "POWERUPZ_GHOST", timed = true },
     { id = 55, name = "Super Speed", icon = "POWERUPZ_SUPERSPEED", timed = true },
-    { id = 56, name = "Invulnerability", icon = "POWERUPZ_INVULNERABILTY", timed = true }, -- misspelled in the game
+    { id = 56, name = "Invulnerability", icon = "POWERUPZ_INVULNERABILITY", timed = true },
     { id = 57, name = "Conversion", icon = "POWERUPZ_CONVERSION", timed = true },
     { id = 58, name = "Death Touch", icon = "POWERUPZ_DEATHTOUCH", timed = true },
     { id = 59, name = "Roidz", icon = "POWERUPZ_ROIDZ", timed = true },
     { id = 60, name = "Reactive Armor", icon = "POWERUPZ_REACTIVEARMOR", timed = true },
     { id = 61, name = "Random Colorz", icon = "POWERUPZ_RANDOMCOLORZ", timed = true },
     { id = 62, name = "Screen Shake", icon = "POWERUPZ_SCREENSHAKE", timed = true },
-    { id = 63, name = "Black Screen", timed = true }, -- no icon in the list
+    { id = 63, name = "Black Screen", icon = "POWERUPZ_BLACKSCREEN", timed = true },
     { id = 64, name = "Minicam", icon = "POWERUPZ_MINICAM", timed = true },
     { id = 75, name = "Stopwatch", icon = "POWERUPZ_STOPWATCH" },
     { id = 80, name = "Coin", icon = "POWERUPZ_COIN" },

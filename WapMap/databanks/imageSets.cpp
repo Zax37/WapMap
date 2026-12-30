@@ -69,6 +69,7 @@ void cSprBankAssetIMG::Load() {
 }
 
 void cSprBankAssetIMG::Unload() {
+    ReleaseTeamSprites();
     if (!_bLoaded) return;
     ((cBankImageSet *) _hBank)->atlaser.DeleteSprite(imgSprite);
     delete imgSprite;
@@ -103,6 +104,7 @@ cSprBankAssetIMG::~cSprBankAssetIMG() {
 }
 
 void cSprBankAssetIMG::RenderToTexture() {
+    ReleaseTeamSprites();
     if (!imgSprite || imgSprite->GetTexture() == 0) {
         return;
     }
@@ -110,6 +112,35 @@ void cSprBankAssetIMG::RenderToTexture() {
     float x, y, w, h;
     imgSprite->GetTextureRect(&x, &y, &w, &h);
     hParent->GetParent()->RenderImage(GetFile(), imgSprite->GetTexture(), x, y, 2048);
+}
+
+void cSprBankAssetIMG::ReleaseTeamSprites() {
+    for (auto &[name, team] : teamSprites)
+        if (team.texture) hge->Texture_Free(team.texture);
+    teamSprites.clear();
+}
+
+hgeSprite *cSprBankAssetIMG::GetSprite(const std::string &colors) {
+    if (colors.empty() || !imgSprite) return imgSprite;
+    if (const auto found = teamSprites.find(colors); found != teamSprites.end())
+        return found->second.sprite ? found->second.sprite.get() : imgSprite;
+
+    auto &team = teamSprites[colors]; // stays empty when it can't be made
+    auto *controller = hParent->GetParent();
+    if (!controller->HasTeamColors(colors)) return imgSprite;
+    team.texture = hge->Texture_Create(imgInfo.iWidth, imgInfo.iHeight);
+    if (!team.texture) return imgSprite;
+    if (!controller->RenderImage(GetFile(), team.texture, 0, 0, hge->Texture_GetWidth(team.texture), colors)) {
+        hge->Texture_Free(team.texture);
+        team.texture = 0;
+        return imgSprite;
+    }
+    float x, y;
+    imgSprite->SetFlip(false, false, true); // the hot spot is turned over with the image
+    imgSprite->GetHotSpot(&x, &y);
+    team.sprite = std::make_unique<hgeSprite>(team.texture, 0, 0, imgInfo.iWidth, imgInfo.iHeight);
+    team.sprite->SetHotSpot(x, y);
+    return team.sprite.get();
 }
 
 std::string cSprBankAssetIMG::GetMountPoint() {
@@ -234,19 +265,19 @@ hgeSprite *cBankImageSet::GetObjectSprite(WWD::Object *obj, std::optional<Games:
     }
     auto changed = game->GetSprite(Games::ToScriptAsDrawn(*obj), context);
     if (!changed) return sprite;
-    sprite = GetSpriteFromAsset(changed->imageSet.c_str(), changed->frame);
+    sprite = GetSpriteFromAsset(changed->imageSet.c_str(), changed->frame, changed->colors);
     if (script) *script = std::move(changed);
     return sprite;
 }
 
-hgeSprite *cBankImageSet::GetSprite(const char *asset, int id) {
+hgeSprite *cBankImageSet::GetSprite(const char *asset, int id, const std::string &colors) {
     auto *set = GetAssetByID(asset);
     if (!set || set->GetSpritesCount() <= 0) return nullptr;
     auto *image = id < 0 ? set->GetIMGByIterator(0) : set->GetIMGByID(id);
-    return image ? image->GetSprite() : nullptr;
+    return image ? image->GetSprite(colors) : nullptr;
 }
 
-hgeSprite *cBankImageSet::GetSpriteFromAsset(const char *asset, int frame) {
+hgeSprite *cBankImageSet::GetSpriteFromAsset(const char *asset, int frame, const std::string &colors) {
     if (GV->bKijan)
         return GV->sprKijan;
     else if (GV->bZax)
@@ -254,7 +285,7 @@ hgeSprite *cBankImageSet::GetSpriteFromAsset(const char *asset, int frame) {
     else {
         cSprBankAsset *as = GetAssetByID(asset);
         if (as != NULL)
-            return as->GetIMGByNoID(frame)->GetSprite();
+            return as->GetIMGByNoID(frame)->GetSprite(colors);
     }
     return GV->sprSmiley;
 }
@@ -294,6 +325,18 @@ WWD::Rect cBankImageSet::GetObjectRenderRect(WWD::Object *obj) {
         ret.y1 += std::min(0, height) + script->margin.y1;
         ret.x2 += std::abs(width) + script->margin.x2 - script->margin.x1;
         ret.y2 += std::abs(height) + script->margin.y2 - script->margin.y1;
+        for (const auto &part : script->front) {
+            auto *sprite = GetSprite(part.imageSet.c_str(), part.frame, part.colors);
+            if (!sprite) continue;
+            sprite->SetFlip(false, false, true);
+            const auto place = GetSpriteRenderRect(sprite);
+            const int left = std::min<int>(ret.x1, obj->GetX() + part.x + place.x1),
+                      top = std::min<int>(ret.y1, obj->GetY() + part.y + place.y1);
+            ret.x2 = std::max<int>(ret.x1 + ret.x2, obj->GetX() + part.x + place.x2) - left;
+            ret.y2 = std::max<int>(ret.y1 + ret.y2, obj->GetY() + part.y + place.y2) - top;
+            ret.x1 = left;
+            ret.y1 = top;
+        }
     }
     return ret;
 }

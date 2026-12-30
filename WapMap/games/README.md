@@ -29,6 +29,7 @@ windows. The file returns a table:
 | `folders` | `{ images, sounds, anims, tiles, logics }`: names of the folders in the archive. `IMAGES`, `SOUNDS`, `ANIS`, `TILES` and `LOGICS` by default. |
 | `defaultDirection` | Part of image set names that the names of animations leave out. |
 | `transparent` | `{ index = n }` (palette index) or `{ color = 0xRRGGBB }`. |
+| `teamColors` | `{ folder, from }` for images in the colors of a team. `folder` is the place of palettes in the archive (of what is in `PALETTES`, for converted games) and `from` lists the basic ones. With `from = { "TOOL" }` the team `RED` turns the colors of `TOOL.PAL` into those at the same places of `REDTOOL.PAL`. |
 | `startMarker` | `{ imageSet, frame, z }` drawn where the player starts. |
 | `logics` | All logics of the game: suggested in object properties, which warn about any other. Every game has its own list. |
 | `types` | Kinds of objects, below. |
@@ -128,6 +129,8 @@ one. `obj` can only be used during the call, and only changed where noted.
 - `firstSound`, one of the loaded sounds for objects that must have some;
 - `hasImageSet(name)`, `hasSound(name)`, `images(set)` (ids of the images), `imageWidth(set, id)`, `text("Section.Key")`;
 - `object(id)`, another object of the map to read from, or `nil`;
+- `objects(logic, fields)`, a list of the objects of the map with this logic, each a table with `id`, `x`, `y`, `logic`,
+  `imageSet` and the listed fields, for example `{ "smarts", "moveRect" }`;
 - `logics()`, a list of what objects of the map can be.
 
 ## Types
@@ -152,6 +155,12 @@ Traits: `enemy`, `boss`, `treasure` (can drop items), `soundTrigger`, `checkpoin
 A sprite has these fields, all optional: `imageSet`, `frame`, `x` and `y` that move it, `copies` with `stepX` and `stepY` to
 repeat it in a row, `behind` with a list of `{ imageSet, frame, x, y }` drawn before it, and `margin`, a rectangle that tells
 how much further than the sprite the drawing reaches (`x1` and `y1` are negative then).
+
+`front` is a list like `behind`, but drawn after the sprite, never turned over, and doesn't need a `margin`. It shows what the
+game adds to the object or what is hidden in it, like the king on a fort in Gruntz. The sprite and the parts of both lists can have
+`colors`, the name of a team from `teamColors`. A part whose image isn't loaded is left out. The place of the object doesn't
+change, and nothing of this is saved in the map. A sprite is only given `hasImageSet` and the hot spot in `ctx`; other objects can
+be shown by an overlay, which is drawn for the selected object.
 
 An overlay is a list of tables with these fields:
 

@@ -1,4 +1,5 @@
 -- What the editor shows: sheets of tiles and pictures that the converter writes next to the map.
+local hints = include("hints")
 local assets = { counts = {} } -- how many parameters each kind has, as far as it's known
 
 local lastOfFrame, flipX, flipY = 128, 8, 16
@@ -98,6 +99,11 @@ function assets.list(map)
     if main then
         eachKind(main, function(name, kind)
             if name == "Krug" then addImages(result.images, name, kind, main, "MAIN", 0) end
+        end)
+        hints.addImages(result.images, main, function(kind)
+            local images = {}
+            addImages(images, kind.name, kind, main, "MAIN", 0)
+            return images[setName(kind.name)]
         end)
     end
 

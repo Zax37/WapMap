@@ -5,6 +5,7 @@
 #include "../games/game.h"
 #include "../games/editor.h"
 #include <map>
+#include <memory>
 #include <vector>
 #include "hgesprite.h"
 #include "../shared/cWWD.h"
@@ -29,8 +30,19 @@ private:
 
     ~cSprBankAssetIMG() override;
 
+    struct TeamSprite {
+        HTEXTURE texture = 0;
+        std::unique_ptr<hgeSprite> sprite;
+    };
+    std::map<std::string, TeamSprite, std::less<>> teamSprites; // made when they're needed
+
+    void ReleaseTeamSprites();
+
 public:
     hgeSprite *GetSprite() { return imgSprite; }
+
+    // In the colors of a team; the usual one when the name is empty or the game has no such colors.
+    hgeSprite *GetSprite(const std::string &colors);
 
     void RenderToTexture();
 
@@ -124,9 +136,9 @@ public:
     hgeSprite *GetObjectSprite(WWD::Object *obj, std::optional<Games::Sprite> *script = nullptr);
 
     // Null when there is no such image; the first one for an id of -1.
-    hgeSprite *GetSprite(const char *asset, int id);
+    hgeSprite *GetSprite(const char *asset, int id, const std::string &colors = {});
 
-    hgeSprite *GetSpriteFromAsset(const char *asset, int frame);
+    hgeSprite *GetSpriteFromAsset(const char *asset, int frame, const std::string &colors = {});
 
     WWD::Rect GetObjectRenderRect(WWD::Object *obj);
 
