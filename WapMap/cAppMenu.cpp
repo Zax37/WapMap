@@ -219,9 +219,9 @@ void cAppMenu::SyncDocumentClosed() {
     hEntries[AppMenu_File]->GetContext()->GetElementByID(APPMEN_FILE_CLOSE)->SetEnabled(
             GV->editState->MDI->GetDocsCount() >= 1);
     hEntries[AppMenu_File]->GetContext()->GetElementByID(APPMEN_FILE_SAVE)->SetEnabled(
-            GV->editState->MDI->GetDocsCount() >= 1);
+            GV->editState->MDI->GetDocsCount() >= 1 && GV->editState->iActiveTool != EWW_TOOL_EDITOBJ);
     hEntries[AppMenu_File]->GetContext()->GetElementByID(APPMEN_FILE_SAVEAS)->SetEnabled(
-            GV->editState->MDI->GetDocsCount() >= 1);
+            GV->editState->MDI->GetDocsCount() >= 1 && GV->editState->iActiveTool != EWW_TOOL_EDITOBJ);
 #ifdef _DEBUG
     hEntries[AppMenu_File]->GetContext()->GetElementByID(APPMEN_FILE_EXPORT)->SetEnabled(
             GV->editState->MDI->GetDocsCount() >= 1);
@@ -863,6 +863,14 @@ void cAppMenu::SetToolSpecificEnabled(bool b) {
     hEntries[AppMenu_Edit]->SetEnabled(b);
     hEntries[AppMenu_Tools]->SetEnabled(b);
     hEntries[AppMenu_Assets]->SetEnabled(b);
+}
+
+// Other maps can be opened in the meantime.
+void cAppMenu::SetEditingObject(bool b) {
+    auto *file = hEntries[AppMenu_File];
+    file->SetEnabled(true);
+    file->GetContext()->GetElementByID(APPMEN_FILE_SAVE)->SetEnabled(!b && GV->editState->hParser);
+    file->GetContext()->GetElementByID(APPMEN_FILE_SAVEAS)->SetEnabled(!b && GV->editState->hParser);
 }
 
 void cAppMenu::NotifyRulersSwitch() {

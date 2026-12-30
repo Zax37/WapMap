@@ -214,6 +214,8 @@ public:
     void SyncPlaneSelectedVisibility();
 
     void SetToolSpecificEnabled(bool b);
+
+    void SetEditingObject(bool b);
 };
 
 #endif

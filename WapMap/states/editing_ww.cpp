@@ -1899,7 +1899,7 @@ void State::EditingWW::SynchronizeWithParser() {
 
     if (hmbActive == NULL)
         SetMode(cbutActiveMode->getSelectedEntryID() ? EWW_MODE_OBJECT : EWW_MODE_TILE);
-    hmbActive->SetEnabled(1);
+    hmbActive->SetEnabled(iActiveTool != EWW_TOOL_EDITOBJ);
 
     if (const auto *document = MDI->GetActiveDoc(); document && document->bKeepView) {
         hmbTile->ddActivePlane->setSelected(document->iSelectedPlane);
@@ -2469,7 +2469,6 @@ void State::EditingWW::LockToolSpecificFunctions(bool bLock) {
     if (hmbActive != 0)
         hmbActive->SetEnabled(!bLock);
 
-    MDI->BlockDocumentSelection(bLock);
     hAppMenu->SetToolSpecificEnabled(!bLock);
 }
 
@@ -2545,9 +2544,11 @@ void State::EditingWW::OpenTool(int iNewTool) {
         toolsaAction = TOOL_OBJSA_NONE;
         toolsaCameFromObjProps = false;
         LockToolSpecificFunctions(true);
+        MDI->BlockDocumentSelection(true);
     } else if (iNewTool == EWW_TOOL_EDITOBJ) {
         MinimizeWindows();
         LockToolSpecificFunctions(true);
+        hAppMenu->SetEditingObject(true);
         bEditObjDelete = false;
     } else if (iNewTool == EWW_TOOL_ALIGNOBJ) {
 
@@ -2626,8 +2627,10 @@ void State::EditingWW::CloseTool(int iNewTool) {
 #endif
         wintoolSelArea->setShow(false);
         LockToolSpecificFunctions(false);
+        MDI->BlockDocumentSelection(false);
     } else if (iActiveTool == EWW_TOOL_EDITOBJ) {
         LockToolSpecificFunctions(false);
+        hAppMenu->SetEditingObject(false);
         delete hEditObj;
         hEditObj = NULL;
         MaximizeWindows();
@@ -2776,6 +2779,7 @@ bool State::EditingWW::OpenDocuments() {
 }
 
 void State::EditingWW::SaveAs(bool closing) {
+    if (iActiveTool == EWW_TOOL_EDITOBJ) return; // its unsaved objects are on the map
     // A map stays in the format it was opened in, unless the game reads both and the other extension is chosen.
     const bool wasJson = hParser->GetFormat() != nullptr, canChange = MDI->CanChangeFormat();
     std::vector<Platform::FileFilter> filters{{GETL2S("FileDialogs", "Map"), "wwd"}, {GETL2S("FileDialogs", "JsonMap"), "json"}};
@@ -3139,12 +3143,48 @@ void State::EditingWW::GfxRestore() {
     vPort->MarkToRedraw();
 }
 
+// The objects being edited stay on the map, and its history waits for the end of the edit.
+void State::EditingWW::SuspendObjectEdit() {
+    hEditObj->Suspend();
+    MDI->GetActiveDoc()->objectEdit = {hEditObj, bEditObjDelete, GV->tempObjBeingCreated};
+    hEditObj = nullptr;
+    bEditObjDelete = false;
+    GV->tempObjBeingCreated = nullptr;
+    SetTool(EWW_TOOL_NONE);
+}
+
+void State::EditingWW::ResumeObjectEdit() {
+    const auto edit = std::exchange(MDI->GetActiveDoc()->objectEdit, {});
+    if (!edit.editor) return;
+    SetTool(EWW_TOOL_NONE);
+    SetMode(EWW_MODE_OBJECT);
+    hEditObj = edit.editor;
+    SetTool(EWW_TOOL_EDITOBJ);
+    bEditObjDelete = edit.creating;
+    GV->tempObjBeingCreated = edit.created;
+    hEditObj->Resume();
+}
+
+void State::EditingWW::DropObjectEdit() {
+    if (iActiveTool != EWW_TOOL_EDITOBJ) return;
+    SetTool(EWW_TOOL_NONE);
+    bEditObjDelete = false;
+}
+
+bool State::EditingWW::HasUnappliedObjectEdit(const DocumentData *document) const {
+    if (document != MDI->GetActiveDoc())
+        return document->objectEdit.editor && document->objectEdit.editor->HasUnappliedChanges(document->objectEdit.creating);
+    return iActiveTool == EWW_TOOL_EDITOBJ && hEditObj->HasUnappliedChanges(bEditObjDelete);
+}
+
 void State::EditingWW::PrepareForDocumentSwitch() {
     if (hParser == NULL) return;
+    const bool editing = iActiveTool == EWW_TOOL_EDITOBJ;
+    if (editing) SuspendObjectEdit();
     // a tool that works on objects can't go on in another map
     if (iMode == EWW_MODE_OBJECT && iActiveTool != EWW_TOOL_NONE) SetTool(EWW_TOOL_NONE);
     toolsaCameFromObjProps = false;
-    UndoFinishObjectEdit(false);
+    if (!editing) UndoFinishObjectEdit(false);
     if (bUndoStrokeActive) UndoEnd();
     bDragSelection = bDragDropScroll = false;
     StoreDocumentState();
@@ -3407,6 +3447,7 @@ void State::EditingWW::DocumentSwitched() {
         cbutActiveMode->simulateAction();
         //SwitchActiveModeMenuBar(cbutActiveMode->getSelectedEntryID() ? (cModeMenuBar*)hmbObject : (cModeMenuBar*)hmbTile);
     }
+    ResumeObjectEdit();
     FixInterfacePositions();
 }
 

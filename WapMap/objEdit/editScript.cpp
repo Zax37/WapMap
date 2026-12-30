@@ -135,6 +135,7 @@ namespace ObjEdit {
         if (hForm) {
             if (!hForm->IsSingle()) win->add(_butAddNext);
             ApplyObject();
+            vInitial = GetEdited();
             Build();
         } else {
             bKill = true; // the reason is in the console
@@ -965,6 +966,45 @@ namespace ObjEdit {
             Update();
         } else if (!strPicked.empty() && hState->hInvCtrl->IsClipboardEmpty()) StopPicking(false);
         else cObjEdit::HandleEscape();
+    }
+
+    void cEditObjScript::Suspend() {
+        // Where a handle or a vector was dragged to is kept, picking is cancelled.
+        strHandle.clear();
+        bDraggingVector = false;
+        if (!strPicked.empty()) StopPicking(false);
+        if (hPlayer) hPlayer->SetAsset(nullptr, false);
+        strSound.clear();
+        if (hInventory) hInventory->SetVisible(false);
+        cObjEdit::Suspend();
+    }
+
+    void cEditObjScript::Resume() {
+        if (hInventory) hInventory->SetVisible(true);
+        if (hForm && !bRebuild) {
+            // Only the sound is missing, and what is typed into the fields stays, also when it isn't valid yet.
+            for (const auto &control : vControls)
+                if (control->field.kind == Field::Sound && hPlayer) {
+                    strSound = control->field.enabled ? GetString(control->field.value) : hTempObj->GetAnim();
+                    hPlayer->SetAsset(hState->hSndBank->GetAssetByID(strSound.c_str()), false);
+                }
+        }
+        cObjEdit::Resume();
+    }
+
+    void cEditObjScript::AssetsReplaced() {
+        Clear(); // the controls point to the old ones
+        bRebuild = true;
+    }
+
+    std::vector<Games::Object> cEditObjScript::GetEdited() const {
+        std::vector<Games::Object> result{Games::ToScript(*hTempObj)};
+        for (auto *object : vOthers) result.push_back(Games::ToScript(*object));
+        return result;
+    }
+
+    bool cEditObjScript::HasUnappliedChanges(bool creating) {
+        return hForm && !ObjectSaved() && (creating || GetEdited() != vInitial);
     }
 
     bool cEditObjScript::HasOverlay() const { return hForm && hForm->HasOverlay(); }

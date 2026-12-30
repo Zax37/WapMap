@@ -28,6 +28,8 @@ namespace State {
 
 struct DocumentData;
 
+namespace ObjEdit { class cObjEdit; }
+
 class cBankLogic;
 
 class cBankTile;
@@ -127,6 +129,13 @@ struct DocumentData {
     int iTilePicked[TILE_INVENTORY_SLOTS] = {-3, -3, -3, -3, -3, -3, -3, -3};
     int iTileSlot = 0;
     int iBrushPicked = -1;
+
+    // Easy edit hidden while another map is active.
+    struct ObjectEdit {
+        ObjEdit::cObjEdit *editor = nullptr;
+        bool creating = false;
+        WWD::Object *created = nullptr;
+    } objectEdit;
 
     cUndoManager *hUndoMgr = nullptr;
     // The next document takes them over when it shows the same map, see cMDI::Reopen.
@@ -244,6 +253,8 @@ public:
 
     // Something typed into a properties window hasn't been written to the map yet.
     static bool HasUnappliedChanges(DocumentData *document);
+
+    void DropObjectEdit(int i);
 
     void SaveCurrent();
 

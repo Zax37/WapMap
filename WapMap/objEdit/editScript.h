@@ -36,6 +36,7 @@ namespace ObjEdit {
 
         std::string strHandle; // the field dragged on the map, empty for none
         int iHandleX = 0, iHandleY = 0; // from the mouse
+        std::vector<Games::Object> vInitial; // the edited object and the others before any change
         std::vector<WWD::Object *> vOthers; // on the map, see Games::Form::GetOthers
         SHR::cTooltip hTooltip;
         const gcn::Widget *hHinted = nullptr;
@@ -60,6 +61,8 @@ namespace ObjEdit {
         void ApplyObject();
 
         void ApplyOthers();
+
+        std::vector<Games::Object> GetEdited() const;
 
         void Press(Control &control);
 
@@ -120,6 +123,14 @@ namespace ObjEdit {
         void ObjectMovedInsideEasyEdit(int fromX, int fromY) override;
 
         void HandleEscape() override;
+
+        void Suspend() override;
+
+        void Resume() override;
+
+        void AssetsReplaced() override;
+
+        bool HasUnappliedChanges(bool creating) override;
     };
 }
 

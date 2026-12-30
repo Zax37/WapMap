@@ -45,6 +45,7 @@ void cMDI::action(const gcn::ActionEvent &actionEvent) {
     if (actionEvent.getSource() == hContext) {
         if (hContext->GetSelectedID() == MDI_CONTEXT_RELOAD) {
             if (CanBeClosed(m_iContextMenuFocusedDoc)) {
+                DropObjectEdit(m_iContextMenuFocusedDoc);
                 bReloadingMap = true;
                 GV->StateMgr->Push(new State::LoadMap(m_vhDoc[m_iContextMenuFocusedDoc]->hParser->GetFilePath()));
                 hContext->setVisible(false);
@@ -285,6 +286,7 @@ void cMDI::RebuildContext(bool bForceRebuildBase) {
 
 void cMDI::DeleteDocByIt(int i) {
     if (i < 0 || i >= m_vhDoc.size()) return;
+    DropObjectEdit(i);
 
     if (strlen(m_vhDoc[i]->hParser->GetFilePath()) > 0) {
         bool alreadyThere = false;
@@ -465,9 +467,24 @@ bool cMDI::IsAnyDocUnsaved() {
 }
 
 bool cMDI::HasUnappliedChanges(DocumentData *document) {
-    return std::ranges::any_of(GV->editState->hWindows, [document](cWindow *window) {
+    return GV->editState->HasUnappliedObjectEdit(document) || std::ranges::any_of(GV->editState->hWindows, [document](cWindow *window) {
         return window->HasUnappliedChanges(document->hParser);
     });
+}
+
+// Without the objects that weren't saved in it.
+void cMDI::DropObjectEdit(int i) {
+    auto *editor = GV->editState;
+    const int active = GetActiveDocIt();
+    if (i == active) {
+        editor->DropObjectEdit();
+    } else if (m_vhDoc[i]->objectEdit.editor) { // it works on the active document
+        editor->PrepareForDocumentSwitch();
+        SetActiveDocIt(i);
+        editor->DropObjectEdit();
+        editor->PrepareForDocumentSwitch();
+        SetActiveDocIt(active);
+    }
 }
 
 void cMDI::PrepareDocToSave(int i) {
@@ -491,6 +508,7 @@ bool cMDI::CanBeClosed(int i) {
         snprintf(text, sizeof(text), GETL2S("Various", "FileUnsavedPrompt"), m_vhDoc[i]->szFileName);
         switch (State::MessageBox(PRODUCT_NAME, text, ST_DIALOG_ICON_WARNING, ST_DIALOG_BUT_YESNOCANCEL)) {
             case RETURN_YES:
+                DropObjectEdit(i);
                 if (strlen(m_vhDoc[i]->hParser->GetFilePath()) == 0) {
                     // SaveAs works on the active document
                     const int prevActive = GetActiveDocIt();
@@ -1094,7 +1112,9 @@ void cMDI::ProcessImGuiActions() {
         m_pRequestedCloseDoc = nullptr;
         if (it != m_vhDoc.end()) {
             const int closingIndex = static_cast<int>(it - m_vhDoc.begin());
-            if (!CloseDocByIt(closingIndex)) closingDoc->bImGuiOpen = true;
+            // Its window is drawn also behind the questions, and a closed one would ask for closing again.
+            closingDoc->bImGuiOpen = true;
+            CloseDocByIt(closingIndex);
         }
     }
 }
@@ -1138,6 +1158,7 @@ void cMDI::UpdateWindowTitle(const char *pszFileName, bool bSaved) {
 }
 
 void cMDI::SaveCurrent() {
+    if (GV->editState->iActiveTool == EWW_TOOL_EDITOBJ) return; // its unsaved objects are on the map
     if (strlen(GV->editState->hParser->GetFilePath()) == 0) {
         GV->editState->SaveAs();
         return;
@@ -1160,6 +1181,7 @@ void cMDI::SaveCurrent() {
 }
 
 void cMDI::ReloadActiveDoc() {
+    DropObjectEdit(m_iActiveDoc);
     m_iContextMenuFocusedDoc = m_iActiveDoc;
     bReloadingMap = true;
     GV->StateMgr->Push(new State::LoadMap(GetActiveDoc()->hParser->GetFilePath()));
