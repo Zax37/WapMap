@@ -281,6 +281,14 @@ local function findSurface(m, x1, x2, y)
     return y + (m.findNear(x1, x2, y, SURFACE, 1) or 0)
 end
 
+-- The surface that a rectangle is drawn over.
+local function findSurfaceIn(m, x1, x2, y1, y2)
+    for y = y1, y2 do
+        for x = x1, x2 do if has(SURFACE, m.at(x, y)) then return y end end
+    end
+    return y1
+end
+
 -- Puts the ground in columns x1..x2 where there's room for it; returns false if there isn't everywhere.
 local function putGround(m, x1, x2, y, rows)
     local list, isAll = {}, true
@@ -303,7 +311,7 @@ end
 
 local function thickGround(tools, map, x1, y1, x2, y2, removing, isArea)
     local m = grid.open(tools, map)
-    local y = isArea and y1 or findSurface(m, x1, x2, y1)
+    local y = isArea and findSurfaceIn(m, x1, x2, y1, y2) or findSurface(m, x1, x2, y1)
     if removing then
         for row = isArea and y1 or y + 1, isArea and y2 or y + 1 do
             for x = x1, x2 do if m.at(x, row) == "B" then m.put(x, row, "h") end end
@@ -333,7 +341,7 @@ local function swamp(tools, map, x1, y1, x2, y2, removing, isArea)
         end
         return tools.finishLines(map)
     end
-    local y = isArea and y1 or findSurface(m, x1, x2, y1)
+    local y = isArea and findSurfaceIn(m, x1, x2, y1, y2) or findSurface(m, x1, x2, y1)
     if isArea and x2 - x1 >= 2 * BANK + 1 then x1, x2 = x1 + BANK, x2 - BANK end
     if x1 == x2 and m.at(x1 - 1, y) ~= "S" and m.at(x1 + 1, y) ~= "S" then
         if x2 + 1 < map.width then x2 = x2 + 1 else x1 = x1 - 1 end
@@ -492,28 +500,41 @@ local function bridge(tools, map, x1, y1, x2, y2, removing, isArea)
     tools.finishLines(map)
 end
 
--- A small platform on a stand. Under the cursor is its surface, or the bridge that it stands on.
+-- A small platform on a stand. Under the cursor is its surface, or the bridge that it stands on. With something
+-- in the way below it goes up, as long as the cursor stays by it.
 local function stand(tools, map, x1, y1, x2, y2, removing, isArea)
     if removing then return tools.remove(map, x1, y1, x2, y2, "p") end
     local m = grid.open(tools, map)
-    local x, y = isArea and floor((x1 + x2) / 2) or x1, y1
+    local x = isArea and floor((x1 + x2) / 2) or x1
+
+    local function findPlaces(y)
+        local places = {}
+        for column = x - 1, x + 2 do
+            for row = y, y + 5 do
+                local isPart = row == y or column == x or column == x + 1
+                local isFree = has(row == y + 3 and ".xb" or ".x", m.at(column, row)) and tools.isAllowed(map.plane, column, row)
+                if (isPart or row == y + 1) and not isFree then return nil end
+                if isPart then places[#places + 1] = { column, row } end
+            end
+            if not has(".xb?", m.at(column, y + 3)) or has(SURFACE .. BODY .. "cp", m.at(column, y - 1)) then return nil end
+        end
+        if has(SURFACE, m.at(x, y + 6)) or has(SURFACE, m.at(x + 1, y + 6)) then return nil end
+        return not (has(SURFACE, m.at(x - 2, y)) or has(SURFACE, m.at(x + 3, y))) and places or nil
+    end
+
+    local first, last = y1, y1 - 6
     for row = y1, y1 + 4 do
         if has("b", m.at(x, row)) and has("b", m.at(x + 1, row)) then
-            y = row - 3
+            first, last = row - 3, row - 3
             break
         end
     end
-    local places = {}
-    for column = x - 1, x + 2 do
-        for row = y, y + 5 do
-            local isPart = row == y or column == x or column == x + 1
-            local isFree = has(row == y + 3 and ".xb" or ".x", m.at(column, row)) and tools.isAllowed(map.plane, column, row)
-            if (isPart or row == y + 1) and not isFree then return end
-            if isPart then places[#places + 1] = { column, row } end
-        end
-        if not has(".xb?", m.at(column, y + 3)) or has(SURFACE .. BODY .. "cp", m.at(column, y - 1)) then return end
+    local y, places = first, findPlaces(first)
+    while not places and y > last do
+        y = y - 1
+        places = findPlaces(y)
     end
-    if has(SURFACE, m.at(x - 2, y)) or has(SURFACE, m.at(x + 3, y)) then return end
+    if not places then return end
     m.clear(places)
     for column = x - 1, x + 2 do m.put(column, y, "G") end
     for j, row in ipairs(STAND) do
@@ -528,14 +549,14 @@ local function stand(tools, map, x1, y1, x2, y2, removing, isArea)
     tools.finishLines(map)
 end
 
--- A cave hangs under the ground: it gets some when there's none above the cursor.
+-- A cave hangs under the ground: it gets some when there's none by the cursor.
 local function cave(tools, map, x1, y1, x2, y2, removing, isArea)
     if removing then return tools.remove(map, x1, y1, x2, y2, "c") end
     local m = grid.open(tools, map)
     local x, y = isArea and floor((x1 + x2) / 2) or x1, isArea and y1 or y1 - 3
-    for row = y1, max(y1 - 5, 0), -1 do
-        if has(SURFACE, m.at(x, row)) then
-            y = row
+    for _, dy in ipairs({ 0, -1, -2, -3, -4, -5, 1, 2, 3 }) do
+        if has(SURFACE, m.at(x, y1 + dy)) then
+            y = y1 + dy
             break
         end
     end

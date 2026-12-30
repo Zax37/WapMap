@@ -398,7 +398,10 @@ void winBrushPicker::DrawImGui() {
                 e.hwinTilePicker->DrawTileImGui(brush->GetIcon(), {p.x + 2, p.y + 2}, BRUSH_ICON, selected, hovered, false, true);
                 WapMapImGui::BitmapText(list, *hge, font, {p.x + BRUSH_ICON + 10, p.y + BRUSH_ICON / 2 - 8}, brush->GetName());
                 if (selected && scrolledTo != i) {
-                    ImGui::SetScrollHereY();
+                    // Only as far as it takes to see the whole row, so that a clicked one doesn't move away from the cursor.
+                    const float top = float(i * BRUSH_ROW), bottom = top + BRUSH_ROW - ImGui::GetWindowHeight();
+                    if (ImGui::GetScrollY() > top) ImGui::SetScrollY(top);
+                    else if (ImGui::GetScrollY() < bottom) ImGui::SetScrollY(bottom);
                     scrolledTo = i;
                 }
                 ImGui::PopID();
