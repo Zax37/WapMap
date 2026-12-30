@@ -4,8 +4,8 @@ local autotile = include("autotile")
 local material = include("material")
 
 local KEEP = -9 -- a place in a stamp that leaves what's on the map
-local SIZES = 5
-local PIECE = SIZES -- how many times a brush is used at once in a large area
+local SIZES = 10
+local PIECE = 5 -- how many times a brush is used at once in a large area
 local EVERYWHERE, ON_EMPTY, ON_TILES = 0, 1, 2 -- what wmGetPaintOn returns
 
 local function toSet(list, groups)
@@ -182,8 +182,7 @@ return function(level)
 
         if brush.sizes then
             function entry.settings()
-                size = wmAddSetting(wmDropDown, wmGetLangCode() == "PL" and "Rozmiar" or "Size")
-                for n = 1, SIZES do wmAddDropDownOption(size, n .. " x " .. n) end
+                size = wmAddSetting(wmSlider, wmGetLangCode() == "PL" and "Rozmiar" or "Size", 1, SIZES)
             end
         end
         if isStamp then entry.step = { unitWidth, unitHeight } end -- so that dragging puts them side by side
@@ -275,7 +274,7 @@ return function(level)
             learn()
             local map = open(plane)
             local get = map.get
-            local n = not x2 and size and math.max(0, wmGetSettingValue(size)) + 1 or 1
+            local n = not x2 and size and wmGetSettingValue(size) or 1
             local columns, lines
             if x2 then
                 columns = math.max(1, math.floor((x2 - x + 1) / unitWidth))

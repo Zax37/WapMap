@@ -170,11 +170,16 @@ struct Script {
         if (!script.configured) throw std::runtime_error("settings can only be added in cbInitSettings");
         auto setting = std::make_unique<Brushes::Setting>();
         const int kind = script.GetInteger(1);
-        if (kind < Brushes::Setting::Checkbox || kind > Brushes::Setting::Choice) throw std::runtime_error("unknown kind of a setting");
+        if (kind < Brushes::Setting::Checkbox || kind > Brushes::Setting::Slider) throw std::runtime_error("unknown kind of a setting");
         setting->kind = static_cast<Brushes::Setting::Kind>(kind);
         setting->label = ToText(L, 2);
         if (!LegacyText::IsUtf8(setting->label)) setting->label = LegacyText::ToUtf8(setting->label, 1250); // old brushes are Polish
         setting->value = kind == Brushes::Setting::Text ? ToText(L, 3) : kind == Brushes::Setting::Checkbox && lua_tonumber(L, 3) == 1 ? "1" : "0";
+        if (kind == Brushes::Setting::Slider) {
+            setting->from = script.GetInteger(3);
+            setting->to = script.GetInteger(4);
+            setting->value = std::to_string(setting->from);
+        }
         script.configured->settings.push_back(std::move(setting));
         lua_pushlightuserdata(L, script.configured->settings.back().get());
         return 1;
@@ -297,7 +302,7 @@ struct Script {
         for (const auto &[name, function] : functions) lua_register(L, name, function);
         const std::pair<const char *, int> numbers[] = {
             {"wmEMPTY", emptyTile}, {"wmFILLED", filledTile}, {"wmOUTOFBOUND", outOfBounds}, {"wmUNKNOWNGAME", 0}, {"wmERROR", 0},
-            {"wmCheckbox", Brushes::Setting::Checkbox}, {"wmInput", Brushes::Setting::Text}, {"wmDropDown", Brushes::Setting::Choice}};
+            {"wmCheckbox", Brushes::Setting::Checkbox}, {"wmInput", Brushes::Setting::Text}, {"wmDropDown", Brushes::Setting::Choice}, {"wmSlider", Brushes::Setting::Slider}};
         for (const auto &[name, value] : numbers) SetNumber(name, value);
         for (const auto &game : owner->workspace.GetGames().GetGames())
             if (const auto &info = game->GetInfo(); !info.brushConstant.empty()) SetNumber(info.brushConstant.c_str(), info.wwdGame);
@@ -446,7 +451,12 @@ void Brushes::Set(Brush &brush, const Json &values) {
         const auto option = value.is_string() ? std::find(options.begin(), options.end(), value.get<std::string>()) : options.end();
         if (option != options.end()) (*setting)->value = std::to_string(option - options.begin());
         else if (value.is_boolean()) (*setting)->value = value.get<bool>() ? "1" : "0";
-        else if (value.is_number_integer() && ((*setting)->kind != Setting::Choice || (value.get<int>() >= 0 && value.get<int>() < static_cast<int>(options.size()))))
+        else if ((*setting)->kind == Setting::Slider) {
+            const auto &slider = **setting;
+            if (!value.is_number_integer() || value.get<int>() < slider.from || value.get<int>() > slider.to)
+                throw ToolError("the setting \"" + label + "\" has to be a number from " + std::to_string(slider.from) + " to " + std::to_string(slider.to));
+            (*setting)->value = std::to_string(value.get<int>());
+        } else if (value.is_number_integer() && ((*setting)->kind != Setting::Choice || (value.get<int>() >= 0 && value.get<int>() < static_cast<int>(options.size()))))
             (*setting)->value = std::to_string(value.get<int>());
         else if (value.is_string() && (*setting)->kind == Setting::Text) (*setting)->value = value.get<std::string>();
         else throw ToolError("wrong value of the setting \"" + label + "\"" + (options.empty() ? "" : "; it can be: " + Json(options).dump()));

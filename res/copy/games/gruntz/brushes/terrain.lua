@@ -7,7 +7,7 @@
 --   flatDirt  the second ground consists of separate tiles, without edges
 --   onDirt    edges with the second ground behind them, for use next to it
 local GROUND, DIRT, WATER, PIT = "ground", "dirt", "water", "pit"
-local SIZES = 5
+local SIZES = 10
 local unpack = table.unpack or unpack
 local OFFSETS = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } } -- corners of a tile, in the order of corners.lua
 
@@ -552,21 +552,33 @@ return function(area)
     end
 
     local result = {}
+    -- `options` is a list to choose from, or "size", or "narrow" for a size that can also be 0. The choice is a number.
     -- placed(plane, x, y, option, width, height) paints; with a width and height it fills an area from there.
     -- removed(map, x, y) returns what to put in place of a tile painted with this brush, or nothing if it isn't one:
     -- a list of { x, y, tile }.
     local function brush(name, name_PL, icon, placed, removed, options, label, label_PL)
-        local setting
+        local setting, narrow
         local entry = { name = name, name_PL = name_PL, icon = icon, layer = "ACTION" }
         if options then
             function entry.settings()
                 local polish = wmGetLangCode() == "PL"
+                if type(options) == "string" then
+                    setting = wmAddSetting(wmSlider, polish and "Rozmiar" or "Size", 1, SIZES)
+                    -- The narrowest shape is a single corner: edges on both sides and nothing between them.
+                    if options == "narrow" then narrow = wmAddSetting(wmCheckbox, polish and "Wąsko" or "Narrow") end
+                    return
+                end
                 setting = wmAddSetting(wmDropDown, polish and label_PL or label)
                 for _, option in ipairs(options) do wmAddDropDownOption(setting, polish and option[2] or option[1]) end
             end
         end
         function entry.placed(plane, x, y, x2, y2, removing)
-            local option = setting and math.max(0, wmGetSettingValue(setting)) + 1 or 1
+            local option = 1
+            if narrow and wmGetSettingValue(narrow) == 1 then
+                option = 0
+            elseif setting then
+                option = type(options) == "string" and wmGetSettingValue(setting) or math.max(0, wmGetSettingValue(setting)) + 1
+            end
             if not x2 and wmGetTile(plane, x, y) == wmOUTOFBOUND then return end
             local width, height = x2 and x2 - x + 1, y2 and y2 - y + 1
             if not removing then return placed(plane, x, y, option, width, height) end
@@ -610,15 +622,9 @@ return function(area)
         end
     end
 
-    local sizes = {}
-    for n = 1, SIZES do sizes[n] = { n .. " x " .. n, n .. " x " .. n } end
-    -- The narrowest shape is a single corner: edges on both sides and nothing between them.
-    local withNarrow = { unpack(sizes) }
-    withNarrow[SIZES + 1] = { "Narrow", "Wąsko" }
     -- Where the size puts an area around the cursor.
     local function areaOf(x, y, size, width, height)
         if width then return x, y, width, height end
-        if size > SIZES then size = 0 end
         local shift = math.floor(math.max(0, size - 1) / 2)
         return x - shift, y - shift, size, size
     end
@@ -643,7 +649,7 @@ return function(area)
             local left, top, w, h = areaOf(x, y, size, width, height)
             place(plane, map, paint(map, left, top, w, h, surface, level, allowedCorners(map, surface, level),
                 allowedTiles(plane), wmGetPaintOn and wmGetPaintOn() == ON_EMPTY))
-        end, removed, withNarrow, "Size", "Rozmiar")
+        end, removed, "narrow")
     end
 
     terrain("Ground", "Podłoże", 1, GROUND, 0)
@@ -665,7 +671,7 @@ return function(area)
                 return (surface == GROUND or surface == DIRT) and (not checkered or (i + j) % 2 == 0) and 9
             end), { area = each(function(surface, i, j)
                 return surface == DIRT and insideTile(GROUND, i, j)
-            end) }, sizes, "Size", "Rozmiar")
+            end) }, "size")
         end
         flat("Second ground", "Drugie podłoże")
         flat("Checkered ground", "Podłoże w kratkę", true)

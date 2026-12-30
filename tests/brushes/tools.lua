@@ -2,7 +2,7 @@
 -- or only where something is, and removing with the right button. Run: lua tests/brushes/tools.lua res/copy
 local root = assert(arg[1], "path of res/copy expected")
 
-wmEMPTY, wmFILLED, wmOUTOFBOUND, wmDropDown = -2, -1, -3, 3
+wmEMPTY, wmFILLED, wmOUTOFBOUND, wmCheckbox, wmDropDown, wmSlider = -2, -1, -3, 1, 3, 4
 local EVERYWHERE, ON_EMPTY, ON_TILES = 0, 1, 2
 local WIDTH, HEIGHT = 26, 22
 local map, before, game, loaded, where, option
@@ -15,9 +15,9 @@ function wmPlaceTile(_, x, y, tile)
     map[y][x] = tile
 end
 function wmGetLangCode() return "EN" end
-function wmAddSetting() return "setting" end
+function wmAddSetting(kind) return kind end
 function wmAddDropDownOption() end
-function wmGetSettingValue() return option end
+function wmGetSettingValue(kind) return kind == wmSlider and option + 1 or option end
 function wmGetObjectsInArea() end
 function wmCreateObject() end
 function wmDeleteObject() end

@@ -5,6 +5,7 @@
 #include "langID.h"
 #include "cDataController.h"
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <tuple>
 
@@ -64,6 +65,8 @@ int wmGetSettingValue(lua_State *L) {
         lua_pushinteger(L, ((SHR::CBox *) ptr->hWidg)->isSelected());
     } else if (ptr->iType == BrushSetDropdown) {
         lua_pushinteger(L, ((SHR::DropDown *) ptr->hWidg)->getSelected());
+    } else if (ptr->iType == BrushSetSlider) {
+        lua_pushinteger(L, std::lround(((SHR::Slider *) ptr->hWidg)->getValue()));
     } else if (ptr->iType == BrushSetInput) {
         const char *tmp = ((SHR::TextField *) ptr->hWidg)->getText().c_str();
         lua_pushstring(L, tmp);
@@ -111,7 +114,15 @@ int wmAddSetting(lua_State *L) {
         if (argc == 4)
             if (lua_tonumber(L, 4) == 1)
                 tf->SetNumerical(1);
-    } else if (iType = BrushSetDropdown) {
+    } else if (iType == BrushSetSlider) {
+        const int from = argc >= 3 ? lua_tonumber(L, 3) : 1;
+        SHR::Slider *slider = new SHR::Slider(from, argc >= 4 ? std::max<int>(from + 1, lua_tonumber(L, 4)) : from + 9);
+        slider->setOrientation(SHR::Slider::HORIZONTAL);
+        slider->setStyle(SHR::Slider::POINTER);
+        slider->setDimension(gcn::Rectangle(0, 0, 270, 14));
+        slider->setValue(from);
+        widg = slider;
+    } else if (iType == BrushSetDropdown) {
         SHR::DropDown *dd = new SHR::DropDown();
         dd->SetGfx(&GV->gcnParts);
         dd->adjustHeight();
@@ -127,6 +138,7 @@ int wmAddSetting(lua_State *L) {
     cBrushSetting *set = new cBrushSetting;
     set->iType = iType;
     set->hWidg = widg;
+    set->strName = desc ? desc : "";
     set->labDesc = new SHR::Lab(desc);
     set->labDesc->adjustSize();
 
@@ -319,6 +331,8 @@ cBrush::cBrush(const char *pszName, cDataController *hDC, std::vector<std::strin
     lua_setglobal(m_L, "wmInput");
     lua_pushinteger(m_L, BrushSetDropdown);
     lua_setglobal(m_L, "wmDropDown");
+    lua_pushinteger(m_L, BrushSetSlider);
+    lua_setglobal(m_L, "wmSlider");
 
     lua_pushinteger(m_L, 0);
     lua_setglobal(m_L, "wmobjID");

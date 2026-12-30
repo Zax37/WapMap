@@ -375,8 +375,10 @@ def brushes():
                 used += painted.get("changedTiles", 0) > 0
                 c("apply_brush", map=map, brush=brush["name"], path=[[0, 0], [29, 29], [0, 29]])
                 for label, setting in brush.get("settings", {}).items():
-                    value = setting["options"][-1] if "options" in setting else True
+                    value = setting["options"][-1] if "options" in setting else setting.get("to", True)
                     c("apply_brush", map=map, brush=brush["file"] if brush["file"][0] == "c" else brush["name"], path=[[20, 20]], settings={label: value})
+                    if "to" in setting:
+                        fails("from 1 to 10", c, "apply_brush", map=map, brush=brush["name"], path=[[20, 20]], settings={label: 11})
             fails("no brush", c, "apply_brush", map=map, brush="Nonsense", path=[[1, 1]])
             c("close_map", map=map, discard=True)
         assert used > 20, used

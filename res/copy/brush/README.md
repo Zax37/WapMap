@@ -11,7 +11,8 @@ A brush places tiles that fit what's already on the map. There are two places fo
 ## Painting
 
 * **Shape**: a point follows the mouse, a line and a rectangle are drawn from where the button was pressed to where it's
-  released. Shift makes a square, or a straight line. A rectangle ignores the size of the brush.
+  released. Shift makes a square, or a straight line. The slider sets the size of the brush, the same
+  for all brushes; a rectangle doesn't need it.
 * **Where to paint**: "Only on empty" leaves everything that's already on the map, except for edges of rocks and walls, which
   follow the shape. "Only on tiles" doesn't paint in the air. Things of many tiles, like a door, are painted whole or not at
   all.
@@ -47,7 +48,7 @@ Lists of tiles hold numbers, ranges `{ from, to }` and names from `groups`. An e
 | `shape` | Instead of `paint`, for more tiles at once: rows from top to bottom, each a list of what `paint` would hold. The cursor is on the first tile. |
 | `use` | Tiles that may be placed around, or put in place of what's there. |
 | `reach` | How far from the painted tiles the map may change: a number, or `{ left, up, right, down }`. 2 by default. |
-| `sizes` | `true` lets the user paint from 1 x 1 to 5 x 5 tiles at once. |
+| `sizes` | `true` lets the user paint from 1 x 1 to 10 x 10 tiles at once. |
 | `stamp` | Instead of all the above, places a fixed picture: rows of tiles, or a name from `stamps` of the tiles file. -9 leaves what's on the map. The cursor is in the middle of the bottom row, or of the top one with `hangs = true`. |
 
 Two more fields matter for materials:
@@ -81,7 +82,7 @@ variants lie next to each other in the original maps and which don't fit togethe
 * Where two kinds of edges would meet on one tile, the one that was painted stays and the other steps back, at most by
   three tiles. In a very crowded place an edge may be left open.
 * "Hill" raises the ground. "Ground" lowers it again where it touches a slope, so start from the outside of a hill. Water, pits and the second ground stay as high as what's around.
-* "Narrow" in sizes changes a single corner: edges on both sides with nothing between them.
+* "Narrow" changes a single corner: edges on both sides with nothing between them.
 * "Ramp up a hill" works in the middle of three straight tiles of a slope.
 * Bridges are painted over water or a pit. On a shore they make the end of a bridge.
 * Areas 4, 5 and 8 have empty tiles in pits, with the plane behind them visible. In the others fill a new map with ground
@@ -111,7 +112,8 @@ brushes that place a whole house. The editor repeats the brush to fill an area a
 not paint everywhere. A script that does it better sets `brushTools = true`: then `cbBrushPlaced(plane, x, y, x2, y2, removing)`
 gets the corners of an area, `removing` is true for the right button, `wmGetPaintOn()` returns 0 for everywhere, 1 for only on
 empty and 2 for only on tiles, and `wmGetTileBefore(plane, x, y)` returns the tile from before the current stroke. With `enableSettings = 1` the editor calls `cbInitSettings()`, which can add settings with `wmAddSetting(type,
-label)` and read them later with `wmGetSettingValue(setting)`. `include("name")` returns the result of `name.lua` from
+label)` and read them later with `wmGetSettingValue(setting)`. The type is `wmCheckbox`, `wmDropDown`, `wmInput` or `wmSlider`,
+which takes the lowest and the highest number after the label and shows up at the top of the window. `include("name")` returns the result of `name.lua` from
 `brush` or `brush/lib`.
 
 Save the files in UTF-8.

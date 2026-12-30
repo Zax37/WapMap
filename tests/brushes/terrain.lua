@@ -2,7 +2,7 @@
 -- maps/ has pieces of original maps of Gruntz, a row of tiles in a line.
 local root = assert(arg[1], "path of res/copy expected")
 
-wmEMPTY, wmFILLED, wmOUTOFBOUND, wmDropDown = -2, -1, -3, 3
+wmEMPTY, wmFILLED, wmOUTOFBOUND, wmCheckbox, wmDropDown, wmSlider = -2, -1, -3, 1, 3, 4
 local WIDTH, HEIGHT = 26, 20
 local map, game, loaded, options, chosen
 
@@ -13,12 +13,16 @@ function wmPlaceTile(_, x, y, tile)
     map[y][x] = tile
 end
 function wmGetLangCode() return "EN" end
-function wmAddSetting()
-    options = 0
-    return "setting"
+-- `chosen` is an option from 0, or a size from 1 to 5 less one; 5 stands for the narrow shape and 6 for the largest size.
+function wmAddSetting(kind)
+    options = kind == wmDropDown and 0 or 7
+    return kind
 end
 function wmAddDropDownOption() options = options + 1 end
-function wmGetSettingValue() return chosen end
+function wmGetSettingValue(kind)
+    if kind == wmCheckbox then return chosen == 5 and 1 or 0 end
+    return kind == wmSlider and (chosen < 5 and chosen + 1 or 10) or chosen
+end
 
 function include(name)
     if loaded[name] == nil then

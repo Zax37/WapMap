@@ -45,13 +45,15 @@ enum enBrushSettingType {
     BrushSetUnknown = 0,
     BrushSetCheckbox,
     BrushSetInput,
-    BrushSetDropdown
+    BrushSetDropdown,
+    BrushSetSlider
 };
 
 struct cBrushSetting {
     SHR::Lab *labDesc;
     gcn::Widget *hWidg;
     enBrushSettingType iType;
+    std::string strName;
 };
 
 // Where the brush is used: under the cursor, or in a whole area when x2 and y2 are given.
@@ -99,6 +101,13 @@ public:
     bool HasSettings() { return vSettings.size() != 0; };
 
     const std::vector<cBrushSetting *> &GetSettings() const { return vSettings; }
+
+    // The one that is shown at the top of the window, a brush can have only one.
+    cBrushSetting *GetSlider() const {
+        for (auto *setting : vSettings)
+            if (setting->iType == BrushSetSlider) return setting;
+        return NULL;
+    }
 
     // Never repeats, also after the brush is deleted. Starts from 1.
     int GetID() const { return m_iID; }

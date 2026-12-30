@@ -321,9 +321,13 @@ void AddTileTools(Server &server, Workspace &workspace) {
                 const auto *plane = brushes.GetPlane(brush);
                 if (plane != document.GetParser().GetMainPlane()) description["plane"] = GetName(*plane);
                 for (const auto &setting : brush.settings) {
-                    static const char *const kinds[] = {"", "checkbox", "text", "choice"};
+                    static const char *const kinds[] = {"", "checkbox", "text", "choice", "slider"};
                     Json options = {{"kind", kinds[setting->kind]}};
                     if (!setting->options.empty()) options["options"] = setting->options;
+                    if (setting->kind == Brushes::Setting::Slider) {
+                        options["from"] = setting->from;
+                        options["to"] = setting->to;
+                    }
                     description["settings"][setting->label] = options;
                 }
                 list.push_back(description);
@@ -337,7 +341,7 @@ void AddTileTools(Server &server, Workspace &workspace) {
         {{"map", MapParameter()}, {"brush", Parameter("string", "Its name or file from list_brushes")},
          {"areas", ListParameter(AreaParameter("[column, row, columns, rows]"), "Rectangles to paint, row by row")},
          {"path", ListParameter(ListParameter({{"type", "integer"}}, "[column, row]", {{"minItems", 2}, {"maxItems", 2}}), "Places to paint in this order")},
-         {"settings", Parameter("object", "Settings of the brush by their labels: true or false, a text, or one of the options")}}, {"map", "brush"},
+         {"settings", Parameter("object", "Settings of the brush by their labels: true or false, a text, a number, or one of the options")}}, {"map", "brush"},
         [&workspace](const Json &arguments) -> ToolResult {
             auto &document = OpenMap(workspace, arguments);
             Brushes brushes(workspace, document);
