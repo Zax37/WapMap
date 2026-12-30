@@ -73,6 +73,9 @@ namespace Platform {
     // A maximized window has no borders to resize it with.
     void SetWindowResizable(unsigned id, bool resizable);
 
+    // The corners and the frame along them are drawn by the system, where it can. The main window is 0.
+    void SetWindowRounded(unsigned id, bool rounded);
+
     // The system asked to maximize the window, for example with a key.
     bool TakeMaximizeRequest(unsigned id);
 
@@ -85,7 +88,7 @@ namespace Platform {
     void Beep();
 
     enum class Cursor {
-        Default, Text, Move, Hand, Grab, ZoomIn, ZoomOut, Count
+        Default, Text, Move, Hand, Grab, ZoomIn, ZoomOut, ResizeX, ResizeY, ResizeDown, ResizeUp, Count
     };
 
     void SetCursor(Cursor cursor);

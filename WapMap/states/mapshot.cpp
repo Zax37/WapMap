@@ -163,6 +163,7 @@ void State::MapShot::RenderChunk() {
         int vx, vy, width, height;
         WWD::Plane* plane;
         int moveX, moveY;
+        int tileSelectX;
         bool alpha;
         bool grid, boundary, attributes;
         PlaneData* planeData;
@@ -171,7 +172,7 @@ void State::MapShot::RenderChunk() {
         std::vector<std::pair<bool, bool>> planes;
         RestoreEditor(EditingWW& e, WWD::Plane* selected, int selectedIndex) : editor(e), x(e.fCamX), y(e.fCamY), zoom(e.fZoom), background(e.dwBG),
             vx(e.vPort->GetX()), vy(e.vPort->GetY()), width(e.vPort->GetWidth()), height(e.vPort->GetHeight()),
-            plane(selected), moveX(selected->GetMoveModX()), moveY(selected->GetMoveModY()), alpha(GV->bAlphaHigherPlanes),
+            plane(selected), moveX(selected->GetMoveModX()), moveY(selected->GetMoveModY()), tileSelectX(e.iTileSelectX1), alpha(GV->bAlphaHigherPlanes),
             grid(e.hPlaneData[selectedIndex]->bDrawGrid), boundary(e.hPlaneData[selectedIndex]->bDrawBoundary), attributes(e.bDrawTileProperties),
             planeData(e.hPlaneData[selectedIndex]), renderBuffer(planeData->hRB), mainPlane(e.plMain) {
             for (int i = 0; i < e.hParser->GetPlanesCount(); ++i) planes.emplace_back(e.hPlaneData[i]->bDraw, e.hPlaneData[i]->bDrawObjects);
@@ -181,6 +182,7 @@ void State::MapShot::RenderChunk() {
             editor.fCamX = x; editor.fCamY = y; editor.fZoom = zoom; editor.dwBG = background;
             plane->SetMoveModX(moveX); plane->SetMoveModY(moveY);
             GV->bAlphaHigherPlanes = alpha;
+            editor.iTileSelectX1 = tileSelectX;
             planeData->bDrawGrid = grid; planeData->bDrawBoundary = boundary; planeData->hRB = renderBuffer;
             editor.bDrawTileProperties = attributes; editor.plMain = mainPlane;
             editor.vPort->SetRenderBounds(vx, vy, width, height);
@@ -195,6 +197,7 @@ void State::MapShot::RenderChunk() {
     // and the display-only fade used for planes above the active one.
     pl->SetMoveModX(100); pl->SetMoveModY(100);
     GV->bAlphaHigherPlanes = false;
+    stMain->iTileSelectX1 = -1; // the frame around selected tiles
     stMain->hPlaneData[iPLid]->bDrawGrid = false;
     stMain->hPlaneData[iPLid]->bDrawBoundary = false;
     stMain->hPlaneData[iPLid]->hRB = nullptr;

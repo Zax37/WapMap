@@ -24,4 +24,11 @@ int State::EditingWW::FindHandle(const std::vector<HandlePlace> &places, float s
     return -1;
 }
 
-void State::EditingWW::SetHandleCursor() { GV->SetCursor(DRAG); }
+void State::EditingWW::SetHandleCursor(double directionX, double directionY) {
+    constexpr double straight = 0.4142; // tangent of 22.5 degrees
+    const double x = std::abs(directionX), y = std::abs(directionY);
+    if (x == 0 && y == 0) GV->SetCursor(DRAG);
+    else if (y <= x * straight) GV->SetCursor(RESIZE_X);
+    else if (x <= y * straight) GV->SetCursor(RESIZE_Y);
+    else GV->SetCursor((directionX > 0) == (directionY > 0) ? RESIZE_DOWN : RESIZE_UP);
+}

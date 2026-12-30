@@ -6,6 +6,7 @@
 #include "games/game.h"
 #include <memory>
 #include <optional>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -18,6 +19,12 @@ namespace State {
 }
 
 class cUndoManager;
+
+// Which of the things that the game shows together with the open room are drawn, see cRoomScene.
+struct cSceneVisibility {
+    std::set<int> hiddenRooms;
+    bool loops = true;
+};
 
 // A map in the common format gets a new parser when another room is opened or the levels it can use change. The former
 // ones wait here with their steps, so that undoing can go back to them; opening each of the further ones is a step too.
@@ -42,6 +49,7 @@ public:
     // Rooms that are layers of the opened one, or of the one that it was opened from. The first number is of the room
     // that they were last checked for.
     std::optional<std::pair<int, std::vector<Games::RoomLayer>>> roomLayers;
+    cSceneVisibility sceneVisibility; // in all rooms
     std::optional<cLocationHistory::Place> layerPlace; // where the view was when a background was chosen
 
     cMapVersions() = default;

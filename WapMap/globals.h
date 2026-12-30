@@ -309,6 +309,10 @@ enum APP_CURSOR {
     GRAB,
     ZOOM_IN,
     ZOOM_OUT,
+    RESIZE_X,
+    RESIZE_Y,
+    RESIZE_DOWN, // aslant, down to the right
+    RESIZE_UP, // aslant, up to the right
 
     CURSORS_COUNT
 };

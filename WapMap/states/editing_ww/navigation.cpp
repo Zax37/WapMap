@@ -352,3 +352,10 @@ void State::EditingWW::OpenRoomLayer(int room)
     }
     NavigateTo({room, static_cast<int>(std::lround(place.x)), static_cast<int>(std::lround(place.y))});
 }
+
+std::string State::EditingWW::GetRoomLayerLabel(int room)
+{
+    for (const auto &layer : GetRoomLayers()) if (layer.room == room) return layer.label;
+    const auto info = hParser->GetFormat()->GetRooms()[room];
+    return Games::GetText(GetGameScript()->GetRoomLabel(Games::ToScript(info, room, *hParser)));
+}

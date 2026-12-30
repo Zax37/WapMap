@@ -1,5 +1,6 @@
 #include "cAppMenu.h"
 #include "states/editing_ww.h"
+#include "games/editor.h"
 #include "../shared/commonFunc.h"
 #include "langID.h"
 #include "states/dialog.h"
@@ -119,8 +120,6 @@ cAppMenu::cAppMenu() {
     hEntries[AppMenu_View]->GetContext()->GetElementByID(APPMEN_VIEW_GUIDELINES)->SetIcon(
             GV->sprIcons16[Icon16_Applied], 1);
     workcon->AddElement(APPMEN_VIEW_TILEPROP, GETL2S("AppMenu", "View_TileProp"), GV->sprIcons16[Icon16_Properties]);
-    workcon->AddElement(APPMEN_VIEW_SCENE, GETL2S("AppMenu", "View_Scene"), Games::GetEditorIcon("rooms"));
-    workcon->GetElementByID(APPMEN_VIEW_SCENE)->SetIcon(GV->sprIcons16[Icon16_Applied], 1);
     workcon->AddElement(APPMEN_VIEW_HISTORY, GETL2S("AppMenu", "View_History"), GV->sprIcons16[Icon16_History]);
     workcon->GetElementByID(APPMEN_VIEW_PLANES)->SetCascade(conPlanesVisibilityList);
     workcon->adjustSize();
@@ -289,7 +288,7 @@ void cAppMenu::SyncMRU() {
 
 void cAppMenu::SyncPlaneSelectedVisibility() {
     int sel = conPlanesVisibilityList->GetSelectedID();
-    if (sel == -1) return;
+    if (sel < 0 || sel >= GV->editState->hParser->GetPlanesCount()) return; // of the other ones there's only one thing to choose
     bool objs = GV->editState->hParser->GetPlane(sel)->GetFlags() & WWD::Flag_p_MainPlane;
     conPlaneVisibility->GetElementByID(APPMEN_PLANEVIS_OBJECTS)->SetEnabled(objs);
     if (objs)
@@ -309,6 +308,16 @@ void cAppMenu::SyncPlaneVisibility() {
         conPlanesVisibilityList->GetElementByID(i)->SetCascade(draw ? conPlaneVisibility : NULL);
         conPlanesVisibilityList->GetElementByID(i)->SetIcon(GV->sprIcons16[(draw ? Icon16_View : Icon16_ViewNo)]);
     }
+    const auto scene = GV->editState->GetRoomScene();
+    const auto sync = [&](int id, bool shown) {
+        auto *element = conPlanesVisibilityList->GetElementByID(id);
+        if (!element) return;
+        element->SetIcon(GV->sprIcons16[shown ? Icon16_View : Icon16_ViewNo]);
+        element->SetIcon(shown ? GV->sprIcons16[Icon16_Applied] : NULL, true);
+    };
+    if (!scene) return;
+    for (const int room : scene->GetRooms()) sync(APPMEN_PLANES_ROOM + room, scene->IsShown(room));
+    sync(APPMEN_PLANES_LOOPS, scene->GetVisibility().loops);
 }
 
 void cAppMenu::SyncPlaneSwitched() {
@@ -320,23 +329,32 @@ void cAppMenu::SyncModeSwitched() {
 }
 
 void cAppMenu::SyncPlanes() {
+    auto *state = GV->editState;
     conPlanesVisibilityList->ClearElements();
-    for (int i = 0; i < GV->editState->hParser->GetPlanesCount(); i++) {
-        conPlanesVisibilityList->AddElement(i, GV->editState->GetPlaneLabel(i).c_str(),
-                                            GV->sprIcons16[(GV->editState->hPlaneData[i]->bDraw ? Icon16_View
-                                                                                                : Icon16_ViewNo)]);
-        conPlanesVisibilityList->GetElementByID(i)->SetCascade(conPlaneVisibility);
-    }
+    // What is seen in the open room, from the nearest thing: also other rooms and backgrounds, if the game shows them.
+    const auto scene = state->GetRoomScene();
+    const auto addRooms = [&](bool front) {
+        if (!scene) return;
+        for (const int room : scene->GetRooms())
+            if (scene->IsFront(room) == front) conPlanesVisibilityList->AddElement(APPMEN_PLANES_ROOM + room, state->GetRoomLayerLabel(room).c_str(), NULL);
+    };
+    const auto choices = state->GetLayerChoices();
+    addRooms(true);
+    for (int i = 0; i < state->hParser->GetPlanesCount(); i++)
+        conPlanesVisibilityList->AddElement(i, choices[i].label.c_str(), NULL);
+    addRooms(false);
+    if (scene && scene->CanLoop())
+        conPlanesVisibilityList->AddElement(APPMEN_PLANES_LOOPS, GETL2S("AppMenu", "View_Loops"), NULL);
+    SyncPlaneVisibility();
     conPlanesVisibilityList->adjustSize();
-    GV->editState->SyncLayerList();
+    state->SyncLayerList();
 }
 
 void cAppMenu::SyncRooms() {
     auto *rooms = GV->editState->hwinRooms;
     rooms->Refresh();
     hEntries[AppMenu_Navigation]->GetContext()->GetElementByID(APPMEN_GO_ROOM)->SetEnabled(rooms->HasRooms());
-    auto *game = GV->editState->GetGameScript();
-    hEntries[AppMenu_View]->GetContext()->GetElementByID(APPMEN_VIEW_SCENE)->SetEnabled(game && game->HasScene());
+    hEntries[AppMenu_Edit]->GetContext()->GetElementByID(APPMEN_EDIT_PLANES)->SetEnabled(Games::HasPlaneFields(*GV->editState->hParser));
 }
 
 void cAppMenu::SyncLevels() {
@@ -737,11 +755,6 @@ void cAppMenu::action(const gcn::ActionEvent &actionEvent) {
             GV->editState->hwinHistory->Toggle();
             hEntries[AppMenu_View]->GetContext()->setVisible(false);
             return;
-        } else if (id == APPMEN_VIEW_SCENE) {
-            GV->editState->bShowScene = !GV->editState->bShowScene;
-            GV->editState->vPort->MarkToRedraw();
-            hEntries[AppMenu_View]->GetContext()->GetElementByID(APPMEN_VIEW_SCENE)->SetIcon(
-                    GV->editState->bShowScene ? GV->sprIcons16[Icon16_Applied] : NULL, true);
         } else if (id == APPMEN_VIEW_GUIDELINES) {
             GV->editState->bShowGuideLines = !GV->editState->bShowGuideLines;
             hEntries[AppMenu_View]->GetContext()->GetElementByID(APPMEN_VIEW_GUIDELINES)->SetIcon(
@@ -782,6 +795,15 @@ void cAppMenu::action(const gcn::ActionEvent &actionEvent) {
             GV->editState->MDI->SetLevelAvailable(level, !format->GetLevels().contains(level));
     } else if (actionEvent.getSource() == conPlanesVisibilityList) {
         int id = conPlanesVisibilityList->GetSelectedID();
+        if (id >= GV->editState->hParser->GetPlanesCount()) {
+            auto &shown = GV->editState->MDI->GetActiveDoc()->versions->sceneVisibility;
+            if (id == APPMEN_PLANES_LOOPS) shown.loops = !shown.loops;
+            else if (const int room = id - APPMEN_PLANES_ROOM; !shown.hiddenRooms.erase(room)) shown.hiddenRooms.insert(room);
+            GV->editState->vPort->MarkToRedraw();
+            SyncPlaneVisibility();
+            iOpened = AppMenu_View;
+            return;
+        }
         GV->editState->hPlaneData[id]->bDraw = !GV->editState->hPlaneData[id]->bDraw;
         GV->editState->vPort->MarkToRedraw();
         SyncPlaneVisibility();

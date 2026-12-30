@@ -289,6 +289,8 @@ namespace Games {
         bool mapBundles = false; // maps in the common format have their own files in shared/assetBundle.h's bundles
         std::vector<std::string> bundlesWithoutImages; // whose pictures the game doesn't take from a map
         bool describesAssets = false; // the script lists the graphics of each map
+        // What the windows with properties of the map and of its planes show, everything when not set. See HasMapField.
+        std::optional<std::vector<std::string>> mapFields, planeFields;
 
         const Collision *GetCollision(int value) const;
         const LinkKind *GetLinkKind(const std::string &id) const;
@@ -396,17 +398,19 @@ namespace Games {
         int offsetX = 0, offsetY = 0; // of a text, in pixels regardless of zoom
     };
 
-    // A point that changes a number of the object when it's dragged on the map.
+    // A point that changes numbers of the object when it's dragged on the map.
     struct Handle {
-        std::string field; // of the object
-        std::string input; // the field of the object's editor with the same number
-        int value = 0;
-        double x = 0, y = 0; // the place when the number is 0
-        double stepX = 0, stepY = 0; // how far it is to the next number; never both 0
+        std::string id;
+        std::vector<std::string> fields; // numbers of the object that it changes
+        std::vector<std::string> inputs; // the fields of the object's editor with the same numbers
+        std::vector<int> shown; // while it's dragged
+        double x = 0, y = 0; // the place when the number is 0, or the only one for a free handle
+        double stepX = 0, stepY = 0; // how far it is to the next number; both 0 when it moves freely
         int min = 0, max = 0;
 
+        bool IsFree() const { return stepX == 0 && stepY == 0; }
         std::pair<double, double> GetPlace() const;
-        int GetValueAt(double x, double y) const; // the closest one
+        int GetValueAt(double x, double y) const; // the closest one, of a handle that isn't free
     };
 
     using Value = std::variant<std::monostate, bool, int, std::string, std::vector<int>>;
@@ -592,6 +596,9 @@ namespace Games {
         std::unique_ptr<Form> OpenEditor(const Object &object, const Context &context); // the form must not outlive the game
 
         std::vector<Handle> GetHandles(const Object &object, const Context &context);
+        // The numbers in the handle's fields after it's moved from its place to another. The object is the one that the handle
+        // was made for.
+        std::vector<int> DragHandle(const Object &object, const Handle &handle, double x, double y, const Context &context);
 
         MovedArea GetMovedArea(const Object &object);
 
@@ -601,8 +608,6 @@ namespace Games {
 
         // Where the object leads to. Nothing when it doesn't lead anywhere.
         std::optional<Destination> GetDestination(const Object &object, const Context &context);
-
-        bool HasScene() const;
 
         // Nothing when the game draws nothing behind the room and the room doesn't loop.
         std::optional<Scene> GetScene(const MapInfo &map);

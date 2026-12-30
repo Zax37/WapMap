@@ -25,6 +25,9 @@ return {
     teamColors = { folder = "GRUNTZ/PALETTEZ", from = { "TOOL", "TOY" } },
     startMarker = { imageSet = "GAME_GRUNTSELECTEDSPRITE" },
 
+    mapFields = { "name", "author", "date", "tilesPath", "compression" },
+    planeFields = { "planes", "name", "tileSet", "size", "movement", "z", "wrap" }, -- tiles are always 32 x 32
+
     logics = include("logics"),
     types = include("types"),
     -- A trigger lists the switches that work it, up to the first zero.

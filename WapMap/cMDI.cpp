@@ -1045,6 +1045,7 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
         // Without a position it would be drawn in the main window, also above a detached map.
         ImGui::SetNextWindowPos(ImGui::GetMousePos(), ImGuiCond_Appearing);
     }
+    const WapMapImGui::MenuStyle menuStyle;
     if(ImGui::BeginPopup("###DocumentContext")) {
         if(std::find(m_vhDoc.begin(),m_vhDoc.end(),m_pContextDoc)==m_vhDoc.end() || !interactive || bBlock) {
             ImGui::CloseCurrentPopup();
