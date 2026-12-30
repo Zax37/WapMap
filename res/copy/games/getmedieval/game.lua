@@ -25,6 +25,16 @@ return {
 
     logics = include("logics"),
     types = include("types"),
+    links = {
+        {
+            id = "door", label = "EditObj_GetMedieval.Door", from = { "doorTrigger" }, to = { "door" }, fields = { "smarts" },
+            color = 0xAAFFC000,
+        },
+        {
+            id = "bossDoor", label = "EditObj_GetMedieval.Door", from = { "boss" }, to = { "door" }, fields = { "powerup" },
+            color = 0xAAFFC000,
+        },
+    },
     toolbar = {
         { "item", "chest" }, { "enemy", "spawner", "curse" }, { "stunPlate", "tarPit", "lavaPit" },
         { "door", "doorTrigger", "teleporter", "exit" },

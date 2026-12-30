@@ -2,8 +2,6 @@
 -- kinds here choose by the value.
 return function(assets, objects)
 
-local linkColor = 0xFFFFC000
-
 local function sprite(obj, ctx)
     local known = objects.known[objects.valueOf(obj)]
     if known and known.power and ctx.hasImageSet(assets.powers) then
@@ -18,21 +16,9 @@ local function sprite(obj, ctx)
     return assets.marker(known and known.marker or "object")
 end
 
--- Objects that come together with this one.
-local function overlay(obj, ctx)
-    local result = {}
-    for i = 1, 8 do
-        local other = obj["user" .. i] ~= 0 and ctx.object(obj["user" .. i])
-        if other then
-            result[#result + 1] = { kind = "arrow", x1 = obj.x, y1 = obj.y, x2 = other.x, y2 = other.y, color = linkColor }
-        end
-    end
-    return result
-end
-
 return {
     {
-        id = "object", anyLogic = true, editor = "object", sprite = sprite, overlay = overlay,
+        id = "object", anyLogic = true, editor = "object", sprite = sprite,
         traits = { "levelEnd" } -- only those that isEnd tells
     }
 }

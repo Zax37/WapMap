@@ -9,6 +9,7 @@
 #include "../databanks/anims.h"
 #include "../states/dialog.h"
 #include "../games/editor.h"
+#include "../games/wwdObject.h"
 #include "../../shared/gcnWidgets/wInventory.h"
 #include "../../shared/gcnWidgets/wTextDropDown.h"
 #include "../../shared/gcnWidgets/wListbox.h"
@@ -44,13 +45,14 @@ namespace {
     // Keeps its height when there are fewer rows than fit.
     class FixedListBox : public SHR::ListBox {
     public:
-        FixedListBox(gcn::ListModel *model, int rows) : SHR::ListBox(model), rows(rows) {}
+        FixedListBox(gcn::ListModel *model, int rows, int padding = 0) : SHR::ListBox(model), rows(rows), padding(padding) {}
 
         void logic() override { setHeight(GetFullHeight()); }
-        int GetFullHeight() const { return rows * (static_cast<int>(getRowHeight()) + 3); }
+        void SetRows(int count) { rows = count; }
+        int GetFullHeight() const { return rows * (static_cast<int>(getRowHeight()) + 3) + padding; }
 
     private:
-        int rows;
+        int rows, padding;
     };
 
     int GetNumber(const Games::Value &value) {
@@ -102,6 +104,7 @@ namespace ObjEdit {
         SHR::Lab *label = nullptr;
         SHR::CBox *check = nullptr;
         SHR::But *button = nullptr; // also "pick"
+        SHR::But *unlink = nullptr;
         SHR::DropDown *dropDown = nullptr;
         SHR::TextDropDown *asset = nullptr; // a sound or an animation
         SHR::ListBox *list = nullptr;
@@ -118,12 +121,15 @@ namespace ObjEdit {
         // Of a grid of images or a separator line, within the window's content.
         int x = 0, y = 0, columns = 1, cellWidth = 0, cellHeight = 0;
         int hintY = -1;
+        int selected = -1; // of the listed links
         std::vector<std::string> captions; // of images
     };
 
     cEditObjScript::cEditObjScript(WWD::Object *obj, State::EditingWW *st, Games::Game &game) : cObjEdit(obj, st) {
         const auto object = Games::ToScript(*hTempObj);
-        hForm = game.OpenEditor(object, st->GetScriptContext(object.params[Games::ParamX], object.params[Games::ParamY]));
+        auto context = st->GetScriptContext(object.params[Games::ParamX], object.params[Games::ParamY]);
+        context.id = hOrigObj->GetParam(WWD::Param_ID); // the copy gets it when it's saved
+        hForm = game.OpenEditor(object, context);
 
         win = new SHR::Win(&GV->gcnParts, hForm ? Games::GetText(hForm->GetTitle()) : "");
         win->setClose(true);
@@ -184,7 +190,7 @@ namespace ObjEdit {
         return std::ranges::equal(vControls, GetOrderedFields(), [](const auto &control, const Field *field) {
             const auto &a = control->field, &b = *field;
             return a.kind == b.kind && a.id == b.id && a.label == b.label && a.min == b.min && a.max == b.max &&
-                   a.forNext == b.forNext && a.pickHeight == b.pickHeight && a.unusable == b.unusable &&
+                   a.forNext == b.forNext && a.pickHeight == b.pickHeight && a.pickTile == b.pickTile && a.unusable == b.unusable &&
                    a.rows == b.rows && a.columns == b.columns && a.sameRow == b.sameRow &&
                    (a.kind == Field::List || std::ranges::equal(a.options, b.options, [](const auto &x, const auto &y) {
                        return x.label == y.label && x.icon == y.icon && x.imageSet == y.imageSet && x.hint == y.hint && x.gap == y.gap;
@@ -206,7 +212,12 @@ namespace ObjEdit {
         const auto isKind = [](Field::Kind kind) { return [kind](const Field &field) { return field.kind == kind; }; };
         const bool hasSound = std::ranges::any_of(fields, isKind(Field::Sound));
         const bool hasImages = std::ranges::any_of(fields, isKind(Field::Image));
-        const int width = hasSound ? 361 : hasImages ? cImagePicker::WIDTH + 2 * MARGIN : 330, end = width - MARGIN;
+        // Many images to choose from get more columns, so that the window fits in the screen.
+        const bool hasManyImages = std::ranges::any_of(fields, [](const auto &field) {
+            return field.kind == Field::ImageChoice && field.options.size() > 20 && !field.columns;
+        });
+        const int width = hasSound ? 361 : hasImages ? cImagePicker::WIDTH + 2 * MARGIN : hasManyImages ? 10 * (IMAGE_SIZE + 6) + 2 * MARGIN
+            : 330, end = width - MARGIN;
 
         // Fields with short inputs are aligned in a column.
         int column = 0;
@@ -291,7 +302,7 @@ namespace ObjEdit {
                     rowX = x + FIELD_WIDTH;
                     rowY = top;
                     addNumber(control, x, top, negative);
-                    if (field.pickHeight) control.button = addButton(control, pick, x + FIELD_WIDTH + 10, top - 2, pickWidth);
+                    if (field.pickHeight || field.pickTile) control.button = addButton(control, pick, x + FIELD_WIDTH + 10, top - 2, pickWidth);
                     break;
                 }
                 case Field::Text: {
@@ -399,6 +410,36 @@ namespace ObjEdit {
                     list->setDimension(gcn::Rectangle(MARGIN, y, end - MARGIN, list->GetFullHeight()));
                     control.list = list;
                     y += control.list->getHeight() + 6;
+                    break;
+                }
+                case Field::Links: {
+                    if (!label.empty()) {
+                        control.label = addLabel(control, label, MARGIN, y + 1);
+                        y += 22;
+                    }
+                    const int rows = field.rows ? field.rows : field.max == 1 ? 1 : 4;
+                    auto *list = new FixedListBox(&control.model, rows, 12);
+                    const int height = list->GetFullHeight();
+#ifdef WAPMAP_ENABLE_IMGUI
+                    add(control, list, MARGIN, y); // it scrolls by itself
+#else
+                    list->SetRows(field.max ? field.max : 100);
+                    control.widgets.emplace_back(list);
+                    list->addActionListener(hAL);
+                    auto *scroll = new SHR::ScrollArea();
+                    control.widgets.emplace_back(scroll);
+                    scroll->setContent(list);
+                    scroll->setBackgroundColor(0x3c3c3c);
+                    scroll->setDimension(gcn::Rectangle(MARGIN, y, end - MARGIN, height));
+                    win->add(scroll, MARGIN, y);
+#endif
+                    list->setDimension(gcn::Rectangle(MARGIN, y, end - MARGIN, height));
+                    control.list = list;
+                    y += height + 6;
+                    const int linkWidth = std::max(GetTextWidth(GETL2S("Links", "Pick")), GetTextWidth(GETL2S("Links", "Finish"))) + 16;
+                    control.button = addButton(control, GETL2S("Links", "Pick"), MARGIN, y, linkWidth);
+                    control.unlink = addButton(control, GETL2S("Links", "Remove"), MARGIN + linkWidth + 10, y, 60);
+                    y += 32;
                     break;
                 }
                 case Field::Image:
@@ -575,7 +616,20 @@ namespace ObjEdit {
             }
             for (size_t i = 0; i < control.radios.size(); ++i)
                 if (!field.options[i].enabled) control.radios[i]->setEnabled(false);
-            if (control.list) {
+            if (field.kind == Field::Links) {
+                if (control.label && field.invalid) control.label->setColor(0xFFFF7070);
+                const auto *ids = std::get_if<Numbers>(&field.value);
+                control.model.texts.clear();
+                for (const int id : ids ? *ids : Numbers()) {
+                    auto *object = hState->FindObjectByID(id);
+                    control.model.texts.push_back(!object ? "#" + std::to_string(id) + " - " + GETL2S("Links", "Missing")
+                        : std::string(object->GetLogic()) + " #" + std::to_string(id) + "  (" + std::to_string(object->GetX()) + ", " +
+                          std::to_string(object->GetY()) + ")");
+                }
+                control.selected = std::min(control.selected, control.model.getNumberOfElements() - 1);
+                if (control.list->getSelected() != control.selected) control.list->setSelected(control.selected, false);
+                control.unlink->setEnabled(enabled && control.selected >= 0);
+            } else if (control.list) {
                 control.model.texts.clear();
                 for (const auto &option : field.options) control.model.texts.push_back(Games::GetText(option.label));
                 if (control.list->getSelected() != selected) control.list->setSelected(selected, false);
@@ -588,7 +642,9 @@ namespace ObjEdit {
 #endif
             }
             if (control.dropDown && control.dropDown->getSelected() != selected) control.dropDown->setSelected(selected, false);
-            if (control.button && field.kind != Field::Button)
+            if (field.kind == Field::Links)
+                control.button->setCaption(picked == &control ? GETL2S("Links", "Finish") : GETL2S("Links", "Pick"));
+            else if (control.button && field.kind != Field::Button)
                 control.button->setCaption(picked == &control ? GETL2S("EditObj_Warp", "Unpick") : GETL2S("EditObj_Warp", "Pick"));
 
             for (size_t i = 0; i < control.texts.size(); ++i) {
@@ -689,12 +745,70 @@ namespace ObjEdit {
         auto *control = GetPicked();
         strPicked.clear();
         pickStart.reset();
-        if (control && !accept) SetValue(*control, hPickBackup);
+        hLinkable = nullptr;
+        // Every click is a separate link, so there's nothing to cancel.
+        if (control && control->field.kind == Field::Links) hState->vPort->MarkToRedraw();
+        else if (control && !accept) SetValue(*control, hPickBackup);
         if (!bRebuild) Refresh();
+    }
+
+    void cEditObjScript::ThinkLinking(Control &control, bool mouseOnMap, int x, int y) {
+        auto *object = !mouseOnMap ? nullptr : hState->GetLinkableObjectAt(x, y, [&](auto *other) {
+            return hForm->CanLink(control.field, Games::ToScript(*other)) ? State::EditingWW::LinkState::Possible
+                                                                          : State::EditingWW::LinkState::Impossible;
+        });
+        if (object != hLinkable) {
+            hLinkable = object;
+            hState->vPort->MarkToRedraw();
+        }
+        if (!object || !hge->Input_KeyDown(HGEK_LBUTTON)) return;
+        const int id = object->GetParam(WWD::Param_ID);
+        const auto *links = std::get_if<Numbers>(&control.field.value);
+        Numbers ids = links ? *links : Numbers();
+        if (std::erase(ids, id) == 0) {
+            if (control.field.max == 1) ids.clear();
+            ids.push_back(id);
+        }
+        SetValue(control, ids);
+    }
+
+    void cEditObjScript::RenderLinks() {
+        using LinkState = State::EditingWW::LinkState;
+        for (const auto &control : vControls) {
+            const auto &field = control->field;
+            if (field.kind != Field::Links) continue;
+            const auto *ids = std::get_if<Numbers>(&field.value);
+            const auto isLinked = [&](WWD::Object *object) { return ids && std::ranges::find(*ids, object->GetParam(WWD::Param_ID)) != ids->end(); };
+            if (strPicked == field.id) {
+                hState->RenderLinkableObjects([&](auto *object) {
+                    return !hForm->CanLink(field, Games::ToScript(*object)) ? LinkState::Impossible
+                           : isLinked(object) ? LinkState::Linked : LinkState::Possible;
+                }, hLinkable);
+            } else if (strPicked.empty() && ids && control->selected >= 0 && control->selected < static_cast<int>(ids->size())) {
+                auto *chosen = hState->FindObjectByID((*ids)[control->selected]);
+                hState->RenderLinkableObjects([&](auto *object) { return object == chosen ? LinkState::Linked : LinkState::Impossible; }, nullptr);
+            }
+        }
+    }
+
+    // Links that other objects keep.
+    void cEditObjScript::SaveLinks() {
+        bool changed = false;
+        for (const auto &change : hForm->GetLinkChanges()) {
+            auto *holder = hState->FindObjectByID(change.holder);
+            if (!holder) continue;
+            auto object = Games::ToScript(*holder);
+            const int id = hOrigObj->GetParam(WWD::Param_ID);
+            if (change.linked ? !Games::Link(*change.kind, object, id) : !Games::Unlink(*change.kind, object, id)) continue;
+            Games::FromScript(object, *holder);
+            changed = true;
+        }
+        if (changed) hState->MarkUnsaved();
     }
 
     void cEditObjScript::ThinkPicking(bool mouseOnMap, int x, int y) {
         auto &control = *GetPicked();
+        if (control.field.kind == Field::Links) return ThinkLinking(control, mouseOnMap, x, y);
         const auto set = [&](const Games::Value &value) {
             if (!(control.field.value == value)) SetValue(control, value);
         };
@@ -715,7 +829,13 @@ namespace ObjEdit {
             set(hPickBackup);
             return;
         }
-        if (control.field.kind == Field::Number) {
+        if (control.field.pickTile) {
+            auto *plane = hState->GetActivePlane();
+            auto *tile = x < 0 || y < 0 ? nullptr : plane->GetTile(x / plane->GetTileWidth(), y / plane->GetTileHeight());
+            const bool usable = tile && !tile->IsInvisible() && !tile->IsFilled() && tile->GetID() >= control.field.min &&
+                                (!control.field.max || tile->GetID() <= control.field.max);
+            set(usable ? Games::Value(tile->GetID()) : hPickBackup);
+        } else if (control.field.kind == Field::Number) {
             int height = hTempObj->GetParam(WWD::Param_LocationY) - y;
             if (control.field.min || control.field.max) height = std::clamp(height, control.field.min, control.field.max);
             set(height);
@@ -809,7 +929,8 @@ namespace ObjEdit {
         else if (!strPicked.empty()) strPicked.clear(); // the field is gone
         else if (!_bDragging && ThinkHandles(mouseOnMap, hState->Scr2WrdX(plane, mx), hState->Scr2WrdY(plane, my))) bAllowDragging = false;
 
-        bool valid = hForm->CanSave() && strPicked.empty() && !bRebuild;
+        const auto *picking = GetPicked();
+        bool valid = hForm->CanSave() && (!picking || picking->field.kind == Field::Links) && !bRebuild;
         for (size_t i = 0; i < vControls.size() && !bRebuild; ++i) {
             auto &control = *vControls[i];
             const auto &field = control.field;
@@ -848,6 +969,16 @@ namespace ObjEdit {
                 if (field.kind == Field::Button) Press(control);
                 else if (strPicked.empty()) StartPicking(control);
                 else StopPicking(false);
+            } else if (source == control.unlink) {
+                const auto *links = std::get_if<Numbers>(&field.value);
+                if (!links || control.selected < 0 || control.selected >= static_cast<int>(links->size())) return;
+                Numbers ids = *links;
+                ids.erase(ids.begin() + control.selected);
+                SetValue(control, ids);
+            } else if (source == control.list && field.kind == Field::Links) {
+                control.selected = control.list->getSelected();
+                Refresh();
+                hState->vPort->MarkToRedraw();
             } else if (source == control.check) {
                 SetValue(control, control.check->isSelected());
             } else if (source == control.dropDown) {
@@ -913,6 +1044,7 @@ namespace ObjEdit {
             return;
         }
         ApplyObject();
+        SaveLinks();
         if (!vOthers.empty()) hState->MarkUnsaved();
     }
 
@@ -951,6 +1083,7 @@ namespace ObjEdit {
     void cEditObjScript::ApplyDataFromPrevObject(void *ptr) {
         if (!ptr) return;
         hForm.reset(static_cast<Games::Form *>(ptr));
+        hForm->SetMapId(hOrigObj->GetParam(WWD::Param_ID));
         hForm->Place(hTempObj->GetParam(WWD::Param_ID), hTempObj->GetParam(WWD::Param_LocationX),
                      hTempObj->GetParam(WWD::Param_LocationY));
         ApplyObject();
@@ -1004,7 +1137,7 @@ namespace ObjEdit {
     }
 
     bool cEditObjScript::HasUnappliedChanges(bool creating) {
-        return hForm && !ObjectSaved() && (creating || GetEdited() != vInitial);
+        return hForm && !ObjectSaved() && (creating || GetEdited() != vInitial || !hForm->GetLinkChanges().empty());
     }
 
     bool cEditObjScript::HasOverlay() const { return hForm && hForm->HasOverlay(); }
@@ -1012,6 +1145,8 @@ namespace ObjEdit {
     void cEditObjScript::RenderObjectOverlay() {
         if (!hForm) return;
         if (hForm->HasOverlay()) hState->RenderScriptOverlay(hTempObj, hForm->GetOverlay());
+        hState->RenderScriptOverlay(hTempObj, hForm->GetLinkArrows());
+        RenderLinks();
         hState->vPort->ClipScreen();
         auto *plane = hState->GetActivePlane();
         const float zoom = hState->fZoom;
@@ -1042,7 +1177,8 @@ namespace ObjEdit {
     }
 
     hgeSprite *cEditObjScript::GetOptionSprite(const Field::Option &option) const {
-        auto *asset = option.imageSet.empty() ? nullptr : hState->SprBank->GetAssetByID(option.imageSet.c_str());
+        if (option.imageSet.empty()) return nullptr; // an empty place, for "nothing"
+        auto *asset = hState->SprBank->GetAssetByID(option.imageSet.c_str());
         if (!asset || asset->GetSpritesCount() <= 0) return GV->sprSmiley;
         auto *image = asset->GetIMGByIterator((option.index < 0 ? hState->hInvCtrl->GetAnimFrame() : option.index) % asset->GetSpritesCount());
         return image && image->GetSprite() ? image->GetSprite() : GV->sprSmiley;
@@ -1099,11 +1235,12 @@ namespace ObjEdit {
                 hge->Gfx_RenderLine(x + half, y - half, x + half, y + half, color);
                 hge->Gfx_RenderLine(x + half, y + half, x - half, y + half, color);
                 hge->Gfx_RenderLine(x - half, y + half, x - half, y - half, color);
-                auto *sprite = GetOptionSprite(field.options[i]);
-                sprite->SetColor(field.enabled ? 0xFFFFFFFF : 0x77FFFFFF);
-                sprite->SetFlip(false, false, true);
-                const float size = std::max(sprite->GetWidth(), sprite->GetHeight());
-                sprite->RenderEx(x, y, 0, size > IMAGE_SIZE ? IMAGE_SIZE / size : 1.f);
+                if (auto *sprite = GetOptionSprite(field.options[i])) {
+                    sprite->SetColor(field.enabled ? 0xFFFFFFFF : 0x77FFFFFF);
+                    sprite->SetFlip(false, false, true);
+                    const float size = std::max(sprite->GetWidth(), sprite->GetHeight());
+                    sprite->RenderEx(x, y, 0, size > IMAGE_SIZE ? IMAGE_SIZE / size : 1.f);
+                }
                 GV->fntMyriad16->SetColor(0xFFe1e1e1);
                 if (!control.captions[i].empty())
                     GV->fntMyriad16->Render(x, y + half + 2, HGETEXT_CENTER, control.captions[i].c_str(), false);

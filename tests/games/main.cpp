@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <set>
 #include <sstream>
 
@@ -92,6 +93,10 @@ namespace {
                 const auto names = Split(p[2], ',');
                 // These are also enemies in Get Medieval, which has its own window for them now.
                 if ((names[0] == "Rat" || names[0] == "RobberThief") && games.FindByWwdGame(std::stoi(p[1])) == games.Find("getmedieval")) continue;
+                // Gruntz has its own windows for these too.
+                if (games.FindByWwdGame(std::stoi(p[1])) == games.Find("gruntz") &&
+                    std::set<std::string>{"EyeCandy", "EyeCandyAni", "BehindCandy", "BehindCandyAni", "FrontCandy", "FrontCandyAni",
+                                          "DoNothing", "GlobalAmbientSound"}.count(names[0])) continue;
                 auto expected = p;
                 expected[3] = Id(expected[3]);
                 if (names[1].empty()) plain[{p[1], names[0]}] = Join(expected, 3);
@@ -290,6 +295,25 @@ namespace {
         }
     }
 
+    const Field *FindField(const Form &form, const std::string &id) {
+        for (const auto &field : form.GetFields()) if (field.id == id) return &field;
+        return nullptr;
+    }
+
+    // Lets scripts and links find these objects.
+    void Among(Context &context, std::vector<Object> objects) {
+        const auto all = std::make_shared<const std::vector<Object>>(std::move(objects));
+        context.find = [all](const std::function<bool(const std::string &, const std::string &)> &accepts) {
+            std::vector<Object> result;
+            for (const auto &object : *all) if (accepts(object.logic, object.imageSet)) result.push_back(object);
+            return result;
+        };
+        context.object = [all](int id) -> std::optional<Object> {
+            for (const auto &object : *all) if (object.params[ParamID] == id) return object;
+            return {};
+        };
+    }
+
     // What the game puts in place of markers.
     void GruntzLooks(Game &gruntz) {
         Check(gruntz.GetInfo().teamColors.folder == "GRUNTZ/PALETTEZ" && gruntz.GetInfo().teamColors.from.size() == 2, "colors of teams");
@@ -339,15 +363,19 @@ namespace {
         button.logic = "TileTriggerSwitch";
         button.params[ParamID] = 7;
         button.params[ParamX] = 100;
-        context.object = [&](int id) { return id == 7 ? std::optional(button) : std::nullopt; };
-        context.objects = [&](const std::string &logic) { return logic == trigger.logic ? std::vector{trigger} : std::vector<Object>(); };
+        Object thing; // the same id in a kind of object that has nothing to do with switches
+        thing.logic = "InGameText";
+        thing.params[ParamID] = 21;
+        thing.moveRect = {7, 0, 0, 0};
+        Among(context, {trigger, button, thing});
         for (const auto *object : {&trigger, &button}) {
-            const auto links = gruntz.GetOverlay(*object, context);
+            const auto links = gruntz.GetLinkArrows(*object, context);
             Check(links.size() == 1 && links[0].kind == DrawCommand::Arrow && links[0].rect.x1 == 100 && links[0].rect.x2 == 500,
                   object->logic + ": what works with it");
         }
+        Check(gruntz.GetLinkArrows(thing, context).empty() && gruntz.GetOverlay(trigger, context).empty(), "other objects have no links");
         button.params[ParamID] = 9;
-        Check(gruntz.GetOverlay(button, context).empty(), "the list of switches ends with the first zero");
+        Check(gruntz.GetLinkArrows(button, context).empty(), "the list of switches ends with the first zero");
 
         Object ufo;
         ufo.logic = "UFO";
@@ -359,6 +387,120 @@ namespace {
         const auto way = gruntz.GetOverlay(ufo, context);
         Check(way.size() == 5 && way[2].rect.x1 == 144 && way[2].rect.y1 == 208 && way[2].rect.x2 == 48 && way[2].rect.y2 == 48, "the way goes round");
         Check(way[4].imageSet == "LEVEL_SPOTLIGHT" && way[4].rect.x1 == 104, "lights");
+    }
+
+    // Gruntz's objects that aren't grunts or items.
+    void GruntzWindows(Game &gruntz) {
+        Context context;
+        context.level = 1;
+        int attribute = 0;
+        context.tile = [&](int x, int y) { return x == 112 && y == 80 ? std::optional(Tile{5, attribute}) : std::nullopt; };
+        const auto make = [&](const char *logic, int id) {
+            Object object;
+            object.logic = logic;
+            object.imageSet = "GAME_X";
+            object.params[ParamID] = id;
+            object.params[ParamX] = 112;
+            object.params[ParamY] = 80;
+            return object;
+        };
+
+        // Linking from both sides.
+        Object trigger = make("TileTrigger", 20), full = make("TileTrigger", 21), secret = make("TileSecretTrigger", 22);
+        const Object button = make("TileTriggerSwitch", 7), other = make("TileTriggerSwitch", 8), text = make("InGameText", 9);
+        trigger.moveRect.x1 = 7;
+        for (auto *rect : {&full.moveRect, &full.hitRect, &full.attackRect, &full.clipRect, &full.userRects[0], &full.userRects[1]})
+            *rect = {101, 102, 103, 104};
+        full.userRects[1] = {105, 106, 107, 108};
+        full.hitRect = {109, 110, 111, 112};
+        full.attackRect = {113, 114, 115, 116};
+        full.clipRect = {117, 118, 119, 120};
+        full.userRects[0] = {121, 122, 123, 124};
+        Among(context, {trigger, full, secret, button, other, text});
+        auto form = gruntz.OpenEditor(trigger, context);
+        const auto *field = form ? FindField(*form, "switches") : nullptr;
+        if (!field) return Check(false, "links of a trigger");
+        Check(field->kind == Field::Links && field->max == 24 && field->value == Value(std::vector<int>{7}) && !field->label.empty(), "links of a trigger");
+        Check(form->CanLink(*field, button) && form->CanLink(*field, other) && !form->CanLink(*field, text) && !form->CanLink(*field, trigger) &&
+              !form->CanLink(*field, secret), "only switches can be linked with a trigger");
+        Check(form->Set("switches", Value(std::vector<int>{7, 8})) && form->GetLinkArrows().size() == 2 && form->Save() &&
+              form->GetObject().moveRect == Rect{7, 8, 0, 0} && form->GetLinkChanges().empty(), "a trigger with another switch");
+        Check(form->Set("switches", Value(std::vector<int>{8})) && form->GetObject().moveRect == Rect{8, 0, 0, 0}, "the list has no gaps");
+        Check(!form->Set("switches", Value(std::vector<int>{20})), "a trigger can't be linked with itself");
+
+        form = gruntz.OpenEditor(button, context);
+        field = form ? FindField(*form, "switchesBy") : nullptr;
+        if (!field) return Check(false, "links of a switch");
+        Check(field->incoming && field->value == Value(std::vector<int>{20}), "links of a switch");
+        Check(form->CanLink(*field, secret) && form->CanLink(*field, trigger) && !form->CanLink(*field, full) && !form->CanLink(*field, other),
+              "a full trigger takes no more switches");
+        Check(form->Set("switchesBy", Value(std::vector<int>{22})) && form->GetLinkArrows().size() == 1, "a switch with another trigger");
+        const auto changes = form->GetLinkChanges();
+        Check(changes.size() == 2 && changes[0].holder == 20 && !changes[0].linked && changes[1].holder == 22 && changes[1].linked &&
+              changes[0].kind->id == "switches", "triggers to change");
+
+        form = gruntz.OpenEditor(make("TileTriggerSwitch", 0), context);
+        Check(form && form->CanLink(*FindField(*form, "switchesBy"), trigger) && !form->CanLink(*FindField(*form, "switchesBy"), full),
+              "a new switch, without an id yet");
+
+        const LinkKind &kind = *gruntz.GetInfo().GetLinkKind("switches");
+        Check(kind.GetPlaces() == 24 && GetLinks(kind, full).size() == 24 && !Link(kind, full, 7) && Link(kind, full, 124), "all places are used");
+        Check(Unlink(kind, full, 101) && !Unlink(kind, full, 101) && full.moveRect == Rect{102, 103, 104, 109} && Link(kind, full, 7) &&
+              full.userRects[1] == Rect{106, 107, 108, 7}, "one switch less, another one instead");
+        Object leftovers = make("TileTrigger", 23);
+        leftovers.moveRect = {7, 0, 55, 66};
+        Check(Link(kind, leftovers, 8) && leftovers.moveRect == Rect{7, 8, 0, 0}, "what was after the end doesn't become a link");
+        ReplaceLinks(kind, leftovers, [](int id) { return id == 7 ? 0 : id + 100; });
+        Check(leftovers.moveRect == Rect{108, 0, 0, 0}, "other ids");
+
+        // What stands under a switch and a trigger.
+        const auto first = [&](const Object &object, int under) {
+            attribute = under;
+            const auto opened = gruntz.OpenEditor(object, context);
+            return opened ? opened->GetFields()[0].label : "";
+        };
+        Equal(first(button, 51) + first(button, 52) + first(button, 30) + first(button, 1), std::string("EditObj_Gruntz.SwitchToggleEditObj_Gruntz.SwitchToggle"
+              "EditObj_Gruntz.SwitchCoveredEditObj_Gruntz.SwitchMissing"), "kinds of switches");
+        Equal(first(trigger, 95) + first(trigger, 115) + first(trigger, 0), std::string("EditObj_Gruntz.TriggerBridgeEditObj_Gruntz.TriggerCycle"
+              "EditObj_Gruntz.TriggerMissing"), "kinds of triggers");
+        attribute = 65;
+        form = gruntz.OpenEditor(button, context);
+        Check(form && form->Set("smarts", Value(5)) && form->GetObject().params[ParamSmarts] == 5, "a plate for a tool");
+
+        // The way of a cloud.
+        form = gruntz.OpenEditor(make("RainCloud", 30), context);
+        Check(form && form->Set("addPlace", {}) && form->Set("addPlace", {}) && form->Set("place2", Value(std::vector<int>{330, 100})) &&
+              form->GetObject().moveRect == Rect{5, 2, 10, 3} && Get(*form, "place2") == Value(std::vector<int>{336, 112}), "points of a way");
+        Check(form && gruntz.GetOverlay(form->GetObject(), context).size() == 3 && form->Set("removePlace", {}) &&
+              form->GetObject().moveRect == Rect{5, 2, 0, 0} && !FindField(*form, "place2"), "a point less");
+        for (int i = 0; form && i < 11; ++i) form->Set("addPlace", {});
+        Check(form && FindField(*form, "place12") && !FindField(*form, "addPlace")->enabled && form->Save(), "twelve points at most");
+
+        const auto item = gruntz.CreateObject("secretTeleporter", context);
+        form = item ? gruntz.OpenEditor(item->object, context) : nullptr;
+        Check(form && !form->CanSave() && form->Set("gate", Value(std::vector<int>{40, 70})) && form->Set("destination", Value(std::vector<int>{80, 0})) &&
+              !form->CanSave() && form->Set("wayBack", Value(std::vector<int>{0, 0})) && form->Save() && form->GetObject().params[ParamScore] == 1 &&
+              form->GetObject().params[ParamPoints] == 2 && form->GetObject().params[ParamSpeedX] == 2, "a secret wormhole");
+
+        form = gruntz.OpenEditor(make("Brickz", 31), context);
+        Check(form && form->Set("y1", Value(true)) && form->GetObject().moveRect == Rect{0, 1, 0, 0}, "bricks known to an enemy");
+
+        Object sound = make("GlobalAmbientSound", 32);
+        form = gruntz.OpenEditor(sound, context);
+        Check(form && !FindField(*form, "area") && form->Set("everywhere", Value(false)) && form->GetObject().params[ParamMaxX] == 432 &&
+              form->GetObject().params[ParamMinX] == 0 && form->Set("everywhere", Value(true)) && form->GetObject().params == sound.params, "area of a sound");
+
+        form = gruntz.OpenEditor(make("EyeCandy", 33), context);
+        Check(form && form->Set("animated", Value(true)) && form->GetObject().logic == "EyeCandyAni" && form->Set("layer", Value(2)) &&
+              form->GetObject().logic == "BehindCandyAni" && !FindField(*form, "z") && form->Set("layer", Value(4)) &&
+              form->GetObject().logic == "DoNothing", "layers of a decoration");
+
+        Object guard = make("GruntStartingPoint", 34);
+        guard.params[ParamSmarts] = 1;
+        form = gruntz.OpenEditor(guard, context);
+        Check(form && form->Set("behaviour", Value(6)) && form->Set("guarded", Value(std::vector<int>{330, 100})) && form->Save() &&
+              form->GetObject().params[ParamMinX] == 10 && form->GetObject().params[ParamMaxX] == 3 && form->Set("behaviour", Value(1)) &&
+              form->GetObject().params[ParamMinX] == 0, "the object that a grunt guards");
     }
 
     void Gruntz(Game &gruntz) {
@@ -376,16 +518,17 @@ namespace {
             Check(!item.drawing.empty() && item.icon.empty(), item.id + " has its own icon");
             Check(created && gruntz.OpenEditor(created->object, context), item.id + " has a window");
         }
-        Equal(buttons, std::string("grunt creationPoint pickup covered giantRock teleporter rollingBall flag exit "), "Gruntz's toolbar");
+        Equal(buttons, std::string("grunt creationPoint pickup covered giantRock switch trigger secretTrigger checkpoint teleporter "
+                                   "secretTeleporter rollingBall hazard cloud text brick decoration flag exit "), "Gruntz's toolbar");
 
         Object wormhole = gruntz.CreateObject("teleporter", context)->object;
         auto form = gruntz.OpenEditor(wormhole, context);
         Check(form && !form->CanSave() && form->Set("destination", Value(std::vector<int>{330, 100})) && form->CanSave() &&
-              form->Set("kind", Value(1)) && form->Save() && form->GetObject().params[ParamSpeedX] == 10 &&
+              form->Set("smarts", Value(1)) && form->Save() && form->GetObject().params[ParamSpeedX] == 10 &&
               form->GetObject().params[ParamSpeedY] == 3 && form->GetObject().params[ParamSmarts] == 1, "a wormhole leads to a tile");
         Equal(gruntz.GetOverlay(form->GetObject(), context).size(), size_t(1), "the destination of a wormhole is shown");
         form = gruntz.OpenEditor(gruntz.CreateObject("rollingBall", context)->object, context);
-        Check(form && form->Set("direction", Value("LEVEL_ROLLINGBALL_NORTH")) && form->Save() &&
+        Check(form && form->Set("imageSet", Value("LEVEL_ROLLINGBALL_NORTH")) && form->Save() &&
               form->GetObject().imageSet == "LEVEL_ROLLINGBALL_NORTH" && form->GetObject().params[ParamSpeed] == 300, "a rolling ball");
 
         Object grunt;
@@ -415,6 +558,11 @@ namespace {
         Unchanged(gruntz, {{"GruntStartingPoint", "GAME_X"}, {"CoveredPowerup", ""}, {"CoveredPowerUp", ""}, {"GiantRock", "GAME_X"},
                            {"Teleporter", "GAME_X"}, {"RollingBall", "LEVEL_ROLLINGBALL_EAST"}, {"RollingBall", "GAME_X"},
                            {"FortressFlag", "GAME_X"}, {"ExitTrigger", ""}, {"GruntCreationPoint", ""}});
+        for (const char *logic : {"TileTriggerSwitch", "TileTrigger", "TileSecretTrigger", "CheckpointTrigger", "SecretTeleporterTrigger",
+                                  "SecretLevelTrigger", "VoiceTrigger", "StaticHazard", "UFO", "RainCloud", "PathHazard", "KitchenSlime",
+                                  "ObjectDropper", "SpotLight", "Brickz", "InGameText", "GruntPuddle", "GuardPoint", "WayPoint", "LevelTime",
+                                  "GlobalAmbientSound", "ToobSpikez", "EyeCandy", "EyeCandyAni", "BehindCandyAni", "FrontCandy", "DoNothing"})
+            Unchanged(gruntz, {{logic, "GAME_X"}});
         for (const char *image : {"POWERUPZ_COIN", "POWERUPZ_HEALTH3", "SECRETW", "TOOLZ_BRICKZ", "TOOLZ_WANDZ", "POWERUPZ_ROIDZ",
                                   "POWERUPZ_MEGAPHONEZ", "TOYBOX"})
             Unchanged(gruntz, {{"InGameIcon", std::string("GAME_INGAMEICONZ_") + image}});
@@ -436,7 +584,7 @@ namespace {
         icon.params[ParamX] = 101;
         form = gruntz.OpenEditor(icon, context);
         Check(form && form->Save() && form->GetObject().params == icon.params, "a megaphone without an order can be saved");
-        Check(form && !form->Set("order", Value(-1)) && Fields(*form) == "order called item ", "the order is above the images");
+        Check(form && !form->Set("order", Value(-1)) && Fields(*form) == "order called back item ", "the order is above the images");
 
         Object covered;
         covered.logic = "CoveredPowerup";
@@ -445,6 +593,12 @@ namespace {
         covered.params[ParamSmarts] = 7;
         form = gruntz.OpenEditor(covered, context);
         Check(form && Get(*form, "time") == Value(30000) && Get(*form, "tile") == Value(7), "hidden item");
+        if (const auto *choice = form ? FindField(*form, "id") : nullptr)
+            Check(choice->kind == Field::ImageChoice && choice->options.size() == 55 && choice->options[0].imageSet.empty() &&
+                  std::ranges::all_of(choice->options, [](const auto &o) { return o.value == Value(0) || !o.imageSet.empty(); }) &&
+                  choice->options.back().imageSet == "GAME_TIMEBOMB", "hidden items are chosen by their images");
+        else Check(false, "choice of a hidden item");
+        Check(form && FindField(*form, "tile")->pickTile, "the tile can be picked on the map");
         Check(form && form->Set("id", Value(50)) && !form->CanSave() && form->Set("order", Value(1)) && form->Save() &&
               form->GetObject().params[ParamScore] == 1 && form->GetObject().params[ParamFaceDir] == 0, "megaphone");
         covered.params[ParamX] = 70;
@@ -457,6 +611,7 @@ namespace {
         Check(form && form->Save() && form->GetObject().params[ParamSmarts] == 7, "a giant rock doesn't uncover a tile");
         Equal(gruntz.GetInfo().GetTilesPath(3), std::string("\\AREA3\\TILEZ"), "tiles path of a new map");
         GruntzLooks(gruntz);
+        GruntzWindows(gruntz);
     }
 
     void GetMedieval(Game &game) {
@@ -485,7 +640,9 @@ namespace {
         chest.params[ParamPowerup] = 9;
         auto form = game.OpenEditor(chest, context);
         if (!form) return Check(false, "window of a chest");
-        Equal(Fields(*form), std::string("item "), "fields of a chest");
+        Equal(Fields(*form), std::string("- item "), "fields of a chest");
+        Check(std::ranges::all_of(FindField(*form, "item")->options, [](const auto &o) { return o.value == Value(0) || !o.imageSet.empty(); }),
+              "the content of a chest is chosen by its image");
         Check(form->Set("item", Value(30)) && Get(*form, "time") == Value(30000) && form->Set("time", Value(25000)) && form->Save() &&
               form->GetObject().params[ParamPowerup] == 30 && form->GetObject().params[ParamSmarts] == 25000, "an artifact in a chest");
         const auto inside = [&](const char *logic, int content) {
@@ -534,15 +691,20 @@ namespace {
         lever.logic = "DoorTrigger";
         lever.params[ParamSmarts] = door.params[ParamID] = 12;
         door.params[ParamX] = 400;
-        context.object = [&](int id) { return id == 12 ? std::optional(door) : std::nullopt; };
-        context.objects = [&](const std::string &logic) { return logic == lever.logic ? std::vector{lever} : std::vector<Object>(); };
+        lever.params[ParamID] = 13;
         Object boss;
         boss.logic = "OgreBoss";
+        boss.params[ParamID] = 14;
         boss.params[ParamPowerup] = 12;
+        Among(context, {door, lever, boss});
         for (const auto &object : {door, lever, boss}) {
-            const auto links = game.GetOverlay(object, context);
-            Check(links.size() == 1 && links[0].kind == DrawCommand::Arrow && links[0].rect.x2 == 400, object.logic + ": what opens the door");
+            const auto links = game.GetLinkArrows(object, context);
+            Check(links.size() == (object.logic == "VertDoor" ? 2 : 1) && links[0].kind == DrawCommand::Arrow && links[0].rect.x2 == 400, object.logic + ": what opens the door");
         }
+        const auto fresh = game.CreateObject("doorTrigger", context);
+        form = fresh ? game.OpenEditor(fresh->object, context) : nullptr;
+        Check(form && !form->CanSave() && form->CanLink(*FindField(*form, "door"), door) && !form->CanLink(*FindField(*form, "door"), boss) &&
+              form->Set("door", Value(std::vector<int>{12})) && form->Save() && form->GetObject().params[ParamSmarts] == 12, "a door for a trigger");
         for (const char *logic : {"Orc", "Dragon", "EndOfLevel", "Teleporter"}) {
             Object object;
             object.logic = logic;
@@ -1266,8 +1428,8 @@ namespace {
         object.userValues[0] = 11;
         auto sprite = game.GetSprite(object, context);
         Check(sprite && sprite->imageSet == "GAME_THING" && sprite->frame == 1, "lomax: picture");
-        const auto overlay = game.GetOverlay(object, context);
-        Check(overlay.size() == 1 && overlay[0].kind == DrawCommand::Arrow && overlay[0].rect.x2 == 300, "lomax: link");
+        const auto arrows = game.GetLinkArrows(object, context);
+        Check(arrows.size() == 1 && arrows[0].kind == DrawCommand::Arrow && arrows[0].rect.x2 == 300, "lomax: link");
         if (auto form = game.OpenEditor(object, context)) {
             const auto value = [&](const std::string &id) -> const Field * {
                 for (const auto &field : form->GetFields()) if (field.id == id) return &field;
@@ -1384,7 +1546,7 @@ namespace {
         object.userValues[0] = 0;
         sprite = game.GetSprite(object, context);
         Check(sprite && context.hasImageSet(sprite->imageSet) && assets->images.at(sprite->imageSet.substr(5)).count(sprite->frame), "lomax: marker");
-        Equal(game.GetOverlay(object, context).size(), size_t(2), "lomax: reach");
+        Equal(game.GetOverlay(object, context).size(), size_t(1), "lomax: reach");
         const std::vector<std::string> kinds = {"Thing", "Pots", "Moneybag", "Magic box", "Shark", "Spitze", "Skylift", "Rope", "Whale",
                                                 "Exit", "Generator", "Timer", "Foreground"};
         for (const auto &item : game.GetToolbar(1)) {
@@ -1413,11 +1575,6 @@ namespace {
         context.object = [](int) -> std::optional<Object> { return {}; };
         context.logics = [&] { return assets.logics; };
         return context;
-    }
-
-    const Field *FindField(const Form &form, const std::string &id) {
-        for (const auto &field : form.GetFields()) if (field.id == id) return &field;
-        return nullptr;
     }
 
     void MicroMan(Game &game) {
@@ -1547,11 +1704,16 @@ namespace {
         sprite = game.GetSprite(object, context);
         Check(sprite && sprite->imageSet == "GAME_MARKERS'" && sprite->frame == 2, "gex: marker");
         object.userValues[0] = 5;
-        const auto overlay = game.GetOverlay(object, context);
-        Check(overlay.size() == 1 && overlay[0].kind == DrawCommand::Arrow && overlay[0].rect.x2 == 300, "gex: link");
+        const auto arrows = game.GetLinkArrows(object, context);
+        Check(arrows.size() == 1 && arrows[0].kind == DrawCommand::Arrow && arrows[0].rect.x2 == 300, "gex: link");
+        const auto &with = *game.GetInfo().GetLinkKind("with");
+        Object gaps = object;
+        gaps.userValues[2] = 6;
+        Check(Unlink(with, gaps, 5) && gaps.userValues[0] == 0 && gaps.userValues[2] == 6 && Link(with, gaps, 8) && gaps.userValues[0] == 8 &&
+              GetLinks(with, gaps) == std::vector<int>{8, 6}, "gex: places of links stay");
         if (auto form = game.OpenEditor(object, context)) {
-            const auto *link = FindField(*form, "link1");
-            Check(link && link->value == Value(5) && FindField(*form, "link2") && !FindField(*form, "link3"), "gex: links");
+            const auto *link = FindField(*form, "with");
+            Check(link && link->value == Value(std::vector<int>{5}) && link->max == 8, "gex: links");
             Check(form->Set("fromStart", false) && form->Set("layer", 3) && form->Save(), "gex: saves");
             Check(form->GetObject().params[ParamSmarts] == 1 && form->GetObject().params[ParamZ] == 2, "gex: value and layer");
         } else Check(false, "gex: window");
