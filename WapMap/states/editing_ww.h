@@ -1012,6 +1012,18 @@ namespace State {
 
         void DrawPlaneProperties();
 
+        struct {
+            int width = 220, height = 300;
+            std::vector<int> dividers;
+        } planeLayout;
+
+        // Whether there's a choice of planes: the game can have more than one, or the map has them anyway.
+        bool HasPlaneList();
+
+        void LayoutPlaneProperties();
+
+        void HidePlaneFields();
+
         bool SavePlaneProperties();
 
         void DeletePlaneProperties();
@@ -1051,6 +1063,16 @@ namespace State {
 
         //world options
         void SyncWorldOptionsWithParser();
+
+        // Of the window with properties of the map, without what its game doesn't use. A negative place is of what is hidden.
+        struct WorldLayout {
+            std::array<int, 7> rows{};
+            int compression = -1, useZ = -1, checkboxes = 0; // places in a row, and its height
+            int buttons = 0, height = 0;
+            std::vector<int> separators;
+        };
+
+        WorldLayout GetWorldLayout();
 
         bool SaveWorldOptions();
 

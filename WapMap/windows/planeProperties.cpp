@@ -1,6 +1,7 @@
 #include "planeProperties.h"
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../states/editing_ww.h"
+#include "../games/editor.h"
 #include "../databanks/tiles.h"
 #include "../cInterfaceSheet.h"
 #include "../imguiTheme.h"
@@ -12,6 +13,10 @@
 #include <limits>
 
 namespace {
+// What the fields and checkboxes below are called in scripts of games.
+constexpr const char* inputNames[] = {"name", "size", "size", "tileSize", "tileSize", "movement", "movement", "z"};
+constexpr const char* checkboxNames[] = {"planes", "noDraw", "wrap", "wrap", "autoTileSize"};
+
 std::array<SHR::TextField*, 10> inputs(State::EditingWW& e) {
     return {e.tfpmName, e.tfpmPlaneSizeX, e.tfpmPlaneSizeY, e.tfpmTileSizeX, e.tfpmTileSizeY,
             e.tfpmMovX, e.tfpmMovY, e.tfpmZCoord, e.tfpmOffX, e.tfpmOffY};
@@ -89,7 +94,7 @@ void winPlaneProperties::Open() {
     document = GV->editState->hParser;
     const int count = document->GetPlanesCount();
     int index = GV->editState->lbpmPlanes->getSelected();
-    if (index < 0 || index > count) index = 0;
+    if (index < 0 || index > count || (index == count && !Games::HasPlaneField(*document, "planes"))) index = 0;
     load(index);
     open = positionOnOpen = true;
 }
@@ -116,8 +121,10 @@ void winPlaneProperties::DrawImGui() {
         ImGui::SetNextWindowFocus();
         positionOnOpen = false;
     }
-    ImGui::SetNextWindowSize(ImVec2(735.f, 300.f), ImGuiCond_Always);
-    const auto caption = cMDI::GetWindowCaption(GETL2S("PlaneProperties", "Caption"), 735);
+    const auto has = [&](const char* field) { return Games::HasPlaneField(*document, field); };
+    const auto& layout = e.planeLayout;
+    ImGui::SetNextWindowSize(ImVec2(static_cast<float>(layout.width), static_cast<float>(layout.height)), ImGuiCond_Always);
+    const auto caption = cMDI::GetWindowCaption(GETL2S("PlaneProperties", "Caption"), layout.width);
     const auto title = caption + "###WapMapPlaneProperties";
     bool visible = true;
     bool save = false, remove = false;
@@ -133,23 +140,27 @@ void winPlaneProperties::DrawImGui() {
                 ImVec2(origin.x + area.x + x, origin.y + area.y + y), text);
         };
         const auto position = [&](float x, float y) { ImGui::SetCursorPos(ImVec2(area.x + x, area.y + y)); };
-        label(GETL2S("PlaneProperties", "SelectPlane"), 8, 16);
-        position(8, 40);
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, WapMapImGui::Grey(0x13));
-        if (ImGui::BeginChild("planes", ImVec2(200.f, 235.f))) {
-            ImGui::SetCursorPos({2.f, 2.f});
-            ImGui::Indent(2.f);
-            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {4.f, 3.f});
-            for (int i = 0; i <= planeCount; ++i) {
-                ImGui::PushID(i);
-                const std::string utf8 = i == planeCount ? GETL2S("PlaneProperties", "NewPlane") : e.GetPlaneLabel(i);
-                if (ImGui::Selectable(utf8.c_str(), selected == i)) load(i);
-                ImGui::PopID();
+        const bool canAdd = has("planes");
+        const auto drawList = [&] {
+            label(GETL2S("PlaneProperties", "SelectPlane"), 8, 16);
+            position(8, 40);
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, WapMapImGui::Grey(0x13));
+            if (ImGui::BeginChild("planes", ImVec2(200.f, 235.f))) {
+                ImGui::SetCursorPos({2.f, 2.f});
+                ImGui::Indent(2.f);
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {4.f, 3.f});
+                for (int i = 0; i < planeCount + canAdd; ++i) {
+                    ImGui::PushID(i);
+                    const std::string utf8 = i == planeCount ? GETL2S("PlaneProperties", "NewPlane") : e.GetPlaneLabel(i);
+                    if (ImGui::Selectable(utf8.c_str(), selected == i)) load(i);
+                    ImGui::PopID();
+                }
+                ImGui::PopStyleVar();
             }
-            ImGui::PopStyleVar();
-        }
-        ImGui::EndChild();
-        ImGui::PopStyleColor();
+            ImGui::EndChild();
+            ImGui::PopStyleColor();
+        };
+        if (e.HasPlaneList()) drawList();
         const auto targets = inputs(e);
         auto name = LegacyText::MapText(fields[0].data(), 63);
         bool numeric = true;
@@ -165,6 +176,7 @@ void winPlaneProperties::DrawImGui() {
         ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.f);
         ImGui::PushStyleColor(ImGuiCol_FrameBg, WapMapImGui::Grey(0x23));
         for (int i = 0; i < 8; ++i) {
+            if (!has(inputNames[i])) continue;
             ImGui::PushID(i);
             position(static_cast<float>(targets[i]->getX()), static_cast<float>(targets[i]->getY()));
             ImGui::SetNextItemWidth(static_cast<float>(targets[i]->getWidth()));
@@ -175,21 +187,23 @@ void winPlaneProperties::DrawImGui() {
                 ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(220, 75, 75, 255));
             ImGui::PopID();
         }
-        // Native combo keeps keyboard/scroll behavior; labels use the imported font.
-        position(static_cast<float>(e.ddpmTileSet->getX()), static_cast<float>(e.ddpmTileSet->getY()));
-        ImGui::SetNextItemWidth(static_cast<float>(e.ddpmTileSet->getWidth()));
         const int sets = tileSets.getNumberOfElements();
-        const bool validSet = tileSet >= 0 && tileSet < sets;
-        const auto preview = validSet ? std::string(tileSets.getElementAt(tileSet)) : std::string{};
-        if (WapMapImGui::BeginCombo(*hge, GV->hGfxInterface->sprDropDownBarArrow, "##tileset", preview.c_str())) {
-            for (int i = 0; i < sets; ++i) {
-                ImGui::PushID(i);
-                const std::string text = tileSets.getElementAt(i);
-                if (ImGui::Selectable(text.c_str(), tileSet == i)) tileSet = i;
-                if (tileSet == i) ImGui::SetItemDefaultFocus();
-                ImGui::PopID();
+        // Native combo keeps keyboard/scroll behavior; labels use the imported font.
+        if (has("tileSet")) {
+            position(static_cast<float>(e.ddpmTileSet->getX()), static_cast<float>(e.ddpmTileSet->getY()));
+            ImGui::SetNextItemWidth(static_cast<float>(e.ddpmTileSet->getWidth()));
+            const bool validSet = tileSet >= 0 && tileSet < sets;
+            const auto preview = validSet ? std::string(tileSets.getElementAt(tileSet)) : std::string{};
+            if (WapMapImGui::BeginCombo(*hge, GV->hGfxInterface->sprDropDownBarArrow, "##tileset", preview.c_str())) {
+                for (int i = 0; i < sets; ++i) {
+                    ImGui::PushID(i);
+                    const std::string text = tileSets.getElementAt(i);
+                    if (ImGui::Selectable(text.c_str(), tileSet == i)) tileSet = i;
+                    if (tileSet == i) ImGui::SetItemDefaultFocus();
+                    ImGui::PopID();
+                }
+                ImGui::EndCombo();
             }
-            ImGui::EndCombo();
         }
         ImGui::PopStyleColor();
         ImGui::PopStyleVar(3);
@@ -200,11 +214,15 @@ void winPlaneProperties::DrawImGui() {
             if (!number) numeric = false;
             else numbers[i] = *number;
         }
-        SHR::Lab* labels[] = {e.labpmName, e.labpmTileSet, e.labpmPlaneSize, e.labpmAnchor, e.labpmWidth,
-            e.labpmHeight, e.labpmTileSize, e.labpmTileSize_x, e.labpmMovement, e.labpmMovX, e.labpmMovY, e.labpmZCoord, e.labpmFlags};
-        for (auto* widget : labels) label(widget->getCaption().c_str(), static_cast<float>(widget->getX()), static_cast<float>(widget->getY()));
+        const std::pair<SHR::Lab*, const char*> labels[] = {{e.labpmName, "name"}, {e.labpmTileSet, "tileSet"}, {e.labpmPlaneSize, "size"},
+            {e.labpmAnchor, "size"}, {e.labpmWidth, "size"}, {e.labpmHeight, "size"}, {e.labpmTileSize, "tileSize"},
+            {e.labpmTileSize_x, "tileSize"}, {e.labpmMovement, "movement"}, {e.labpmMovX, "movement"}, {e.labpmMovY, "movement"}, {e.labpmZCoord, "z"}};
+        const auto drawLabel = [&](SHR::Lab* widget) { label(widget->getCaption().c_str(), static_cast<float>(widget->getX()), static_cast<float>(widget->getY())); };
+        for (const auto& [widget, field] : labels) if (has(field)) drawLabel(widget);
+        if (std::any_of(std::begin(checkboxNames), std::end(checkboxNames), has)) drawLabel(e.labpmFlags);
         const auto boxes = checkboxes(e);
         for (int i = 0; i < 5; ++i) {
+            if (!has(checkboxNames[i])) continue;
             ImGui::PushID(i);
             position(static_cast<float>(boxes[i]->getX()), static_cast<float>(boxes[i]->getY()));
             WapMapImGui::BitmapCheckbox(*hge, *GV->fntMyriad16, *GV->hGfxInterface, boxes[i]->getCaption().c_str(), flags[i]);
@@ -218,7 +236,7 @@ void winPlaneProperties::DrawImGui() {
         e.tfpmPlaneSizeY->setText(fields[2].data());
         e.SetAnchorPlaneProperties(anchor);
         ImGui::BeginDisabled(!plane);
-        for (int i = 0; i < 9; ++i) {
+        for (int i = 0; has("size") && i < 9; ++i) {
             ImGui::PushID(i + 100);
             position(static_cast<float>(anchors[i]->getX()), static_cast<float>(anchors[i]->getY()));
             if (WapMapImGui::BitmapButton(*hge, *GV->fntMyriad16, *GV->hGfxInterface, "", ImVec2(18, 18))) anchor = i + 1;
@@ -228,21 +246,23 @@ void winPlaneProperties::DrawImGui() {
         }
         ImGui::EndDisabled();
         const bool safeDimensions = PlaneArithmeticFits(numbers[1], numbers[2], numbers[3], numbers[4]);
-        ImGui::BeginDisabled(!name || !numeric || !safeDimensions || tileSet < 0 || tileSet >= sets);
-        position(500, 245);
+        ImGui::BeginDisabled(!name || !numeric || !safeDimensions || (has("tileSet") && (tileSet < 0 || tileSet >= sets)));
+        position(static_cast<float>(e.butpmSave->getX()), static_cast<float>(e.butpmSave->getY()));
         ImGui::PushID("save");
         save = WapMapImGui::BitmapButton(*hge, *GV->fntMyriad16, *GV->hGfxInterface, GETL(Lang_Save), ImVec2(100, 33));
         ImGui::PopID();
         ImGui::EndDisabled();
-        ImGui::BeginDisabled(!plane);
-        position(610, 245);
-        ImGui::PushID("delete");
-        remove = WapMapImGui::BitmapButton(*hge, *GV->fntMyriad16, *GV->hGfxInterface, GETL(Lang_Delete), ImVec2(100, 33));
-        ImGui::PopID();
-        ImGui::EndDisabled();
-        for (float divider : {220.f, 491.f})
+        if (canAdd) {
+            ImGui::BeginDisabled(!plane);
+            position(static_cast<float>(e.butpmDelete->getX()), static_cast<float>(e.butpmDelete->getY()));
+            ImGui::PushID("delete");
+            remove = WapMapImGui::BitmapButton(*hge, *GV->fntMyriad16, *GV->hGfxInterface, GETL(Lang_Delete), ImVec2(100, 33));
+            ImGui::PopID();
+            ImGui::EndDisabled();
+        }
+        for (const int divider : layout.dividers)
             ImGui::GetWindowDrawList()->AddLine(ImVec2(origin.x + divider, origin.y + 32.f),
-                ImVec2(origin.x + divider, origin.y + 292.f), IM_COL32(86, 86, 86, 127));
+                ImVec2(origin.x + divider, origin.y + layout.height - 8.f), IM_COL32(86, 86, 86, 127));
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape)) visible = false;
         ImGui::PopID();
     }

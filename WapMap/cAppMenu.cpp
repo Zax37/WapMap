@@ -1,5 +1,6 @@
 #include "cAppMenu.h"
 #include "states/editing_ww.h"
+#include "games/editor.h"
 #include "../shared/commonFunc.h"
 #include "langID.h"
 #include "states/dialog.h"
@@ -353,6 +354,7 @@ void cAppMenu::SyncRooms() {
     auto *rooms = GV->editState->hwinRooms;
     rooms->Refresh();
     hEntries[AppMenu_Navigation]->GetContext()->GetElementByID(APPMEN_GO_ROOM)->SetEnabled(rooms->HasRooms());
+    hEntries[AppMenu_Edit]->GetContext()->GetElementByID(APPMEN_EDIT_PLANES)->SetEnabled(Games::HasPlaneFields(*GV->editState->hParser));
 }
 
 void cAppMenu::SyncLevels() {

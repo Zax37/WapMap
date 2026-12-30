@@ -19,6 +19,8 @@ return {
     startLogic = "Start", -- there's no such object:
     isEnd = kinds.isEnd,
     startPlace = { room = 0, x = 125, y = 242 }, -- the game always starts here
+    mapFields = { "name", "author" },
+    planeFields = {}, -- all rooms have one layer of the same size
 
     properties = include("properties"),
     collisions = include("collisions"),

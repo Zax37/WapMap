@@ -23,6 +23,9 @@ return {
     transparent = { color = 0xFF0084 },
     startMarker = { imageSet = "GAME_CONFIGCONTROLS", frame = 3 },
 
+    mapFields = { "name", "author", "date", "tilesPath", "compression" },
+    planeFields = { "planes", "name", "tileSet", "size", "movement", "z", "wrap" }, -- tiles are always 32 x 32
+
     logics = include("logics"),
     types = include("types"),
     links = {

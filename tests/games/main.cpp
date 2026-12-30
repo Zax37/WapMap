@@ -234,6 +234,15 @@ namespace {
         Equal(claw.GetLevelName(12), std::string("NewMap.Claw_12"), "names of Claw's levels");
         Equal(medieval.GetLevelName(3), std::string("{NewMap.Area} 3"), "names of Get Medieval's levels");
         Check(claw.newMap.extraPlanes && gruntz.newMap.file.empty(), "templates of new maps");
+        const auto shows = [](const std::optional<std::vector<std::string>> &fields, const std::string &field) {
+            return !fields || std::find(fields->begin(), fields->end(), field) != fields->end();
+        };
+        Check(shows(claw.mapFields, "useZ") && !shows(claw.mapFields, "rezPath") && !claw.planeFields, "properties of Claw's maps");
+        Check(shows(claw2.mapFields, "useZ") && !shows(claw2.mapFields, "rezPath"), "properties of Claw 2's maps");
+        Check(shows(gruntz.planeFields, "movement") && !shows(gruntz.planeFields, "tileSize"), "properties of Gruntz's planes");
+        const Info &lomax = games.Find("lomax")->GetInfo(), &microman = games.Find("microman")->GetInfo();
+        Check(shows(lomax.planeFields, "size") && !shows(lomax.planeFields, "wrap") && !shows(lomax.mapFields, "name"), "properties of Lomax's maps");
+        Check(microman.planeFields && microman.planeFields->empty() && shows(microman.mapFields, "name"), "no properties of MicroMan's planes");
         for (int level = 1; level <= claw.levelsCount; ++level)
             Check(std::filesystem::is_regular_file(claw.directory / InsertNumber(claw.newMap.file, level)),
                   "template of level " + std::to_string(level));

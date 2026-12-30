@@ -287,6 +287,8 @@ namespace Games {
         bool mapBundles = false; // maps in the common format have their own files in shared/assetBundle.h's bundles
         std::vector<std::string> bundlesWithoutImages; // whose pictures the game doesn't take from a map
         bool describesAssets = false; // the script lists the graphics of each map
+        // What the windows with properties of the map and of its planes show, everything when not set. See HasMapField.
+        std::optional<std::vector<std::string>> mapFields, planeFields;
 
         const Collision *GetCollision(int value) const;
         const LinkKind *GetLinkKind(const std::string &id) const;

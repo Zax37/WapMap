@@ -9,7 +9,6 @@
 
 namespace {
 constexpr size_t limits[] = {58, 63, 31, 255, 127, 127, 127};
-constexpr int rows[] = {15, 40, 65, 100, 125, 150, 175};
 }
 
 bool cMapPropertiesDraft::IsChanged() const {
@@ -57,7 +56,9 @@ void winMapProperties::DrawImGui() {
         ImGui::SetNextWindowFocus();
         positionOnOpen = false;
     }
-    ImGui::SetNextWindowSize(ImVec2(460.f, 290.f), ImGuiCond_Always);
+    const auto layout = editor->GetWorldLayout();
+    const auto& rows = layout.rows;
+    ImGui::SetNextWindowSize(ImVec2(460.f, static_cast<float>(layout.height)), ImGuiCond_Always);
     const auto caption = cMDI::GetWindowCaption(GETL(Lang_MapProperties), 460);
     const auto title = caption + "###WapMapMapProperties";
     bool visible = true;
@@ -79,6 +80,7 @@ void winMapProperties::DrawImGui() {
         ImGui::PushStyleColor(ImGuiCol_FrameBg, WapMapImGui::Grey(0x23));
         bool valid = true;
         for (int field = 0; field < 7; ++field) {
+            if (rows[field] < 0) continue;
             ImGui::PushID(field);
             WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), *hge, *GV->fntMyriad16,
                 ImVec2(origin.x + children.x + 5.f, origin.y + children.y + rows[field]), labels[field]);
@@ -103,27 +105,29 @@ void winMapProperties::DrawImGui() {
         ImGui::PopStyleColor();
         ImGui::PopStyleVar(3);
         auto* draw = ImGui::GetWindowDrawList();
-        for (int separator : {93, 203}) {
+        for (int separator : layout.separators) {
             draw->AddLine(ImVec2(origin.x, origin.y + children.y + separator),
                 ImVec2(origin.x + 460.f, origin.y + children.y + separator), IM_COL32(7, 7, 7, 127));
             draw->AddLine(ImVec2(origin.x, origin.y + children.y + separator + 1.f),
                 ImVec2(origin.x + 460.f, origin.y + children.y + separator + 1.f), IM_COL32(86, 86, 86, 127));
         }
-        ImGui::SetCursorPos(ImVec2(children.x + 5.f, children.y + 210.f));
-        ImGui::PushID("compression");
-        WapMapImGui::BitmapCheckbox(*hge, *GV->fntMyriad16, *GV->hGfxInterface, GETL(Lang_Compress), compression);
-        ImGui::PopID();
-        ImGui::SetCursorPos(ImVec2(children.x + 250.f, children.y + 210.f));
-        ImGui::PushID("z");
-        WapMapImGui::BitmapCheckbox(*hge, *GV->fntMyriad16, *GV->hGfxInterface, GETL(Lang_ZCoord), useZ);
-        ImGui::PopID();
+        const auto checkbox = [&](int x, const char* id, const char* label, bool& value) {
+            if (x < 0) return;
+            ImGui::SetCursorPos(ImVec2(children.x + x, children.y + layout.checkboxes));
+            ImGui::PushID(id);
+            WapMapImGui::BitmapCheckbox(*hge, *GV->fntMyriad16, *GV->hGfxInterface, label, value);
+            ImGui::PopID();
+        };
+        checkbox(layout.compression, "compression", GETL(Lang_Compress), compression);
+        checkbox(layout.useZ, "z", GETL(Lang_ZCoord), useZ);
+        const float buttons = children.y + layout.buttons;
         ImGui::BeginDisabled(!valid);
-        ImGui::SetCursorPos(ImVec2(children.x + 240.f, children.y + 235.f));
+        ImGui::SetCursorPos(ImVec2(children.x + 240.f, buttons));
         ImGui::PushID("ok");
         save = WapMapImGui::BitmapButton(*hge, *GV->fntMyriad16, *GV->hGfxInterface, GETL(Lang_OK), ImVec2(100.f, 33.f));
         ImGui::PopID();
         ImGui::EndDisabled();
-        ImGui::SetCursorPos(ImVec2(children.x + 350.f, children.y + 235.f));
+        ImGui::SetCursorPos(ImVec2(children.x + 350.f, buttons));
         ImGui::PushID("cancel");
         cancel |= WapMapImGui::BitmapButton(*hge, *GV->fntMyriad16, *GV->hGfxInterface, GETL(Lang_Cancel), ImVec2(100.f, 33.f));
         ImGui::PopID();
@@ -137,7 +141,7 @@ void winMapProperties::DrawImGui() {
         SHR::TextField* targets[] = {editor->tfwpName, editor->tfwpAuthor, editor->tfwpDate,
             editor->tfwpREZ, editor->tfwpTiles, editor->tfwpPalette, editor->tfwpExe};
         for (int field = 0; field < 7; ++field)
-            if (field != 2) targets[field]->setText(*encoded[field]);
+            if (encoded[field]) targets[field]->setText(*encoded[field]);
         editor->cbwpCompress->setSelected(compression);
         editor->cbwpZCoord->setSelected(useZ);
         if (editor->SaveWorldOptions()) Close();
