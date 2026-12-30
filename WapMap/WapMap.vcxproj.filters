@@ -102,9 +102,6 @@
     <ClCompile Include="main.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="newsReader.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="objQuadTree.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -268,6 +265,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\shared\fileUtils.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\shared\zipFile.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\shared\imageFile.cpp">
@@ -528,45 +528,6 @@
     <ClCompile Include="..\shared\hashlib\hl_md5wrapper.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\shared\hashlib\hl_sha1.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="..\shared\hashlib\hl_sha1wrapper.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="..\shared\hashlib\hl_sha256.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="..\shared\hashlib\hl_sha256wrapper.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="..\shared\hashlib\hl_sha2ext.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="..\shared\hashlib\hl_sha384wrapper.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="..\shared\hashlib\hl_sha512wrapper.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="..\shared\ZipLib\ZipArchive.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="..\shared\ZipLib\ZipArchiveEntry.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="..\shared\ZipLib\detail\EndOfCentralDirectoryBlock.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="..\shared\ZipLib\detail\ZipCentralDirectoryFileHeader.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="..\shared\ZipLib\detail\ZipGenericExtraField.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="..\shared\ZipLib\detail\ZipLocalFileHeader.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="..\shared\gcnWidgets\wIconListbox.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -669,6 +630,9 @@
     <ClCompile Include="platform\platform.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="platform\download.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="hgecompat\src\helpers\hgecolor.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -762,9 +726,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="langID.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="newsReader.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="objQuadTree.h">
@@ -909,6 +870,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\shared\fileUtils.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shared\zipFile.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\shared\imageFile.h">
@@ -1079,30 +1043,6 @@
     <ClInclude Include="..\shared\hashlib\hl_md5wrapper.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\shared\hashlib\hl_sha1.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="..\shared\hashlib\hl_sha1wrapper.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="..\shared\hashlib\hl_sha256.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="..\shared\hashlib\hl_sha256wrapper.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="..\shared\hashlib\hl_sha2ext.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="..\shared\hashlib\hl_sha2mac.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="..\shared\hashlib\hl_sha384wrapper.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="..\shared\hashlib\hl_sha512wrapper.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="..\shared\hashlib\hl_types.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1221,6 +1161,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="platform\platform.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="platform\download.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="platform\cursorImages.h">

@@ -4,6 +4,10 @@
 #include "../states/editing_ww.h"
 #include "../version.h"
 
+#include <SDL3/SDL_version.h>
+#include <zlib.h>
+#include "../../incl/json.hpp"
+
 #ifdef WAPMAP_ENABLE_IMGUI
 #include <imgui.h>
 #include "../imguiTheme.h"
@@ -14,17 +18,26 @@ extern HGE *hge;
 static const int usedLibsCreditsBlockWidth = 507;
 static const int usedLibsCreditsBlockLineSpacing = 6;
 
+#define ABOUT_STR2(x) #x
+#define ABOUT_STR(x) ABOUT_STR2(x)
+
+// Versions come from the headers of the libraries wherever they have them, so that they match what was built in.
 static const char* const usedLibsCreditLines[] {
-        "HGE 1.81 - Copyright (c) 2003-2008 Relish Games.",
+        "SDL " ABOUT_STR(SDL_MAJOR_VERSION) "." ABOUT_STR(SDL_MINOR_VERSION) "." ABOUT_STR(SDL_MICRO_VERSION) " - Copyright (c) 1997-2026 Sam Lantinga.",
+#ifdef WAPMAP_ENABLE_IMGUI
+        "Dear ImGui " IMGUI_VERSION " - Copyright (c) 2014-2026 Omar Cornut.",
+#endif
         "Guichan 0.8.3 - Copyright (c) 2004-2007 Olof Naessen and Per Larsson. All rights reserved.",
-        "libcurl 7.21.6 - Copyright (c) 1996 - 2012, Daniel Stenberg, <daniel@haxx.se>.",
+        "Parts of HGE 1.81 - Copyright (c) 2003-2008 Relish Games.",
+        LUA_RELEASE " - Copyright (c) 1994-2023 Lua.org, PUC-Rio.",
+        "zlib " ZLIB_VERSION " - Copyright (c) 1995-2024 Jean-loup Gailly and Mark Adler.",
+        "JSON for Modern C++ " ABOUT_STR(NLOHMANN_JSON_VERSION_MAJOR) "." ABOUT_STR(NLOHMANN_JSON_VERSION_MINOR) "." ABOUT_STR(NLOHMANN_JSON_VERSION_PATCH)
+                " - Copyright (c) 2013-2025 Niels Lohmann <https://nlohmann.me>.",
         "hashlib++ 0.3.2 - Copyright (c) 2007-2011 Benjamin Grudelbach.",
-        "Lua 5.1.4 - Copyright (c) 1994-2012 Lua.org, PUC-Rio.",
-        "SDL 3.4.18 - Copyright (c) 1997-2026 Sam Lantinga.",
-        "zlib 1.3.1 - Copyright (c) 1995-2024 Jean-loup Gailly and Mark Adler.",
-        "PT Sans - Copyright (c) 2009 ParaType Ltd.",
-        "ziplib - Copyright (c) 2013 Petr Benes.",
-        "JSON for Modern C++ - Copyright (c) 2013-2019 Niels Lohmann <http://nlohmann.me>."
+        "stb_image and stb_image_write - Copyright (c) 2017 Sean Barrett.",
+        "minimp3 by Lion (github.com/lieff).",
+        "SimpleIni - Copyright (c) 2006-2012 Brodie Thiesfield.",
+        "PT Sans - Copyright (c) 2009 ParaType Ltd."
 };
 
 winAbout::winAbout() : cWindow(GETL(Lang_About)) {

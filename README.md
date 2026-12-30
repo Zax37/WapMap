@@ -17,12 +17,9 @@ The default build target is x86. An optional x64 target is also available when a
 
 SDL3, Dear ImGui (docking branch) and zlib are downloaded and built together with WapMap, so the first build needs Git and an internet connection. Their exact versions are pinned in `cmake/Dependencies.cmake`.
 
-These two have to be prepared as sibling directories:
+Only Lua has to be prepared separately, built for x86, in the sibling directory `../lua`. WapMap expects its headers there and `Debug`/`Release` library outputs.
 
-- curl, built as a static x86 library with Schannel, in `../curl`. WapMap expects its `include` directory and `build/lib/{Debug,Release}` outputs.
-- Lua, built for x86, in `../lua`. WapMap expects its headers there and `Debug`/`Release` library outputs.
-
-For x64, use x64 builds of curl and Lua. CMake keeps Lua headers (`LUA_DIR`) separate from its library output (`LUA_LIBRARY_DIR`), and curl's source/header root (`CURL_DIR`) separate from its build output (`CURL_BUILD_DIR`). The Visual Studio project defaults to the sibling folders `curl-x64-install` and `lua-x64`; override its `CurlRoot` or `LuaRoot` properties if needed.
+For x64, use an x64 build of Lua. CMake keeps Lua headers (`LUA_DIR`) separate from its library output (`LUA_LIBRARY_DIR`). The Visual Studio project defaults to the sibling folder `lua-x64`; override its `LuaRoot` property if needed.
 
 ### CMake
 
@@ -37,8 +34,7 @@ For an x64 build, use a separate build directory and point CMake to the x64 depe
 
 ```powershell
 cmake -S . -B build\x64 -A x64 -DWAPMAP_ENABLE_IMGUI=ON `
-  -DLUA_LIBRARY_DIR=D:\Projects\lua-x64 `
-  -DCURL_BUILD_DIR=D:\Projects\curl-x64-build
+  -DLUA_LIBRARY_DIR=D:\Projects\lua-x64
 cmake --build build\x64 --config Release --parallel
 ```
 
@@ -61,7 +57,7 @@ ctest --test-dir build\tests -C Release --output-on-failure
 The editor needs Git, Ninja, CMake 3.22 or newer, a C++20 compiler and a few development packages. On Ubuntu:
 
 ```
-sudo apt install build-essential cmake ninja-build git liblua5.4-dev libcurl4-openssl-dev libgl-dev libx11-dev \
+sudo apt install build-essential cmake ninja-build git liblua5.4-dev libgl-dev libx11-dev \
   libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libasound2-dev
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DWAPMAP_ENABLE_IMGUI=ON
 cmake --build build

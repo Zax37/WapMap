@@ -659,16 +659,7 @@ void cGlobals::Init() {
 
     Games::FindInstallations();
 
-    const char *pVal = ini->GetValue("RSS", "TCR");
-    if (pVal == NULL) {
-        szUrlTCR = new char[1];
-        szUrlTCR[0] = '\0';
-    } else {
-        szUrlTCR = new char[strlen(pVal) + 1];
-        strcpy(szUrlTCR, pVal);
-    }
-
-    pVal = ini->GetValue("WapMap", "LastOpenDir");
+    const char *pVal = ini->GetValue("WapMap", "LastOpenDir");
     if (pVal == NULL) {
         szLastOpenPath = new char[strlen(myDIR) + 1];
         strcpy(szLastOpenPath, myDIR);

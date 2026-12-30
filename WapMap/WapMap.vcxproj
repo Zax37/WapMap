@@ -91,8 +91,6 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup>
     <DepsRoot Condition="'$(DepsRoot)' == ''">$(ProjectDir)..\build\deps\$(Platform)\</DepsRoot>
-    <CurlRoot Condition="'$(CurlRoot)' == '' and '$(Platform)' == 'x64'">$(ProjectDir)..\..\curl-x64-install</CurlRoot>
-    <CurlRoot Condition="'$(CurlRoot)' == ''">$(ProjectDir)..\..\curl</CurlRoot>
     <LuaIncludeRoot Condition="'$(LuaIncludeRoot)' == ''">$(ProjectDir)..\..\lua</LuaIncludeRoot>
     <LuaRoot Condition="'$(LuaRoot)' == '' and '$(Platform)' == 'x64'">$(ProjectDir)..\..\lua-x64</LuaRoot>
     <LuaRoot Condition="'$(LuaRoot)' == ''">$(ProjectDir)..\..\lua</LuaRoot>
@@ -134,9 +132,9 @@
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
-      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;CURL_STATICLIB;NOMINMAX
+      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;NOMINMAX
 ;WIN32;BUILD_DEBUG;SFS_COMPILER;SHOWMEMUSAGE;WAP_MAP;WAP_TOOLS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\incl;..\shared;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;..\..\curl\include;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\incl;..\shared;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
       <WarningLevel>Level3</WarningLevel>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
@@ -150,8 +148,8 @@
       <TargetMachine>MachineX86</TargetMachine>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <SubSystem>Console</SubSystem>
-      <AdditionalLibraryDirectories>$(DepsRoot)lib\$(Configuration);..\..\curl\build\lib\$(Configuration);..\..\lua\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;Secur32.lib;Wldap32.lib;Ole32.lib;Shell32.lib;Bcrypt.lib;Iphlpapi.lib;SDL3-static.lib;imgui.lib;zlib.lib;Setupapi.lib;Imm32.lib;Oleaut32.lib;opengl32.lib;lua.lib;libcurl-d.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(DepsRoot)lib\$(Configuration);..\..\lua\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>Version.lib;Winmm.lib;Winhttp.lib;Dwmapi.lib;Ole32.lib;Shell32.lib;SDL3-static.lib;imgui.lib;zlib.lib;Setupapi.lib;Imm32.lib;Oleaut32.lib;opengl32.lib;lua.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <Profile>true</Profile>
       <IgnoreSpecificDefaultLibraries>
       </IgnoreSpecificDefaultLibraries>
@@ -173,9 +171,9 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <ClCompile>
-      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;CURL_STATICLIB;NOMINMAX
+      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;NOMINMAX
 ;WIN32;BUILD_RELEASE;WAP_MAP;WAP_TOOLS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\incl;..\shared;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;..\..\curl\include;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\incl;..\shared;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <WarningLevel>Level3</WarningLevel>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
@@ -190,8 +188,8 @@
       <SubSystem>Windows</SubSystem>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
-      <AdditionalLibraryDirectories>$(DepsRoot)lib\$(Configuration);..\..\curl\build\lib\$(Configuration);..\..\lua\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;Secur32.lib;Wldap32.lib;Ole32.lib;Shell32.lib;Bcrypt.lib;Iphlpapi.lib;SDL3-static.lib;imgui.lib;zlib.lib;Setupapi.lib;Imm32.lib;Oleaut32.lib;opengl32.lib;lua.lib;libcurl.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(DepsRoot)lib\$(Configuration);..\..\lua\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>Version.lib;Winmm.lib;Winhttp.lib;Dwmapi.lib;Ole32.lib;Shell32.lib;SDL3-static.lib;imgui.lib;zlib.lib;Setupapi.lib;Imm32.lib;Oleaut32.lib;opengl32.lib;lua.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <IgnoreSpecificDefaultLibraries>
       </IgnoreSpecificDefaultLibraries>
     </Link>
@@ -212,9 +210,9 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|Win32'">
     <ClCompile>
-      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;CURL_STATICLIB;NOMINMAX
+      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;NOMINMAX
 ;WIN32;BUILD_RELEASE;WAP_MAP;WAP_TOOLS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\incl;..\shared;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;..\..\curl\include;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\incl;..\shared;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;..\..\lua;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <WarningLevel>Level3</WarningLevel>
       <DebugInformationFormat>None</DebugInformationFormat>
@@ -228,8 +226,8 @@
       <SubSystem>Windows</SubSystem>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
-      <AdditionalLibraryDirectories>$(DepsRoot)lib\$(Configuration);..\..\curl\build\lib\$(Configuration);..\..\lua\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;Secur32.lib;Wldap32.lib;Ole32.lib;Shell32.lib;Bcrypt.lib;Iphlpapi.lib;SDL3-static.lib;imgui.lib;zlib.lib;Setupapi.lib;Imm32.lib;Oleaut32.lib;opengl32.lib;lua.lib;libcurl.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(DepsRoot)lib\$(Configuration);..\..\lua\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>Version.lib;Winmm.lib;Winhttp.lib;Dwmapi.lib;Ole32.lib;Shell32.lib;SDL3-static.lib;imgui.lib;zlib.lib;Setupapi.lib;Imm32.lib;Oleaut32.lib;opengl32.lib;lua.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <IgnoreSpecificDefaultLibraries>
       </IgnoreSpecificDefaultLibraries>
     </Link>
@@ -250,9 +248,9 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
-      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;CURL_STATICLIB;NOMINMAX
+      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;NOMINMAX
 ;WIN32;BUILD_DEBUG;SFS_COMPILER;SHOWMEMUSAGE;WAP_MAP;WAP_TOOLS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\incl;..\shared;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;$(CurlRoot)\include;$(LuaIncludeRoot);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\incl;..\shared;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;$(LuaIncludeRoot);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
       <WarningLevel>Level3</WarningLevel>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
@@ -265,8 +263,8 @@
       <TargetMachine>MachineX64</TargetMachine>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <SubSystem>Console</SubSystem>
-      <AdditionalLibraryDirectories>$(DepsRoot)lib\$(Configuration);$(CurlRoot)\lib;$(LuaRoot)\Debug;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;Secur32.lib;Wldap32.lib;Ole32.lib;Shell32.lib;Bcrypt.lib;Iphlpapi.lib;SDL3-static.lib;imgui.lib;zlib.lib;Setupapi.lib;Imm32.lib;Oleaut32.lib;opengl32.lib;lua.lib;libcurl-d.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(DepsRoot)lib\$(Configuration);$(LuaRoot)\Debug;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>Version.lib;Winmm.lib;Winhttp.lib;Dwmapi.lib;Ole32.lib;Shell32.lib;SDL3-static.lib;imgui.lib;zlib.lib;Setupapi.lib;Imm32.lib;Oleaut32.lib;opengl32.lib;lua.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <Profile>true</Profile>
     </Link>
     <PostBuildEvent>
@@ -278,9 +276,9 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile>
-      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;CURL_STATICLIB;NOMINMAX
+      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;NOMINMAX
 ;WIN32;BUILD_RELEASE;WAP_MAP;WAP_TOOLS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\incl;..\shared;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;$(CurlRoot)\include;$(LuaIncludeRoot);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\incl;..\shared;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;$(LuaIncludeRoot);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <WarningLevel>Level3</WarningLevel>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
@@ -295,8 +293,8 @@
       <SubSystem>Windows</SubSystem>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
-      <AdditionalLibraryDirectories>$(DepsRoot)lib\$(Configuration);$(CurlRoot)\lib;$(LuaRoot)\Release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;Secur32.lib;Wldap32.lib;Ole32.lib;Shell32.lib;Bcrypt.lib;Iphlpapi.lib;SDL3-static.lib;imgui.lib;zlib.lib;Setupapi.lib;Imm32.lib;Oleaut32.lib;opengl32.lib;lua.lib;libcurl.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(DepsRoot)lib\$(Configuration);$(LuaRoot)\Release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>Version.lib;Winmm.lib;Winhttp.lib;Dwmapi.lib;Ole32.lib;Shell32.lib;SDL3-static.lib;imgui.lib;zlib.lib;Setupapi.lib;Imm32.lib;Oleaut32.lib;opengl32.lib;lua.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
       <Command>xcopy ..\res\copy\* $(TargetDir) /e /y /i /r</Command>
@@ -307,9 +305,9 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">
     <ClCompile>
-      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;CURL_STATICLIB;NOMINMAX
+      <PreprocessorDefinitions>WAPMAP_ENABLE_IMGUI;NOMINMAX
 ;WIN32;BUILD_RELEASE;WAP_MAP;WAP_TOOLS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\incl;..\shared;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;$(CurlRoot)\include;$(LuaIncludeRoot);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\incl;..\shared;hgecompat\include;$(DepsRoot)_deps\sdl3-src\include;$(DepsRoot)_deps\imgui-src;$(DepsRoot)_deps\imgui-src\backends;$(DepsRoot)_deps\zlib-src;$(LuaIncludeRoot);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <WarningLevel>Level3</WarningLevel>
       <DebugInformationFormat>None</DebugInformationFormat>
@@ -323,8 +321,8 @@
       <SubSystem>Windows</SubSystem>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
-      <AdditionalLibraryDirectories>$(DepsRoot)lib\$(Configuration);$(CurlRoot)\lib;$(LuaRoot)\Release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>Version.lib;Winmm.lib;Ws2_32.lib;Dwmapi.lib;Crypt32.lib;Secur32.lib;Wldap32.lib;Ole32.lib;Shell32.lib;Bcrypt.lib;Iphlpapi.lib;SDL3-static.lib;imgui.lib;zlib.lib;Setupapi.lib;Imm32.lib;Oleaut32.lib;opengl32.lib;lua.lib;libcurl.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(DepsRoot)lib\$(Configuration);$(LuaRoot)\Release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>Version.lib;Winmm.lib;Winhttp.lib;Dwmapi.lib;Ole32.lib;Shell32.lib;SDL3-static.lib;imgui.lib;zlib.lib;Setupapi.lib;Imm32.lib;Oleaut32.lib;opengl32.lib;lua.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
       <Command>xcopy ..\res\copy\* $(TargetDir) /e /y /i /r</Command>
@@ -356,6 +354,7 @@
     <ClCompile Include="..\shared\cProgressInfo.cpp" />
     <ClCompile Include="..\shared\cREZ.cpp" />
     <ClCompile Include="..\shared\fileUtils.cpp" />
+    <ClCompile Include="..\shared\zipFile.cpp" />
     <ClCompile Include="..\shared\imageFile.cpp" />
     <ClCompile Include="..\shared\assetBundles.cpp" />
     <ClCompile Include="..\shared\iconFile.cpp" />
@@ -447,19 +446,6 @@
     <ClCompile Include="..\shared\guichan\widgets\window.cpp" />
     <ClCompile Include="..\shared\hashlib\hl_md5.cpp" />
     <ClCompile Include="..\shared\hashlib\hl_md5wrapper.cpp" />
-    <ClCompile Include="..\shared\hashlib\hl_sha1.cpp" />
-    <ClCompile Include="..\shared\hashlib\hl_sha1wrapper.cpp" />
-    <ClCompile Include="..\shared\hashlib\hl_sha256.cpp" />
-    <ClCompile Include="..\shared\hashlib\hl_sha256wrapper.cpp" />
-    <ClCompile Include="..\shared\hashlib\hl_sha2ext.cpp" />
-    <ClCompile Include="..\shared\hashlib\hl_sha384wrapper.cpp" />
-    <ClCompile Include="..\shared\hashlib\hl_sha512wrapper.cpp" />
-    <ClCompile Include="..\shared\ZipLib\detail\EndOfCentralDirectoryBlock.cpp" />
-    <ClCompile Include="..\shared\ZipLib\detail\ZipCentralDirectoryFileHeader.cpp" />
-    <ClCompile Include="..\shared\ZipLib\detail\ZipGenericExtraField.cpp" />
-    <ClCompile Include="..\shared\ZipLib\detail\ZipLocalFileHeader.cpp" />
-    <ClCompile Include="..\shared\ZipLib\ZipArchive.cpp" />
-    <ClCompile Include="..\shared\ZipLib\ZipArchiveEntry.cpp" />
     <ClCompile Include="bodyQuadTree.cpp" />
     <ClCompile Include="cAppMenu.cpp" />
     <ClCompile Include="cAppMenuNative.cpp" />
@@ -472,6 +458,7 @@
     <ClCompile Include="cInventoryController.cpp" />
     <ClCompile Include="cMDI.cpp" />
     <ClCompile Include="platform\platform.cpp" />
+    <ClCompile Include="platform\download.cpp" />
     <ClCompile Include="cModeMenuBar.cpp" />
     <ClCompile Include="cMRUList.cpp" />
     <ClCompile Include="cUndoManager.cpp" />
@@ -498,7 +485,6 @@
     <ClCompile Include="globlua.cpp" />
     <ClCompile Include="io\cWWDx.cpp" />
     <ClCompile Include="main.cpp" />
-    <ClCompile Include="newsReader.cpp" />
     <ClCompile Include="objedit\editScript.cpp" />
     <ClCompile Include="objEdit\imagePicker.cpp" />
     <ClCompile Include="objedit\winInventoryPickbox.cpp" />
@@ -576,6 +562,7 @@
     <ClInclude Include="..\shared\cREZ.h" />
     <ClInclude Include="..\shared\parallelFor.h" />
     <ClInclude Include="..\shared\fileUtils.h" />
+    <ClInclude Include="..\shared\zipFile.h" />
     <ClInclude Include="..\shared\imageFile.h" />
     <ClInclude Include="..\shared\assetBundles.h" />
     <ClInclude Include="..\shared\iconFile.h" />
@@ -633,14 +620,6 @@
     <ClInclude Include="..\shared\hashlib\hl_hashwrapper.h" />
     <ClInclude Include="..\shared\hashlib\hl_md5.h" />
     <ClInclude Include="..\shared\hashlib\hl_md5wrapper.h" />
-    <ClInclude Include="..\shared\hashlib\hl_sha1.h" />
-    <ClInclude Include="..\shared\hashlib\hl_sha1wrapper.h" />
-    <ClInclude Include="..\shared\hashlib\hl_sha256.h" />
-    <ClInclude Include="..\shared\hashlib\hl_sha256wrapper.h" />
-    <ClInclude Include="..\shared\hashlib\hl_sha2ext.h" />
-    <ClInclude Include="..\shared\hashlib\hl_sha2mac.h" />
-    <ClInclude Include="..\shared\hashlib\hl_sha384wrapper.h" />
-    <ClInclude Include="..\shared\hashlib\hl_sha512wrapper.h" />
     <ClInclude Include="..\shared\hashlib\hl_types.h" />
     <ClInclude Include="..\shared\il\config.h" />
     <ClInclude Include="..\shared\il\devil_internal_exports.h" />
@@ -685,7 +664,6 @@
     <ClInclude Include="globlua.h" />
     <ClInclude Include="io\cWWDx.h" />
     <ClInclude Include="langID.h" />
-    <ClInclude Include="newsReader.h" />
     <ClInclude Include="objedit\editScript.h" />
     <ClInclude Include="objedit\imagePicker.h" />
     <ClInclude Include="objedit\nativeInventoryUi.h" />
@@ -735,6 +713,7 @@
     <ClInclude Include="games\wwdObject.h" />
     <ClInclude Include="games\gameObject.h" />
     <ClInclude Include="platform\platform.h" />
+    <ClInclude Include="platform\download.h" />
     <ClInclude Include="platform\cursorImages.h" />
     <ClInclude Include="legacyText.h" />
     <ClInclude Include="platform\codePages.h" />
