@@ -2266,9 +2266,12 @@ bool State::EditingWW::Think() {
         if (fDestZoom > 2) fDestZoom = 2;
 
         if (GV->bSmoothZoom && fZoom != fDestZoom) {
+            // The slowest step was 0.005 a frame, which depended on the frame rate. This is the pace of 0.6.0, which
+            // didn't wait for the display.
+            const float fMinSpeed = 3.0f;
             float fChange = fDestZoom - fZoom;
-            if (fChange > 0) fZoom += std::max(fChange * (hge->Timer_GetDelta() * 2), float(0.005));
-            else fZoom += std::min(fChange * (hge->Timer_GetDelta() * 2), float(-0.005));
+            if (fChange > 0) fZoom += std::max(fChange * 2, fMinSpeed) * hge->Timer_GetDelta();
+            else fZoom += std::min(fChange * 2, -fMinSpeed) * hge->Timer_GetDelta();
             if ((fChange > 0 && fZoom > fDestZoom) || (fChange < 0 && fZoom < fDestZoom))
                 fZoom = fDestZoom;
         }

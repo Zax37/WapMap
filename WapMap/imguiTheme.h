@@ -24,6 +24,18 @@ inline ImVec4 Grey(int value, float alpha = 1.f) {
     return {channel, channel, channel, alpha};
 }
 
+// A turning arc on a dark disc, which shows up on any map.
+inline void Spinner(ImVec2 center) {
+    constexpr float radius = 32.f;
+    constexpr float pi = 3.14159265f;
+    auto* draw = ImGui::GetWindowDrawList();
+    const float start = static_cast<float>(std::fmod(ImGui::GetTime(), 1.0)) * 2.f * pi;
+    draw->AddCircleFilled(center, radius + 20.f, IM_COL32(0x1f, 0x1f, 0x1f, 0xe0), 64);
+    draw->AddCircle(center, radius, IM_COL32(0xff, 0xff, 0xff, 0x30), 64, 6.f);
+    draw->PathArcTo(center, radius, start, start + pi * 0.6f, 32);
+    draw->PathStroke(IM_COL32(0xe1, 0xe1, 0xe1, 0xff), 6.f);
+}
+
 inline ImVec2 ClampWindowPositionToMonitorWorkArea(ImVec2 position, ImVec2 size) {
     const auto& monitors = ImGui::GetPlatformIO().Monitors;
     const ImGuiPlatformMonitor* bestMonitor = nullptr;

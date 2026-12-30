@@ -172,6 +172,7 @@ private:
     unsigned int m_iMapCaptureViewportId = 0;
     unsigned int m_iPendingMapMouseDown = 0;
     int m_iPendingMapWheel = 0;
+    float m_fMapWheelRemainder = 0.0f;
     bool m_bMapInputRouted = false;
     float m_fRoutedMouseX = 0.0f;
     float m_fRoutedMouseY = 0.0f;

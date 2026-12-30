@@ -1931,7 +1931,6 @@ void State::EditingWW::PreRender() {
             fCamX = doc->fCamX;
             fCamY = doc->fCamY;
             fZoom = doc->fZoom;
-            fDestZoom = doc->fZoom;
             vPort = doc->hViewport;
             const int planeCount = hParser->GetPlanesCount();
             const int selectedPlane = std::clamp(doc->iSelectedPlane, 0, std::max(0, planeCount - 1));

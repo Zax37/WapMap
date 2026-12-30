@@ -773,7 +773,6 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
         else stableId = "untitled-" + std::to_string(reinterpret_cast<std::uintptr_t>(doc));
         auto title = std::string(doc->szFileName);
         if (!doc->bSaved) title.push_back('*');
-        if (doc->assetLoading) title += std::string(" (") + GETL2S("MDI", "LoadingAssets") + ")";
         if (doc->bImGuiDocked) {
             // Tabs have no room for an icon of their own.
             const float space = std::max(1.f, ImGui::CalcTextSize(" ").x);
@@ -864,7 +863,11 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
                     m_fMapInputOriginY = imageMin.y;
                     m_iMapInputViewportId = ImGui::GetWindowViewport()->ID;
                     if (io.MouseWheel != 0.0f) {
-                        m_iPendingMapWheel += static_cast<int>(std::round(io.MouseWheel));
+                        // Some mice and touchpads send parts of a step.
+                        m_fMapWheelRemainder += io.MouseWheel;
+                        const int steps = static_cast<int>(m_fMapWheelRemainder);
+                        m_fMapWheelRemainder -= static_cast<float>(steps);
+                        m_iPendingMapWheel += steps;
                     }
                     // The first click on another map only activates it, instead of editing at once.
                     if (active && (ImGui::IsMouseClicked(ImGuiMouseButton_Left) ||
@@ -886,6 +889,9 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
                 ImGui::TextUnformatted("Map viewport texture is unavailable.");
             }
             DrawDocumentNavigation(doc,origin,{origin.x+ruler,origin.y+ruler},imageSize,interactive);
+            if (doc->assetLoading) {
+                WapMapImGui::Spinner({origin.x + ruler + imageSize.x / 2, origin.y + ruler + imageSize.y / 2});
+            }
         }
         ImGui::End();
         ImGui::PopStyleColor(3);
