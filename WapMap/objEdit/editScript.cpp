@@ -619,9 +619,10 @@ namespace ObjEdit {
             if (field.kind == Field::Links) {
                 if (control.label && field.invalid) control.label->setColor(0xFFFF7070);
                 const auto *ids = std::get_if<Numbers>(&field.value);
+                const auto *kind = hState->GetGameScript()->GetInfo().GetLinkKind(field.link);
                 control.model.texts.clear();
                 for (const int id : ids ? *ids : Numbers()) {
-                    auto *object = hState->FindObjectByID(id);
+                    auto *object = kind ? hState->FindLinkedObject(*kind, field.incoming, id) : nullptr;
                     control.model.texts.push_back(!object ? "#" + std::to_string(id) + " - " + GETL2S("Links", "Missing")
                         : hState->GetObjectLabel(object) + " #" + std::to_string(id) + "  (" + std::to_string(object->GetX()) + ", " +
                           std::to_string(object->GetY()) + ")");
@@ -785,7 +786,8 @@ namespace ObjEdit {
                            : isLinked(object) ? LinkState::Linked : LinkState::Possible;
                 }, hLinkable);
             } else if (strPicked.empty() && ids && control->selected >= 0 && control->selected < static_cast<int>(ids->size())) {
-                auto *chosen = hState->FindObjectByID((*ids)[control->selected]);
+                const auto *kind = hState->GetGameScript()->GetInfo().GetLinkKind(field.link);
+                auto *chosen = kind ? hState->FindLinkedObject(*kind, field.incoming, (*ids)[control->selected]) : nullptr;
                 hState->RenderLinkableObjects([&](auto *object) { return object == chosen ? LinkState::Linked : LinkState::Impossible; }, nullptr);
             }
         }
@@ -795,7 +797,7 @@ namespace ObjEdit {
     void cEditObjScript::SaveLinks() {
         bool changed = false;
         for (const auto &change : hForm->GetLinkChanges()) {
-            auto *holder = hState->FindObjectByID(change.holder);
+            auto *holder = hState->FindLinkedObject(*change.kind, true, change.holder);
             if (!holder) continue;
             auto object = Games::ToScript(*holder);
             const int id = hOrigObj->GetParam(WWD::Param_ID);

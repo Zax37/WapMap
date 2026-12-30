@@ -148,9 +148,26 @@ static void TestErrors() {
     }
 }
 
+// Gruntz has attributes above 255.
+static void TestAttributes() {
+    WWD::Parser map(static_cast<WWD::GAME>(1), 3, 4, 3);
+    map.SetTileAttribsCount(3);
+    WWD::SingleTileAttrib brick(32, 32, static_cast<WWD::TILE_ATTRIB>(301));
+    map.SetTileAttribs(0, &brick);
+    WWD::MaskTileAttrib mask(32, 32);
+    mask.setArea(2, 3, 10, 20, static_cast<WWD::TILE_ATTRIB>(200));
+    map.SetTileAttribs(1, &mask);
+    std::stringstream data(Compile(map), std::ios::binary | std::ios::in);
+    WWD::Parser read;
+    read.LoadFromStream(&data);
+    CHECK(static_cast<WWD::SingleTileAttrib *>(read.GetTileAttribs(0))->getAttrib() == 301);
+    CHECK(read.GetTileAttribs(1)->getType() == WWD::AttribType_Mask && !(*read.GetTileAttribs(1) != mask));
+}
+
 int main() {
     LegacyText::mapCodePage = 1250;
     TestWwd();
+    TestAttributes();
     TestEditorData();
     TestErrors();
     printf(failures ? "%d checks failed\n" : "all passed\n", failures);

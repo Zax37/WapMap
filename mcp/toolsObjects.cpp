@@ -39,11 +39,21 @@ namespace {
         if (change(object)) Games::FromScript(object, holder);
     }
 
+    // Original maps repeat ids; what is at the end of a link is still known by its kind.
+    WWD::Object *FindLinked(Document &document, const Games::LinkKind &kind, bool holder, int id) {
+        auto *plane = document.GetParser().GetMainPlane();
+        for (int i = 0; i < plane->GetObjectsCount(); ++i)
+            if (auto *object = plane->GetObjectByIterator(i); object->GetParam(WWD::Param_ID) == id &&
+                document.GetGame()->IsOtherEnd(kind, holder, object->GetLogic(), object->GetImageSet())) return object;
+        return nullptr;
+    }
+
     void SaveLinks(Document &document, const std::vector<Games::Form::LinkChange> &links, int id) {
         for (const auto &link : links)
-            ChangeLinks(document, *link.kind, *FindObject(document, link.holder), [&](Games::Object &holder) {
-                return link.linked ? Games::Link(*link.kind, holder, id) : Games::Unlink(*link.kind, holder, id);
-            });
+            if (auto *found = FindLinked(document, *link.kind, true, link.holder))
+                ChangeLinks(document, *link.kind, *found, [&](Games::Object &holder) {
+                    return link.linked ? Games::Link(*link.kind, holder, id) : Games::Unlink(*link.kind, holder, id);
+                });
     }
 
     // Does what the user does in the "easy edit" window: fills it in and saves.
@@ -62,9 +72,14 @@ namespace {
         if (!form) throw fail("the form of \"" + object.logic + "\" can't be opened");
         for (const auto &field : form->GetFields()) {
             if (field.kind != Games::Field::Links || !values.contains(field.id) || !values[field.id].is_array()) continue;
-            for (const auto &id : values[field.id])
-                if (id.is_number_integer() && !form->CanLink(field, Games::ToScript(*FindObject(document, id.get<int>()))))
+            const auto *kind = game.GetInfo().GetLinkKind(field.link);
+            for (const auto &id : values[field.id]) {
+                if (!id.is_number_integer()) continue;
+                auto *other = kind ? FindLinked(document, *kind, field.incoming, id.get<int>()) : nullptr;
+                if (!other) other = FindObject(document, id.get<int>());
+                if (!form->CanLink(field, Games::ToScript(*other)))
                     throw fail("form: object " + id.dump() + " can't be in \"" + field.id + "\"");
+            }
         }
         FillForm(*form, values, workspace);
         if (!form->CanSave()) throw fail("give right values of these fields in \"form\":\n" + GetInvalidFields(*form, workspace));

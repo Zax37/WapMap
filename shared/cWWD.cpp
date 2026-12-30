@@ -1287,7 +1287,9 @@ void WWD::MaskTileAttrib::readFromStream(std::istream *psSource) {
     for (int h = m_iH; h > 1; ++sizeFactor) h >>= 1;
     if (1 << sizeFactor != m_iW) throw WWD_EXCEPTION(Error_InvalidTileProperty);
     data = new TILE_ATTRIB[size];
-    psSource->RLEN(data, size);
+    std::vector<unsigned char> bytes(size);
+    psSource->RLEN(bytes.data(), size);
+    for (unsigned i = 0; i < size; ++i) data[i] = static_cast<TILE_ATTRIB>(bytes[i]);
 }
 
 void WWD::MaskTileAttrib::compileToStream(std::iostream *psDestination) {
@@ -1297,7 +1299,8 @@ void WWD::MaskTileAttrib::compileToStream(std::iostream *psDestination) {
     psDestination->WLEN(&temp, 4);
     psDestination->WLEN(&m_iW, 4);
     psDestination->WLEN(&m_iH, 4);
-    psDestination->WLEN(data, size);
+    const std::vector<unsigned char> bytes(data, data + size);
+    psDestination->WLEN(bytes.data(), size);
 }
 
 bool WWD::DoubleTileAttrib::operator!=(TileAttrib& other)

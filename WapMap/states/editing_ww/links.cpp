@@ -28,10 +28,12 @@ namespace {
     }
 }
 
-WWD::Object *State::EditingWW::FindObjectByID(int id) {
+WWD::Object *State::EditingWW::FindLinkedObject(const Games::LinkKind &kind, bool holder, int id) {
+    auto *game = GetGameScript();
     auto *plane = GetActivePlane();
     for (int i = 0; i < plane->GetObjectsCount(); ++i)
-        if (auto *object = plane->GetObjectByIterator(i); GetID(object) == id && object != hStartingPosObj) return object;
+        if (auto *object = plane->GetObjectByIterator(i); game && GetID(object) == id && object != hStartingPosObj &&
+            game->IsOtherEnd(kind, holder, object->GetLogic(), object->GetImageSet())) return object;
     return nullptr;
 }
 
@@ -89,14 +91,19 @@ void State::EditingWW::UnlinkDeletedObjects(const std::vector<int> &ids) {
     auto *game = GetGameScript();
     auto *plane = GetActivePlane();
     if (!game || plane != hParser->GetMainPlane()) return;
-    for (const auto &kind : game->GetInfo().links)
+    for (const auto &kind : game->GetInfo().links) {
+        // Another object with the same id can still be there, and be the one that is linked.
+        std::vector<int> gone;
+        for (const int id : ids) if (!FindLinkedObject(kind, false, id)) gone.push_back(id);
+        if (gone.empty()) continue;
         for (int i = 0; i < plane->GetObjectsCount(); ++i) {
             auto *holder = plane->GetObjectByIterator(i);
             if (holder == hStartingPosObj || !game->CanHold(kind, holder->GetLogic(), holder->GetImageSet())) continue;
             Change(holder, [&](auto &object) {
-                for (const int id : Games::GetLinks(kind, object)) if (Has(ids, id)) Games::Unlink(kind, object, id);
+                for (const int id : Games::GetLinks(kind, object)) if (Has(gone, id)) Games::Unlink(kind, object, id);
             });
         }
+    }
 }
 
 void State::EditingWW::RelinkCopies(const std::vector<std::pair<int, WWD::Object *>> &copies, bool sameMap) {
@@ -107,7 +114,9 @@ void State::EditingWW::RelinkCopies(const std::vector<std::pair<int, WWD::Object
             if (!game->CanHold(kind, copy->GetLogic(), copy->GetImageSet())) continue;
             Change(copy, [&](auto &object) {
                 Games::ReplaceLinks(kind, object, [&](int id) {
-                    const auto found = std::ranges::find(copies, id, [](const auto &pair) { return pair.first; });
+                    const auto found = std::ranges::find_if(copies, [&](const auto &pair) {
+                        return pair.first == id && game->CanBeHeld(kind, pair.second->GetLogic(), pair.second->GetImageSet());
+                    });
                     return found != copies.end() ? GetID(found->second) : sameMap ? id : 0;
                 });
             });

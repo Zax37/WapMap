@@ -964,14 +964,16 @@ bool HGE::RunOneFrame() {
             const bool systemShortcut =
                 event.type == SDL_EVENT_KEY_DOWN && (event.key.mod & SDL_KMOD_ALT) &&
                 (event.key.scancode == SDL_SCANCODE_RETURN || event.key.scancode == SDL_SCANCODE_F4);
-            // Undoing and redoing work also right after a click on a toolbar or in a window.
-            bool undoShortcut = false;
+            // Undoing, redoing and commands for whole maps work also right after a click on a toolbar or in a window.
+            bool mapShortcut = false;
             if (event.type == SDL_EVENT_KEY_DOWN && !ImGui::GetIO().WantTextInput) {
                 const auto key = MapKeyboardKey(event.key);
-                undoShortcut = key == HGEK_CTRL || key == HGEK_SHIFT ||
-                    ((event.key.mod & SDL_KMOD_CTRL) && (key == HGEK_Z || key == HGEK_Y));
+                const bool popup = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+                mapShortcut = key == HGEK_CTRL || key == HGEK_SHIFT ||
+                    ((event.key.mod & SDL_KMOD_CTRL) && (key == HGEK_Z || key == HGEK_Y ||
+                        (!popup && (key == HGEK_S || key == HGEK_O || key == HGEK_N))));
             }
-            if (event.type == SDL_EVENT_KEY_DOWN && !systemShortcut && !undoShortcut) {
+            if (event.type == SDL_EVENT_KEY_DOWN && !systemShortcut && !mapShortcut) {
                 state.imguiCapturedKeyCodes.insert(static_cast<int>(event.key.scancode));
                 const auto key = MapKeyboardKey(event.key);
                 if (key != HGEK_NO_KEY && state.currentKeys[static_cast<size_t>(key)]) {

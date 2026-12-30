@@ -166,7 +166,8 @@ namespace WWD {
         Flag_p_AutoTileSize = 16
     };
 
-    typedef enum TILE_ATTRIB : unsigned char {
+    // Gruntz has values above 255 too; in masks each is one byte.
+    typedef enum TILE_ATTRIB : unsigned {
         Attrib_Clear = 0,
         Attrib_Solid = 1,
         Attrib_Ground = 2,

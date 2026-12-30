@@ -1,6 +1,7 @@
 #include "goToCoords.h"
 #include "coordinateNavigation.h"
 #include "../cInterfaceSheet.h"
+#include <algorithm>
 #include <cstdio>
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../imguiTheme.h"
@@ -22,7 +23,12 @@ winGoToCoords::winGoToCoords() : cWindow(GETL2S("Win_GoToCoords", "WinCaption"),
     butGo->setDimension(gcn::Rectangle(0, 0, 60, 25));
     butGo->addActionListener(this);
     butGo->setEnabled(true);
-    myWin.add(butGo, 90, 178);
+    // Labels are longer in some languages.
+    const int width = std::max({160, rbCoords[COORDS_INPUT_WORLD]->getWidth() + 20, rbCoords[COORDS_INPUT_TILES]->getWidth() + 20,
+                                static_cast<int>(GV->fntMyriad16->GetStringWidth(GETL2S("Win_GoToCoords", "WinCaption"))) + 40});
+    myWin.setWidth(width);
+    for (int i = 0; i < 2; ++i) for (auto *field : {tfX[i], tfY[i]}) field->setWidth(width - 40);
+    myWin.add(butGo, width - 70, 178);
 }
 
 void winGoToCoords::createCoordsInput(const char* label, int i, int offsetY) {
@@ -171,7 +177,7 @@ void winGoToCoords::DrawImGui() {
         ImGui::SetNextWindowFocus();
         imguiPositionOnOpen = false;
     }
-    ImGui::SetNextWindowSize(ImVec2(160.f, 228.f), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(static_cast<float>(myWin.getWidth()), 228.f), ImGuiCond_Always);
     const auto label = std::string(GETL2S("Win_GoToCoords", "WinCaption")) + "###WapMapGoToCoords";
     if (WapMapImGui::BeginFixedWindow(label.c_str(), &imguiOpen, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar)) {
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton,
@@ -199,7 +205,7 @@ void winGoToCoords::DrawImGui() {
                     ImGui::GetCursorScreenPos(), axis == 0 ? "X:" : "Y:",
                     IM_COL32(225, 225, 225, static_cast<int>(255.f * ImGui::GetStyle().Alpha)));
                 ImGui::SetCursorPos(ImVec2(children.x + 25.f, children.y + 40.f + mode * 85.f + axis * 25.f));
-                ImGui::SetNextItemWidth(120.f);
+                ImGui::SetNextItemWidth(static_cast<float>(myWin.getWidth() - 40));
                 coordinateSubmitted |= ImGui::InputText("##coordinate", imguiCoords[mode][axis], sizeof(imguiCoords[mode][axis]),
                                  ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_AutoSelectAll |
                                  ImGuiInputTextFlags_EnterReturnsTrue);
@@ -216,7 +222,7 @@ void winGoToCoords::DrawImGui() {
             imguiCoords[imguiCoordsMode][1], imguiCoordsMode == 0,
             plane->GetTileWidth(), plane->GetTileHeight()).has_value();
         ImGui::BeginDisabled(!valid);
-        ImGui::SetCursorPos(ImVec2(children.x + 90.f, children.y + 178.f));
+        ImGui::SetCursorPos(ImVec2(children.x + static_cast<float>(myWin.getWidth() - 70), children.y + 178.f));
         const bool go = WapMapImGui::BitmapButton(*hge, *GV->fntMyriad16, *GV->hGfxInterface,
             GETL2S("Win_GoToCoords", "Go"), ImVec2(60.f, 25.f));
         ImGui::EndDisabled();

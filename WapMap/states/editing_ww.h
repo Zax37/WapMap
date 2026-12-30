@@ -1113,7 +1113,8 @@ namespace State {
 
         WWD::Object *hLinkHovered = nullptr;
 
-        WWD::Object *FindObjectByID(int id); // in the active plane
+        // An object of the active plane at one end of a link. Original maps repeat ids, so the id alone isn't enough.
+        WWD::Object *FindLinkedObject(const Games::LinkKind &kind, bool holder, int id);
 
         bool CanBeLinked(WWD::Object *object); // with any other
 

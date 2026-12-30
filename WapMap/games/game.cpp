@@ -1216,16 +1216,21 @@ namespace Games {
         return type && Contains(kind.to, type->id);
     }
 
+    bool Game::IsOtherEnd(const LinkKind &kind, bool holder, const std::string &logic, const std::string &imageSet) const {
+        return holder ? CanHold(kind, logic, imageSet) : CanBeHeld(kind, logic, imageSet);
+    }
+
     LinkMap Game::GetHolders(const Object &object, int id, const Context &context) const {
         LinkMap result;
         if (!context.find || id <= 0) return result;
         for (const auto &kind : info.links) {
             if (!CanBeHeld(kind, object.logic, object.imageSet)) continue;
             auto &ids = result[kind.id];
+            const bool self = CanHold(kind, object.logic, object.imageSet); // otherwise the same id is a repeated one
             for (const auto &other : context.find([&](const std::string &logic, const std::string &imageSet) {
                 return CanHold(kind, logic, imageSet);
             }))
-                if (other.params[ParamID] != id && IsLinked(GetLinks(kind, other), id)) ids.push_back(other.params[ParamID]);
+                if ((other.params[ParamID] != id || !self) && IsLinked(GetLinks(kind, other), id)) ids.push_back(other.params[ParamID]);
         }
         return result;
     }
@@ -1236,11 +1241,10 @@ namespace Games {
 
     std::vector<DrawCommand> Game::GetLinkArrows(const Object &object, const Context &context, const LinkMap &holders) const {
         std::vector<DrawCommand> result;
-        if (!context.object) return result;
-        const auto add = [&](const LinkKind &kind, int id, bool held) {
-            const auto other = context.object(id);
+        const auto add = [&](const LinkKind &kind, int id, bool held, const std::vector<Object> &others) {
             // An id that is left after something else isn't a link in the game either.
-            if (!other || !(held ? CanHold(kind, other->logic, other->imageSet) : CanBeHeld(kind, other->logic, other->imageSet))) return;
+            const auto other = std::find_if(others.begin(), others.end(), [&](const Object &o) { return o.params[ParamID] == id; });
+            if (other == others.end()) return;
             const auto &from = held == kind.reversed ? object : *other, &to = held == kind.reversed ? *other : object;
             DrawCommand arrow;
             arrow.kind = DrawCommand::Arrow;
@@ -1249,8 +1253,23 @@ namespace Games {
             result.push_back(std::move(arrow));
         };
         for (const auto &kind : info.links) {
-            if (CanHold(kind, object.logic, object.imageSet)) for (const int id : GetLinks(kind, object)) add(kind, id, false);
-            if (const auto ids = holders.find(kind.id); ids != holders.end()) for (const int id : ids->second) add(kind, id, true);
+            const auto draw = [&](const std::vector<int> &ids, bool held) {
+                if (ids.empty()) return;
+                std::vector<Object> others;
+                if (context.find)
+                    others = context.find([&](const std::string &logic, const std::string &imageSet) {
+                        return IsOtherEnd(kind, held, logic, imageSet);
+                    });
+                else if (context.object)
+                    for (const int id : ids)
+                        if (const auto other = context.object(id); other && IsOtherEnd(kind, held, other->logic, other->imageSet)) {
+                            others.push_back(*other);
+                            others.back().params[ParamID] = id;
+                        }
+                for (const int id : ids) add(kind, id, held, others);
+            };
+            if (CanHold(kind, object.logic, object.imageSet)) draw(GetLinks(kind, object), false);
+            if (const auto ids = holders.find(kind.id); ids != holders.end()) draw(ids->second, true);
         }
         return result;
     }
@@ -1937,22 +1956,34 @@ namespace Games {
 
     int Form::GetMapId() const { return context.id > 0 ? context.id : object.params[ParamID]; }
 
+    // Ids can repeat in a map, so another object with this one's id is only taken for it when it could be linked with itself.
+    bool Form::CanBeItself(const LinkKind &kind) const {
+        return game.CanHold(kind, object.logic, object.imageSet) && game.CanBeHeld(kind, object.logic, object.imageSet);
+    }
+
+    bool Form::IsRepeated(const LinkKind &kind, bool holder) const {
+        if (CanBeItself(kind) || !context.find) return false;
+        const auto others = context.find([&](const std::string &logic, const std::string &imageSet) {
+            return game.IsOtherEnd(kind, holder, logic, imageSet);
+        });
+        return std::any_of(others.begin(), others.end(), [&](const Object &other) { return other.params[ParamID] == GetMapId(); });
+    }
+
     std::vector<DrawCommand> Form::GetLinkArrows() { return game.GetLinkArrows(object, context, incoming); }
 
     bool Form::CanLink(const Field &field, const Object &other) const {
         const auto *kind = game.info.GetLinkKind(field.link);
         const int id = other.params[ParamID];
-        if (!kind || id <= 0 || id == GetMapId() || id == object.params[ParamID]) return false;
-        if (const auto *ids = std::get_if<std::vector<int>>(&field.value); ids && IsLinked(*ids, id)) return true;
-        if (!field.incoming) return game.CanBeHeld(*kind, other.logic, other.imageSet);
-        if (!game.CanHold(*kind, other.logic, other.imageSet)) return false;
+        if (!kind || id <= 0 || ((id == GetMapId() || id == object.params[ParamID]) && CanBeItself(*kind))) return false;
+        if (!game.IsOtherEnd(*kind, field.incoming, other.logic, other.imageSet)) return false;
+        if (const auto *ids = std::get_if<std::vector<int>>(&field.value); !field.incoming || (ids && IsLinked(*ids, id))) return true;
         Object copy = other; // to see if there's a place left
         return Link(*kind, copy, GetMapId() > 0 ? GetMapId() : INT_MAX); // a new object has no id yet
     }
 
     bool Form::SetLinks(const Field &field, const std::vector<int> &ids) {
         const auto *kind = game.info.GetLinkKind(field.link);
-        if (!kind || std::any_of(ids.begin(), ids.end(), [&](int id) { return id <= 0 || id == GetMapId(); })) return false;
+        if (!kind || std::any_of(ids.begin(), ids.end(), [&](int id) { return id <= 0 || (id == GetMapId() && !IsRepeated(*kind, field.incoming)); })) return false;
         if (field.incoming) {
             incoming[field.link] = ids;
             return true;

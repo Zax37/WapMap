@@ -324,6 +324,30 @@ def links():
         assert triggers() == [[0, 0, 0, 0], [0, 0, 0, 0]], triggers()
         c("close_map", map=map, discard=True)
 
+        # Original maps repeat ids: a powerup before the switch gets the id of the switch.
+        c("new_map", map=map, game="gruntz", level=1, columns=20, rows=20, overwrite=True)
+        powerup, switch = (o["id"] for o in c("add_objects", map=map, objects=[{"fields": {"logic": "CoveredPowerup"}, "x": 48, "y": 80},
+                                                                               {"kind": "switch", "x": 80, "y": 80}])["added"])
+        first = c("add_objects", map=map, objects=[{"kind": "trigger", "x": 48, "y": 48, "form": {"switches": [switch]}}])["added"][0]["id"]
+        c("save_map", map=map)
+        c("close_map", map=map)
+        data = bytearray((work / "links.wwd").read_bytes())
+        size, _, flags = struct.unpack_from("<III", data)
+        body = zlib.decompress(data[size:]) if flags & 2 else bytes(data[size:])
+        old = struct.pack("<III", powerup, 0, len("CoveredPowerup"))
+        assert body.count(old) == 1
+        body = body.replace(old, struct.pack("<III", switch, 0, len("CoveredPowerup")))
+        (work / "links.wwd").write_bytes(data[:size] + (zlib.compress(body) if flags & 2 else body))
+        c("open_map", map=map)
+        fails("more than one object", c, "delete_objects", map=map, ids=[switch])
+        c("update_objects", map=map, changes=[{"ids": [first], "form": {"switches": [switch], "points": 5}}])
+        assert c("set_map_properties", map=map, renumberDuplicates=True)["renumbered"] == 1
+        objects = {o["logic"]: o["id"] for o in c("list_objects", map=map)["objects"]}
+        assert objects["TileTriggerSwitch"] == switch and objects["CoveredPowerup"] not in (switch, first), objects
+        c("delete_objects", map=map, ids=[objects["CoveredPowerup"]])
+        assert triggers() == [[switch, 0, 0, 0]], triggers()
+        c("close_map", map=map, discard=True)
+
 
 def pictures():
     """A little game: one tile, one image, in its Assets directory."""

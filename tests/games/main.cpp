@@ -449,6 +449,20 @@ namespace {
         Check(form && form->CanLink(*FindField(*form, "switchesBy"), trigger) && !form->CanLink(*FindField(*form, "switchesBy"), full),
               "a new switch, without an id yet");
 
+        // Original maps repeat ids: another object, or the trigger itself, can have the id of a switch.
+        Object same = make("TileTrigger", 7);
+        same.moveRect.x1 = 7;
+        Among(context, {make("CoveredPowerup", 7), same, button});
+        Check(gruntz.GetLinkArrows(same, context).size() == 1 && gruntz.GetLinkArrows(button, context).size() == 1, "links with a repeated id");
+        form = gruntz.OpenEditor(same, context);
+        field = form ? FindField(*form, "switches") : nullptr;
+        Check(field && form->CanLink(*field, button) && !form->CanLink(*field, same) && form->Set("switches", Value(std::vector<int>{7})),
+              "a trigger with the id of its switch");
+        form = gruntz.OpenEditor(button, context);
+        field = form ? FindField(*form, "switchesBy") : nullptr;
+        Check(field && field->value == Value(std::vector<int>{7}) && form->Set("switchesBy", Value(std::vector<int>())) &&
+              form->GetLinkChanges().size() == 1, "a switch with the id of its trigger");
+
         const LinkKind &kind = *gruntz.GetInfo().GetLinkKind("switches");
         Check(kind.GetPlaces() == 24 && GetLinks(kind, full).size() == 24 && !Link(kind, full, 7) && Link(kind, full, 124), "all places are used");
         Check(Unlink(kind, full, 101) && !Unlink(kind, full, 101) && full.moveRect == Rect{102, 103, 104, 109} && Link(kind, full, 7) &&

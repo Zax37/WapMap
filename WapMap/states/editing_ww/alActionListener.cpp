@@ -1272,19 +1272,12 @@ namespace State {
                         m_hOwn->vPort->MarkToRedraw();
                     }
                     break;
+                // With a map open these are in HandleHotkeys, which doesn't need a focused widget.
                 case 'n':
-                    m_hOwn->hwinNewMap->Open();
+                    if (!m_hOwn->hParser) m_hOwn->hwinNewMap->Open();
                     break;
                 case 'o':
-                    m_hOwn->OpenDocuments();
-                    break;
-                case 's':
-                    if (!m_hOwn->MDI->GetActiveDoc()) return;
-                    if (keyEvent.isShiftPressed()) {
-                        m_hOwn->SaveAs();
-                    } else {
-                        m_hOwn->MDI->SaveCurrent();
-                    }
+                    if (!m_hOwn->hParser) m_hOwn->OpenDocuments();
                     break;
                 case 'w':
                     if (m_hOwn->MDI->GetActiveDoc()) {

@@ -4,6 +4,7 @@
 #include "../shared/fileUtils.h"
 #include <algorithm>
 #include <filesystem>
+#include <map>
 #include <set>
 
 namespace Mcp {
@@ -194,11 +195,27 @@ namespace {
         if (columns * rows > 16'000'000) throw ToolError("this plane would be too big");
     }
 
-    void RenumberDuplicates(WWD::Plane &plane, Json &result) {
+    void RenumberDuplicates(WWD::Plane &plane, const Games::Game *game, Json &result) {
+        // What others are linked with keeps its id, so that the links stay.
+        const auto isHeld = [&](WWD::Object &object) {
+            return game && std::ranges::any_of(game->GetInfo().links, [&](const auto &kind) {
+                return game->CanBeHeld(kind, object.GetLogic(), object.GetImageSet());
+            });
+        };
+        std::map<int, WWD::Object *> kept;
+        for (const bool held : {true, false})
+            for (int i = 0; i < plane.GetObjectsCount(); ++i)
+                if (auto *object = plane.GetObjectByIterator(i); !held || isHeld(*object)) kept.emplace(object->GetParam(WWD::Param_ID), object);
         std::set<int> used;
         std::vector<WWD::Object *> duplicates;
         for (int i = 0; i < plane.GetObjectsCount(); ++i)
-            if (auto *object = plane.GetObjectByIterator(i); !used.insert(object->GetParam(WWD::Param_ID)).second) duplicates.push_back(object);
+            if (auto *object = plane.GetObjectByIterator(i); kept[object->GetParam(WWD::Param_ID)] != object) duplicates.push_back(object);
+        for (const auto &[id, object] : kept) used.insert(id);
+        if (game) // nor may a new id be one that a link to nothing has
+            for (const auto &kind : game->GetInfo().links)
+                for (int i = 0; i < plane.GetObjectsCount(); ++i)
+                    if (auto *object = plane.GetObjectByIterator(i); game->CanHold(kind, object->GetLogic(), object->GetImageSet()))
+                        for (const int id : Games::GetLinks(kind, Games::ToScript(*object))) used.insert(id);
         int next = 1;
         for (auto *object : duplicates) {
             while (used.contains(next)) ++next;
@@ -339,7 +356,7 @@ void AddMapTools(Server &server, Workspace &workspace) {
                     parser.SetStartX(x);
                     parser.SetStartY(y);
                 }
-                if (arguments.value("renumberDuplicates", false)) RenumberDuplicates(*parser.GetMainPlane(), result);
+                if (arguments.value("renumberDuplicates", false)) RenumberDuplicates(*parser.GetMainPlane(), document.GetGame(), result);
             });
         }});
 

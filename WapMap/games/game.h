@@ -527,6 +527,8 @@ namespace Games {
         bool Layout();
         bool MakeOthers();
         int GetMapId() const;
+        bool CanBeItself(const LinkKind &kind) const;
+        bool IsRepeated(const LinkKind &kind, bool holder) const; // whether an object it can be linked with has the same id
         bool SetLinks(const Field &field, const std::vector<int> &ids);
 
         Game &game;
@@ -570,6 +572,9 @@ namespace Games {
         // Whether objects like this can keep ids of others, and whether others can keep theirs.
         bool CanHold(const LinkKind &kind, const std::string &logic, const std::string &imageSet) const;
         bool CanBeHeld(const LinkKind &kind, const std::string &logic, const std::string &imageSet) const;
+
+        // The same for one end of a link. Original maps repeat ids, so finding an object by its id needs this too.
+        bool IsOtherEnd(const LinkKind &kind, bool holder, const std::string &logic, const std::string &imageSet) const;
 
         // Objects that keep this id. Needs Context::find.
         LinkMap GetHolders(const Object &object, int id, const Context &context) const;

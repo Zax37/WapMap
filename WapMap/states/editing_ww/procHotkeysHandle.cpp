@@ -26,6 +26,14 @@ void State::EditingWW::HandleHotkeys() {
         (hge->Input_KeyDown(HGEK_Z) || hge->Input_KeyDown(HGEK_Y))) {
         if (bShift || hge->Input_KeyDown(HGEK_Y)) PerformRedo();
         else PerformUndo();
+    } else if (bCtrl && !bAlt && hge->Input_KeyDown(HGEK_S)) {
+        if (!MDI->GetActiveDoc()) return;
+        if (bShift) SaveAs();
+        else MDI->SaveCurrent();
+    } else if (bCtrl && !bAlt && hge->Input_KeyDown(HGEK_N)) {
+        hwinNewMap->Open();
+    } else if (bCtrl && !bAlt && hge->Input_KeyDown(HGEK_O)) {
+        OpenDocuments();
     } else if (bFocus && bCtrl && hge->Input_KeyDown(HGEK_A)) {
         if (iMode == EWW_MODE_TILE) {
             iTileSelectX1 = iTileSelectY1 = 0;

@@ -53,9 +53,9 @@ void State::EditingWW::SyncPlaneProperties() {
         labpmMovX->setVisible(1);
         labpmMovY->setVisible(1);
         tfpmTileSizeX->setVisible(1);
-        tfpmTileSizeX->setText("64");
+        tfpmTileSizeX->setText(std::to_string(hParser->GetMainPlane()->GetTileWidth()));
         tfpmTileSizeY->setVisible(1);
-        tfpmTileSizeY->setText("64");
+        tfpmTileSizeY->setText(std::to_string(hParser->GetMainPlane()->GetTileHeight()));
         butpmResC->setVisible(1);
         butpmResD->setVisible(1);
         butpmResDL->setVisible(1);
