@@ -179,10 +179,10 @@ namespace {
     }
 
     void Manifests(const Registry &games) {
-        Equal(games.GetGames().size(), size_t(5), "games found");
+        Equal(games.GetGames().size(), size_t(7), "games found");
         std::string order;
         for (const auto &game : games.GetGames()) order += game->GetInfo().name + ", ";
-        Equal(order, std::string("Claw, Get Medieval, Gruntz, Claw 2, Lomax, "), "order of games");
+        Equal(order, std::string("Claw, Get Medieval, Gruntz, Claw 2, Gex, Lomax, MicroMan, "), "order of games");
 
         int level = 0;
         Equal(games.Detect("LEVEL12_TILES", level), games.Find("claw"), "Claw's tiles path");
@@ -1281,26 +1281,280 @@ namespace {
             Check(saved.userValues[0] == 11 && saved.userValues[1] == -7 && saved.params[ParamPowerup] == 5, "lomax: parameters are kept");
         } else Check(false, "lomax: window");
 
+        // How rooms are put together comes from the script.
+        map.name = map.room.map = "VILLAGE";
+        map.room.number = 2;
+        std::vector<int> asked;
+        map.objects = [&](int room) {
+            asked.push_back(room);
+            Object pace;
+            pace.logic = "ScrollMap";
+            pace.userValues = {0, 100, 0, 50, 7, 8, 0, 0};
+            Object ofPart = pace;
+            ofPart.params[ParamSmarts] = 1;
+            ofPart.userValues[1] = 25;
+            ofPart.userValues[6] = 32; // level 3, part 2
+            return room == 14 ? std::vector{pace, ofPart} : std::vector{pace};
+        };
+        auto scene = game.GetScene(map);
+        Check(scene && scene->layers.size() == 2 && scene->layers[0].room == 3 && scene->layers[1].room == 14, "lomax: rooms behind");
+        if (scene && scene->layers.size() == 2) {
+            Check(scene->layers[0].scale < 1 && scene->layers[0].paceX == 1 && scene->layers[0].paceY == 0.5, "lomax: the room behind");
+            Check(scene->layers[1].scale == 1 && scene->layers[1].paceX == 0.25 && scene->layers[1].x == 7, "lomax: background of the part");
+            Check(!scene->loopX && !scene->loopY && scene->width == 320, "lomax: no loop");
+        }
+        map.room.number = 14;
+        Check(!game.GetScene(map), "lomax: nothing behind the background");
+        map.name = map.room.map = "WEST";
+        map.room.number = 11;
+        map.objects = [](int) {
+            Object scrolls;
+            scrolls.logic = "ForceScrolling";
+            return std::vector{scrolls};
+        };
+        scene = game.GetScene(map);
+        Check(scene && scene->loopX && !scene->loopY && scene->layers.size() == 2, "lomax: loop");
+
+        context.room.map = "VILLAGE";
+        const auto leadsTo = [&](const char *logic, int room, int flags = 0) {
+            context.room.number = room;
+            Object door;
+            door.logic = logic;
+            door.params[ParamX] = 70;
+            door.params[ParamSmarts] = flags;
+            return game.GetDestination(door, context);
+        };
+        auto destination = leadsTo("Exit", 0);
+        Check(destination && destination->room == 2 && destination->logic == "Start", "lomax: exit");
+        Check(!leadsTo("Exit", 2), "lomax: exit of the last part");
+        destination = leadsTo("Superpad", 3);
+        Check(destination && destination->room == 4 && destination->x == 70, "lomax: pad to the room behind");
+        destination = leadsTo("Superpad", 3, 1);
+        Check(destination && destination->room == 2, "lomax: pad to the room in front");
+        Check(!leadsTo("Superpad", 2, 1) && !leadsTo("Bridge", 13), "lomax: nowhere to go");
+        destination = leadsTo("Bridge", 3);
+        Check(destination && destination->room == 4, "lomax: bridge");
+        Object end;
+        end.logic = "Finish";
+        Check(game.IsEnd(end), "lomax: finish");
+        end.logic = "Exit";
+        Check(game.IsEnd(end), "lomax: exit is an end");
+        end.logic = "Bridge";
+        Check(!game.IsEnd(end), "lomax: bridge isn't an end");
+
+        Object far;
+        far.logic = "Parallax 2";
+        far.userValues = {160, 0, 0, 50, 0, 100, 128, 5};
+        sprite = game.GetSprite(far, context);
+        Check(sprite && sprite->onScreen && sprite->everyX == 160 && sprite->paceX == 0.5 && sprite->alpha == 128 && sprite->y == 5,
+              "lomax: picture of the background");
+
+        // The window of a category offers the kinds of it that the map has.
+        context.logics = [] { return std::vector<std::string>{"Shark", "Skylift", "Zombie", "Doodskist"}; };
+        auto enemy = game.CreateObject("enemy", context);
+        Check(enemy && enemy->object.logic == "Shark", "lomax: first enemy of the map");
+        if (enemy) {
+            auto form = game.OpenEditor(enemy->object, context);
+            Check(form && form->GetFields()[0].options.size() == 3 && form->Set("kind", Value("Doodskist")) && form->Set("parameter2", 4) &&
+                  form->Save() && form->GetObject().logic == "Doodskist" && form->GetObject().userValues[0] == 60 &&
+                  form->GetObject().userValues[1] == 4, "lomax: another enemy");
+        }
+        context.logics = {};
+
         object.logic = "Generator";
         object.userValues[0] = 0;
         sprite = game.GetSprite(object, context);
         Check(sprite && context.hasImageSet(sprite->imageSet) && assets->images.at(sprite->imageSet.substr(5)).count(sprite->frame), "lomax: marker");
         Equal(game.GetOverlay(object, context).size(), size_t(2), "lomax: reach");
+        const std::vector<std::string> kinds = {"Thing", "Pots", "Moneybag", "Magic box", "Shark", "Spitze", "Skylift", "Rope", "Whale",
+                                                "Exit", "Generator", "Timer", "Foreground"};
         for (const auto &item : game.GetToolbar(1)) {
+            context.logics = [&] { return kinds; };
             const auto made = game.CreateObject(item.id, context);
             Check(made.has_value(), "lomax: button " + item.id);
             if (!made) continue;
             Check(!item.drawing.empty(), "lomax: icon of " + item.id);
             auto form = game.OpenEditor(made->object, context);
             if (item.id == "other") {
-                context.logics = [&] { return assets->logics; };
-                form = game.OpenEditor(made->object, context);
                 Check(form && !form->CanSave() && form->Set("kind", Value("Thing")) && form->Save() && form->GetObject().logic == "Thing",
                       "lomax: the kind is chosen from those of the map");
                 continue;
             }
             Check(form && form->Save(), "lomax: window of " + item.id);
             if (form) Check(Print(form->GetObject()) == Print(made->object), "lomax: saving changes nothing in " + item.id);
+            context.logics = [] { return std::vector<std::string>{"Thing"}; };
+            const auto none = game.CreateObject(item.id, context);
+            Check(none && none->object.logic.empty(), "lomax: no " + item.id + " in this map");
+        }
+    }
+
+    Context ContextOf(const MapAssets &assets) {
+        Context context;
+        context.hasImageSet = [&](const std::string &set) { return set.starts_with("GAME_") && assets.images.count(set.substr(5)) != 0; };
+        context.object = [](int) -> std::optional<Object> { return {}; };
+        context.logics = [&] { return assets.logics; };
+        return context;
+    }
+
+    const Field *FindField(const Form &form, const std::string &id) {
+        for (const auto &field : form.GetFields()) if (field.id == id) return &field;
+        return nullptr;
+    }
+
+    void MicroMan(Game &game) {
+        const auto &info = game.GetInfo();
+        Check(info.describesAssets && info.GetCollision(66) && !info.GetCollision(1), "microman: manifest");
+        MapInfo map;
+        map.name = "WORLD";
+        map.resources = R"({"pictures": "TEST.json"})";
+        map.room = {"1", 0, 16, 10, {"SaveDisk"}};
+        map.tileSets = {"SET10"};
+        map.readFile = [](const std::string &name) -> std::optional<std::string> {
+            if (name != "TEST.json") return {};
+            return R"({"image": "TEST.png", "frames": [
+                {"filename": "SET10_FRAME001", "frame": {"x": 1, "y": 2, "w": 32, "h": 20}},
+                {"filename": "SET10_FRAME002", "frame": {"x": 40, "y": 2, "w": 32, "h": 20}},
+                {"filename": "SET22_FRAME001", "frame": {"x": 5, "y": 30, "w": 42, "h": 5}}
+            ]})";
+        };
+        const auto assets = game.GetAssets(map);
+        Check(assets.has_value(), "microman: graphics are listed");
+        if (!assets) return;
+        const auto set = assets->tiles.find("SET10");
+        Check(set != assets->tiles.end() && set->second.size() == 4, "microman: tiles");
+        if (set != assets->tiles.end() && set->second.count(3)) {
+            const auto &part = set->second.at(3)[0];
+            Check(part.file == "TEST.png" && part.x == 1 && part.width == 32 && part.flipX, "microman: mirrored tile");
+        }
+        const auto elevator = assets->images.find("SET22");
+        Check(elevator != assets->images.end() && elevator->second.at(1)[0].offsetX == -20 && elevator->second.at(1)[0].offsetY == -1,
+              "microman: pictures are around the place");
+        Check(game.GetRoomLabel(map.room).find("(") != std::string::npos, "microman: name of a room");
+        Check(!game.GetRoomLabel({}).empty() && info.roomLinks.left == "left" && info.roomLinks.down == "down", "microman: whole map");
+        Object transporter;
+        transporter.logic = "Transporter";
+        transporter.userValues = {40, 50, 0, 0, 0, 0, 0, 0};
+        const auto target = game.GetDestination(transporter, {});
+        Check(target && !target->room && target->x == 40 && target->y == 50 && !game.IsEnd(transporter), "microman: transporter");
+        transporter.userValues[0] = transporter.userValues[1] = -999;
+        Check(!game.GetDestination(transporter, {}) && game.IsEnd(transporter), "microman: the end");
+        Check(info.startPlace && info.startPlace->room == 0, "microman: start");
+
+        const auto context = ContextOf(*assets);
+        for (const auto &item : game.GetToolbar(1)) {
+            const auto made = game.CreateObject(item.id, context);
+            Check(made.has_value() && !item.drawing.empty(), "microman: button " + item.id);
+            if (!made) continue;
+            auto form = game.OpenEditor(made->object, context);
+            if (item.id == "enemy") {
+                Check(form && !form->CanSave() && form->Set("kind", Value("Tank")) && form->Save(), "microman: the kind is chosen");
+                Check(form && form->GetObject().logic == "Tank" && form->GetObject().imageSet == "GAME_SET25", "microman: enemy");
+                continue;
+            }
+            Check(form && form->Save(), "microman: window of " + item.id);
+            if (form) Check(Print(form->GetObject()) == Print(made->object), "microman: saving changes nothing in " + item.id);
+        }
+        // Every kind has a window that opens and doesn't change what it shows.
+        for (const auto &logic : assets->logics) {
+            Object object;
+            object.logic = logic;
+            object.imageSet = "GAME_SET22";
+            object.params[ParamFaceDir] = 4;
+            auto form = game.OpenEditor(object, context);
+            Check(form && form->Save() && Print(form->GetObject()) == Print(object), "microman: window of " + logic);
+            Check(game.GetSprite(object, context).has_value() || context.hasImageSet(object.imageSet), "microman: picture of " + logic);
+        }
+        Object object;
+        object.logic = "Transporter";
+        object.userValues[0] = 40;
+        if (auto form = game.OpenEditor(object, context)) {
+            Check(FindField(*form, "target") && form->Set("finishes", true) && !FindField(*form, "target") && form->Save(), "microman: end");
+            Check(form->GetObject().userValues[0] == -999 && form->GetObject().userValues[1] == -999, "microman: end of the adventure");
+        } else Check(false, "microman: transporter");
+    }
+
+    void Gex(Game &game) {
+        const auto &info = game.GetInfo();
+        Check(info.describesAssets && info.collisions.size() == 125 && info.properties.size() == 5, "gex: manifest");
+        MapInfo map;
+        map.name = "TEST";
+        map.resources = R"({"tiles": "TEST_TILES.png", "objects": "TEST_OBJECTS.png", "types": "TEST.json"})";
+        map.tileSets = {"TEST_TILES"};
+        map.readFile = [](const std::string &name) -> std::optional<std::string> {
+            if (name == "TEST.json") return R"({"pictures": [[0, 0, 10, 20], [10, 0, 30, 40]], "scripts": [["set", 1], ["goto", 3], ["show", 0, 0], ["show", 2, 0]],
+                "types": [{"animations": []},
+                    {"animations": [[{"parts": [[0]]}], [{}], [{}, {"parts": [[1, -5, -6, 0, 3]]}]], "threads": [0]},
+                    {"animations": [[{"parts": [[0]]}], [{"parts": [[1]]}]]}]})";
+            if (name == "TEST.map.json") return R"({"layers": [{"objects": [
+                {"type": "2", "properties": {"value": 16697, "flags": 33280, "registers": [[13, 7]]}},
+                {"type": "1", "properties": {"value": 115, "flags": 256, "registers": [[18, 4], [6, -1]]}}]}]})";
+            if (name == "../HERO.json") return R"({"pictures": [[1, 2, 3, 4]], "animations": [[{"parts": [[0]]}]]})";
+            return {};
+        };
+        const auto assets = game.GetAssets(map);
+        Check(assets.has_value(), "gex: graphics are listed");
+        if (!assets) return;
+        Check(assets->logics == std::vector<std::string>{"0", "1", "2"}, "gex: types");
+        const auto tiles = assets->tileSets.find("TEST_TILES");
+        Check(tiles != assets->tileSets.end() && tiles->second.file == "TEST_TILES.png", "gex: sheet of tiles");
+        Check(assets->images.count("TYPE 1") && !assets->images.count("TYPE 0") && assets->images.count("POWERS"), "gex: pictures");
+        if (const auto set = assets->images.find("TYPE 1"); set != assets->images.end() && set->second.count(3)) {
+            const auto &part = set->second.at(3)[0];
+            Check(part.x == 10 && part.width == 30 && part.offsetX == -5 && part.offsetY == -6 && part.flipX && part.flipY, "gex: part");
+        } else Check(false, "gex: animation");
+
+        auto context = ContextOf(*assets);
+        context.object = [](int id) -> std::optional<Object> {
+            if (id != 5) return {};
+            Object other;
+            other.params[ParamX] = 300;
+            return other;
+        };
+        Object object;
+        object.logic = "1";
+        auto sprite = game.GetSprite(object, context);
+        Check(sprite && sprite->imageSet == "GAME_TYPE 1" && sprite->frame == 3, "gex: the script tells the picture");
+        object.logic = "2";
+        object.params[ParamSmarts] = 0x4137;
+        sprite = game.GetSprite(object, context);
+        Check(sprite && sprite->imageSet == "GAME_TYPE 2" && sprite->frame == 2, "gex: fly");
+        object.logic = "0";
+        object.params[ParamSmarts] = 0x39;
+        sprite = game.GetSprite(object, context);
+        Check(sprite && sprite->imageSet == "GAME_POWERS" && sprite->frame == 1, "gex: power");
+        Check(!game.IsStart(object), "gex: not the start");
+        object.params[ParamSmarts] = 0x4001;
+        Check(game.IsStart(object), "gex: start");
+        sprite = game.GetSprite(object, context);
+        Check(sprite && sprite->imageSet == "GAME_MARKERS'" && sprite->frame == 2, "gex: marker");
+        object.userValues[0] = 5;
+        const auto overlay = game.GetOverlay(object, context);
+        Check(overlay.size() == 1 && overlay[0].kind == DrawCommand::Arrow && overlay[0].rect.x2 == 300, "gex: link");
+        if (auto form = game.OpenEditor(object, context)) {
+            const auto *link = FindField(*form, "link1");
+            Check(link && link->value == Value(5) && FindField(*form, "link2") && !FindField(*form, "link3"), "gex: links");
+            Check(form->Set("fromStart", false) && form->Set("layer", 3) && form->Save(), "gex: saves");
+            Check(form->GetObject().params[ParamSmarts] == 1 && form->GetObject().params[ParamZ] == 2, "gex: value and layer");
+        } else Check(false, "gex: window");
+
+        for (const auto &item : game.GetToolbar(1)) {
+            const auto made = game.CreateObject(item.id, context);
+            Check(made.has_value() && !item.drawing.empty(), "gex: button " + item.id);
+            if (!made) continue;
+            auto form = game.OpenEditor(made->object, context);
+            if (item.id == "door") {
+                Check(made->object.logic == "1" && made->object.params[ParamSmarts] == 115 && made->object.params[ParamZ] == 1,
+                      "gex: a door like those of the level");
+                Check(form && FindField(*form, "register18") && FindField(*form, "register18")->value == Value(0), "gex: numbers aren't copied");
+            }
+            if (made->object.logic.empty()) {
+                Check(form && !form->CanSave() && form->Set("kind", Value("2")) && form->Save(), "gex: the type is chosen for " + item.id);
+                if (form && item.id == "fly") Check(form->GetObject().params[ParamSmarts] % 16384 == 0x137, "gex: the value of the button stays");
+                if (form && item.id == "other") Check(form->GetObject().params[ParamSmarts] == 16697, "gex: the value of the level");
+                continue;
+            }
+            Check(form && form->Save(), "gex: window of " + item.id);
+            if (form) Check(Print(form->GetObject()) == Print(made->object), "gex: saving changes nothing in " + item.id);
         }
     }
 }
@@ -1311,7 +1565,7 @@ int main(int argc, char **argv) {
     games.Load(argv[1], [](const std::string &m) { messages.push_back(m); });
     for (const auto &m : messages) std::cerr << m << '\n';
     Check(messages.empty(), "scripts load without complaints");
-    for (const char *id : {"claw", "claw2", "gruntz", "getmedieval", "lomax"})
+    for (const char *id : {"claw", "claw2", "gruntz", "getmedieval", "lomax", "microman", "gex"})
         if (!games.Find(id)) {
             std::cerr << "missing game " << id << '\n';
             return 1;
@@ -1322,6 +1576,8 @@ int main(int argc, char **argv) {
     Gruntz(*games.Find("gruntz"));
     GetMedieval(*games.Find("getmedieval"));
     Lomax(*games.Find("lomax"));
+    MicroMan(*games.Find("microman"));
+    Gex(*games.Find("gex"));
     for (const auto &game : games.GetGames()) {
         if (game->GetInfo().describesAssets) continue; // logics come with the map
         const auto &logics = game->GetInfo().logics;

@@ -358,6 +358,7 @@
     <ClCompile Include="..\shared\fileUtils.cpp" />
     <ClCompile Include="..\shared\imageFile.cpp" />
     <ClCompile Include="..\shared\assetBundles.cpp" />
+    <ClCompile Include="..\shared\iconFile.cpp" />
     <ClCompile Include="..\shared\sheetFile.cpp" />
     <ClCompile Include="..\shared\cSFS.cpp" />
     <ClCompile Include="..\shared\cStateMgr.cpp" />
@@ -369,6 +370,7 @@
     <ClCompile Include="..\shared\mapFile.cpp" />
     <ClCompile Include="cMapBundles.cpp" />
     <ClCompile Include="cMapGraphics.cpp" />
+    <ClCompile Include="roomScene.cpp" />
     <ClCompile Include="cVirtualFeed.cpp" />
     <ClCompile Include="..\shared\cHistory.cpp" />
     <ClCompile Include="..\shared\gcnwidgets\cTooltip.cpp" />
@@ -539,6 +541,7 @@
     <ClCompile Include="windows\tileProperties.cpp" />
     <ClCompile Include="windows\measureOptions.cpp" />
     <ClCompile Include="windows\history.cpp" />
+    <ClCompile Include="windows\rooms.cpp" />
     <ClCompile Include="windows\objectToolOptions.cpp" />
     <ClCompile Include="windows\objectSearchWindow.cpp" />
     <ClCompile Include="windows\logicBrowser.cpp" />
@@ -572,6 +575,7 @@
     <ClInclude Include="..\shared\fileUtils.h" />
     <ClInclude Include="..\shared\imageFile.h" />
     <ClInclude Include="..\shared\assetBundles.h" />
+    <ClInclude Include="..\shared\iconFile.h" />
     <ClInclude Include="..\shared\sheetFile.h" />
     <ClInclude Include="..\shared\platformTypes.h" />
     <ClInclude Include="..\shared\cSFS.h" />
@@ -593,6 +597,7 @@
     <ClInclude Include="..\incl\json.hpp" />
     <ClInclude Include="cMapBundles.h" />
     <ClInclude Include="cMapGraphics.h" />
+    <ClInclude Include="roomScene.h" />
     <ClInclude Include="cVirtualFeed.h" />
     <ClInclude Include="cBundleFeed.h" />
     <ClInclude Include="..\shared\cHistory.h" />
@@ -710,6 +715,7 @@
     <ClInclude Include="windows\tileProperties.h" />
     <ClInclude Include="windows\measureOptions.h" />
     <ClInclude Include="windows\history.h" />
+    <ClInclude Include="windows\rooms.h" />
     <ClInclude Include="windows\objectToolOptions.h" />
     <ClInclude Include="windows\objectSearchWindow.h" />
     <ClInclude Include="windows\logicBrowser.h" />

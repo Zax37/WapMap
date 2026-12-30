@@ -139,6 +139,7 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/shared/fileUtils.cpp
 	${PROJECT_SOURCE_DIR}/shared/imageFile.cpp
 	${PROJECT_SOURCE_DIR}/shared/assetBundles.cpp
+	${PROJECT_SOURCE_DIR}/shared/iconFile.cpp
 	${PROJECT_SOURCE_DIR}/shared/sheetFile.cpp
 	${PROJECT_SOURCE_DIR}/shared/ZipLib/detail/EndOfCentralDirectoryBlock.cpp
 	${PROJECT_SOURCE_DIR}/shared/ZipLib/detail/ZipCentralDirectoryFileHeader.cpp
@@ -237,6 +238,7 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/WapMap/cInventoryController.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cMapBundles.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cMapGraphics.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/roomScene.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cVirtualFeed.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cMDI.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cModeMenuBar.cpp
@@ -316,6 +318,7 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/WapMap/windows/mediaBrowser.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/windows/goToLocation.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/windows/history.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/windows/rooms.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/windows/hotkeys.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/windows/newMap.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/windows/options.cpp

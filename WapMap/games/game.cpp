@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <climits>
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <random>
@@ -153,7 +154,13 @@ namespace Games {
             return result;
         }
 
-        bool GetBool(lua_State *L, int table, const char *key, bool def) {
+        double GetNumber(lua_State *L, int table, const char *key, double fallback) {
+        const double result = GetRaw(L, table, key) == LUA_TNUMBER ? lua_tonumber(L, -1) : fallback;
+        lua_pop(L, 1);
+        return std::isfinite(result) ? result : fallback;
+    }
+
+    bool GetBool(lua_State *L, int table, const char *key, bool def) {
             const bool result = GetRaw(L, table, key) == LUA_TNIL ? def : lua_toboolean(L, -1) != 0;
             lua_pop(L, 1);
             return result;
@@ -250,7 +257,7 @@ namespace Games {
         const Context *context = nullptr;     // only during a call
         const MapInfo *map = nullptr;         // only during a call that has one
         int toolbarItems = -1, toolbar = -1, items = -1, launch = -1, editors = -1, movedArea = -1,
-            assets = -1, roomName = -1;
+            assets = -1, roomName = -1, isStart = -1, isEnd = -1, scene = -1;
 
         ~Host() { if (L) lua_close(L); }
 
@@ -468,6 +475,54 @@ namespace Games {
             lua_setfield(L, -2, "height");
             PushStrings(room.logics);
             lua_setfield(L, -2, "logics");
+            lua_pushlstring(L, room.map.data(), room.map.size());
+            lua_setfield(L, -2, "map");
+        }
+
+        void PushMap(const MapInfo &map) {
+            lua_createtable(L, 0, 6);
+            lua_pushlstring(L, map.name.data(), map.name.size());
+            lua_setfield(L, -2, "name");
+            if (!PushJson(map.resources)) lua_createtable(L, 0, 0);
+            lua_setfield(L, -2, "resources");
+            PushRoom(map.room);
+            lua_setfield(L, -2, "room");
+            PushStrings(map.tileSets);
+            lua_setfield(L, -2, "tileSets");
+            for (const auto &[name, function] : {std::pair<const char *, lua_CFunction>{"readJson", LuaReadJson}, {"objects", LuaRoomObjects}}) {
+                lua_pushlightuserdata(L, this);
+                lua_pushcclosure(L, function, 1);
+                lua_setfield(L, -2, name);
+            }
+        }
+
+        // objects(number) gives copies of all objects of a room.
+        static int LuaRoomObjects(lua_State *L) {
+            Host *host = From(L);
+            const int room = ToInt(luaL_checknumber(L, 1));
+            if (!host->map) return luaL_error(L, "objects can only be used during the call it was passed to");
+            host->PushObjects(room);
+            return 1;
+        }
+
+        void PushObjects(int room) {
+            lua_createtable(L, 0, 0);
+            if (!map->objects) return;
+            int n = 0;
+            for (auto &object : map->objects(room)) {
+                lua_createtable(L, 0, 64);
+                for (const char *name : {"logic", "imageSet", "anim", "name"}) {
+                    const auto *text = FindTextField(object, name);
+                    if (!text) continue;
+                    lua_pushlstring(L, text->data(), text->size());
+                    lua_setfield(L, -2, name);
+                }
+                for (const auto &name : GetNumberFields()) {
+                    lua_pushinteger(L, *FindNumberField(object, name));
+                    lua_setfield(L, -2, name.c_str());
+                }
+                lua_rawseti(L, -2, ++n);
+            }
         }
 
         ImagePart GetImagePart(int table) {
@@ -610,6 +665,8 @@ namespace Games {
             lua_setfield(L, -2, "editing");
             PushRect(L, c.bounds);
             lua_setfield(L, -2, "bounds");
+            PushRoom(c.room);
+            lua_setfield(L, -2, "room");
             lua_pushlightuserdata(L, this);
             lua_pushcclosure(L, LuaHasImageSet, 1);
             lua_setfield(L, -2, "hasImageSet");
@@ -768,7 +825,8 @@ namespace Games {
             "api", "name", "wwdGame", "levelPrefix", "archive", "executable", "extension", "levels", "packages",
             "transparent", "teamColors", "startMarker", "logics", "types", "toolbar", "toolbarItems", "items", "launch", "editors",
             "offered", "levelName", "newMap", "brushPrefix", "brushConstant", "folders", "defaultDirection", "treasures",
-            "installKeys", "movedArea", "properties", "collisions", "assets", "roomName", "startLogic", "mapBundles"
+            "installKeys", "movedArea", "properties", "collisions", "assets", "roomName", "roomLinks", "startLogic", "startPlace", "icons", "isStart", "isEnd", "scene",
+            "mapBundles"
         });
 
         Info &info = game->info;
@@ -808,6 +866,16 @@ namespace Games {
         lua_pop(L, 1);
 
         info.startLogic = GetString(L, -1, "startLogic");
+        info.icons = GetStrings(L, -1, "icons");
+        if (GetRaw(L, -1, "startPlace") == LUA_TTABLE)
+            info.startPlace = Destination{GetInt(L, -1, "room"), GetInt(L, -1, "x"), GetInt(L, -1, "y"), {}};
+        lua_pop(L, 1);
+        GetRaw(L, -1, "roomLinks");
+        if (lua_istable(L, -1)) {
+            h.CheckKeys("roomLinks", {"left", "right", "up", "down"});
+            info.roomLinks = {GetString(L, -1, "left"), GetString(L, -1, "right"), GetString(L, -1, "up"), GetString(L, -1, "down")};
+        }
+        lua_pop(L, 1);
         info.offered = GetBool(L, -1, "offered", true);
         info.levelName = GetString(L, -1, "levelName");
         info.brushPrefix = GetString(L, -1, "brushPrefix");
@@ -850,19 +918,32 @@ namespace Games {
         GetRaw(L, -1, "properties");
         ForEach(L, -1, [&] {
             if (!lua_istable(L, -1)) return;
-            h.CheckKeys("properties", {"name", "field", "fields", "reference", "flagProperty", "flag"});
+            h.CheckKeys("properties", {"name", "field", "fields", "reference", "flagProperty", "flag", "types", "optional", "numbers",
+                                        "text", "mirror", "invert", "layer", "layers", "axis", "special"});
             Property property{GetString(L, -1, "name"), GetStrings(L, -1, "fields")};
             property.list = !property.fields.empty();
             if (auto field = GetString(L, -1, "field"); !field.empty()) property.fields.push_back(std::move(field));
             property.reference = GetBool(L, -1, "reference", false);
             property.flagProperty = GetString(L, -1, "flagProperty");
             property.flag = GetInt(L, -1, "flag");
+            property.types = GetStrings(L, -1, "types");
+            property.optional = GetBool(L, -1, "optional", false);
+            property.numbers = GetInts(L, -1, "numbers");
+            property.text = GetBool(L, -1, "text", false);
+            property.mirror = GetInt(L, -1, "mirror");
+            property.invert = GetInt(L, -1, "invert");
+            property.layer = GetInt(L, -1, "layer");
+            property.layers = GetInt(L, -1, "layers");
+            property.axis = GetString(L, -1, "axis");
+            if (const auto special = GetInts(L, -1, "special"); special.size() == 2) property.special = {special[0], special[1]};
             Object object;
             const bool known = std::all_of(property.fields.begin(), property.fields.end(), [&](const auto &field) {
-                return IntField(object, field.c_str()) != nullptr;
+                return property.text ? field == "name" : IntField(object, field.c_str()) != nullptr;
             });
             if (property.name.empty() || property.fields.empty() || !known)
                 h.Error("property '" + property.name + "' has no field of an object to show it");
+            else if (!property.numbers.empty() && property.numbers.size() != property.fields.size())
+                h.Error("property '" + property.name + "' needs one field for each number");
             else info.properties.push_back(std::move(property));
         });
         lua_pop(L, 1);
@@ -927,7 +1008,7 @@ namespace Games {
             type.id = GetString(L, -1, "id");
             h.CheckKeys("type '" + type.id + "'", {
                 "id", "logics", "logicContains", "anyLogic", "imageSets", "exceptImageSets", "editor", "traits", "sprite",
-                "contents", "overlay"
+                "contents", "overlay", "destination"
             });
             type.editor = GetString(L, -1, "editor");
             type.logics = GetStrings(L, -1, "logics");
@@ -939,6 +1020,7 @@ namespace Games {
             type.sprite = GetFunction(L, -1, "sprite");
             type.contents = GetFunction(L, -1, "contents");
             type.overlay = GetFunction(L, -1, "overlay");
+            type.destination = GetFunction(L, -1, "destination");
             if (type.logics.empty() && type.logicContains.empty() && !type.anyLogic)
                 h.Error("type '" + type.id + "' matches no logic");
             game->types.push_back(std::move(type));
@@ -952,6 +1034,9 @@ namespace Games {
         h.editors = h.GetReference("editors");
         h.assets = GetFunction(L, -1, "assets");
         h.roomName = GetFunction(L, -1, "roomName");
+        h.isStart = GetFunction(L, -1, "isStart");
+        h.isEnd = GetFunction(L, -1, "isEnd");
+        h.scene = GetFunction(L, -1, "scene");
         info.describesAssets = h.assets >= 0;
         lua_settop(L, 0);
         return game;
@@ -968,19 +1053,8 @@ namespace Games {
         lua_State *L = h.L;
         if (h.assets < 0) return {};
         lua_rawgeti(L, LUA_REGISTRYINDEX, h.assets);
-        lua_createtable(L, 0, 6);
-        lua_pushlstring(L, map.name.data(), map.name.size());
-        lua_setfield(L, -2, "name");
-        if (!h.PushJson(map.resources)) lua_createtable(L, 0, 0);
-        lua_setfield(L, -2, "resources");
-        h.PushRoom(map.room);
-        lua_setfield(L, -2, "room");
-        h.PushStrings(map.tileSets);
-        lua_setfield(L, -2, "tileSets");
-        lua_pushlightuserdata(L, &h);
-        lua_pushcclosure(L, Host::LuaReadJson, 1);
-        lua_setfield(L, -2, "readJson");
         h.map = &map;
+        h.PushMap(map);
         const bool ok = h.Call(1, 1);
         h.map = nullptr;
         if (!ok) return {};
@@ -994,16 +1068,101 @@ namespace Games {
                         if (lua_type(L, -2) == LUA_TSTRING && lua_istable(L, -1)) f(ToString(L, -2));
                 lua_pop(L, 1);
             };
-            each("tileSets", [&](const std::string &name) { result->tileSets[name] = h.GetImagePart(-1); });
-            each("images", [&](const std::string &name) {
-                auto &set = result->images[name];
+            const auto readImages = [&](std::map<int, std::vector<ImagePart>> &set) {
                 for (lua_pushnil(L); lua_next(L, -2); lua_pop(L, 1)) {
                     if (lua_type(L, -2) != LUA_TNUMBER) continue;
                     auto &parts = set[ToInt(lua_tonumber(L, -2))];
                     ForEach(L, -1, [&] { if (lua_istable(L, -1)) parts.push_back(h.GetImagePart(-1)); });
                 }
+            };
+            each("tileSets", [&](const std::string &name) {
+                const bool listed = GetRaw(L, -1, "tiles") == LUA_TTABLE;
+                if (listed) readImages(result->tiles[name]);
+                lua_pop(L, 1);
+                if (!listed) result->tileSets[name] = h.GetImagePart(-1);
             });
+            each("images", [&](const std::string &name) { readImages(result->images[name]); });
             result->logics = GetStrings(L, -1, "logics");
+        }
+        lua_settop(L, 0);
+        return result;
+    }
+
+    bool Game::IsStart(const Object &object) {
+        Host &h = *host;
+        if (h.isStart < 0) return !info.startLogic.empty() && object.logic == info.startLogic;
+        Object copy = object;
+        lua_State *L = h.L;
+        const bool result = h.CallWithObject(h.isStart, copy, false, {}, 1) && lua_toboolean(L, -1);
+        lua_settop(L, 0);
+        return result;
+    }
+
+    bool Game::IsEnd(const Object &object) {
+        Host &h = *host;
+        const auto *type = GetType(object);
+        if (!type || !type->Is("levelEnd")) return false;
+        if (h.isEnd < 0) return true;
+        Object copy = object;
+        lua_State *L = h.L;
+        const bool result = h.CallWithObject(h.isEnd, copy, false, {}, 1) && lua_toboolean(L, -1);
+        lua_settop(L, 0);
+        return result;
+    }
+
+    std::optional<Destination> Game::GetDestination(const Object &object, const Context &context) {
+        const auto *type = GetType(object);
+        if (!type || type->destination < 0) return {};
+        lua_State *L = host->L;
+        Object copy = object;
+        std::optional<Destination> result;
+        if (!host->CallWithObject(type->destination, copy, false, context, 1)) return {};
+        if (lua_istable(L, -1)) {
+            const auto number = [&](const char *key) -> std::optional<int> {
+                std::optional<int> value;
+                if (GetRaw(L, -1, key) == LUA_TNUMBER) value = ToInt(lua_tonumber(L, -1));
+                lua_pop(L, 1);
+                return value;
+            };
+            result = Destination{number("room"), number("x"), number("y"), GetString(L, -1, "logic")};
+        }
+        lua_settop(L, 0);
+        return result;
+    }
+
+    bool Game::HasScene() const { return host->scene >= 0; }
+
+    std::optional<Scene> Game::GetScene(const MapInfo &map) {
+        Host &h = *host;
+        lua_State *L = h.L;
+        if (h.scene < 0) return {};
+        lua_rawgeti(L, LUA_REGISTRYINDEX, h.scene);
+        h.map = &map;
+        h.PushMap(map);
+        const bool ok = h.Call(1, 1);
+        h.map = nullptr;
+        if (!ok) return {};
+        std::optional<Scene> result;
+        if (lua_istable(L, -1)) {
+            h.CheckKeys("scene", {"width", "height", "top", "centerX", "centerY", "loopX", "loopY", "layers"});
+            Scene scene;
+            scene.width = std::clamp(GetInt(L, -1, "width"), 0, 100000);
+            scene.height = std::clamp(GetInt(L, -1, "height"), 0, 100000);
+            scene.top = GetInt(L, -1, "top");
+            scene.centerX = GetInt(L, -1, "centerX", scene.width / 2);
+            scene.centerY = GetInt(L, -1, "centerY", scene.height / 2);
+            scene.loopX = GetBool(L, -1, "loopX", false);
+            scene.loopY = GetBool(L, -1, "loopY", false);
+            GetRaw(L, -1, "layers");
+            ForEach(L, -1, [&] {
+                if (!lua_istable(L, -1)) return;
+                h.CheckKeys("scene layer", {"room", "scale", "paceX", "paceY", "x", "y"});
+                SceneLayer layer{GetInt(L, -1, "room", -1), GetNumber(L, -1, "scale", 1), GetNumber(L, -1, "paceX", 1),
+                                 GetNumber(L, -1, "paceY", 1), GetInt(L, -1, "x"), GetInt(L, -1, "y")};
+                if (layer.scale > 0.01 && layer.scale < 100) scene.layers.push_back(layer);
+                else h.Error("scene: wrong scale of a layer");
+            });
+            result = std::move(scene);
         }
         lua_settop(L, 0);
         return result;
@@ -1177,6 +1336,16 @@ namespace Games {
             readParts("behind", s.behind);
             readParts("front", s.front);
             if (GetRaw(L, table, "margin") == LUA_TTABLE) s.margin = GetRect(L, -1);
+            s.alpha = std::clamp(GetInt(L, table, "alpha", 255), 0, 255);
+            s.marker = GetBool(L, table, "marker", false);
+            s.order = GetInt(L, table, "order");
+            if (GetRaw(L, table, "onScreen") == LUA_TTABLE) {
+                s.onScreen = true;
+                s.paceX = GetNumber(L, -1, "paceX", 0);
+                s.paceY = GetNumber(L, -1, "paceY", 0);
+                s.everyX = GetInt(L, -1, "everyX");
+                s.everyY = GetInt(L, -1, "everyY");
+            }
             result = std::move(s);
         }
         lua_settop(L, 0);

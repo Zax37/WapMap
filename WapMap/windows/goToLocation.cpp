@@ -297,11 +297,7 @@ void winLocationsBrowser::RefreshLists() {
             lmLocs[Locs::Checkpoints]->addLocationLinkedToObject(obj);
             continue;
         }
-        // mapping warps
-        if (obj->GetParam(WWD::Param_SpeedX) <= 0 && obj->GetParam(WWD::Param_SpeedY) <= 0)
-            continue;
-
-        if (type->Is("warp")) {
+        if (GV->editState->GetWarpDestination(obj)) {
             lmLocs[Locs::Warps]->addLocationLinkedToObject(obj);
         }
     }

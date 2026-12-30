@@ -232,7 +232,7 @@ void State::EditingWW::HandleHotkeys() {
         UndoEnd();
         MarkUnsaved();
     } else if (bFocus && hge->Input_KeyDown(HGEK_HOME)) {
-        NavigateToStartLocation();
+        NavigateToStartLocation(true);
     } else if (bFocus && hParser && hge->Input_KeyDown(HGEK_END)) {
         NavigateToEndLocation();
     } else if (bCtrl && hge->Input_KeyDown(HGEK_M)) {

@@ -3,7 +3,9 @@
 
 #include "cWWD.h"
 #include "levelSets.h"
+#include <algorithm>
 #include <map>
+#include <optional>
 #include <stdexcept>
 
 // Maps in the common format of the games on RebornEngine, "*.map.json" (docs/MAP-FORMAT.md of the engine).
@@ -20,10 +22,37 @@ namespace WWD {
         // Another property and its bit that is set together with the reference.
         std::string flagProperty;
         int flag = 0;
+        std::vector<std::string> types; // logics that have it, all when empty
+        bool optional = false; // new objects don't say it when it's 0
+        std::vector<int> numbers; // for a list of pairs of a number and a value: the number whose value each field has
+        bool text = false; // shown as the name of the object
+        // Bits that the editor shows in other ways: turned over, and the layer, whose lowest bit "layer" is.
+        int mirror = 0, invert = 0, layer = 0, layers = 0;
+        std::string axis; // "x" or "y" when it's a place in the room, "direction" when the direction of the object tells which
+        std::optional<std::pair<int, int>> special; // a number that isn't a place, in the file and in the editor
+
+        bool IsFor(const std::string &logic) const {
+            return types.empty() || std::find(types.begin(), types.end(), logic) != types.end();
+        }
+
+        // Bits that aren't in the field.
+        int GetShownBits() const { return mirror | invert | layer * (layers ? layers - 1 : 0); }
     };
 
     // What the map of a game needs besides the format itself.
     void SetObjectProperties(std::function<std::vector<ObjectProperty>(GAME game)> getter);
+
+    // What the editor puts before the names of image sets in maps of the game, because its names have the package in them.
+    void SetImagePrefix(std::function<std::string(GAME game)> getter);
+
+    // Names of the properties of a room that tell which rooms are next to it. Empty when rooms don't make up one map.
+    struct RoomLinks {
+        std::string left, right, up, down;
+
+        bool IsEmpty() const { return left.empty() && right.empty() && up.empty() && down.empty(); }
+    };
+
+    void SetRoomLinks(std::function<RoomLinks(GAME game)> getter);
 
     // Which levels of the game a map can use. Can be called from any thread.
     void SetLevelRules(std::function<LevelSets::Rules(GAME game)> getter);
@@ -38,9 +67,10 @@ namespace WWD {
         JsonMapError(Reason reason, const std::string &what) : std::runtime_error(what), reason(reason) {}
     };
 
-    // Throws JsonMapError. "path" can be empty.
+    // Throws JsonMapError. "path" can be empty. Without a room it opens all of them when they make up one map, and the first
+    // one otherwise.
     Parser *LoadJsonMap(const std::string &text, const char *path, CustomMetaSerializer *serializer = nullptr,
-                        int room = 0);
+                        int room = -1);
 
     // How the tiles of a map are numbered: the parser has short ids, the file a number in one of many sets.
     struct TileNumbers {
@@ -61,8 +91,13 @@ namespace WWD {
 
     // A tile that isn't simply the picture with its number.
     struct TilePicture {
-        int id, picture; // the picture is an id too, -1 for none
-        bool flipX, flipY;
+        struct Look {
+            int picture; // an id too, -1 for none
+            bool flipX, flipY;
+        };
+
+        int id;
+        std::vector<Look> looks; // drawn one over another
     };
 
     struct JsonMapInfo {

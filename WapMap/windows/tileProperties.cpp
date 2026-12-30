@@ -278,8 +278,9 @@ void winTileProperties::DrawImGui() {
         }
         draw->PushClipRect(p, {p.x + size, p.y + size}, true);
         const auto paint = [&](int x1, int y1, int x2, int y2, WWD::TILE_ATTRIB value) {
+            const auto* own = game ? game->GetInfo().GetCollision(value) : nullptr;
             if (value != WWD::Attrib_Clear && x2 > x1 && y2 > y1)
-                draw->AddRectFilled({p.x + x1 * sx, p.y + y1 * sy}, {p.x + x2 * sx, p.y + y2 * sy}, color(value));
+                draw->AddRectFilled({p.x + x1 * sx, p.y + y1 * sy}, {p.x + x2 * sx, p.y + y2 * sy}, own ? IM_COL32(own->color >> 16 & 255, own->color >> 8 & 255, own->color & 255, 119) : color(value));
         };
         const int dw = draft->getWidth(), dh = draft->getHeight();
         const auto* kind = ownKinds && type == WWD::AttribType_Single ? game->GetInfo().GetCollision(inside) : nullptr;

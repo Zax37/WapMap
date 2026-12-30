@@ -276,6 +276,9 @@
     <ClCompile Include="..\shared\sheetFile.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\shared\iconFile.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\shared\cSFS.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -304,6 +307,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="cMapGraphics.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="roomScene.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="cVirtualFeed.cpp">
@@ -598,6 +604,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="windows\history.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="windows\rooms.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="windows\objectToolOptions.cpp">
@@ -899,6 +908,9 @@
     <ClInclude Include="..\shared\sheetFile.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\shared\iconFile.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\shared\platformTypes.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -957,6 +969,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="cMapGraphics.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="roomScene.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="cVirtualFeed.h">
@@ -1146,6 +1161,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="windows\history.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="windows\rooms.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="windows\objectToolOptions.h">

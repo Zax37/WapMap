@@ -54,7 +54,6 @@ bool cAppMenu::ThinkNative() {
     conOpenMRU->setVisible(false);
     conPlanesVisibilityList->setVisible(false);
     conPlaneVisibility->setVisible(false);
-    conRooms->setVisible(false);
     conLevels->setVisible(false);
     iSelected=iHovered=iOpened=-1;
     nativeBusy=false;

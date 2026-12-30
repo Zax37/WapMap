@@ -36,7 +36,8 @@
 extern HGE *hge;
 
 static hgeSprite* DocumentIcon(WWD::Parser* parser) {
-    return Games::GetGameIcon(parser->GetGame(), parser->GetBaseLevel());
+    const char *path = parser->GetFilePath();
+    return Games::GetMapIcon(parser->GetGame(), parser->GetBaseLevel(), path ? path : "");
 }
 
 int cTabMDI::MaxTabWidth = 100;
@@ -206,8 +207,10 @@ DocumentData *cMDI::AddDocument(DocumentData *dd) {
     if (bReloadingMap) {
         int pos = m_iContextMenuFocusedDoc;
         const bool showsHistory = GV->editState->hwinHistory->isOpened(); // closed when there's no other map
+        const bool showsRooms = GV->editState->hwinRooms->isOpened();
         DeleteDocByIt(m_iContextMenuFocusedDoc);
         if (showsHistory) GV->editState->hwinHistory->Restore();
+        if (showsRooms) GV->editState->hwinRooms->Restore();
         bReloadingMap = false;
         m_vhDoc.insert(m_vhDoc.begin() + pos, dd);
         dd->hTab->index = pos;
@@ -1166,7 +1169,7 @@ void cMDI::OpenRoom(int room) {
     auto *game = GV->editState->GetGameScript();
     const auto info = format->GetRooms()[room];
     version.label = std::string(GETL2S("History", "OpenRoom")) + ": " +
-        (game ? Games::GetText(game->GetRoomLabel(Games::ToScript(info, room))) : info.name);
+        (game ? Games::GetText(game->GetRoomLabel(Games::ToScript(info, room, *document->hParser))) : info.name);
     version.isRoom = true;
     Reopen([&](auto *serializer) { return format->OpenRoom(*document->hParser, room, serializer); }, false, &version);
 }
@@ -1413,7 +1416,8 @@ std::string cMDI::GetDocName(WWD::Parser &parser) {
     delete[] file;
     name.resize(name.size() - WWD::GetExtensionLength(name));
     if (auto *format = parser.GetFormat())
-        if (const auto rooms = format->GetRooms(); rooms.size() > 1) name += " [" + rooms[format->GetRoom()].name + ']';
+        if (const auto rooms = format->GetRooms(); rooms.size() > 1 && !rooms[format->GetRoom()].name.empty())
+            name += " [" + rooms[format->GetRoom()].name + ']';
     return name;
 }
 

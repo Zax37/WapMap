@@ -30,6 +30,7 @@
 #define APPMEN_VIEW_TILEPROP   3
 #define APPMEN_VIEW_GUIDELINES 4
 #define APPMEN_VIEW_HISTORY    5
+#define APPMEN_VIEW_SCENE      6
 
 #define APPMEN_GO_SPAWN         1
 #define APPMEN_GO_END           2
@@ -127,7 +128,7 @@ private:
     void SyncLevels();
 
     cAppMenu_Entry *hEntries[AppMenu_EntryCount];
-    SHR::Context *conOpenMRU, *conPlanesVisibilityList, *conPlaneVisibility, *conRooms, *conLevels;
+    SHR::Context *conOpenMRU, *conPlanesVisibilityList, *conPlaneVisibility, *conLevels;
     int iSelected, iHovered, iOpened;
     int lastMouseX{-1}, lastMouseY{-1};
     bool bEnabled;

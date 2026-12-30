@@ -1,5 +1,6 @@
 #include "editor.h"
 #include "../globals.h"
+#include "../../shared/jsonMap.h"
 #include <algorithm>
 #include <string_view>
 #include <unordered_map>
@@ -69,8 +70,23 @@ namespace {
 }
 
 namespace Games {
-    Room ToScript(const WWD::MapFormat::Room &room, int number) {
-        return {room.name, number, room.width, room.height, room.logics};
+    Room ToScript(const WWD::MapFormat::Room &room, int number, WWD::Parser &map) {
+        return {room.name, number, room.width, room.height, room.logics, map.GetName()};
+    }
+
+    MapInfo DescribeMap(WWD::Parser &map) {
+        MapInfo result;
+        result.name = map.GetName();
+        if (const auto *json = WWD::GetJsonMapInfo(map)) {
+            result.resources = json->resources;
+            result.tileSets = json->numbers.sets;
+        }
+        if (auto *format = map.GetFormat()) {
+            const auto rooms = format->GetRooms();
+            if (const int room = format->GetRoom(); room < static_cast<int>(rooms.size()))
+                result.room = ToScript(rooms[room], room, map);
+        }
+        return result;
     }
 
     Object ToScriptAsDrawn(WWD::Object &object) {

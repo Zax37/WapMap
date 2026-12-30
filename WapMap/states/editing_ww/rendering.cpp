@@ -7,6 +7,7 @@
 #include <cmath>
 #include <hgevector.h>
 #include "../../rendering/cRenderableItem.h"
+#include "../../roomScene.h"
 #include "../../databanks/imageSets.h"
 #include "../../databanks/anims.h"
 #include "../../databanks/tiles.h"
@@ -59,6 +60,11 @@ void State::EditingWW::DrawTileAttributes(WWD::TileAttrib *attrib, float posX, f
     float w = attrib->getWidth() * widthMod;
     float h = attrib->getHeight() * heightMod;
     alpha *= 0.47;
+    const auto useOwnColor = [&](int value) { // of the kinds of ground that the game has
+        const auto *game = GetGameScript();
+        if (const auto *collision = game ? game->GetInfo().GetCollision(value) : nullptr)
+            for (auto &vertex : q.v) vertex.col = SETA(collision->color, alpha);
+    };
 
     if (attrib->getType() == WWD::AttribType_Single) {
         auto a = (WWD::SingleTileAttrib*)attrib;
@@ -91,6 +97,7 @@ void State::EditingWW::DrawTileAttributes(WWD::TileAttrib *attrib, float posX, f
 
         if (a->getInsideAttrib() != WWD::Attrib_Clear) {
             SWITCH_FOR_TA_COLOR(a->getInsideAttrib(), alpha)
+            useOwnColor(a->getInsideAttrib());
 
             q.v[0].x = posX + mask.x1 * widthMod;
             q.v[0].y = posY + mask.y1 * heightMod;
@@ -105,6 +112,7 @@ void State::EditingWW::DrawTileAttributes(WWD::TileAttrib *attrib, float posX, f
 
         if (a->getOutsideAttrib() != WWD::Attrib_Clear) {
             SWITCH_FOR_TA_COLOR(a->getOutsideAttrib(), alpha)
+            useOwnColor(a->getOutsideAttrib());
 
             //upper
             q.v[0].x = posX;
@@ -174,6 +182,7 @@ void State::EditingWW::DrawTileAttributes(WWD::TileAttrib *attrib, float posX, f
 
                 if (attrib) {
                     SWITCH_FOR_TA_COLOR(attrib, alpha);
+                    useOwnColor(attrib);
 
                     q.v[0].z = q.v[1].z = q.v[2].z = q.v[3].z = 1.0f;
                     q.v[0].x = posX;
@@ -543,12 +552,14 @@ int State::EditingWW::RenderPlane(WWD::Plane *plane, int pl) {
     {
         auto plMain = hParser->GetMainPlane();
 
-        int psx = std::max(Wrd2ScrXrb(plMain, 0), 0);
-        int psy = std::max(Wrd2ScrYrb(plMain, 0), 0);
+        const auto scene = GetRoomScene();
+        const bool loopX = scene && scene->LoopsX(), loopY = scene && scene->LoopsY();
+        const int psx = loopX ? 0 : std::max(Wrd2ScrXrb(plMain, 0), 0);
+        const int psy = loopY ? 0 : std::max(Wrd2ScrYrb(plMain, 0), 0);
+        const int pex = loopX ? vPort->GetWidth() : std::min(Wrd2ScrXrb(plMain, plMain->GetPlaneWidthPx()), vPort->GetWidth());
+        const int pey = loopY ? vPort->GetHeight() : std::min(Wrd2ScrYrb(plMain, plMain->GetPlaneHeightPx()), vPort->GetHeight());
 
-        hge->Gfx_SetClipping(psx - 1, psy - 1,
-                std::min(Wrd2ScrXrb(plMain, plMain->GetPlaneWidthPx()), vPort->GetWidth()) - psx + 2,
-                std::min(Wrd2ScrYrb(plMain, plMain->GetPlaneHeightPx()), vPort->GetHeight()) - psy + 2);
+        hge->Gfx_SetClipping(psx - 1, psy - 1, pex - psx + 2, pey - psy + 2);
     }
 
     float cammx = fCamX * fZoom,
@@ -631,10 +642,14 @@ int State::EditingWW::RenderPlane(WWD::Plane *plane, int pl) {
 
     bool pickerHighlight = false;
     if (!bUsingBuffer || ghosting) {
+        const DWORD ownColor = col;
+        const bool dimCopies = plane->GetFlag(WWD::Flag_p_MainPlane) && GetRoomScene();
         for (int y = sy; y < ey; y++, posY += th) {
             float posX = floor(sx * tw - cammx);
             for (int x = sx; x < ex; x++, posX += tw) {
                 WWD::Tile* tile = plane->GetTile(x, y);
+                if (dimCopies)
+                    col = x < 0 || y < 0 || x >= plane->GetPlaneWidth() || y >= plane->GetPlaneHeight() ? LOOPED_COPY_COLOR : ownColor;
                 if (ghosting) {
                     bool ghosted = false;
                     int cx = plane->GetFlag(WWD::Flag_p_XWrapping) ? plane->ClampX(x) : x,
@@ -819,6 +834,9 @@ void State::EditingWW::RenderToViewportBuffer(bool exportImage) {
                 GV->sprCheckboard->Render(x * 120, y * 120);
     }
 
+    const auto scene = GetRoomScene();
+    if (scene && !exportImage) scene->DrawBehind(*this);
+
     float mx, my;
     hge->Input_GetMousePos(&mx, &my);
 
@@ -837,6 +855,7 @@ void State::EditingWW::RenderToViewportBuffer(bool exportImage) {
                 if (iActiveTool == EWW_TOOL_EDITOBJ && item == hEditObj->GetOrigObj()) continue;
                 vRenderOrders.push_back(new cObjectRenderWrapper(item));
             }
+            if (scene && !exportImage && hParser->GetPlane(i)->GetFlag(WWD::Flag_p_MainPlane)) AddLoopedObjects(*scene, i, vRenderOrders);
         }
     }
 
@@ -858,6 +877,34 @@ void State::EditingWW::RenderToViewportBuffer(bool exportImage) {
 	hge->Gfx_RenderLine(vPort->GetWidth(), vPort->GetHeight(), vPort->GetWidth(), 0, 0xFFFF00FF);
 	hge->Gfx_RenderLine(vPort->GetWidth(), vPort->GetHeight(), 0, vPort->GetHeight(), 0xFFFF00FF);
 #endif
+}
+
+// Where the room loops, its objects are seen again behind its edges.
+void State::EditingWW::AddLoopedObjects(const cRoomScene &scene, int planeID, std::vector<cRenderableItem *> &items) {
+    auto *plane = hParser->GetPlane(planeID);
+    const int width = plane->GetPlaneWidthPx(), height = plane->GetPlaneHeightPx();
+    if (width <= 0 || height <= 0) return;
+    const auto range = [](bool loops, float start, float length, int every) {
+        return loops ? std::pair(static_cast<int>(std::floor(start / every)), static_cast<int>(std::floor((start + length) / every)))
+                     : std::pair(0, 0);
+    };
+    const float viewWidth = vPort->GetWidth() / fZoom, viewHeight = vPort->GetHeight() / fZoom;
+    const auto [firstX, lastX] = range(scene.LoopsX(), fCamX, viewWidth, width);
+    const auto [firstY, lastY] = range(scene.LoopsY(), fCamY, viewHeight, height);
+    for (int y = firstY; y <= lastY; ++y)
+        for (int x = firstX; x <= lastX; ++x) {
+            if (!x && !y) continue;
+            for (auto *object : hPlaneData[planeID]->ObjectData.hQuadTree->GetObjectsByArea(
+                     fCamX - x * width, fCamY - y * height, viewWidth, viewHeight))
+                items.push_back(new cObjectRenderWrapper(object, x * width, y * height));
+        }
+}
+
+std::shared_ptr<cRoomScene> State::EditingWW::GetRoomScene() {
+    auto *document = MDI ? MDI->GetActiveDoc() : nullptr;
+    if (!bShowScene || !hParser || !document || document->hParser != hParser) return nullptr;
+    if (!document->scene) document->scene = cRoomScene::Load(*hParser, GetGameScript());
+    return document->scene;
 }
 
 void State::EditingWW::DrawWorldP() {
@@ -915,6 +962,23 @@ void State::EditingWW::DrawViewport() {
                 }
             }
         }
+
+        if (const auto *format = hParser->GetFormat())
+            for (const auto &room : format->GetRoomAreas()) {
+                const int x1 = Wrd2ScrX(hParser->GetMainPlane(), room.x1), y1 = Wrd2ScrY(hParser->GetMainPlane(), room.y1);
+                const int x2 = Wrd2ScrX(hParser->GetMainPlane(), room.x2), y2 = Wrd2ScrY(hParser->GetMainPlane(), room.y2);
+                if (x2 < vPort->GetX() || y2 < vPort->GetY() || x1 > vPort->GetX() + vPort->GetWidth() || y1 > vPort->GetY() + vPort->GetHeight()) continue;
+                constexpr DWORD color = 0x99FFFFFF;
+                hge->Gfx_RenderLine(x1, y1, x2, y1, color);
+                hge->Gfx_RenderLine(x2, y1, x2, y2, color);
+                hge->Gfx_RenderLine(x2, y2, x1, y2, color);
+                hge->Gfx_RenderLine(x1, y2, x1, y1, color);
+                if (x2 - x1 < 48) continue; // no place for the name
+                GV->fntMyriad16->SetColor(0xFF000000);
+                GV->fntMyriad16->Render(x1 + 5, y1 + 4, HGETEXT_LEFT, room.name.c_str(), 0);
+                GV->fntMyriad16->SetColor(0xFFFFFFFF);
+                GV->fntMyriad16->Render(x1 + 4, y1 + 3, HGETEXT_LEFT, room.name.c_str(), 0);
+            }
 
         //if (!bDragSelection) {
             for (auto obj : vObjectsHL) {
@@ -1878,6 +1942,7 @@ int State::EditingWW::RenderObject(WWD::Object *hObj, int x, int y, DWORD col) {
     std::optional<Games::Sprite> script;
     hgeSprite *spr = SprBank->GetObjectSprite(hObj, &script);
     if (!spr) spr = GV->sprSmiley;
+    if (script && script->alpha < 255) col = SETA(col, GETA(col) * script->alpha / 255);
     spr->SetColor(isInvisibleInGame? col & 0xA0FFFFFF : col);
     spr->SetFlip(hObj->GetFlipX(), hObj->GetFlipY(), true);
 
