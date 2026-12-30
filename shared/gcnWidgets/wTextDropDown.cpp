@@ -197,8 +197,8 @@ namespace SHR {
         } else if (key.getValue() == Key::ESCAPE) {
             if (mDroppedDown) {
                 foldUp();
+                keyEvent.consume();
             }
-            keyEvent.consume();
             return;
         } else if (key.getValue() == Key::ENTER) {
             if (mCaretPosition != -1) {
