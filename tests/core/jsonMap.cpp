@@ -119,6 +119,8 @@ static void TestRooms(const std::string &text) {
     const auto rooms = map->GetFormat()->GetRooms();
     CHECK(rooms.size() == 2 && rooms[0].name == "first" && rooms[0].width == 3 && rooms[1].width == 30 && rooms[1].height == 20);
     CHECK((rooms[0].logics == std::vector<std::string>{"Long", "Waker"}));
+    const std::unique_ptr<WWD::Parser> seen(map->GetFormat()->PeekRoom(1));
+    CHECK(seen && seen->GetFormat()->GetRoom() == 1 && Find(*seen, 4) && map->GetFormat()->GetRoom() == 0);
     Find(*map, 1)->SetParam(WWD::Param_LocationX, 77);
     // What was changed in one room stays when another one is opened.
     std::unique_ptr<WWD::Parser> other(map->GetFormat()->OpenRoom(*map, 1, nullptr));

@@ -87,6 +87,8 @@ struct stLocation {
 
 class DocumentAssetLoading;
 
+class cRoomScene;
+
 struct DocumentData {
     DocumentAssetLoading* assetLoading = nullptr;
     cBankImageSet *hSprBank = nullptr;
@@ -112,12 +114,14 @@ struct DocumentData {
     bool bImGuiDocked = false;
 
     WWD::Parser *hParser;
+    std::shared_ptr<cRoomScene> scene; // made when it's first drawn
     char *szFileName;
     std::vector<State::PlaneData *> hPlaneData;
     WWD::Object *hStartingPosObj;
     float fCamX, fCamY;
     float fPrevWarpX = 0.0f;
     float fPrevWarpY = 0.0f;
+    int iPrevWarpRoom = -1; // when it's in another room
     int iSelectedPlane;
     bool bKeepView = false; // the camera, zoom and plane were set before the map was loaded
     bool bSaved;

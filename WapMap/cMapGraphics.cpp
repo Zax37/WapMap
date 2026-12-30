@@ -153,13 +153,7 @@ std::unique_ptr<cMapGraphics> cMapGraphics::Load(WWD::Parser &map, const std::st
     const auto &info = game->GetInfo();
     Sheets sheets(mapDirectory, info.directory);
 
-    Games::MapInfo description;
-    description.name = map.GetName();
-    description.resources = json->resources;
-    description.tileSets = json->numbers.sets;
-    const auto rooms = map.GetFormat()->GetRooms();
-    if (const int room = map.GetFormat()->GetRoom(); room < static_cast<int>(rooms.size()))
-        description.room = Games::ToScript(rooms[room], room);
+    auto description = Games::DescribeMap(map);
     description.readFile = [&](const std::string &name) -> std::optional<std::string> {
         const auto file = sheets.Read(name, false);
         if (!file) return {};

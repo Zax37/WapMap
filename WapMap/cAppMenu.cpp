@@ -119,21 +119,19 @@ cAppMenu::cAppMenu() {
     hEntries[AppMenu_View]->GetContext()->GetElementByID(APPMEN_VIEW_GUIDELINES)->SetIcon(
             GV->sprIcons16[Icon16_Applied], 1);
     workcon->AddElement(APPMEN_VIEW_TILEPROP, GETL2S("AppMenu", "View_TileProp"), GV->sprIcons16[Icon16_Properties]);
+    workcon->AddElement(APPMEN_VIEW_SCENE, GETL2S("AppMenu", "View_Scene"), Games::GetEditorIcon("rooms"));
+    workcon->GetElementByID(APPMEN_VIEW_SCENE)->SetIcon(GV->sprIcons16[Icon16_Applied], 1);
     workcon->AddElement(APPMEN_VIEW_HISTORY, GETL2S("AppMenu", "View_History"), GV->sprIcons16[Icon16_History]);
     workcon->GetElementByID(APPMEN_VIEW_PLANES)->SetCascade(conPlanesVisibilityList);
     workcon->adjustSize();
 
     workcon = hEntries[AppMenu_Navigation]->GetContext();
-    workcon->AddElement(APPMEN_GO_SPAWN, GETL2S("AppMenu", "Go_Spawn"), GV->sprIcons16[Icon16_ClawHead]);
-    workcon->AddElement(APPMEN_GO_END, GETL2S("AppMenu", "Go_End"), GV->sprIcons16[Icon16_Map]);
-    workcon->AddElement(APPMEN_GO_PREV_WARP, GETL2S("AppMenu", "Go_Prev_Warp"), GV->sprIcons16[Icon16_Warp]);
+    workcon->AddElement(APPMEN_GO_SPAWN, GETL2S("AppMenu", "Go_Spawn"), Games::GetEditorIcon("start"));
+    workcon->AddElement(APPMEN_GO_END, GETL2S("AppMenu", "Go_End"), Games::GetEditorIcon("finish"));
+    workcon->AddElement(APPMEN_GO_PREV_WARP, GETL2S("AppMenu", "Go_Prev_Warp"), Games::GetEditorIcon("back"));
     workcon->AddElement(APPMEN_GO_LOCATION, GETL2S("AppMenu", "Go_Location"), GV->sprIcons16[Icon16_Location]);
     workcon->AddElement(APPMEN_GO_COORDS, GETL2S("AppMenu", "Go_Coords"), GV->sprIcons16[Icon16_Coords]);
-    workcon->AddElement(APPMEN_GO_ROOM, GETL2S("AppMenu", "Go_Room"), GV->sprIcons16[Icon16_World]);
-    conRooms = new SHR::Context(&GV->gcnParts, GV->fntMyriad16);
-    conRooms->hide();
-    conRooms->addActionListener(this);
-    GV->editState->conMain->add(conRooms, 400, 400);
+    workcon->AddElement(APPMEN_GO_ROOM, GETL2S("AppMenu", "Go_Room"), Games::GetEditorIcon("rooms"));
     workcon->adjustSize();
 
     workcon = hEntries[AppMenu_Tools]->GetContext();
@@ -325,25 +323,11 @@ void cAppMenu::SyncPlanes() {
 }
 
 void cAppMenu::SyncRooms() {
-    conRooms->ClearElements();
-    auto *parser = GV->editState->hParser;
-    auto *game = GV->games.FindByWwdGame(parser->GetGame());
-    if (auto *format = parser->GetFormat()) {
-        const auto rooms = format->GetRooms();
-        const int count = static_cast<int>(rooms.size());
-        const int first = count && rooms.back().name.empty() ? count - 1 : 0; // the one with the whole map
-        for (int place = 0; place < count; ++place) {
-            const int i = (first + place) % count;
-            const auto label = game ? Games::GetText(game->GetRoomLabel(Games::ToScript(rooms[i], i))) : rooms[i].name;
-            conRooms->AddElement(i, label.c_str());
-            if (i == format->GetRoom()) conRooms->GetElementByID(i)->SetIcon(GV->sprIcons16[Icon16_Applied], 1);
-        }
-        conRooms->adjustSize();
-    }
-    auto *entry = hEntries[AppMenu_Navigation]->GetContext()->GetElementByID(APPMEN_GO_ROOM);
-    const bool any = conRooms->GetElementsCount() > 1;
-    entry->SetEnabled(any);
-    entry->SetCascade(any ? conRooms : NULL);
+    auto *rooms = GV->editState->hwinRooms;
+    rooms->Refresh();
+    hEntries[AppMenu_Navigation]->GetContext()->GetElementByID(APPMEN_GO_ROOM)->SetEnabled(rooms->HasRooms());
+    auto *game = GV->editState->GetGameScript();
+    hEntries[AppMenu_View]->GetContext()->GetElementByID(APPMEN_VIEW_SCENE)->SetEnabled(game && game->HasScene());
 }
 
 void cAppMenu::SyncLevels() {
@@ -744,6 +728,11 @@ void cAppMenu::action(const gcn::ActionEvent &actionEvent) {
             GV->editState->hwinHistory->Toggle();
             hEntries[AppMenu_View]->GetContext()->setVisible(false);
             return;
+        } else if (id == APPMEN_VIEW_SCENE) {
+            GV->editState->bShowScene = !GV->editState->bShowScene;
+            GV->editState->vPort->MarkToRedraw();
+            hEntries[AppMenu_View]->GetContext()->GetElementByID(APPMEN_VIEW_SCENE)->SetIcon(
+                    GV->editState->bShowScene ? GV->sprIcons16[Icon16_Applied] : NULL, true);
         } else if (id == APPMEN_VIEW_GUIDELINES) {
             GV->editState->bShowGuideLines = !GV->editState->bShowGuideLines;
             hEntries[AppMenu_View]->GetContext()->GetElementByID(APPMEN_VIEW_GUIDELINES)->SetIcon(
@@ -758,11 +747,14 @@ void cAppMenu::action(const gcn::ActionEvent &actionEvent) {
     } else if (actionEvent.getSource() == hEntries[AppMenu_Navigation]->GetContext()) {
         int id = hEntries[AppMenu_Navigation]->GetContext()->GetSelectedID();
         if (id == APPMEN_GO_SPAWN) {
-            GV->editState->NavigateToStartLocation();
-            iOpened = AppMenu_Navigation;
+            GV->editState->NavigateToStartLocation(true);
+            hEntries[AppMenu_Navigation]->GetContext()->setVisible(false);
         } else if (id == APPMEN_GO_END) {
             GV->editState->NavigateToEndLocation();
-            iOpened = AppMenu_Navigation;
+            hEntries[AppMenu_Navigation]->GetContext()->setVisible(false); // another room may be opening
+        } else if (id == APPMEN_GO_ROOM) {
+            GV->editState->hwinRooms->Toggle();
+            hEntries[AppMenu_Navigation]->GetContext()->setVisible(false);
         } else if (id == APPMEN_GO_LOCATION) {
             GV->editState->hwinLocationsBrowser->Open();
             hEntries[AppMenu_Navigation]->GetContext()->setVisible(false);
@@ -770,17 +762,9 @@ void cAppMenu::action(const gcn::ActionEvent &actionEvent) {
             GV->editState->hwinGoToCoords->Open();
             hEntries[AppMenu_Navigation]->GetContext()->setVisible(false);
         } else if (id == APPMEN_GO_PREV_WARP) {
-            int warpX = GV->editState->MDI->GetActiveDoc()->fPrevWarpX;
-            int warpY = GV->editState->MDI->GetActiveDoc()->fPrevWarpY;
-            if (warpX > 0 && warpY > 0)
-                GV->editState->NavigateToPoint(warpX, warpY);
-            iOpened = AppMenu_Navigation;
+            GV->editState->NavigateToPreviousWarp();
+            hEntries[AppMenu_Navigation]->GetContext()->setVisible(false);
         }
-    } else if (actionEvent.getSource() == conRooms) {
-        const int room = conRooms->GetSelectedID();
-        conRooms->setVisible(false);
-        hEntries[AppMenu_Navigation]->GetContext()->setVisible(false);
-        GV->editState->MDI->OpenRoom(room);
     } else if (actionEvent.getSource() == conLevels) {
         const int level = conLevels->GetSelectedID();
         conLevels->setVisible(false);

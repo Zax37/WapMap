@@ -1165,26 +1165,110 @@ namespace {
             Check(saved.userValues[0] == 11 && saved.userValues[1] == -7 && saved.params[ParamPowerup] == 5, "lomax: parameters are kept");
         } else Check(false, "lomax: window");
 
+        // How rooms are put together comes from the script.
+        map.name = map.room.map = "VILLAGE";
+        map.room.number = 2;
+        std::vector<int> asked;
+        map.objects = [&](int room) {
+            asked.push_back(room);
+            Object pace;
+            pace.logic = "ScrollMap";
+            pace.userValues = {0, 100, 0, 50, 7, 8, 0, 0};
+            Object ofPart = pace;
+            ofPart.params[ParamSmarts] = 1;
+            ofPart.userValues[1] = 25;
+            ofPart.userValues[6] = 32; // level 3, part 2
+            return room == 14 ? std::vector{pace, ofPart} : std::vector{pace};
+        };
+        auto scene = game.GetScene(map);
+        Check(scene && scene->layers.size() == 2 && scene->layers[0].room == 3 && scene->layers[1].room == 14, "lomax: rooms behind");
+        if (scene && scene->layers.size() == 2) {
+            Check(scene->layers[0].scale < 1 && scene->layers[0].paceX == 1 && scene->layers[0].paceY == 0.5, "lomax: the room behind");
+            Check(scene->layers[1].scale == 1 && scene->layers[1].paceX == 0.25 && scene->layers[1].x == 7, "lomax: background of the part");
+            Check(!scene->loopX && !scene->loopY && scene->width == 320, "lomax: no loop");
+        }
+        map.room.number = 14;
+        Check(!game.GetScene(map), "lomax: nothing behind the background");
+        map.name = map.room.map = "WEST";
+        map.room.number = 11;
+        map.objects = [](int) {
+            Object scrolls;
+            scrolls.logic = "ForceScrolling";
+            return std::vector{scrolls};
+        };
+        scene = game.GetScene(map);
+        Check(scene && scene->loopX && !scene->loopY && scene->layers.size() == 2, "lomax: loop");
+
+        context.room.map = "VILLAGE";
+        const auto leadsTo = [&](const char *logic, int room, int flags = 0) {
+            context.room.number = room;
+            Object door;
+            door.logic = logic;
+            door.params[ParamX] = 70;
+            door.params[ParamSmarts] = flags;
+            return game.GetDestination(door, context);
+        };
+        auto destination = leadsTo("Exit", 0);
+        Check(destination && destination->room == 2 && destination->logic == "Start", "lomax: exit");
+        Check(!leadsTo("Exit", 2), "lomax: exit of the last part");
+        destination = leadsTo("Superpad", 3);
+        Check(destination && destination->room == 4 && destination->x == 70, "lomax: pad to the room behind");
+        destination = leadsTo("Superpad", 3, 1);
+        Check(destination && destination->room == 2, "lomax: pad to the room in front");
+        Check(!leadsTo("Superpad", 2, 1) && !leadsTo("Bridge", 13), "lomax: nowhere to go");
+        destination = leadsTo("Bridge", 3);
+        Check(destination && destination->room == 4, "lomax: bridge");
+        Object end;
+        end.logic = "Finish";
+        Check(game.IsEnd(end), "lomax: finish");
+        end.logic = "Exit";
+        Check(game.IsEnd(end), "lomax: exit is an end");
+        end.logic = "Bridge";
+        Check(!game.IsEnd(end), "lomax: bridge isn't an end");
+
+        Object far;
+        far.logic = "Parallax 2";
+        far.userValues = {160, 0, 0, 50, 0, 100, 128, 5};
+        sprite = game.GetSprite(far, context);
+        Check(sprite && sprite->onScreen && sprite->everyX == 160 && sprite->paceX == 0.5 && sprite->alpha == 128 && sprite->y == 5,
+              "lomax: picture of the background");
+
+        // The window of a category offers the kinds of it that the map has.
+        context.logics = [] { return std::vector<std::string>{"Shark", "Skylift", "Zombie", "Doodskist"}; };
+        auto enemy = game.CreateObject("enemy", context);
+        Check(enemy && enemy->object.logic == "Shark", "lomax: first enemy of the map");
+        if (enemy) {
+            auto form = game.OpenEditor(enemy->object, context);
+            Check(form && form->GetFields()[0].options.size() == 3 && form->Set("kind", Value("Doodskist")) && form->Set("parameter2", 4) &&
+                  form->Save() && form->GetObject().logic == "Doodskist" && form->GetObject().userValues[0] == 60 &&
+                  form->GetObject().userValues[1] == 4, "lomax: another enemy");
+        }
+        context.logics = {};
+
         object.logic = "Generator";
         object.userValues[0] = 0;
         sprite = game.GetSprite(object, context);
         Check(sprite && context.hasImageSet(sprite->imageSet) && assets->images.at(sprite->imageSet.substr(5)).count(sprite->frame), "lomax: marker");
         Equal(game.GetOverlay(object, context).size(), size_t(2), "lomax: reach");
+        const std::vector<std::string> kinds = {"Thing", "Pots", "Moneybag", "Magic box", "Shark", "Spitze", "Skylift", "Rope", "Whale",
+                                                "Exit", "Generator", "Timer", "Foreground"};
         for (const auto &item : game.GetToolbar(1)) {
+            context.logics = [&] { return kinds; };
             const auto made = game.CreateObject(item.id, context);
             Check(made.has_value(), "lomax: button " + item.id);
             if (!made) continue;
             Check(!item.drawing.empty(), "lomax: icon of " + item.id);
             auto form = game.OpenEditor(made->object, context);
             if (item.id == "other") {
-                context.logics = [&] { return assets->logics; };
-                form = game.OpenEditor(made->object, context);
                 Check(form && !form->CanSave() && form->Set("kind", Value("Thing")) && form->Save() && form->GetObject().logic == "Thing",
                       "lomax: the kind is chosen from those of the map");
                 continue;
             }
             Check(form && form->Save(), "lomax: window of " + item.id);
             if (form) Check(Print(form->GetObject()) == Print(made->object), "lomax: saving changes nothing in " + item.id);
+            context.logics = [] { return std::vector<std::string>{"Thing"}; };
+            const auto none = game.CreateObject(item.id, context);
+            Check(none && none->object.logic.empty(), "lomax: no " + item.id + " in this map");
         }
     }
 
@@ -1231,6 +1315,14 @@ namespace {
               "microman: pictures are around the place");
         Check(game.GetRoomLabel(map.room).find("(") != std::string::npos, "microman: name of a room");
         Check(!game.GetRoomLabel({}).empty() && info.roomLinks.left == "left" && info.roomLinks.down == "down", "microman: whole map");
+        Object transporter;
+        transporter.logic = "Transporter";
+        transporter.userValues = {40, 50, 0, 0, 0, 0, 0, 0};
+        const auto target = game.GetDestination(transporter, {});
+        Check(target && !target->room && target->x == 40 && target->y == 50 && !game.IsEnd(transporter), "microman: transporter");
+        transporter.userValues[0] = transporter.userValues[1] = -999;
+        Check(!game.GetDestination(transporter, {}) && game.IsEnd(transporter), "microman: the end");
+        Check(info.startPlace && info.startPlace->room == 0, "microman: start");
 
         const auto context = ContextOf(*assets);
         for (const auto &item : game.GetToolbar(1)) {

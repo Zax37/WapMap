@@ -269,6 +269,9 @@ namespace WWD {
         // The same file with another room in a new parser, together with the unsaved changes of the given one.
         virtual Parser *OpenRoom(Parser &parser, int room, CustomMetaSerializer *serializer) = 0;
 
+        // A room to look at. It has no changes made in the parsers since they were opened, and its own changes are lost.
+        virtual Parser *PeekRoom(int room) const = 0;
+
         // A layer that has no tiles may have no place for it.
         virtual bool KeepsFillColor(const Plane &plane) const = 0;
 

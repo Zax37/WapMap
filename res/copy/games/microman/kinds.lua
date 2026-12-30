@@ -8,6 +8,7 @@ local onlyOnce, staysAsLeft = 1, 2
 local mirror = 2 -- of drawFlags
 
 kinds.theEnd = -999 -- as the target of a transporter; 999 in the file, which is a real place when all rooms are shown
+function kinds.isEnd(obj) return obj.logic == "Transporter" and obj.user1 == kinds.theEnd end
 kinds.onlyOnce, kinds.staysAsLeft, kinds.mirror = onlyOnce, staysAsLeft, mirror
 
 -- Objects live in pools with a limited number of places; the second one is drawn before the others.

@@ -286,6 +286,8 @@ namespace WWD {
             return Open(Compacted(), next, parser.GetFilePath(), serializer, windowsLines, levels, fileStart);
         }
 
+        Parser *PeekRoom(int other) const override { return Open(map, other, "", nullptr, windowsLines, levels); }
+
         std::string Write(Parser &parser) override {
             Store(parser);
             auto text = MapFile::ToJson(Compacted());

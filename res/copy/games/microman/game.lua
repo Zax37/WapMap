@@ -15,7 +15,10 @@ return {
     name = "MicroMan",
     offered = false, -- maps are recognized by the game named in them, and there's nothing to install
     transparent = { index = 0 },
-    startLogic = "Start", -- there's no such object: the game always starts in the same place of the first room
+    icons = { "../icon/ICON.ico", "ICON.ico" },
+    startLogic = "Start", -- there's no such object:
+    isEnd = kinds.isEnd,
+    startPlace = { room = 0, x = 125, y = 242 }, -- the game always starts here
 
     properties = include("properties"),
     collisions = include("collisions"),

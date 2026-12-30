@@ -369,6 +369,11 @@ const Games::ObjectType *State::EditingWW::GetObjectType(WWD::Object *obj) {
 Games::Context State::EditingWW::GetScriptContext(int x, int y) {
     Games::Context context;
     context.level = hParser->GetBaseLevel();
+    auto *mainPlane = hParser->GetMainPlane();
+    context.room.map = hParser->GetName();
+    context.room.number = hParser->GetFormat() ? hParser->GetFormat()->GetRoom() : 0;
+    context.room.width = mainPlane->GetPlaneWidth();
+    context.room.height = mainPlane->GetPlaneHeight();
     context.x = x;
     context.y = y;
     context.planeWidth = GetActivePlane()->GetPlaneWidthPx();
@@ -455,7 +460,7 @@ void State::EditingWW::CreateObjectWithEasyEdit(gcn::Widget *widg) {
 bool State::EditingWW::AreObjectSpecificOptionsAvailable(WWD::Object *obj, SHR::Context **conMod) {
     const auto *type = GetObjectType(obj);
     SHR::Context *context = !type ? nullptr
-                            : type->Is("warp") ? advcon_Warp
+                            : type->Is("warp") && GetWarpDestination(obj) ? advcon_Warp
                             : type->Is("container") ? advcon_Container : nullptr;
     if (context && conMod) *conMod = context;
     return context != nullptr;

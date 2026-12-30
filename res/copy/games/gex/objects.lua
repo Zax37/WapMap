@@ -29,6 +29,10 @@ function objects.join(value, always) return value + (always and fromStart or 0) 
 local startValue = 1
 function objects.isStart(obj) return obj.logic == objects.markType and objects.valueOf(obj) == startValue end
 
+-- The hero finishes a level by entering a television.
+local television = 0x70
+function objects.isEnd(obj) return objects.valueOf(obj) == television end
+
 -- Known values. "registers" names those that matter, "group" is the animation the game begins with.
 local path = {
     [13] = "Speed", [14] = "Acceleration", [15] = "Path", [16] = "PathStep", [18] = "PathLimit", [19] = "PathFlags"
@@ -38,7 +42,7 @@ objects.known = {
     [0x04] = { name = "Scenery", marker = "scenery", registers = { [12] = "Number", [13] = "SceneryFront" } },
     [0x03] = { name = "Platform", registers = path },
     [0x78] = { name = "Platform", registers = path },
-    [0x70] = { name = "Television" },
+    [television] = { name = "Television" },
     [0x72] = { name = "Remote", registers = { [12] = "OpensLevel", [13] = "Which", [14] = "Picture" } },
     [0x73] = { name = "Door", registers = { [19] = "OwnNumber", [18] = "LeadsTo" } },
     [0x81] = { name = "Door", registers = { [19] = "OwnNumber", [18] = "LeadsTo" } },

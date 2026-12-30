@@ -30,6 +30,11 @@ local function overlay(obj, ctx)
     return result
 end
 
-return { { id = "object", anyLogic = true, editor = "object", sprite = sprite, overlay = overlay } }
+return {
+    {
+        id = "object", anyLogic = true, editor = "object", sprite = sprite, overlay = overlay,
+        traits = { "levelEnd" } -- only those that isEnd tells
+    }
+}
 
 end

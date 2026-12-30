@@ -345,6 +345,8 @@ void State::EditingWW::Init() {
     hWindows.push_back(hwinTilePicker);
     hwinHistory = new winHistory();
     hWindows.push_back(hwinHistory);
+    hwinRooms = new winRooms();
+    hWindows.push_back(hwinRooms);
 #ifdef WAPMAP_ENABLE_IMGUI
     hwinMapProperties = new winMapProperties();
     hWindows.push_back(hwinMapProperties);
@@ -1901,6 +1903,7 @@ void State::EditingWW::SynchronizeWithParser() {
         SetMode(cbutActiveMode->getSelectedEntryID() ? EWW_MODE_OBJECT : EWW_MODE_TILE);
     hmbActive->SetEnabled(1);
 
+    if (FinishNavigation()) return;
     if (const auto *document = MDI->GetActiveDoc(); document && document->bKeepView) {
         hmbTile->ddActivePlane->setSelected(document->iSelectedPlane);
         fCamX = document->fCamX;

@@ -21,8 +21,18 @@ struct lua_State;
 namespace Games {
     using Log = std::function<void(const std::string &)>;
 
+    // One room of a map that has many.
+    struct Room {
+        std::string name;
+        int number = 0; // from 0
+        int width = 0, height = 0; // in tiles
+        std::vector<std::string> logics; // of its objects, each one once
+        std::string map; // name of the map
+    };
+
     // Where a script is called: the map being edited and a place in it.
     struct Context {
+        Room room;
         int level = 0;
         int x = 0, y = 0;
         int planeWidth = 0, planeHeight = 0;
@@ -126,20 +136,38 @@ namespace Games {
         int left = 0, right = 0;
     };
 
-    // One room of a map that has many.
-    struct Room {
-        std::string name;
-        int number = 0; // from 0
-        int width = 0, height = 0; // in tiles
-        std::vector<std::string> logics; // of its objects, each one once
-    };
-
     // The map that a script lists the graphics for.
     struct MapInfo {
         std::string name, resources; // the second one is JSON
         Room room;
         std::vector<std::string> tileSets;
         std::function<std::optional<std::string>(const std::string &)> readFile; // that is next to the map
+        std::function<std::vector<Object>(int)> objects; // of a room, by its number
+    };
+
+    // Another room that the game draws behind the edited one.
+    struct SceneLayer {
+        int room = 0;
+        double scale = 1;
+        // Where its camera is: this much of the way of the camera in the edited room, and further by these pixels.
+        double paceX = 1, paceY = 1;
+        int x = 0, y = 0;
+    };
+
+    // How the game shows a room together with others.
+    struct Scene {
+        int width = 0, height = 0; // of the game's screen
+        int top = 0; // the camera doesn't go higher
+        int centerX = 0, centerY = 0; // the place of the screen that layers with a scale get closer to
+        bool loopX = false, loopY = false; // whoever leaves the room at one side comes back at the other
+        std::vector<SceneLayer> layers; // the nearest one first
+    };
+
+    // Where an object leads to.
+    struct Destination {
+        std::optional<int> room; // the same one when not set
+        std::optional<int> x, y;
+        std::string logic; // the place is where the first object with it is, when there's no x and y
     };
 
     // A rectangle of a PNG next to the map, or in the directory of the game's script when "own" is set.
@@ -173,6 +201,8 @@ namespace Games {
         int transparentIndex = -1;              // palette index, or
         std::optional<std::uint32_t> transparentColor; // 0xRRGGBB
         StartMarker startMarker;
+        std::vector<std::string> icons; // files of the game with its icon, as seen from the map; the first one that is there is used
+        std::optional<Destination> startPlace; // where the player starts when no object tells that
         // Names of the properties of a room that tell which rooms are next to it, when all of them make up one map.
         struct { std::string left, right, up, down; } roomLinks;
         std::string startLogic; // the player starts where this object is, and not at the place from the map's header
@@ -203,13 +233,14 @@ namespace Games {
         std::set<std::string> traits;
 
         bool Is(const std::string &trait) const { return traits.count(trait) != 0; }
+        bool HasDestination() const { return destination >= 0; }
 
     private:
         friend class Game;
         std::vector<std::string> logics, imageSets, exceptImageSets;
         std::string logicContains;
         bool anyLogic = false;
-        int sprite = -1, contents = -1, overlay = -1; // registry references
+        int sprite = -1, contents = -1, overlay = -1, destination = -1; // registry references
     };
 
     struct ToolbarItem {
@@ -244,6 +275,14 @@ namespace Games {
         int x = 0, y = 0; // moves the sprite
         std::vector<Part> behind; // drawn before the sprite
         Rect margin; // how much further than the sprite the drawing reaches, x1 and y1 are negative then
+        int alpha = 255;
+
+        // How it looks in a room drawn behind another one, see Scene.
+        bool marker = false; // only the editor shows it
+        int order = 0; // of drawing, the highest one is in front
+        bool onScreen = false; // it has a place on the screen, moved by a part of the way of the camera, and maybe
+        double paceX = 0, paceY = 0; // it's repeated every this many pixels:
+        int everyX = 0, everyY = 0;
     };
 
     struct Contents {
@@ -410,8 +449,17 @@ namespace Games {
 
         MovedArea GetMovedArea(const Object &object);
 
-        // Whether the player starts where this object is.
+        // Whether the player starts where this object is, or finishes there.
         bool IsStart(const Object &object);
+        bool IsEnd(const Object &object);
+
+        // Where the object leads to. Nothing when it doesn't lead anywhere.
+        std::optional<Destination> GetDestination(const Object &object, const Context &context);
+
+        bool HasScene() const;
+
+        // Nothing when the game draws nothing behind the room and the room doesn't loop.
+        std::optional<Scene> GetScene(const MapInfo &map);
 
         // The graphics of a map, when Info::describesAssets is set. Nothing when the script fails.
         std::optional<MapAssets> GetAssets(const MapInfo &map);

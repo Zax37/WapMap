@@ -9,7 +9,9 @@ return {
     offered = false, -- maps are recognized by the game named in them, and there's nothing to install
     transparent = { index = 0 },
     startLogic = objects.markType,
+    icons = { "../../icon/ICON.ico", "../icon/ICON.ico", "ICON.ico" },
     isStart = objects.isStart,
+    isEnd = objects.isEnd,
 
     -- The type of an object is a number, which tells its pictures and script; "value" tells what it does.
     properties = {

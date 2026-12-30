@@ -62,6 +62,14 @@ for _, name in ipairs(kinds.elevators) do
         if entry.id == name then entry.editor = "elevator" end
     end
 end
+for _, entry in ipairs(result) do
+    if kinds[entry.id].fields.target then
+        entry.traits = { "levelEnd", "warp" }
+        entry.destination = function(obj)
+            if not kinds.isEnd(obj) then return { x = obj.user1, y = obj.user2 } end
+        end
+    end
+end
 -- An enemy that wasn't chosen yet.
 result[#result + 1] = { id = "none", logics = { "" }, editor = "enemy", sprite = sprite }
 return result

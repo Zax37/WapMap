@@ -41,6 +41,10 @@ windows. The file returns a table:
 | `installKeys` | List of `{ key, prefix, subkey, value }`: where in `HKEY_LOCAL_MACHINE` the installation directory is written. With `prefix` the first subkey of `key` that begins with it is searched. |
 | `launch` | Parameters for testing a map, below. |
 | `startLogic` | Logic of the object where the player starts, for games that don't use the place from the map's header. The menu has no item for that place then. |
+| `startPlace` | `{ room, x, y }`: where the player starts when no object with `startLogic` is in the map. |
+| `isEnd` | `function(obj)`: whether the player finishes there, for objects with the trait `levelEnd`. All of them by default. |
+| `icons` | Paths of the game's `*.ico` files, as seen from the map. The first one that is there is shown on the tab of the map in place of `icon.png`. |
+| `scene` | `function(map)`: what the game shows behind a room, below. |
 | `isStart` | `function(obj)`, for games where the logic alone doesn't tell that the player starts there. Needs `startLogic` too. |
 | `properties`, `collisions`, `assets`, `roomName`, `roomLinks` | For maps in the common format, below. |
 
@@ -116,7 +120,16 @@ A part is a table with `file`, a PNG next to the map or one directory above it (
 what is more than half transparent in a PNG without a palette.
 
 `roomName(room)` returns how a room is called in the menu. A room has `name`, `number` (from 0), `width` and `height` in tiles, and
-`logics`, a list of those that its objects have.
+`map` (the name of the map) and `logics`, a list of those that its objects have.
+
+`scene(map)` tells how the game shows a room together with others. It's only a picture in the editor: nothing of it is saved. `map` is
+the same as for `assets`, and `map.objects(number)` gives copies of the objects of a room. The function returns nothing, or a table with:
+
+- `width` and `height` of the game's screen in pixels, and `top`, when the camera doesn't show the first rows;
+- `loopX` and `loopY`, when whoever leaves the room at one side comes back at the other: the editor shows it repeated then;
+- `centerX` and `centerY`, the place of the screen that rooms with a `scale` get closer to, the middle by default;
+- `layers`, the rooms behind, the nearest one first. Each has `room` (its number), `scale`, and `paceX`, `paceY`, `x`, `y`: where the
+  camera in it is, as a part of the way of the camera in the edited room and pixels added to it.
 
 `roomLinks` is for games whose rooms make up one map: `{ left, right, up, down }` are the names of the properties of a room that
 tell the names of the rooms next to it. The editor then opens all rooms at once, as one more room with an empty `name`, and
@@ -135,6 +148,7 @@ one. `obj` can only be used during the call, and only changed where noted.
 
 `ctx` holds:
 
+- `room`, the one that is open, as in `roomName`;
 - `level`, `planeWidth` and `planeHeight`; `x` and `y`, where a new object is placed;
 - `bounds` of the drawn object, `hotX` and `hotY`: the hot spot of its image, from the center of the image;
 - `movedX` and `movedY`, how far the object has just been dragged;
@@ -159,13 +173,17 @@ The first entry that matches the object is used, so put special cases first.
 | `sprite(obj, ctx)` | What to draw instead of the object's own image, below. |
 | `contents(obj)` | Ids of the items inside. The table can also have `unusable` (ids that do nothing there), and `imageSet` drawn behind the first `count` items. |
 | `overlay(obj, ctx)` | List of things to draw on the map for the object. |
+| `destination(obj, ctx)` | Where an object with the trait `warp` leads to: `{ room, x, y }`, or `{ room, logic }` for the first object with this logic there. Without `room` it's the same one. Nothing when it doesn't lead anywhere. |
 
 Traits: `enemy`, `boss`, `treasure` (can drop items), `soundTrigger`, `checkpoint`, `levelEnd`, `warp` (leads to `speedX`,
-`speedY`), `container` (its contents can be randomized) and `noDescription` (its parameters aren't written on the map).
+`speedY` without `destination`), `container` (its contents can be randomized) and `noDescription` (its parameters aren't written on the map).
 
 A sprite has these fields, all optional: `imageSet`, `frame`, `x` and `y` that move it, `copies` with `stepX` and `stepY` to
 repeat it in a row, `behind` with a list of `{ imageSet, frame, x, y }` drawn before it, and `margin`, a rectangle that tells
-how much further than the sprite the drawing reaches (`x1` and `y1` are negative then).
+how much further than the sprite the drawing reaches (`x1` and `y1` are negative then), and `alpha` from 0 to 255. For rooms drawn
+behind another one it can have `marker = true` when only the editor shows it, `order` (higher ones are in front), and `onScreen`
+with `paceX`, `paceY`, `everyX`, `everyY`: it has a place on the screen then, moved back by this part of the way of the camera and
+repeated every this many pixels.
 
 An overlay is a list of tables with these fields:
 

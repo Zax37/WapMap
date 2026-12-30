@@ -55,8 +55,9 @@ public:
 class cObjectRenderWrapper : public cRenderableItem {
 private:
     WWD::Object *hObject;
+    int iCopyX, iCopyY; // how far from its place
 public:
-    cObjectRenderWrapper(WWD::Object *h);
+    cObjectRenderWrapper(WWD::Object *h, int x = 0, int y = 0);
 
     ~cObjectRenderWrapper();
 

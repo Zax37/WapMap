@@ -5,9 +5,13 @@
 #include "../platform/platform.h"
 #include "../../shared/commonFunc.h"
 #include "../../shared/fileUtils.h"
+#include "../../shared/iconFile.h"
 #include "../../shared/jsonMap.h"
+#include <algorithm>
 #include <array>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <map>
 #include <memory>
 
@@ -23,6 +27,24 @@ namespace {
         std::error_code error;
         if (!std::filesystem::is_regular_file(path, error)) return 0;
         return hge->Texture_Load(Platform::NarrowPath(path).c_str());
+    }
+
+    std::unique_ptr<hgeSprite> LoadIconFile(const std::filesystem::path &path) {
+        constexpr int size = 16;
+        std::ifstream file(path, std::ios::binary);
+        if (!file) return nullptr;
+        try {
+            const auto pixels = IconFile::Read({std::istreambuf_iterator<char>(file), {}}, size);
+            const auto texture = hge->Texture_Create(size, size);
+            auto *target = texture ? hge->Texture_Lock(texture, false) : nullptr;
+            if (!target) return nullptr;
+            const int stride = hge->Texture_GetWidth(texture);
+            for (int y = 0; y < size; ++y) std::copy_n(&pixels[y * size], size, target + y * stride);
+            hge->Texture_Unlock(texture);
+            return std::make_unique<hgeSprite>(texture, 0.f, 0.f, static_cast<float>(size), static_cast<float>(size));
+        } catch (const std::exception &) {
+            return nullptr;
+        }
     }
 
     // The textures are needed until the editor is closed.
@@ -198,6 +220,18 @@ namespace Games {
         return icons.normal ? icons.normal.get() : GV->sprUnknownGame;
     }
 
+    hgeSprite *GetMapIcon(WWD::GAME game, int level, const std::string &map) {
+        static std::map<std::pair<WWD::GAME, std::string>, std::unique_ptr<hgeSprite>> all; // by directories of maps
+        const auto &files = GetInfo(game).icons;
+        if (files.empty() || map.empty()) return GetGameIcon(game, level);
+        const auto directory = std::filesystem::path(map).parent_path();
+        const auto [found, added] = all.try_emplace({game, Platform::NarrowPath(directory)});
+        if (added)
+            for (const auto &file : files)
+                if ((found->second = LoadIconFile(directory / file))) break;
+        return found->second ? found->second.get() : GetGameIcon(game, level);
+    }
+
     hgeSprite *GetBigGameIcon(WWD::GAME game) {
         const auto &icons = GetIcons(game);
         return icons.big ? icons.big.get() : GV->sprUnknownGameBig;
@@ -215,6 +249,11 @@ namespace Games {
         return found->second[forMenu].get();
     }
 
+    hgeSprite *GetEditorIcon(const std::string &name) {
+        auto *icon = GetToolbarIcon("icons/" + name + ".png", true);
+        return icon ? icon : GV->sprIcons16[Icon16_Star];
+    }
+
     hgeSprite *GetFileIcon(const char *path, bool *known) {
         int level = 0;
         WWD::GAME game = WWD::Game_Unknown;
@@ -224,6 +263,6 @@ namespace Games {
         catch (...) {
         }
         if (known) *known = game != WWD::Game_Unknown;
-        return GetGameIcon(game, level);
+        return GetMapIcon(game, level, path);
     }
 }
