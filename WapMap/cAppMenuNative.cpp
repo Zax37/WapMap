@@ -210,7 +210,8 @@ void cAppMenu::DrawImGui() {
         LAY_APP_BUTTONS_COUNT * LAY_APP_BUTTON_W - GV->editState->bMaximized * 2;
     const float menuRight = viewport->Pos.x + LAY_APPMENU_X + GetNativeMenuWidth();
     if (menuRight < viewport->Pos.x + buttonsLeft) {
-        ImGui::GetForegroundDrawList()->AddRectFilled(
+        // Below the dimming of dialogs.
+        ImGui::GetBackgroundDrawList()->AddRectFilled(
             {menuRight, viewport->Pos.y + LAY_APPMENU_Y},
             {viewport->Pos.x + buttonsLeft, viewport->Pos.y + LAY_APPMENU_Y + menuHeight},
             IM_COL32(0x2f,0x2f,0x2f,0xff));
