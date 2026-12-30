@@ -101,6 +101,16 @@ return include("brushes") {
         corners = { S = "rrrr", W = { [51] = "rr..", [52] = "rr..", [54] = "rr.r", [44] = "..ll", [46] = "..ll", [41] = "????" } },
         draw = draw, complete = finish,
     },
+    -- The surface of a lake of lava.
+    objects = {
+        { logic = "GooCoverup", x = 0, y = 149, z = 0, imageSets = { [61] = "LEVEL_COVERLEFT" } },
+        { logic = "GooCoverup", x = 32, y = 149, z = 0, imageSets = function(get, x, y)
+            local tile = get(x, y)
+            local isUnderFall = (tile == 41 or tile == 45) and get(x - 1, y) == 44
+            return (tile == 43 or tile == 44 or tile == 46 or tile == 47 or isUnderFall) and "LEVEL_COVERMIDDLE" or nil
+        end },
+        { logic = "GooCoverup", x = 64, y = 149, z = 0, imageSets = { [60] = "LEVEL_COVERIGHT" } }, -- that's its name
+    },
     brushes = {
         { name = "Rock", name_PL = "Skała", icon = 10, fill = "r", decorations = { "LEVEL_COLUMN", "LEVEL_GROUNDTORCH" } },
         { name = "Lava", name_PL = "Lawa", icon = 43, pit = "l" },

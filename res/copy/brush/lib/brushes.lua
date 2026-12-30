@@ -111,13 +111,11 @@ local function updateObjects(objects, map, x1, y1, x2, y2)
                     local present
                     local found = wmGetObjectsInArea(objectX - near, objectY - near, objectX + near, objectY + near)
                     for _, object in pairs(found or {}) do
-                        if wmGetObjectLogic(object) == one.logic then
-                            local imageSet = wmGetObjectImageSet(object)
-                            if imageSet == after and not present then
-                                present = true
-                            elseif imageSet == before or imageSet == after then
-                                wmDeleteObject(object)
-                            end
+                        local imageSet = wmGetObjectImageSet(object) -- original maps have some of them with other logics
+                        if imageSet == after and not present then
+                            present = true
+                        elseif imageSet == before or imageSet == after then
+                            wmDeleteObject(object)
                         end
                     end
                     if after and not present then wmCreateObject(one.logic, after, objectX, objectY, one.z) end
@@ -808,6 +806,23 @@ return function(level)
         end
     end
 
+    -- A rectangle is the whole pit, so the main material inside of it opens.
+    local function markOpen(map, wanted, painted, x1, y1, x2, y2)
+        local at = terrain.reader(model, map.get)
+        for x = x1, x2 + 1 do
+            local back = AIR
+            for y = y1, y2 do
+                local letter = at(x, y)
+                if model.open[letter] then
+                    back = letter
+                elseif model.base[letter] == model.main and isAllowed(map.plane, min(x, x2), y) then
+                    wanted[key(x, y)] = back
+                    painted[key(min(x, x2), y)] = true
+                end
+            end
+        end
+    end
+
     -- Spikes and other things at the bottom of a pit. On a floor between two walls they cover all of it, elsewhere they make a pit.
     local function markPit(map, wanted, painted, letter, x1, x2, y)
         local at, main, base, open = terrain.reader(model, map.get), model.main, model.base, model.open
@@ -1299,7 +1314,10 @@ return function(level)
                 change(map, wanted, painted)
                 finishLines(map)
             elseif brush.pit then
-                if isArea and y2 > y then y2 = y2 - 1 end
+                if isArea then
+                    if y2 > y then y2 = y2 - 1 end
+                    markOpen(map, wanted, painted, x, y, x2, y2)
+                end
                 markPit(map, wanted, painted, brush.pit, x, x2, y2)
                 change(map, wanted, painted, false, true)
                 finishLines(map)

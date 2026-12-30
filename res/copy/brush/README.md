@@ -11,67 +11,123 @@ A brush places tiles that fit what's already on the map. There are two places fo
 ## Painting
 
 * **Shape**: a point follows the mouse, a line and a rectangle are drawn from where the button was pressed to where it's
-  released. Shift makes a square, or a straight line. The slider sets the size of the brush, the same
-  for all brushes; a rectangle doesn't need it.
+  released. Shift makes a square, or a straight line. The slider sets the size of the brush, the same for all brushes; a
+  rectangle doesn't need it.
 * **Where to paint**: "Only on empty" leaves everything that's already on the map, except for edges of rocks and walls, which
   follow the shape. "Only on tiles" doesn't paint in the air. Things of many tiles, like a door, are painted whole or not at
   all.
+* **The eraser** has a button of its own. What is left gets new edges. A thing that can't be without the erased part, like a
+  door or a leg of a pier, goes as a whole. A rectangle makes everything inside of it empty.
 * **The right mouse button** removes what the chosen brush paints and leaves the rest. A door goes as a whole.
+* **The arrow** selects a whole construction: a ladder, a platform, a door, a rock, or a straight edge of a big rock. It can be
+  dragged to another place or stretched by its sides, and Delete removes it. Objects that belong to it, such as a torch in a
+  window, go with it.
 
 ## Brushes of a level
 
-`level<N>shapes.lua` is for what fills an area: rock, walls, caves, in other words brushes with `sizes`. It lists what the
-original map has inside and around every shape. The editor looks only at where the inside of a material is, so the same
-shape gets the same edges no matter in what order it was painted, and "Remove" leaves neat edges around a hole. Such a
-material may grow by one tile to every side, for its edges.
-
-For all the other brushes `level<N>tiles.lua` knows which tiles lie next to each other in the original map, and how often. A brush only says which
-tiles it paints. Edges, corners and variants around them are chosen so that neighbours look like in the original.
+Everything a brush builds is finished: a rock has edges on all sides, a ladder has both ends, a palm stands in bushes. That's
+because a level file doesn't say what was drawn on the original map, but how things are built. The same shape always gets the
+same tiles, no matter in what order it was painted.
 
 ```lua
 return include("brushes") {
-    tiles = include("level10tiles"),
-    groups = { rock = { { 1, 30 }, 51 } },
+    terrain = {
+        floors = { s = { walls = true } },
+        tiles = {
+            ["...r"] = { 620 }, ["..rr"] = { { "<..", 621 }, 622 }, ["..r."] = { 623 },
+            -- and so on
+        },
+    },
     brushes = {
-        { name = "Rock", name_PL = "Skała", icon = 51, paint = 51, use = { "rock" }, sizes = true },
+        { name = "Rock", name_PL = "Skała", icon = 630, fill = "r" },
+        { name = "Spikes", name_PL = "Kolce", icon = 686, pit = "s" },
+        { name = "Ladder", name_PL = "Drabina", icon = 311, line = { 310, 311, 312 } },
+        { name = "Hill", name_PL = "Pagórek", icon = 9, ground = "r", stamp = { { 8, 9 } } },
     },
 }
 ```
 
-Lists of tiles hold numbers, ranges `{ from, to }` and names from `groups`. An empty tile is `wmEMPTY`.
+### Terrain
 
-| Field | Meaning |
+Rocks, walls, caves and water are kept as corners of tiles. Every corner lies inside of one material, which has a letter, or in
+the air, which is `.`. Four letters say what a tile shows: top left, top right, bottom left, bottom right. So `..rr` is the top
+edge of a rock. `lib/terrain.lua` does all of it.
+
+`tiles` lists tiles for each four letters. Plain numbers are variants to choose from. `{ condition, tiles... }` comes before
+them and counts when the condition is true; the first such entry wins. A condition looks at the corners next to the tile:
+
+| Condition | Corners |
 | --- | --- |
-| `name`, `name_PL` | Name in the brush window, in English and in Polish. |
-| `icon` | The tile shown next to the name. |
-| `paint` | The tile under the cursor, or a list to choose from. |
-| `shape` | Instead of `paint`, for more tiles at once: rows from top to bottom, each a list of what `paint` would hold. The cursor is on the first tile. |
-| `use` | Tiles that may be placed around, or put in place of what's there. |
-| `reach` | How far from the painted tiles the map may change: a number, or `{ left, up, right, down }`. 2 by default. |
-| `sizes` | `true` lets the user paint from 1 x 1 to 10 x 10 tiles at once. |
-| `stamp` | Instead of all the above, places a fixed picture: rows of tiles, or a name from `stamps` of the tiles file. -9 leaves what's on the map. The cursor is in the middle of the bottom row, or of the top one with `hangs = true`. |
+| `<ab`, `>ab` | to the left, to the right (the upper one and the lower one) |
+| `^ab`, `_ab` | above, below (the left one and the right one) |
+| `/ab`, `\|ab` | above on the left and on the right, below on the left and on the right |
+| `=ab` | the upper corners of the tile itself, for letters of `floors` |
+| `vab` | further down: the first two that aren't like the lower corners of the tile |
 
-Two more fields matter for materials:
+`*` stands for anything and `!` for anything but the main material. Conditions can be put together: `<..^..`. When a side of a
+tile repeats in the original in many variants, list only the usual one; doors and holes are better as brushes of their own.
 
-| Field | Meaning |
+| Field of `terrain` | Meaning |
 | --- | --- |
-| `inside` of a brush | Tiles from the inside, if it's not enough to take those of the same kind as `paint` from the first list of `use`. Edges can't be among them. |
-| `edges` of a level | Tiles for shapes that the original has unfinished: `{ shape, tile }`, the first match counts. A shape has nine digits, for a tile and its neighbours, row by row: 0 for nothing, 1 for the first material of the level and so on. `.` and `[01]` work like in patterns of Lua. |
+| `also` | Tiles by corners that are never chosen, but may be there, such as a window in a wall. |
+| `like` | Which corners to use when there are no tiles for some. |
+| `open` | Letters of what's in the background, so that rocks can stand in front of it. In the corners of `tiles` a `*` means the air or any of them. |
+| `flat` | Letters of what has a flat top, like water. Anything can be right above it. |
+| `floors` | Letters for the top of the main material: grass, or spikes with `walls = true`. |
+| `least` | What a shape can't have: `thin`, `steps`, `narrow`. |
+| `costs`, `cost` | How bad it is to change one letter into another when something doesn't fit. |
+| `complete` | A function for what a list can't tell, such as water that has to reach both walls of a cave. |
+| `single` | `true` when tiles have one letter each instead of four corners, as in the palisades of level 2. |
+
+### Kinds of brushes
+
+| Field | What the brush paints |
+| --- | --- |
+| `fill` | A material, given by its letter. `digs`, `leaves` and `limit` say what it can replace, what is left when it's removed, and where it can be. |
+| `pit` | Spikes at the bottom of a pit. They get walls on both sides. |
+| `line` | A ladder, a post or a platform: `{ first, middle, last }`. `across = true` for a horizontal one, `spans = true` for a column from the floor to the ceiling, `on` for other tiles in front of a wall, `foot` for tiles of the floor under it, `shortest` for the least length. |
+| `stamp` | A picture, as rows of tiles, or a list of pictures to choose from. -9 is a place that doesn't belong to it. `hangs = true` puts the cursor at its top, `ground` is the letter of the ground that it brings when there's none. |
+| `place` | Whatever a function builds: `place(tools, map, x1, y1, x2, y2, removing, isArea)`. |
+
+Every brush has a `name` and `name_PL` for the window, and `icon`, the tile next to the name. `sizes` shows the slider also for
+those that don't fill anything. `decorations` lists beginnings of image sets of objects that belong to what it builds.
 
 `objects` of a level keeps objects in step with tiles, such as the surface of tar in level 2: `logic`, `x` and `y` from the
 corner of the tile, `z`, and `imageSets` by tile.
 
-What a brush has painted stays when the next tile is painted with it. A tile that was painted, solid, climbable or deadly isn't erased to make a better match, only the "Remove" brush does that.
-When a shape never appears in the original there may be no matching corner; place it by hand.
+### Constructions
 
-Tile files are made by `tools/brushes/claw.py` in the source code, and shapes by `tools/brushes/shapes.py`; make them again
-after a change of materials in a level file. For another game write `level<N>tiles.lua` with the
-same fields: `kinds` (`solid`, `edge`, `back`, `fringe`, `climb`, `death`), `right` and `below` (`[tile] = { neighbour,
-count, ... }`).
+What can't be told by corners has rules in the level file. There are three ways, from the simplest to the most capable:
+
+* `things` gives letters to tiles that aren't terrain. `draw[letter]` returns the tile for a place by what's around it, or
+  nothing when it can't be there without something else. `complete` puts there what is missing. Trees of level 3 are made so.
+* `lib/grid.lua` reads the whole neighbourhood as letters and has a rule for each of them that says what it has to stand on
+  and how it ends. Towers and tar pits of level 2 are made so, and platforms and trees of level 4.
+* `lib/scene.lua` reads tiles as objects, such as a ship with its deck and masts. A brush changes the objects, and all of them are
+  drawn anew. When there's no room, nothing changes. Level 8 is made so.
+
+`lib/structures.lua` finds what the arrow selects. It knows rocks, lines, stamps and pits of every level.
+
+### Tests
+
+`tests/brushes/claw.lua` in the source code uses all brushes of Claw at random, erases, moves and stretches what they have
+built, and after each step checks that everything on the map is finished. Run it after every change, with a few more seeds for
+the level that has changed:
+
+```
+lua tests/brushes/claw.lua res/copy
+lua tests/brushes/claw.lua res/copy 8 5 300
+```
+
+The numbers are the level, the seed and the number of steps. `tools.lua` and `terrain.lua` next to it are for Gruntz and Get
+Medieval.
+
+## Other games
 
 A level file may also return the brushes themselves, for games whose tiles follow other rules: a list of tables with
 `name`, `name_PL`, `icon`, `layer`, `placed(plane, x, y, x2, y2, removing)` and optionally `settings()`. With `x2` and `y2`
-the brush fills an area, otherwise they are nil. `removing` is true for the right button. Gruntz and Get Medieval do so.
+the brush fills an area, otherwise they are nil. `removing` is true for the right button. `eraser = true` makes it the eraser,
+and its functions `pick` and `reshape` are for the arrow. Gruntz and Get Medieval do so.
 
 ### Gruntz
 
