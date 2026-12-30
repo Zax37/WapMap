@@ -899,7 +899,10 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
                              imageSize,
                              {0.0f, 0.0f}, {1.0f, 1.0f});
                 const ImVec2 imageMin = ImGui::GetItemRectMin();
-                if (interactive && ImGui::IsItemHovered()) {
+                // An open menu blocks the map, but the right button only moves the menu to another place.
+                const bool hovered = ImGui::IsItemHovered() || (ImGui::IsMouseClicked(ImGuiMouseButton_Right) &&
+                    ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup));
+                if (interactive && hovered) {
                     m_pMapHoveredDoc = doc;
                     m_fMapInputOriginX = imageMin.x;
                     m_fMapInputOriginY = imageMin.y;
@@ -911,10 +914,22 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
                         m_fMapWheelRemainder -= static_cast<float>(steps);
                         m_iPendingMapWheel += steps;
                     }
-                    // The first click on another map only activates it, instead of editing at once.
-                    if (active && (ImGui::IsMouseClicked(ImGuiMouseButton_Left) ||
-                                   ImGui::IsMouseClicked(ImGuiMouseButton_Right) ||
-                                   ImGui::IsMouseClicked(ImGuiMouseButton_Middle))) {
+                    const bool clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left) ||
+                                         ImGui::IsMouseClicked(ImGuiMouseButton_Right) ||
+                                         ImGui::IsMouseClicked(ImGuiMouseButton_Middle);
+                    // Any button and the wheel work at once also on another map. It's activated before it gets them,
+                    // and ImGui itself gives the focus only for the left button. Drawing starts with the next click,
+                    // because every map has its own tile and brush.
+                    if ((clicked && !ImGui::IsWindowFocused()) || (m_iPendingMapWheel != 0 && !active)) {
+                        ImGui::SetWindowFocus();
+                        mapWindowFocused = true;
+                        m_pRequestedActiveDoc = doc;
+                    }
+                    const auto& editor = *GV->editState;
+                    const bool drawing = editor.iMode == EWW_MODE_TILE && editor.iActiveTool != EWW_TOOL_NONE &&
+                                         editor.iActiveTool != EWW_TOOL_ZOOM && !ImGui::IsKeyDown(ImGuiKey_Space) &&
+                                         !ImGui::IsMouseClicked(ImGuiMouseButton_Middle);
+                    if (clicked && (active || !drawing)) {
                         m_pMapCapturedDoc = doc;
                         m_fMapCaptureOriginX = imageMin.x;
                         m_fMapCaptureOriginY = imageMin.y;

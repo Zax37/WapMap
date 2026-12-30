@@ -241,26 +241,47 @@ void ShutdownImGui() {
 
 // Other systems keep them above their parent window, and raising a window there would also activate it.
 #ifdef _WIN32
-void RaiseAuxiliaryViewportsAboveDocuments() {
-    const HWND foregroundWindow = GetForegroundWindow();
-    DWORD foregroundProcessId = 0;
-    if (!foregroundWindow ||
-        GetWindowThreadProcessId(foregroundWindow, &foregroundProcessId) == 0 ||
-        foregroundProcessId != GetCurrentProcessId()) {
-        return;
-    }
+// Menus and dialogs of the main window are drawn in it, so a tool window over them has to wait below it.
+bool CoversPopupOfMainWindow(const ImGuiViewportP* viewport) {
+    if (viewport->Window && viewport->Window->Flags & (ImGuiWindowFlags_Popup | ImGuiWindowFlags_Tooltip)) return false;
+    for (const auto& popup : ImGui::GetCurrentContext()->OpenPopupStack)
+        if (popup.Window && popup.Window->Active && popup.Window->Viewport == ImGui::GetMainViewport() &&
+            popup.Window->Rect().Overlaps(viewport->GetMainRect()))
+            return true;
+    return false;
+}
 
-    const auto& viewports = ImGui::GetPlatformIO().Viewports;
-    for (int i = 1; i < viewports.Size; ++i) {
-        const auto* viewport = viewports[i];
-        if ((viewport->Flags & ImGuiViewportFlags_NoTaskBarIcon) == 0 || !viewport->PlatformHandle)
+void PlaceWindowBelow(const HWND window, const HWND above) {
+    SetWindowPos(window, above, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+}
+
+// Tool windows stay above the main window and all detached maps, also the one that was just clicked.
+void KeepToolWindowsAboveMaps() {
+    const auto& viewports = ImGui::GetCurrentContext()->Viewports;
+    const auto main = static_cast<HWND>(viewports[0]->PlatformHandleRaw);
+    HWND highestMap = nullptr;
+    std::vector<HWND> covered; // from the highest one
+    for (HWND window = GetTopWindow(nullptr); window; window = GetWindow(window, GW_HWNDNEXT)) {
+        const auto found = std::find_if(viewports.begin(), viewports.end(),
+                                        [&](const auto* viewport) { return viewport->PlatformHandleRaw == window; });
+        if (found == viewports.end() || !IsWindowVisible(window) || IsIconic(window)) continue;
+        if (window == main || ((*found)->Flags & ImGuiViewportFlags_NoTaskBarIcon) == 0) {
+            if (!highestMap) highestMap = window;
+        } else if (CoversPopupOfMainWindow(*found)) {
+            if (!highestMap) covered.insert(covered.begin(), window);
+        } else if (highestMap) covered.push_back(window);
+    }
+    if (!highestMap) return;
+    for (const auto window : covered) {
+        const auto found = std::find_if(viewports.begin(), viewports.end(),
+                                        [&](const auto* viewport) { return viewport->PlatformHandleRaw == window; });
+        if (CoversPopupOfMainWindow(*found)) {
+            PlaceWindowBelow(window, main);
             continue;
-        const auto window = static_cast<HWND>(viewport->PlatformHandleRaw);
-        if (!SetWindowPos(window, HWND_TOP, 0, 0, 0, 0,
-                          SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)) {
-            throw std::runtime_error("Could not raise an auxiliary ImGui viewport above map documents (Win32 error " +
-                                     std::to_string(GetLastError()) + ").");
         }
+        const HWND above = GetWindow(highestMap, GW_HWNDPREV);
+        const bool alwaysOnTop = above && GetWindowLongPtr(above, GWL_EXSTYLE) & WS_EX_TOPMOST;
+        PlaceWindowBelow(window, above && !alwaysOnTop ? above : HWND_TOP);
     }
 }
 #endif
@@ -1266,7 +1287,7 @@ bool HGE::RunOneFrame() {
         ImGui::RenderPlatformWindowsDefault();
         SDL_GL_MakeCurrent(state.window, state.glContext);
 #ifdef _WIN32
-        RaiseAuxiliaryViewportsAboveDocuments();
+        KeepToolWindowsAboveMaps();
 #endif
     }
 #endif
