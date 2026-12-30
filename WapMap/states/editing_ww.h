@@ -63,6 +63,7 @@
 #include "../../shared/platformTypes.h"
 #include "../platform/platform.h"
 #include <chrono>
+#include <functional>
 
 #ifndef byte
 typedef unsigned char byte;
@@ -109,6 +110,7 @@ typedef unsigned char byte;
 #define EWW_TOOL_EDITOBJ         14  //entry point for all object's easyedit applets
 #define EWW_TOOL_ALIGNOBJ        15 //used to implement selection of which object user wants to align objects to
 #define EWW_TOOL_SPACEOBJ        16 //object interval selection
+#define EWW_TOOL_LINKOBJ         17 //linking the picked object with those clicked on the map
 
 #define TOOL_OBJSA_NONE     0
 #define TOOL_OBJSA_PICKMINX 1
@@ -206,6 +208,7 @@ enum OBJMENU {
 	SPACE_VERT,
 
     SPECIFICPROP,
+    LINK,
 	TESTFROMHERE,
 
 	FLAGS,
@@ -274,6 +277,7 @@ enum OBJMENU {
 #define OBJMENU_SPACE_VERT   OBJMENU::SPACE_VERT
 
 #define OBJMENU_SPECIFICPROP OBJMENU::SPECIFICPROP
+#define OBJMENU_LINK OBJMENU::LINK
 #define OBJMENU_TESTFROMHERE OBJMENU::TESTFROMHERE
 
 #define OBJMENU_FLAGS        OBJMENU::FLAGS
@@ -1096,6 +1100,33 @@ namespace State {
         bool DragHandle(float screenX, float screenY);
         bool ReleaseHandle(bool accepted);
 
+        enum class LinkState { Impossible, Possible, Linked };
+        using LinkStateGetter = std::function<LinkState(WWD::Object *)>;
+
+        WWD::Object *hLinkHovered = nullptr;
+
+        WWD::Object *FindObjectByID(int id); // in the active plane
+
+        bool CanBeLinked(WWD::Object *object); // with any other
+
+        LinkState GetLinkState(WWD::Object *source, WWD::Object *other);
+
+        void ToggleLink(WWD::Object *source, WWD::Object *other);
+
+        // Ids of deleted objects are given to new ones, so nothing can keep them.
+        void UnlinkDeletedObjects(const std::vector<int> &ids);
+
+        // Copies made together are linked with each other, like the objects with the given ids that they were made from.
+        void RelinkCopies(const std::vector<std::pair<int, WWD::Object *>> &copies, bool sameMap = true);
+
+        std::vector<Games::DrawCommand> GetLinkArrows(WWD::Object *obj);
+
+        WWD::Object *GetLinkableObjectAt(int x, int y, const LinkStateGetter &getState);
+
+        void RenderLinkableObjects(const LinkStateGetter &getState, WWD::Object *hovered);
+
+        void HoverLinkableObject(WWD::Object *object);
+
         void RenderContents(WWD::Object *obj, float left, float top); // items inside the object
 
         bool IsEditableObject(WWD::Object *obj, ObjEdit::cObjEdit **hEdit = 0); //whether 'easy edit' is available
@@ -1293,6 +1324,7 @@ namespace State {
         void PasteTiles();
 
         std::vector<WWD::Object *> *arvObjectClipboard[OBJ_CLIPBOARD_CAPACITY] = {NULL};
+        std::pair<const void *, int> arObjectClipboardSource[OBJ_CLIPBOARD_CAPACITY]; // the map and its room
         int iCurObjCbE = CLIPBOARD_IS_EMPTY;
         bool bShowObjCb;
 

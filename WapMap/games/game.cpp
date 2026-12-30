@@ -246,6 +246,79 @@ namespace Games {
         bool Contains(const std::vector<std::string> &list, const std::string &value) {
             return std::find(list.begin(), list.end(), value) != list.end();
         }
+
+        // Places for ids. A place holds a number, so an id of 0 or less is no link.
+        std::vector<int *> GetLinkPlaces(const LinkKind &kind, Object &object) {
+            std::vector<int *> places;
+            for (const auto &field : kind.fields) {
+                if (int *number = IntField(object, field.c_str())) places.push_back(number);
+                else if (Rect *r = RectField(object, field.c_str())) places.insert(places.end(), {&r->x1, &r->y1, &r->x2, &r->y2});
+            }
+            return places;
+        }
+
+        // Those that the game reads, and the first one after them.
+        size_t CountUsedPlaces(const LinkKind &kind, const std::vector<int *> &places) {
+            if (kind.keepPlaces) return places.size();
+            return std::find_if(places.begin(), places.end(), [](const int *id) { return *id <= 0; }) - places.begin();
+        }
+
+        bool IsLinked(const std::vector<int> &ids, int id) { return std::find(ids.begin(), ids.end(), id) != ids.end(); }
+    }
+
+    size_t LinkKind::GetPlaces() const {
+        Object sample;
+        return GetLinkPlaces(*this, sample).size();
+    }
+
+    std::vector<int> GetLinks(const LinkKind &kind, const Object &object) {
+        Object copy = object;
+        const auto places = GetLinkPlaces(kind, copy);
+        std::vector<int> result;
+        for (size_t i = 0, count = CountUsedPlaces(kind, places); i < count; ++i)
+            if (*places[i] > 0 && !IsLinked(result, *places[i])) result.push_back(*places[i]);
+        return result;
+    }
+
+    bool Link(const LinkKind &kind, Object &object, int id) {
+        if (id <= 0) return false;
+        if (IsLinked(GetLinks(kind, object), id)) return true;
+        const auto places = GetLinkPlaces(kind, object);
+        if (places.size() == 1) {
+            *places[0] = id;
+            return true;
+        }
+        const auto place = std::find_if(places.begin(), places.end(), [](const int *other) { return *other <= 0; });
+        if (place == places.end()) return false;
+        **place = id;
+        // What was after the end of the list must not become a part of it.
+        if (!kind.keepPlaces) for (auto next = place + 1; next != places.end(); ++next) **next = 0;
+        return true;
+    }
+
+    void ReplaceLinks(const LinkKind &kind, Object &object, const std::function<int(int)> &replace) {
+        const auto places = GetLinkPlaces(kind, object);
+        const size_t count = CountUsedPlaces(kind, places);
+        size_t used = 0;
+        for (size_t i = 0; i < count; ++i) {
+            const int id = *places[i] > 0 ? replace(*places[i]) : *places[i];
+            if (kind.keepPlaces) *places[i] = id > 0 || *places[i] <= 0 ? id : 0;
+            else if (id > 0) *places[used++] = id;
+        }
+        if (!kind.keepPlaces) for (; used < count; ++used) *places[used] = 0;
+    }
+
+    bool Unlink(const LinkKind &kind, Object &object, int id) {
+        if (!IsLinked(GetLinks(kind, object), id)) return false;
+        const auto places = GetLinkPlaces(kind, object);
+        if (kind.keepPlaces) {
+            for (int *place : places) if (*place == id) *place = 0;
+            return true;
+        }
+        std::vector<int> left;
+        for (size_t i = 0, count = CountUsedPlaces(kind, places); i < count; ++i) if (*places[i] != id) left.push_back(*places[i]);
+        for (size_t i = 0; i < places.size(); ++i) *places[i] = i < left.size() ? left[i] : 0;
+        return true;
     }
 
     struct Game::Host {
@@ -386,6 +459,24 @@ namespace Games {
                 lua_rawseti(L, -2, ++i);
             }
             return nullptr;
+        }
+
+        // tile(x, y) gives the number and the attribute of the tile at a place, nil when there's none.
+        static int LuaTile(lua_State *L) {
+            Host *host = From(L);
+            const int x = ToInt(luaL_checknumber(L, 1)), y = ToInt(luaL_checknumber(L, 2));
+            if (!host->context) return luaL_error(L, "tile can only be used during the call it was passed to");
+            const auto tile = host->context->tile ? host->context->tile(x, y) : std::nullopt;
+            if (!tile) {
+                lua_pushnil(L);
+                return 1;
+            }
+            lua_createtable(L, 0, 2);
+            lua_pushinteger(L, tile->id);
+            lua_setfield(L, -2, "id");
+            lua_pushinteger(L, tile->attribute);
+            lua_setfield(L, -2, "attribute");
+            return 1;
         }
 
         void PushMapObject(const Object &found, int id) {
@@ -648,7 +739,7 @@ namespace Games {
         }
 
         void PushContext(const Context &c) {
-            lua_createtable(L, 0, 18);
+            lua_createtable(L, 0, 19);
             const std::pair<const char *, int> numbers[] = {
                 {"level", c.level}, {"x", c.x}, {"y", c.y}, {"planeWidth", c.planeWidth}, {"planeHeight", c.planeHeight},
                 {"movedX", c.movedX}, {"movedY", c.movedY}
@@ -675,7 +766,7 @@ namespace Games {
             lua_setfield(L, -2, "hasSound");
             const std::pair<const char *, lua_CFunction> functions[] = {
                 {"images", LuaImages}, {"imageWidth", LuaImageWidth}, {"text", LuaText},
-                {"object", LuaObject}, {"objects", LuaObjects}, {"logics", LuaLogics}
+                {"object", LuaObject}, {"objects", LuaObjects}, {"logics", LuaLogics}, {"tile", LuaTile}
             };
             for (const auto &[name, function] : functions) {
                 lua_pushlightuserdata(L, this);
@@ -828,7 +919,7 @@ namespace Games {
             "transparent", "teamColors", "startMarker", "logics", "types", "toolbar", "toolbarItems", "items", "launch", "editors",
             "offered", "levelName", "newMap", "brushPrefix", "brushConstant", "folders", "defaultDirection", "treasures",
             "installKeys", "movedArea", "properties", "collisions", "assets", "roomName", "roomLinks", "startLogic", "startPlace", "icons", "isStart", "isEnd", "scene",
-            "mapBundles"
+            "mapBundles", "links"
         });
 
         Info &info = game->info;
@@ -964,6 +1055,27 @@ namespace Games {
             info.collisions.push_back(std::move(collision));
         });
         lua_pop(L, 1);
+        GetRaw(L, -1, "links");
+        ForEach(L, -1, [&] {
+            if (!lua_istable(L, -1)) return;
+            h.CheckKeys("links", {"id", "label", "from", "to", "fields", "reversed", "keepPlaces", "color"});
+            LinkKind link{GetString(L, -1, "id"), GetString(L, -1, "label"), GetStrings(L, -1, "from"), GetStrings(L, -1, "to"),
+                          GetStrings(L, -1, "fields"), GetBool(L, -1, "reversed", false),
+                          GetBool(L, -1, "keepPlaces", false)};
+            if (GetRaw(L, -1, "color") == LUA_TNUMBER) {
+                const lua_Number color = lua_tonumber(L, -1);
+                if (color >= 0 && color <= 0xFFFFFFFFu) link.color = static_cast<std::uint32_t>(color);
+            }
+            lua_pop(L, 1);
+            Object object;
+            const bool known = std::all_of(link.fields.begin(), link.fields.end(), [&](const auto &field) {
+                return IntField(object, field.c_str()) || RectField(object, field.c_str());
+            });
+            if (link.id.empty() || link.fields.empty() || !known || info.GetLinkKind(link.id))
+                h.Error("link '" + link.id + "' needs its own id and fields of an object to keep other ids");
+            else info.links.push_back(std::move(link));
+        });
+        lua_pop(L, 1);
         if (GetRaw(L, -1, "launch") == LUA_TTABLE) {
             h.CheckKeys("launch", {
                 "version", "section", "title", "missing", "fromPosition", "options", "arguments"
@@ -1029,6 +1141,11 @@ namespace Games {
             game->types.push_back(std::move(type));
         });
         lua_pop(L, 1);
+        for (const auto &link : info.links)
+            for (const auto *ids : {&link.from, &link.to})
+                for (const auto &type : *ids)
+                    if (std::none_of(game->types.begin(), game->types.end(), [&](const ObjectType &t) { return t.id == type; }))
+                        h.Error("link '" + link.id + "': there's no type '" + type + "'");
 
         h.toolbar = h.GetReference("toolbar");
         h.toolbarItems = h.GetReference("toolbarItems");
@@ -1049,6 +1166,63 @@ namespace Games {
         for (const auto &collision : collisions)
             if (collision.value == value) return &collision;
         return nullptr;
+    }
+
+    const LinkKind *Info::GetLinkKind(const std::string &id) const {
+        for (const auto &link : links)
+            if (link.id == id) return &link;
+        return nullptr;
+    }
+
+    bool Game::CanHold(const LinkKind &kind, const std::string &logic, const std::string &imageSet) const {
+        if (kind.from.empty()) return true;
+        const auto *type = GetType(logic, imageSet);
+        return type && Contains(kind.from, type->id);
+    }
+
+    bool Game::CanBeHeld(const LinkKind &kind, const std::string &logic, const std::string &imageSet) const {
+        if (kind.to.empty()) return true;
+        const auto *type = GetType(logic, imageSet);
+        return type && Contains(kind.to, type->id);
+    }
+
+    LinkMap Game::GetHolders(const Object &object, int id, const Context &context) const {
+        LinkMap result;
+        if (!context.find || id <= 0) return result;
+        for (const auto &kind : info.links) {
+            if (!CanBeHeld(kind, object.logic, object.imageSet)) continue;
+            auto &ids = result[kind.id];
+            for (const auto &other : context.find([&](const std::string &logic, const std::string &imageSet) {
+                return CanHold(kind, logic, imageSet);
+            }))
+                if (other.params[ParamID] != id && IsLinked(GetLinks(kind, other), id)) ids.push_back(other.params[ParamID]);
+        }
+        return result;
+    }
+
+    std::vector<DrawCommand> Game::GetLinkArrows(const Object &object, const Context &context) const {
+        return GetLinkArrows(object, context, GetHolders(object, object.params[ParamID], context));
+    }
+
+    std::vector<DrawCommand> Game::GetLinkArrows(const Object &object, const Context &context, const LinkMap &holders) const {
+        std::vector<DrawCommand> result;
+        if (!context.object) return result;
+        const auto add = [&](const LinkKind &kind, int id, bool held) {
+            const auto other = context.object(id);
+            // An id that is left after something else isn't a link in the game either.
+            if (!other || !(held ? CanHold(kind, other->logic, other->imageSet) : CanBeHeld(kind, other->logic, other->imageSet))) return;
+            const auto &from = held == kind.reversed ? object : *other, &to = held == kind.reversed ? *other : object;
+            DrawCommand arrow;
+            arrow.kind = DrawCommand::Arrow;
+            arrow.rect = {from.params[ParamX], from.params[ParamY], to.params[ParamX], to.params[ParamY]};
+            arrow.color = kind.color;
+            result.push_back(std::move(arrow));
+        };
+        for (const auto &kind : info.links) {
+            if (CanHold(kind, object.logic, object.imageSet)) for (const int id : GetLinks(kind, object)) add(kind, id, false);
+            if (const auto ids = holders.find(kind.id); ids != holders.end()) for (const int id : ids->second) add(kind, id, true);
+        }
+        return result;
     }
 
     std::optional<MapAssets> Game::GetAssets(const MapInfo &map) {
@@ -1546,6 +1720,7 @@ namespace Games {
             return false;
         }
         if (open >= 0 && !h.CallWithObject(open, object, true, context, 0, values)) return false;
+        incoming = savedIncoming = game.GetHolders(object, GetMapId(), context);
         return Layout();
     }
 
@@ -1559,7 +1734,7 @@ namespace Games {
             {"imageChoice", Field::ImageChoice}, {"point", Field::Point}, {"area", Field::Area},
             {"vector", Field::Vector}, {"sound", Field::Sound}, {"list", Field::List}, {"image", Field::Image},
             {"handle", Field::Handle}, {"animation", Field::Animation},
-            {"items", Field::Items}, {"button", Field::Button}
+            {"items", Field::Items}, {"button", Field::Button}, {"links", Field::Links}
         };
         std::vector<Field> result;
         lua_rawgeti(L, LUA_REGISTRYINDEX, values);
@@ -1579,7 +1754,7 @@ namespace Games {
             h.CheckKeys("field", {
                 "kind", "id", "label", "min", "max", "enabled", "invalid", "forNext", "pickHeight", "mirrored", "imageSet",
                 "frame", "count", "unusable", "options", "hint", "rows",
-                "columns", "sameRow", "confirm", "saves", "groups", "separate"
+                "columns", "sameRow", "confirm", "saves", "groups", "separate", "pickTile", "link", "incoming"
             });
             field.id = GetString(L, -1, "id");
             field.label = GetString(L, -1, "label");
@@ -1589,6 +1764,9 @@ namespace Games {
             field.invalid = GetBool(L, -1, "invalid", false);
             field.forNext = GetBool(L, -1, "forNext", false);
             field.pickHeight = GetBool(L, -1, "pickHeight", false);
+            field.pickTile = GetBool(L, -1, "pickTile", false);
+            field.link = GetString(L, -1, "link");
+            field.incoming = GetBool(L, -1, "incoming", false);
             field.mirrored = GetBool(L, -1, "mirrored", false);
             field.imageSet = GetString(L, -1, "imageSet");
             field.frame = GetInt(L, -1, "frame", -1);
@@ -1626,7 +1804,17 @@ namespace Games {
                 field.options.push_back(std::move(option));
             });
             lua_pop(L, 1);
-            if (!field.id.empty()) {
+            if (field.kind == Field::Links) {
+                const auto *link = game.info.GetLinkKind(field.link);
+                if (!link) {
+                    h.Error("there's no link '" + field.link + "'");
+                    return;
+                }
+                if (field.id.empty()) field.id = field.link + (field.incoming ? "By" : "");
+                if (field.label.empty()) field.label = link->label;
+                field.max = field.incoming ? 0 : static_cast<int>(link->GetPlaces());
+                field.value = field.incoming ? incoming[field.link] : GetLinks(*link, object);
+            } else if (!field.id.empty()) {
                 GetRaw(L, valuesIndex, field.id.c_str());
                 field.value = ToValue(L, -1);
                 lua_pop(L, 1);
@@ -1660,6 +1848,47 @@ namespace Games {
         lua_settop(L, 0);
         others = std::move(result);
         return true;
+    }
+
+    int Form::GetMapId() const { return context.id > 0 ? context.id : object.params[ParamID]; }
+
+    std::vector<DrawCommand> Form::GetLinkArrows() { return game.GetLinkArrows(object, context, incoming); }
+
+    bool Form::CanLink(const Field &field, const Object &other) const {
+        const auto *kind = game.info.GetLinkKind(field.link);
+        const int id = other.params[ParamID];
+        if (!kind || id <= 0 || id == GetMapId() || id == object.params[ParamID]) return false;
+        if (const auto *ids = std::get_if<std::vector<int>>(&field.value); ids && IsLinked(*ids, id)) return true;
+        if (!field.incoming) return game.CanBeHeld(*kind, other.logic, other.imageSet);
+        if (!game.CanHold(*kind, other.logic, other.imageSet)) return false;
+        Object copy = other; // to see if there's a place left
+        return Link(*kind, copy, GetMapId() > 0 ? GetMapId() : INT_MAX); // a new object has no id yet
+    }
+
+    bool Form::SetLinks(const Field &field, const std::vector<int> &ids) {
+        const auto *kind = game.info.GetLinkKind(field.link);
+        if (!kind || std::any_of(ids.begin(), ids.end(), [&](int id) { return id <= 0 || id == GetMapId(); })) return false;
+        if (field.incoming) {
+            incoming[field.link] = ids;
+            return true;
+        }
+        Object copy = object;
+        for (const int id : GetLinks(*kind, object)) if (!IsLinked(ids, id)) Unlink(*kind, copy, id);
+        for (const int id : ids) if (!Link(*kind, copy, id)) return false;
+        object = std::move(copy);
+        return true;
+    }
+
+    std::vector<Form::LinkChange> Form::GetLinkChanges() const {
+        std::vector<LinkChange> result;
+        for (const auto &kind : game.info.links) {
+            const auto now = incoming.find(kind.id), before = savedIncoming.find(kind.id);
+            const std::vector<int> none;
+            const auto &ids = now == incoming.end() ? none : now->second, &old = before == savedIncoming.end() ? none : before->second;
+            for (const int id : old) if (!IsLinked(ids, id)) result.push_back({&kind, id, false});
+            for (const int id : ids) if (!IsLinked(old, id)) result.push_back({&kind, id, true});
+        }
+        return result;
     }
 
     std::vector<DrawCommand> Form::GetOverlay() {
@@ -1704,6 +1933,11 @@ namespace Games {
                                                 : list->size() != (field->kind == Field::Area ? 4u : 2u)) return false;
                 break;
             }
+            case Field::Links: {
+                const auto *list = std::get_if<std::vector<int>>(&value);
+                if (!list || !SetLinks(*field, *list)) return false;
+                break;
+            }
             default:
                 return false;
         }
@@ -1743,6 +1977,8 @@ namespace Games {
     }
 
     bool Form::PrepareNext() {
+        incoming.clear();
+        savedIncoming.clear();
         return next >= 0 && game.host->CallWithObject(next, object, true, context, 0, values) && Layout();
     }
 

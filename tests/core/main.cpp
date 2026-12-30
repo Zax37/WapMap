@@ -68,6 +68,8 @@ static std::unique_ptr<WWD::Parser> MakeMap(bool compressed) {
         object->SetParam(WWD::Param_LocationX, 100 * i);
         object->SetParam(WWD::Param_LocationY, -7 * i);
         plane->AddObjectAndCalcID(object);
+        CHECK(object->GetParam(WWD::Param_ID) > 0); // 0 means no object where others keep an ID
+        object->SetParam(WWD::Param_ID, i); // as 0.6.0 counted them, for the bytes below
     }
     map->SetTileAttribsCount(4);
     WWD::SingleTileAttrib solid(64, 64, WWD::Attrib_Solid);

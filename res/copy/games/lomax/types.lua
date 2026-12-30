@@ -6,7 +6,7 @@ local flags = include("flags")
 local hints = include("hints")
 local levels = include("levels")
 
-local linkColor, reachColor = 0xFFFFC000, 0xFF60E0FF
+local reachColor = 0xFF60E0FF
 
 -- How far to the front a depth is.
 local order = { [0] = 3, 4, 8, 10, 12, 14, 6, 2 }
@@ -70,27 +70,10 @@ end
 local function overPad(obj, ctx) return toBehind(obj, ctx, flags.has(obj.smarts, flags.special) and -1 or 1) end
 local function overBridge(obj, ctx) return toBehind(obj, ctx, 1) end
 
--- The object that this one brings to life, or that belongs to it.
-local function linkOverlay(obj, ctx)
-    local other = obj.powerup ~= 0 and ctx.object(obj.powerup)
-    if not other then return {} end
-    return { { kind = "arrow", x1 = obj.x, y1 = obj.y, x2 = other.x, y2 = other.y, color = linkColor } }
-end
-
 -- It works when the hero crosses this line.
-local function wakerOverlay(obj, ctx)
-    local result = linkOverlay(obj, ctx)
+local function wakerOverlay(obj)
     local reach = obj.user1 ~= 0 and obj.user1 or assets.defaultReach
-    result[#result + 1] = {
-        kind = "area", x1 = obj.x - 1, y1 = obj.y - reach, x2 = obj.x + 1, y2 = obj.y, color = reachColor
-    }
-    return result
-end
-
-local function pathOverlay(obj, ctx)
-    local result = addPath(obj, ctx)
-    for _, command in ipairs(linkOverlay(obj, ctx)) do result[#result + 1] = command end
-    return result
+    return { { kind = "area", x1 = obj.x - 1, y1 = obj.y - reach, x2 = obj.x + 1, y2 = obj.y, color = reachColor } }
 end
 
 local function parallax()
@@ -100,28 +83,28 @@ local function parallax()
 end
 
 return {
-    { id = "pot", logics = { "Pots" }, editor = "pot", sprite = potSprite, overlay = linkOverlay },
+    { id = "pot", logics = { "Pots" }, editor = "pot", sprite = potSprite },
     { id = "waker", logics = { "Generator" }, editor = "waker", sprite = sprite, overlay = wakerOverlay },
     {
-        id = "finish", logics = { "Finish" }, editor = "object", sprite = sprite, overlay = linkOverlay,
+        id = "finish", logics = { "Finish" }, editor = "object", sprite = sprite,
         traits = { "levelEnd" }
     },
     {
-        id = "exit", logics = { "Exit" }, editor = "object", sprite = sprite, overlay = linkOverlay,
+        id = "exit", logics = { "Exit" }, editor = "object", sprite = sprite,
         traits = { "levelEnd", "warp" }, destination = toNextPart
     },
     {
-        id = "pad", logics = { "Superpad" }, editor = "object", sprite = sprite, overlay = linkOverlay,
+        id = "pad", logics = { "Superpad" }, editor = "object", sprite = sprite,
         traits = { "warp" }, destination = overPad
     },
     {
-        id = "bridge", logics = { "Bridge", "Bret", "Hangover" }, editor = "object", sprite = bridgeSprite, overlay = linkOverlay,
+        id = "bridge", logics = { "Bridge", "Bret", "Hangover" }, editor = "object", sprite = bridgeSprite,
         traits = { "warp" }, destination = overBridge
     },
-    { id = "far", logics = parallax(), editor = "object", sprite = farSprite, overlay = linkOverlay },
+    { id = "far", logics = parallax(), editor = "object", sprite = farSprite },
     {
         id = "object", anyLogic = true, editor = "object", sprite = sprite, handles = lengths.handles,
-        overlay = pathOverlay
+        overlay = addPath
     },
 }
 

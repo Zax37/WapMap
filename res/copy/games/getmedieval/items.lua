@@ -49,7 +49,8 @@ local items = {
 }
 
 for _, item in ipairs(items) do
-    item.imageSet = item.image and "GAME_POWERUPS_" .. item.image or item.curse and "GAME_CURSEICONS_CURSE" .. item.id or nil
+    item.imageSet = item.image and "GAME_POWERUPS_" .. item.image or item.curse and "GAME_CURSEICONS_CURSE" .. item.id
+        or "ENEMIES_ROBBERTHIEF_SOUTH_WALK"
     if item.curse and item.id ~= 106 then item.label = "{" .. text .. "Curse}: {" .. item.label .. "}" end
 end
 return items

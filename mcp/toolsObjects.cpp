@@ -25,8 +25,29 @@ namespace {
         return objects;
     }
 
-    // Does what the user does in the "easy edit" window: fills it in and saves. Gives what else it wants on the map.
-    std::vector<Games::Object> UseForm(Workspace &workspace, Document &document, Games::Object &object, const Json &values, bool required) {
+    // What a form changes besides its object: what else it wants on the map, and other objects that keep its id.
+    struct Aside {
+        std::vector<Games::Object> others;
+        std::vector<Games::Form::LinkChange> links;
+    };
+
+    // Objects of the map that keep the ids of deleted or linked ones.
+    template<class Change>
+    void ChangeLinks(Document &document, const Games::LinkKind &kind, WWD::Object &holder, const Change &change) {
+        if (!document.GetGame()->CanHold(kind, holder.GetLogic(), holder.GetImageSet())) return;
+        auto object = Games::ToScript(holder);
+        if (change(object)) Games::FromScript(object, holder);
+    }
+
+    void SaveLinks(Document &document, const std::vector<Games::Form::LinkChange> &links, int id) {
+        for (const auto &link : links)
+            ChangeLinks(document, *link.kind, *FindObject(document, link.holder), [&](Games::Object &holder) {
+                return link.linked ? Games::Link(*link.kind, holder, id) : Games::Unlink(*link.kind, holder, id);
+            });
+    }
+
+    // Does what the user does in the "easy edit" window: fills it in and saves.
+    Aside UseForm(Workspace &workspace, Document &document, Games::Object &object, const Json &values, bool required) {
         auto &game = GetGame(document);
         const auto fail = [&](const std::string &reason) {
             std::string text = reason;
@@ -39,11 +60,17 @@ namespace {
         }
         const auto form = game.OpenEditor(object, document.GetContext(object.params[Games::ParamX], object.params[Games::ParamY]));
         if (!form) throw fail("the form of \"" + object.logic + "\" can't be opened");
+        for (const auto &field : form->GetFields()) {
+            if (field.kind != Games::Field::Links || !values.contains(field.id) || !values[field.id].is_array()) continue;
+            for (const auto &id : values[field.id])
+                if (id.is_number_integer() && !form->CanLink(field, Games::ToScript(*FindObject(document, id.get<int>()))))
+                    throw fail("form: object " + id.dump() + " can't be in \"" + field.id + "\"");
+        }
         FillForm(*form, values, workspace);
         if (!form->CanSave()) throw fail("give right values of these fields in \"form\":\n" + GetInvalidFields(*form, workspace));
         if (!form->Save()) throw fail("the form of \"" + object.logic + "\" can't be saved");
         object = form->GetObject();
-        return form->GetOthers();
+        return {form->GetOthers(), form->GetLinkChanges()};
     }
 
     void CheckTexts(const Games::Object &object) {
@@ -268,15 +295,16 @@ void AddObjectTools(Server &server, Workspace &workspace) {
                     object.params[Games::ParamY] = y;
                     object.params[Games::ParamID] = 0;
                     SetFields(object, fields);
-                    std::vector<Games::Object> others;
+                    Aside aside;
                     if (useForm) {
-                        others = UseForm(workspace, document, object, form, !form.empty());
+                        aside = UseForm(workspace, document, object, form, !form.empty());
                         SetFields(object, fields); // the form may have changed them
                     }
                     object.params[Games::ParamID] = AddObject(document, object);
+                    SaveLinks(document, aside.links, object.params[Games::ParamID]);
                     Json added = Summarize(document, object);
                     if (IsOutside(document, object)) added["warning"] = "it's outside of the map";
-                    for (const auto &other : others) added["togetherWith"].push_back(AddObject(document, other));
+                    for (const auto &other : aside.others) added["togetherWith"].push_back(AddObject(document, other));
                     result["added"].push_back(added);
                 } catch (const ToolError &error) {
                     throw ToolError("objects[" + std::to_string(i) + "]: " + error.what() + "\nNo object was added.");
@@ -301,9 +329,9 @@ void AddObjectTools(Server &server, Workspace &workspace) {
                         auto *target = FindObject(document, id);
                         auto object = Games::ToScript(*target);
                         SetFields(object, fields);
-                        std::vector<Games::Object> others;
+                        Aside aside;
                         if (!form.empty()) {
-                            others = UseForm(workspace, document, object, form, true);
+                            aside = UseForm(workspace, document, object, form, true);
                             SetFields(object, fields);
                         }
                         CheckTexts(object);
@@ -312,8 +340,9 @@ void AddObjectTools(Server &server, Workspace &workspace) {
                             for (const auto &other : GetObjects(document))
                                 if (other.params[Games::ParamID] == newId) throw ToolError("another object has the id " + std::to_string(newId));
                         Games::FromScript(object, *target);
+                        SaveLinks(document, aside.links, newId);
                         Json changed = Summarize(document, object);
-                        for (const auto &other : others) changed["togetherWith"].push_back(AddObject(document, other));
+                        for (const auto &other : aside.others) changed["togetherWith"].push_back(AddObject(document, other));
                         result["changed"].push_back(changed);
                     } catch (const ToolError &error) {
                         throw ToolError("object " + std::to_string(id) + ": " + error.what() + "\nNothing was changed.");
@@ -356,6 +385,14 @@ void AddObjectTools(Server &server, Workspace &workspace) {
                     for (int i = plane->GetObjectsCount() - 1; i >= 0; --i)
                         if (plane->GetObjectByIterator(i) == object) plane->DeleteObjectByIterator(i);
                 }
+                if (const auto *game = document.GetGame())
+                    for (const auto &kind : game->GetInfo().links)
+                        for (int i = 0; i < plane->GetObjectsCount(); ++i)
+                            ChangeLinks(document, kind, *plane->GetObjectByIterator(i), [&](Games::Object &holder) {
+                                bool changed = false;
+                                for (const int id : ids) changed |= Games::Unlink(kind, holder, id);
+                                return changed;
+                            });
                 result["deleted"] = ids.size();
             });
         }});

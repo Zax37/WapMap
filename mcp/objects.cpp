@@ -24,7 +24,7 @@ namespace {
 
     const char *GetKindName(Games::Field::Kind kind) {
         static const char *const names[] = {"label", "separator", "checkbox", "number", "text", "choice", "list", "imageChoice", "image",
-                                            "point", "area", "vector", "handle", "items", "sound", "animation", "button"};
+                                            "point", "area", "vector", "handle", "items", "sound", "animation", "button", "links"};
         return names[kind];
     }
 
@@ -76,7 +76,7 @@ namespace {
             result["min"] = field.min;
             if (field.max != INT_MAX) result["max"] = field.max;
         }
-        if (field.kind == Field::Items) result["slots"] = field.max;
+        if (field.kind == Field::Items || (field.kind == Field::Links && field.max)) result["slots"] = field.max;
         if (!field.hint.empty()) result["hint"] = workspace.GetText(field.hint);
         if (!field.enabled) result["enabled"] = false;
         if (field.invalid) result["invalid"] = true;

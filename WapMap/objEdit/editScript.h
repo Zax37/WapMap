@@ -32,6 +32,7 @@ namespace ObjEdit {
         std::string strPicked;
         Games::Value hPickBackup;
         std::optional<std::pair<int, int>> pickStart; // of a dragged area
+        WWD::Object *hLinkable = nullptr; // under the mouse when links are picked
         bool bDraggingVector = false;
 
         std::string strHandle; // the field dragged on the map, empty for none
@@ -79,6 +80,12 @@ namespace ObjEdit {
         void StopPicking(bool accept);
 
         void ThinkPicking(bool mouseOnMap, int x, int y);
+
+        void ThinkLinking(Control &control, bool mouseOnMap, int x, int y);
+
+        void RenderLinks();
+
+        void SaveLinks();
 
         // Returns whether one is being dragged.
         bool ThinkHandles(bool mouseOnMap, int x, int y);

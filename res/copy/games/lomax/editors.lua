@@ -14,7 +14,6 @@ local function openCommon(obj, v)
     v.special = flags.has(obj.smarts, flags.special)
     v.zone = flags.get(obj.smarts, flags.zone, 4)
     v.depth = flags.get(obj.smarts, flags.depth, 8)
-    v.link = obj.powerup
 end
 
 local function saveCommon(obj, v)
@@ -25,7 +24,6 @@ local function saveCommon(obj, v)
     value = flags.put(value, flags.zone, 4, v.zone)
     value = flags.put(value, flags.depth, 8, v.depth)
     obj.smarts = value
-    obj.powerup = v.link
 end
 
 local zones = {}
@@ -41,9 +39,8 @@ local function common(fields)
     fields[#fields + 1] = {
         kind = "number", id = "depth", label = text("Depth"), min = 0, max = 7, hint = text("DepthHint")
     }
-    fields[#fields + 1] = {
-        kind = "number", id = "link", label = text("Link"), min = 0, max = 2147483647, hint = text("LinkHint")
-    }
+    fields[#fields + 1] = { kind = "links", link = "link", hint = text("LinkHint") }
+    fields[#fields + 1] = { kind = "links", link = "link", incoming = true, label = text("LinkedBy"), rows = 2 }
     return fields
 end
 
@@ -55,10 +52,6 @@ local function editor(title, open, layout, save)
             open(obj, v)
         end,
         layout = function(obj, v, ctx) return common(layout(obj, v, ctx)) end,
-        -- The arrow to the linked object follows right away.
-        changed = function(obj, v, ctx, field)
-            if field == "link" then obj.powerup = v.link end
-        end,
         save = function(obj, v)
             saveCommon(obj, v)
             save(obj, v)
@@ -110,10 +103,8 @@ end, function()
 end, function(obj, v)
     obj.user1 = v.reach
 end)
-local wakerChanged = waker.changed
 waker.changed = function(obj, v, ctx, field)
     if field == "reach" then obj.user1 = v.reach end
-    wakerChanged(obj, v, ctx, field)
 end
 
 -- What the numbers of a kind mean is in kinds.lua; those of others are only numbered.
@@ -185,7 +176,6 @@ local function showChange(obj, v, field)
     if flag then obj.smarts = flags.set(obj.smarts, tonumber(flag), v[field]) end
 end
 
-local objectChanged = object.changed
 object.changed = function(obj, v, ctx, field)
     showChange(obj, v, field)
     if field == "kind" and v.kind ~= obj.logic then
@@ -194,7 +184,6 @@ object.changed = function(obj, v, ctx, field)
         countParameters(obj, v)
         openFlags(obj, v)
     end
-    objectChanged(obj, v, ctx, field)
 end
 
 return { pot = pot, waker = waker, object = object }
