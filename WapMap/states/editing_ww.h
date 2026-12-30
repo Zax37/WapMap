@@ -1101,6 +1101,18 @@ namespace State {
         void OpenObjectEdit(WWD::Object *obj);
 
         bool sameObjectClicked;
+
+        // The first click of a double click may already select another of the overlapping objects,
+        // so the second one goes back to the object chosen when the first one was pressed.
+        // These pointers are only compared with existing objects, they may point to deleted ones.
+        WWD::Object *firstClickObject = nullptr, *doubleClickObject = nullptr;
+        std::chrono::steady_clock::time_point firstClickTime;
+        int firstClickX = 0, firstClickY = 0;
+
+        // object selected by clicking again, stays under the cursor until the mouse really moves
+        WWD::Object *switchedObject = nullptr;
+        int switchedX = 0, switchedY = 0;
+
         std::vector<WWD::Object *> vObjectsPicked, vObjectsHL, vObjectsBrushCB;
 		WWD::Object *selectionKeyObject;
 
