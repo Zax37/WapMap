@@ -1186,6 +1186,7 @@ return function(level)
             local map = tools.open(plane)
             map.erasing = brush.erase or removing -- so that what's left doesn't grow back
             local isArea = x2 ~= nil
+            map.isArea = isArea
             if not isArea then
                 local n = size and wmGetSettingValue(size) or 1
                 x, y = x - floor((n - 1) / 2), y - floor((n - 1) / 2)
