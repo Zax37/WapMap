@@ -68,19 +68,17 @@ local chest = {
         v.timed = known ~= nil and known.timed == true
     end,
     layout = function(obj, v)
-        local options = { { value = 0, label = "EditObj_GetMedieval.Nothing" } }
+        local options = { { value = 0, hint = "EditObj_GetMedieval.Nothing" } }
         for _, entry in ipairs(items) do
-            if entry.id then options[#options + 1] = { value = entry.id, label = entry.label } end
+            if entry.id then options[#options + 1] = { value = entry.id, imageSet = entry.imageSet, hint = entry.label } end
         end
         if v.original ~= 0 and not find(items, "id", v.original) then
-            options[#options + 1] = { value = v.original, label = tostring(v.original) }
+            options[#options + 1] = { value = v.original, hint = tostring(v.original) }
         end
         return {
-            {
-                kind = "choice", id = "item", label = "EditObj_GetMedieval.Content", options = options,
-                hint = "EditObj_GetMedieval.ChestHint"
-            },
+            { kind = "label", label = "EditObj_GetMedieval.ChestHint" },
             timeField(v),
+            { kind = "imageChoice", id = "item", label = "EditObj_GetMedieval.Content", options = options },
         }
     end,
     changed = function(obj, v, ctx, field)
@@ -100,13 +98,15 @@ local curse = {
     layout = function(obj, v)
         local options = {}
         for _, entry in ipairs(items) do
-            if entry.curse then options[#options + 1] = { value = entry.id, label = entry.label } end
+            if entry.curse then
+                options[#options + 1] = { value = entry.id, imageSet = entry.imageSet, hint = entry.label }
+            end
         end
         local known = find(items, "id", v.original)
-        if not (known and known.curse) then options[#options + 1] = { value = v.original, label = tostring(v.original) } end
+        if not (known and known.curse) then options[#options + 1] = { value = v.original, hint = tostring(v.original) } end
         return {
-            { kind = "choice", id = "item", label = "EditObj_GetMedieval.Curse", options = options },
             { kind = "number", id = "time", label = "EditObj_GetMedieval.Time", min = 0, max = 3600000 },
+            { kind = "imageChoice", id = "item", options = options },
         }
     end,
     save = function(obj, v) obj.powerup, obj.smarts = v.item, v.time end,
@@ -204,6 +204,8 @@ local door = {
                 }
             },
             { kind = "choice", id = "lock", label = "EditObj_GetMedieval.Opens", options = options },
+            { kind = "links", link = "door", incoming = true, label = "EditObj_GetMedieval.OpenedBy", rows = 3 },
+            { kind = "links", link = "bossDoor", incoming = true, label = "EditObj_GetMedieval.OpenedByBoss", rows = 1 },
         }
     end,
     changed = function(obj, v, ctx, field)
@@ -222,17 +224,16 @@ local doorTrigger = {
     title = "EditObj_GetMedieval.DoorTrigger",
     open = function(obj, v)
         v.new = obj.smarts == -1
-        v.door = v.new and 0 or obj.smarts
     end,
     layout = function(obj, v)
         return {
             {
-                kind = "number", id = "door", label = "EditObj_GetMedieval.DoorID", hint = "EditObj_GetMedieval.DoorIDHint",
-                min = 0, max = 2147483647, invalid = v.new and v.door == 0 -- maps of the game have such triggers too
+                kind = "links", link = "door", hint = "EditObj_GetMedieval.DoorHint",
+                invalid = v.new and obj.smarts <= 0 -- maps of the game have such triggers too
             },
         }
     end,
-    save = function(obj, v) obj.smarts = v.door end,
+    save = function() end,
     next = function() end,
 }
 

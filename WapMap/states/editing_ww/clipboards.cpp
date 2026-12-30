@@ -126,11 +126,12 @@ void State::EditingWW::CopyObjects() {
     }
 
     for (int i = last-1; i >= 0; i--)
-        arvObjectClipboard[i+1] = arvObjectClipboard[i];
+        arvObjectClipboard[i+1] = arvObjectClipboard[i], arObjectClipboardSource[i+1] = arObjectClipboardSource[i];
  
     iCurObjCbE = 0;
     
     arvObjectClipboard[0] = new std::vector<WWD::Object*>;
+    arObjectClipboardSource[0] = {hParser, hParser->GetFormat() ? hParser->GetFormat()->GetRoom() : 0};
     arvObjectClipboard[0]->reserve(100); //arbitrary value
     for (auto object : vObjectsPicked) {
         if (object != hStartingPosObj) {
@@ -151,9 +152,12 @@ void State::EditingWW::CutObjects() {
             toDelete.push_back(obj);
     }
     UndoSnapshotObjects(plane);
+    std::vector<int> deleted;
     for (auto &obj : toDelete) {
+        deleted.push_back(obj->GetParam(WWD::Param_ID));
         plane->DeleteObject(obj);
     }
+    UnlinkDeletedObjects(deleted);
     vObjectsPicked.clear();
     vPort->MarkToRedraw();
     MarkUnsaved();
@@ -178,6 +182,7 @@ void State::EditingWW::PasteObjects() {
 
     UndoBegin("PasteObjects");
     UndoSnapshotObjects(GetActivePlane());
+    std::vector<std::pair<int, WWD::Object *>> copies;
     for (const auto &clipboardObject : *cbEntry) {
         float diffX = clipboardObject->GetX() - (*cbEntry)[0]->GetX();
         float diffY = clipboardObject->GetY() - (*cbEntry)[0]->GetY();
@@ -187,7 +192,10 @@ void State::EditingWW::PasteObjects() {
         object->SetUserData(new cObjUserData(object));
         vObjectsPicked.push_back(object);
         GetUserDataFromObj(object)->SetPos(x + diffX, y + diffY);
+        copies.emplace_back(clipboardObject->GetParam(WWD::Param_ID), object);
     }
+    RelinkCopies(copies, arObjectClipboardSource[iCurObjCbE] ==
+                         std::pair<const void *, int>(hParser, hParser->GetFormat() ? hParser->GetFormat()->GetRoom() : 0));
 
     vPort->MarkToRedraw();
     if (UpdateMovedObjectWithRects(vObjectsPicked)) {

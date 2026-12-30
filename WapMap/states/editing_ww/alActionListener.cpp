@@ -472,6 +472,7 @@ namespace State {
                 m_hOwn->UndoBegin("DuplicateObjects");
                 m_hOwn->UndoSnapshotObjects(m_hOwn->GetActivePlane());
                 for (int i = 0; i < count; i++) {
+                    std::vector<std::pair<int, WWD::Object *>> copies;
                     for (auto &picked : m_hOwn->vObjectsPicked) {
                         auto *obj = new WWD::Object(picked);
                         obj->SetUserData(new cObjUserData(obj));
@@ -480,8 +481,10 @@ namespace State {
                         obj->SetParam(WWD::Param_LocationZ, obj->GetParam(WWD::Param_LocationZ) + offZ * (i + 1));
                         m_hOwn->GetActivePlane()->AddObjectAndCalcID(obj);
                         duplicates.push_back(obj);
+                        copies.emplace_back(picked->GetParam(WWD::Param_ID), obj);
                         //m_hOwn->hPlaneData[m_hOwn->GetActivePlaneID()]->ObjectData.hQuadTree->UpdateObject(obj);
                     }
+                    m_hOwn->RelinkCopies(copies);
                 }
                 if (count != 0) {
                     if (m_hOwn->UpdateMovedObjectWithRects(duplicates)) {
@@ -600,9 +603,12 @@ namespace State {
                     m_hOwn->UndoBegin("DeleteObjects");
                     m_hOwn->UndoSnapshotObjects(m_hOwn->GetActivePlane());
                     std::vector<WWD::Object *> tmp = m_hOwn->vObjectsPicked;
+                    std::vector<int> deleted;
                     for (auto &i : tmp) {
+                        deleted.push_back(i->GetParam(WWD::Param_ID));
                         m_hOwn->GetActivePlane()->DeleteObject(i);
                     }
+                    m_hOwn->UnlinkDeletedObjects(deleted);
                     m_hOwn->vPort->MarkToRedraw();
                     m_hOwn->MarkUnsaved();
                     m_hOwn->UndoEnd();
@@ -623,6 +629,8 @@ namespace State {
                     m_hOwn->hmbObject->butIconNewObjEmpty->simulatePress();
                 } else if (m_hOwn->objContext->GetSelectedID() == OBJMENU_EDIT) {
                     m_hOwn->OpenObjectEdit(m_hOwn->vObjectsPicked[0]);
+                } else if (m_hOwn->objContext->GetSelectedID() == OBJMENU_LINK) {
+                    m_hOwn->SetTool(EWW_TOOL_LINKOBJ);
                 } else if (m_hOwn->objContext->GetSelectedID() == OBJMENU_FLAGS ||
                         m_hOwn->objContext->GetSelectedID() == OBJMENU_ALIGN ||
                         m_hOwn->objContext->GetSelectedID() == OBJMENU_SPECIFICPROP ||
@@ -1148,6 +1156,7 @@ namespace State {
                 case EWW_TOOL_DUPLICATE:
                 case EWW_TOOL_BRUSHOBJECT:
                 case EWW_TOOL_ALIGNOBJ:
+                case EWW_TOOL_LINKOBJ:
                 case EWW_TOOL_SPACEOBJ:
                 case EWW_TOOL_ZOOM:
                     m_hOwn->SetTool(EWW_TOOL_NONE);
@@ -1217,6 +1226,7 @@ namespace State {
                 case 'd':
                     if (m_hOwn->iMode == EWW_MODE_OBJECT && !m_hOwn->vObjectsPicked.empty() && m_hOwn->iActiveTool == EWW_TOOL_NONE) {
                         std::vector<WWD::Object*> duplicates;
+                        std::vector<std::pair<int, WWD::Object *>> copies;
                         m_hOwn->UndoBeginObjectEdit("DuplicateObjects");
                         for (auto* source : m_hOwn->vObjectsPicked) {
                             if (source == m_hOwn->hStartingPosObj) continue;
@@ -1225,7 +1235,9 @@ namespace State {
                             m_hOwn->GetActivePlane()->AddObjectAndCalcID(object);
                             m_hOwn->hPlaneData[m_hOwn->GetActivePlaneID()]->ObjectData.hQuadTree->UpdateObject(object);
                             duplicates.push_back(object);
+                            copies.emplace_back(source->GetParam(WWD::Param_ID), object);
                         }
+                        m_hOwn->RelinkCopies(copies);
                         if (duplicates.empty()) {
                             m_hOwn->UndoFinishObjectEdit(false);
                             return;
@@ -1498,6 +1510,10 @@ namespace State {
                     }
                     vObjectsHL.pop_back();
                 }
+            } else if (iActiveTool == EWW_TOOL_LINKOBJ && !vObjectsPicked.empty()) {
+                HoverLinkableObject(GetLinkableObjectAt(Scr2WrdX(GetActivePlane(), mouseEvent.getX() + vPort->GetX()),
+                                                        Scr2WrdY(GetActivePlane(), mouseEvent.getY() + vPort->GetY()),
+                                                        [this](auto *object) { return GetLinkState(vObjectsPicked[0], object); }));
             } else if (iActiveTool == EWW_TOOL_MOVEOBJECT) {
                 GV->SetCursor(DRAG);
                 //Move vector.
@@ -1672,7 +1688,17 @@ namespace State {
             dragDropY = mouseEvent.getY();
             GV->SetCursor(mouseEvent.isAltPressed() ? ZOOM_OUT : ZOOM_IN);
         } else if (iMode == EWW_MODE_OBJECT) {
-            if (iActiveTool == EWW_TOOL_NONE) {
+            if (iActiveTool == EWW_TOOL_LINKOBJ && !vObjectsPicked.empty()) {
+                if (mouseEvent.getButton() == MouseEvent::RIGHT) {
+                    SetTool(EWW_TOOL_NONE);
+                } else if (mouseEvent.getButton() == MouseEvent::LEFT) {
+                    auto *source = vObjectsPicked[0];
+                    if (auto *other = GetLinkableObjectAt(Scr2WrdX(GetActivePlane(), mouseEvent.getX() + vPort->GetX()),
+                                                          Scr2WrdY(GetActivePlane(), mouseEvent.getY() + vPort->GetY()),
+                                                          [&](auto *object) { return GetLinkState(source, object); }))
+                        ToggleLink(source, other);
+                }
+            } else if (iActiveTool == EWW_TOOL_NONE) {
                 if (mouseEvent.getButton() == MouseEvent::LEFT) {
                     if (mouseEvent.isAltPressed()) {
                         if (iCurObjCbE != CLIPBOARD_IS_EMPTY) {

@@ -267,6 +267,10 @@ namespace {
                 if (params[ParamMinX] != params[ParamMaxX]) commands[0].rect.x1 = params[ParamMinX], commands[0].rect.x2 = params[ParamMaxX];
                 if (params[ParamMinY] != params[ParamMaxY]) commands[0].rect.y1 = params[ParamMinY], commands[0].rect.y2 = params[ParamMaxY];
             }
+            if (game && !game->GetInfo().links.empty()) {
+                const auto arrows = game->GetLinkArrows(object, document.GetContext(params[ParamX], params[ParamY]));
+                commands.insert(commands.end(), arrows.begin(), arrows.end());
+            }
             auto *plane = parser.GetMainPlane();
             double imageWidth = 0;
             for (const auto &command : commands) {
