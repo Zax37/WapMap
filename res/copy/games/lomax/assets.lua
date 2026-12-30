@@ -1,5 +1,6 @@
 -- What the editor shows: sheets of tiles and pictures that the converter writes next to the map.
 local hints = include("hints")
+local kinds = include("kinds")
 local levels = include("levels")
 
 local assets = { counts = {} } -- how many parameters each kind has, as far as it's known
@@ -50,6 +51,11 @@ end
 -- Pictures of the sides of things that the game shows in perspective, one in each frame.
 local function surfacesName(kind) return kind .. " surfaces" end
 function assets.surfaces(kind) return assets.imageSet(surfacesName(kind)) end
+
+-- Other motions that only the paths of platforms need.
+local pathMotions = { "PART", "TREE", "LIFT" }
+local function motionName(kind, motion) return kind .. " " .. motion:lower() end
+function assets.motionSet(kind, motion) return assets.imageSet(motionName(kind, motion)) end
 
 local function getMotion(kind, name)
     for _, motion in ipairs(kind.motions or {}) do
@@ -105,6 +111,12 @@ function assets.list(map)
             addImages(result.images, name, kind, world, prefix, firstRow)
             local surfaces = getMotion(kind, "SURF")
             if surfaces then addImages(result.images, surfacesName(name), kind, world, prefix, firstRow, surfaces) end
+            for _, motionToShow in ipairs(kinds.categoryOf(name) == "platform" and pathMotions or {}) do
+                local motion = getMotion(kind, motionToShow)
+                if motion then
+                    addImages(result.images, motionName(name, motionToShow), kind, world, prefix, firstRow, motion)
+                end
+            end
         end)
     end
 

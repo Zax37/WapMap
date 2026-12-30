@@ -4,6 +4,9 @@
 #include "../../cObjectUserData.h"
 #include "../../databanks/imageSets.h"
 #include "../../games/editor.h"
+#include "../../../shared/commonFunc.h"
+#include <cmath>
+#include <numbers>
 
 extern HGE *hge;
 
@@ -64,12 +67,27 @@ void State::EditingWW::RenderScriptOverlay(WWD::Object *obj, const std::vector<G
                     sprite->SetColor(c.color.value_or(0x77FFFFFF));
                 RenderArrow(x, y, toScreenX(c.rect.x2), toScreenY(c.rect.y2), true, false, c.twoHeaded);
                 break;
+            case DrawCommand::Line: {
+                const float x2 = toScreenX(c.rect.x2), y2 = toScreenY(c.rect.y2), length = std::hypot(x2 - x, y2 - y);
+                if (length == 0) break;
+                const float half = std::max(1.f, fZoom) / length, dx = (y - y2) * half, dy = (x2 - x) * half;
+                hgeQuad quad{};
+                quad.blend = BLEND_DEFAULT;
+                SHR::SetQuad(&quad, c.color.value_or(0x77FFFFFF), 0, 0, 0, 0);
+                const float corners[][2] = {{x + dx, y + dy}, {x2 + dx, y2 + dy}, {x2 - dx, y2 - dy}, {x - dx, y - dy}};
+                for (int i = 0; i < 4; ++i) {
+                    quad.v[i].x = corners[i][0];
+                    quad.v[i].y = corners[i][1];
+                }
+                hge->Gfx_RenderQuad(&quad);
+                break;
+            }
             case DrawCommand::Image: {
                 auto *sprite = c.imageSet.empty() ? SprBank->GetObjectSprite(obj) : SprBank->GetSprite(c.imageSet.c_str(), c.frame);
                 if (!sprite) sprite = GV->sprSmiley;
                 sprite->SetColor(c.color.value_or(0xFFFFFFFF));
                 sprite->SetFlip(c.imageSet.empty() && obj->GetFlipX(), c.imageSet.empty() && obj->GetFlipY(), true);
-                sprite->RenderEx(x, y, 0, fZoom);
+                sprite->RenderEx(x, y, c.angle * std::numbers::pi_v<float> / 180, fZoom);
                 lastWidth = sprite->GetWidth() * fZoom;
                 break;
             }

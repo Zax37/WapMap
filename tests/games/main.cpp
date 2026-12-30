@@ -1443,6 +1443,35 @@ namespace {
             Check(saved.userValues[0] == 11 && saved.userValues[1] == -7 && saved.params[ParamPowerup] == 5, "lomax: parameters are kept");
         } else Check(false, "lomax: window");
 
+        // Paths of platforms. The places were found by running the formulas of the game.
+        const auto ends = [&](const char *logic, const std::vector<int> &numbers, int smarts = 0) {
+            Object platform;
+            platform.logic = logic;
+            platform.params[ParamX] = platform.params[ParamY] = 1000;
+            platform.params[ParamSmarts] = smarts;
+            std::ranges::copy(numbers, platform.userValues.begin());
+            std::set<std::pair<int, int>> result;
+            for (const auto &command : game.GetOverlay(platform, context))
+                if (command.kind == DrawCommand::Image) result.emplace(command.rect.x1 - 1000, command.rect.y1 - 1000);
+            return result;
+        };
+        using Places = std::set<std::pair<int, int>>;
+        Check(ends("Mega platform", {96, 0, 3, 0}) == Places{{-48, 0}, {48, 0}}, "lomax: platform across");
+        Check(ends("Mega platform 2", {160, 80, 8, 8}) == Places{{-80, -40}, {80, 40}}, "lomax: platform aslant");
+        Check(ends("Mega platform", {200, 120, 6, 3}).size() == 6, "lomax: platform with a curved way");
+        Check(ends("Mega platform", {96, 0, 0, 3}).empty() && ends("Mega platform", {96, 0, 3, 50}, 4).empty(), "lomax: platform that stays");
+        Check(ends("Swing", {112, 70, 2, 40}) == Places{{-52, -13}, {52, -13}}, "lomax: swing");
+        Check(ends("Swing", {112, 70, 0, 40}).empty(), "lomax: swing without a pull");
+        Check(ends("Skylift", {-200, 100, 440}, 2) == Places{{-440, 220}}, "lomax: skylift");
+        Check(ends("Flower", {96, 40}).contains({23, 3}), "lomax: flower at rest");
+        Check(ends("Rotator", {64, 1000000, 3}).size() < 100, "lomax: wheel with too many platforms");
+        Object edited;
+        edited.logic = "Mega platform";
+        if (auto form = game.OpenEditor(edited, context)) {
+            Check(form->Set("parameter1", 50) && form->GetObject().userValues[0] == 50, "lomax: number shown while editing");
+            Check(form->Set("flag4", true) && form->GetObject().params[ParamSmarts] == 4, "lomax: flag shown while editing");
+        } else Check(false, "lomax: window of a platform");
+
         // How rooms are put together comes from the script.
         map.name = map.room.map = "VILLAGE";
         map.room.number = 2;

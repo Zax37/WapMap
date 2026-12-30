@@ -23,6 +23,7 @@ end
 
 local function sprite(obj, ctx) return look(obj, assets.picture(obj.logic, ctx)) end
 
+local addPath = include("paths")(assets)
 local surfaces = include("bridges")(assets)
 local function bridgeSprite(obj, ctx)
     local result = sprite(obj, ctx)
@@ -100,7 +101,7 @@ return {
         traits = { "warp" }, destination = overBridge
     },
     { id = "far", logics = parallax(), editor = "object", sprite = farSprite },
-    { id = "object", anyLogic = true, editor = "object", sprite = sprite },
+    { id = "object", anyLogic = true, editor = "object", sprite = sprite, overlay = addPath },
 }
 
 end

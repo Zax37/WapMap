@@ -836,6 +836,7 @@ namespace Games {
                 const auto kind = GetString(L, -1, "kind");
                 if (kind == "area") c.kind = DrawCommand::Area;
                 else if (kind == "arrow") c.kind = DrawCommand::Arrow;
+                else if (kind == "line") c.kind = DrawCommand::Line;
                 else if (kind == "image") c.kind = DrawCommand::Image;
                 else if (kind == "text") c.kind = DrawCommand::Text;
                 else {
@@ -843,8 +844,8 @@ namespace Games {
                     return;
                 }
                 CheckKeys(where + ": overlay", {
-                    "kind", "x1", "y1", "x2", "y2", "fill", "color", "text", "values", "imageSet", "frame", "twoHeaded",
-                    "centered", "large", "nextToImage", "offsetX", "offsetY"
+                    "kind", "x1", "y1", "x2", "y2", "fill", "color", "text", "values", "imageSet", "frame", "angle",
+                    "twoHeaded", "centered", "large", "nextToImage", "offsetX", "offsetY"
                 });
                 c.rect = GetRect(L, -1);
                 c.fill = GetBool(L, -1, "fill", true);
@@ -857,6 +858,7 @@ namespace Games {
                 c.values = GetInts(L, -1, "values");
                 c.imageSet = GetString(L, -1, "imageSet");
                 c.frame = GetInt(L, -1, "frame", -1);
+                c.angle = GetInt(L, -1, "angle");
                 c.twoHeaded = GetBool(L, -1, "twoHeaded", false);
                 c.centered = GetBool(L, -1, "centered", false);
                 c.large = GetBool(L, -1, "large", false);
