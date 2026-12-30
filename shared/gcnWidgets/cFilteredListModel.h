@@ -21,7 +21,7 @@ public:
 
     std::string getElementAt(int i) override { return ( i < 0 || i >= vFiltered.size() ) ? std::string() : vFiltered[i]; }
 
-    void setFilter(std::string filter);
+    bool setFilter(std::string filter);
 
 };
 

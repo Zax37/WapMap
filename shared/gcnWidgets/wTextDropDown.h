@@ -3,6 +3,7 @@
 
 #include "../cGUIparts.h"
 #include "cField.h"
+#include "cFilteredListModel.h"
 #include "guichan/actionlistener.hpp"
 #include "guichan/basiccontainer.hpp"
 #include "guichan/deathlistener.hpp"
@@ -115,6 +116,7 @@ namespace SHR {
         bool mPushed;
         int mFoldedUpHeight;
         ScrollArea *mScrollArea;
+        SHR::FilteredListModel *mListModel;
         ListBox *mListBox;
         FocusHandler mInternalFocusHandler;
         bool mInternalScrollArea;
