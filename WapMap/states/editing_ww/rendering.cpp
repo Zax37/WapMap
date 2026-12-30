@@ -59,6 +59,11 @@ void State::EditingWW::DrawTileAttributes(WWD::TileAttrib *attrib, float posX, f
     float w = attrib->getWidth() * widthMod;
     float h = attrib->getHeight() * heightMod;
     alpha *= 0.47;
+    const auto useOwnColor = [&](int value) { // of the kinds of ground that the game has
+        const auto *game = GetGameScript();
+        if (const auto *collision = game ? game->GetInfo().GetCollision(value) : nullptr)
+            for (auto &vertex : q.v) vertex.col = SETA(collision->color, alpha);
+    };
 
     if (attrib->getType() == WWD::AttribType_Single) {
         auto a = (WWD::SingleTileAttrib*)attrib;
@@ -91,6 +96,7 @@ void State::EditingWW::DrawTileAttributes(WWD::TileAttrib *attrib, float posX, f
 
         if (a->getInsideAttrib() != WWD::Attrib_Clear) {
             SWITCH_FOR_TA_COLOR(a->getInsideAttrib(), alpha)
+            useOwnColor(a->getInsideAttrib());
 
             q.v[0].x = posX + mask.x1 * widthMod;
             q.v[0].y = posY + mask.y1 * heightMod;
@@ -105,6 +111,7 @@ void State::EditingWW::DrawTileAttributes(WWD::TileAttrib *attrib, float posX, f
 
         if (a->getOutsideAttrib() != WWD::Attrib_Clear) {
             SWITCH_FOR_TA_COLOR(a->getOutsideAttrib(), alpha)
+            useOwnColor(a->getOutsideAttrib());
 
             //upper
             q.v[0].x = posX;
@@ -174,6 +181,7 @@ void State::EditingWW::DrawTileAttributes(WWD::TileAttrib *attrib, float posX, f
 
                 if (attrib) {
                     SWITCH_FOR_TA_COLOR(attrib, alpha);
+                    useOwnColor(attrib);
 
                     q.v[0].z = q.v[1].z = q.v[2].z = q.v[3].z = 1.0f;
                     q.v[0].x = posX;

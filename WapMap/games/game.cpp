@@ -250,7 +250,7 @@ namespace Games {
         const Context *context = nullptr;     // only during a call
         const MapInfo *map = nullptr;         // only during a call that has one
         int toolbarItems = -1, toolbar = -1, items = -1, launch = -1, editors = -1, movedArea = -1,
-            assets = -1, roomName = -1;
+            assets = -1, roomName = -1, isStart = -1;
 
         ~Host() { if (L) lua_close(L); }
 
@@ -727,7 +727,7 @@ namespace Games {
             "api", "name", "wwdGame", "levelPrefix", "archive", "executable", "extension", "levels", "packages",
             "transparent", "startMarker", "logics", "types", "toolbar", "toolbarItems", "items", "launch", "editors",
             "offered", "levelName", "newMap", "brushPrefix", "brushConstant", "folders", "defaultDirection", "treasures",
-            "installKeys", "movedArea", "properties", "collisions", "assets", "roomName", "startLogic", "mapBundles"
+            "installKeys", "movedArea", "properties", "collisions", "assets", "roomName", "startLogic", "isStart", "mapBundles"
         });
 
         Info &info = game->info;
@@ -809,19 +809,30 @@ namespace Games {
         GetRaw(L, -1, "properties");
         ForEach(L, -1, [&] {
             if (!lua_istable(L, -1)) return;
-            h.CheckKeys("properties", {"name", "field", "fields", "reference", "flagProperty", "flag"});
+            h.CheckKeys("properties", {"name", "field", "fields", "reference", "flagProperty", "flag", "types", "optional", "numbers",
+                                        "text", "mirror", "invert", "layer", "layers"});
             Property property{GetString(L, -1, "name"), GetStrings(L, -1, "fields")};
             property.list = !property.fields.empty();
             if (auto field = GetString(L, -1, "field"); !field.empty()) property.fields.push_back(std::move(field));
             property.reference = GetBool(L, -1, "reference", false);
             property.flagProperty = GetString(L, -1, "flagProperty");
             property.flag = GetInt(L, -1, "flag");
+            property.types = GetStrings(L, -1, "types");
+            property.optional = GetBool(L, -1, "optional", false);
+            property.numbers = GetInts(L, -1, "numbers");
+            property.text = GetBool(L, -1, "text", false);
+            property.mirror = GetInt(L, -1, "mirror");
+            property.invert = GetInt(L, -1, "invert");
+            property.layer = GetInt(L, -1, "layer");
+            property.layers = GetInt(L, -1, "layers");
             Object object;
             const bool known = std::all_of(property.fields.begin(), property.fields.end(), [&](const auto &field) {
-                return IntField(object, field.c_str()) != nullptr;
+                return property.text ? field == "name" : IntField(object, field.c_str()) != nullptr;
             });
             if (property.name.empty() || property.fields.empty() || !known)
                 h.Error("property '" + property.name + "' has no field of an object to show it");
+            else if (!property.numbers.empty() && property.numbers.size() != property.fields.size())
+                h.Error("property '" + property.name + "' needs one field for each number");
             else info.properties.push_back(std::move(property));
         });
         lua_pop(L, 1);
@@ -905,6 +916,7 @@ namespace Games {
         h.editors = h.GetReference("editors");
         h.assets = GetFunction(L, -1, "assets");
         h.roomName = GetFunction(L, -1, "roomName");
+        h.isStart = GetFunction(L, -1, "isStart");
         info.describesAssets = h.assets >= 0;
         lua_settop(L, 0);
         return game;
@@ -947,17 +959,32 @@ namespace Games {
                         if (lua_type(L, -2) == LUA_TSTRING && lua_istable(L, -1)) f(ToString(L, -2));
                 lua_pop(L, 1);
             };
-            each("tileSets", [&](const std::string &name) { result->tileSets[name] = h.GetImagePart(-1); });
-            each("images", [&](const std::string &name) {
-                auto &set = result->images[name];
+            const auto readImages = [&](std::map<int, std::vector<ImagePart>> &set) {
                 for (lua_pushnil(L); lua_next(L, -2); lua_pop(L, 1)) {
                     if (lua_type(L, -2) != LUA_TNUMBER) continue;
                     auto &parts = set[ToInt(lua_tonumber(L, -2))];
                     ForEach(L, -1, [&] { if (lua_istable(L, -1)) parts.push_back(h.GetImagePart(-1)); });
                 }
+            };
+            each("tileSets", [&](const std::string &name) {
+                const bool listed = GetRaw(L, -1, "tiles") == LUA_TTABLE;
+                if (listed) readImages(result->tiles[name]);
+                lua_pop(L, 1);
+                if (!listed) result->tileSets[name] = h.GetImagePart(-1);
             });
+            each("images", [&](const std::string &name) { readImages(result->images[name]); });
             result->logics = GetStrings(L, -1, "logics");
         }
+        lua_settop(L, 0);
+        return result;
+    }
+
+    bool Game::IsStart(const Object &object) {
+        Host &h = *host;
+        if (h.isStart < 0) return !info.startLogic.empty() && object.logic == info.startLogic;
+        Object copy = object;
+        lua_State *L = h.L;
+        const bool result = h.CallWithObject(h.isStart, copy, false, {}, 1) && lua_toboolean(L, -1);
         lua_settop(L, 0);
         return result;
     }

@@ -203,6 +203,67 @@ static void TestFillColor(const std::string &text) {
     CHECK(Json::parse(Save(*map))["rooms"][1]["layers"][0]["fill"] == 7);
 }
 
+// Things that only some games have: numbered registers, texts, bits for the look, properties of chosen types and lists of ids.
+static const char *Registers = R"({
+  "format": "map", "version": 2, "game": "registers", "name": "Registers",
+  "tiles": {"1": {"picture": 1, "over": [{"picture": 3, "flipX": true}]}, "2": {"collision": 5}},
+  "layers": [
+    {"type": "tiles", "name": "Action", "main": true, "tileSize": [16, 16], "tileSets": ["one"],
+     "tiles": [[1, 2, 3], [-1, 0, 1]],
+     "objects": [
+       {"id": 1, "type": "7", "x": 1, "y": 2, "image": "SET3", "properties": {"flags": 49920, "registers": [[13, 5], [40, 6], [12, -1]], "with": [2, 3], "text": "Hi\nthere", "own": 1}},
+       {"id": 2, "type": "Door", "x": 1, "y": 2, "properties": {"width": 4}},
+       {"id": 3, "type": "8", "x": 3, "y": 4},
+       {"id": 0, "type": "7", "x": 3, "y": 4, "properties": {"with": [0, 3]}}
+     ]}
+  ]
+})";
+
+static void TestRegisters(const std::string &text) {
+    const auto change = [&](int id, const std::function<void(WWD::Parser &)> &how) {
+        std::unique_ptr<WWD::Parser> map(WWD::LoadJsonMap(text, "test.map.json"));
+        how(*map);
+        const auto saved = Json::parse(Save(*map));
+        for (const auto &object : saved["layers"][0]["objects"]) if (object["id"] == id) return object;
+        return Json();
+    };
+    {
+        std::unique_ptr<WWD::Parser> map(WWD::LoadJsonMap(text, "test.map.json"));
+        auto *object = Find(*map, 1);
+        CHECK(object->GetParam(WWD::Param_Speed) == 5 && object->GetParam(WWD::Param_Score) == -1);
+        CHECK(object->GetUserValue(0) == 2 && object->GetUserValue(1) == 3 && !strcmp(object->GetName(), "Hi\nthere"));
+        CHECK(!strcmp(object->GetImageSet(), "GAME_SET3") && object->GetParam(WWD::Param_LocationZ) == 3);
+        CHECK(object->GetDrawFlags() == (WWD::Flag_dr_Mirror | WWD::Flag_dr_Invert));
+        CHECK(Find(*map, 2)->GetParam(WWD::Param_Width) == 4);
+    }
+    const auto registers = change(1, [](auto &map) {
+        Find(map, 1)->SetParam(WWD::Param_Speed, 9);
+        Find(map, 1)->SetParam(WWD::Param_Health, 2);
+        Find(map, 1)->SetImageSet("GAME_SET4");
+        Find(map, 1)->SetName("Bye");
+    })["properties"];
+    CHECK(registers["registers"] == Json::parse("[[13, 9], [16, 2], [40, 6], [12, -1]]") && registers["text"] == "Bye" && registers["own"] == 1);
+    CHECK(change(1, [](auto &map) { Find(map, 1)->SetImageSet("GAME_SET4"); })["image"] == "SET4");
+    const auto look = change(1, [](auto &map) {
+        Find(map, 1)->SetDrawFlags(WWD::Flag_dr_Invert);
+        Find(map, 1)->SetParam(WWD::Param_LocationZ, 8);
+    });
+    CHECK(look["properties"]["flags"] == 16384 + 8 * 256);
+    const auto alone = change(1, [](auto &map) { map.GetMainPlane()->DeleteObject(Find(map, 2)); });
+    CHECK(alone["properties"]["with"] == Json({3}));
+    CHECK(change(0, [](auto &map) { map.GetMainPlane()->DeleteObject(Find(map, 3)); })["properties"]["with"] == Json({0}));
+    // What the new type doesn't have goes away, and nothing is added.
+    const auto other = change(2, [](auto &map) { Find(map, 2)->SetLogic("7"); });
+    CHECK(other["type"] == "7" && !(other.contains("properties") && other["properties"].contains("width")));
+    const auto added = change(4, [](auto &map) {
+        auto *object = new WWD::Object();
+        object->SetLogic("Door");
+        object->SetParam(WWD::Param_Width, 6);
+        map.GetMainPlane()->AddObjectAndCalcID(object);
+    });
+    CHECK(added["properties"] == Json({{"width", 6}}));
+}
+
 static void TestMistakes() {
     using Error = WWD::JsonMapError;
     const std::pair<const char *, Error::Reason> files[] = {
@@ -350,9 +411,27 @@ static void TestResume(const std::string &text) {
 
 int main(int argc, char **argv) {
     constexpr auto game = static_cast<WWD::GAME>(3);
-    WWD::SetGameFinder([](std::string_view id) { return id == "test" || id == "lomax" ? game : WWD::Game_Unknown; });
+    constexpr auto registers = static_cast<WWD::GAME>(4);
+    WWD::SetGameFinder([](std::string_view id) {
+        return id == "test" || id == "lomax" ? game : id == "registers" || id == "gex" ? registers : WWD::Game_Unknown;
+    });
+    WWD::SetImagePrefix([](WWD::GAME id) -> std::string { return id == registers ? "GAME_" : ""; });
     WWD::SetObjectProperties([](WWD::GAME id) {
         std::vector<WWD::ObjectProperty> result;
+        if (id == registers) {
+            WWD::ObjectProperty flags{"flags", {"userFlags"}};
+            flags.optional = true;
+            flags.mirror = 32768, flags.invert = 16384, flags.layer = 256, flags.layers = 16;
+            WWD::ObjectProperty numbered{"registers", {"score", "speed", "health"}, true};
+            numbered.numbers = {12, 13, 16};
+            WWD::ObjectProperty with{"with", {"user1", "user2", "user3", "user4", "user5", "user6", "user7", "user8"}, true, true};
+            WWD::ObjectProperty text{"text", {"name"}};
+            text.text = true;
+            WWD::ObjectProperty width{"width", {"width"}};
+            width.types = {"Door"};
+            width.optional = true;
+            return std::vector<WWD::ObjectProperty>{flags, numbered, with, text, width};
+        }
         if (id != game) return result;
         result.push_back({"flags", {"smarts"}});
         result.push_back({"params", {"user1", "user2", "user3", "user4", "user5", "user6", "user7", "user8"}, true});
@@ -374,6 +453,10 @@ int main(int argc, char **argv) {
         TestResume(text);
         TestStartInRooms(text);
         TestFillColor(text);
+        const auto registers = MapFile::ToJson(MapFile::Read(Registers, 0));
+        RoundTrip(registers, "registers.map.json");
+        TestHistory(registers, "registers.map.json");
+        TestRegisters(registers);
         TestMistakes();
         for (int i = 1; i < argc; ++i) {
             std::ifstream file(argv[i], std::ios::binary);

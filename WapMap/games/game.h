@@ -106,6 +106,12 @@ namespace Games {
         bool reference = false; // the id of another object
         std::string flagProperty; // has a bit set together with the reference
         int flag = 0;
+        std::vector<std::string> types; // logics that have it, all when empty
+        bool optional = false; // new objects don't say it when it's 0
+        std::vector<int> numbers; // for a list of pairs of a number and a value: the number whose value each field has
+        bool text = false; // shown as the name of the object
+        // Bits that the editor shows in other ways: turned over, and the layer, whose lowest bit "layer" is.
+        int mirror = 0, invert = 0, layer = 0, layers = 0;
     };
 
     // One of the kinds of ground the game has in place of clear, solid, ground, climb and death.
@@ -134,10 +140,10 @@ namespace Games {
         std::function<std::optional<std::string>(const std::string &)> readFile; // that is next to the map
     };
 
-    // A rectangle of an 8-bit PNG next to the map, or in the directory of the game's script when "own" is set.
+    // A rectangle of a PNG next to the map, or in the directory of the game's script when "own" is set.
     struct ImagePart {
         std::string file;
-        std::string palette; // another PNG with colors in a row, the file's own ones when empty
+        std::string palette; // another PNG with colors in a row for one with a palette, the file's own ones when empty
         int row = 0;
         bool own = false;
         int x = 0, y = 0, width = 0, height = 0; // everything when the size is 0
@@ -148,6 +154,7 @@ namespace Games {
     // What the map uses, for games that don't keep graphics in an archive.
     struct MapAssets {
         std::map<std::string, ImagePart> tileSets; // tiles in rows, all sets of a map have the same size of tiles
+        std::map<std::string, std::map<int, std::vector<ImagePart>>> tiles; // sets with a place for every tile instead
         std::map<std::string, std::map<int, std::vector<ImagePart>>> images; // parts drawn one over another
         std::vector<std::string> logics; // that this map can have, instead of all of the game
     };
@@ -398,6 +405,9 @@ namespace Games {
         std::unique_ptr<Form> OpenEditor(const Object &object, const Context &context); // the form must not outlive the game
 
         MovedArea GetMovedArea(const Object &object);
+
+        // Whether the player starts where this object is.
+        bool IsStart(const Object &object);
 
         // The graphics of a map, when Info::describesAssets is set. Nothing when the script fails.
         std::optional<MapAssets> GetAssets(const MapInfo &map);

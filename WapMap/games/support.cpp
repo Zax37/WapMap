@@ -116,8 +116,13 @@ namespace Games {
             std::vector<WWD::ObjectProperty> result;
             if (const Game *game = registry.FindByWwdGame(id))
                 for (const auto &p : game->GetInfo().properties)
-                    result.push_back({p.name, p.fields, p.list, p.reference, p.flagProperty, p.flag});
+                    result.push_back({p.name, p.fields, p.list, p.reference, p.flagProperty, p.flag, p.types, p.optional, p.numbers, p.text,
+                                      p.mirror, p.invert, p.layer, p.layers});
             return result;
+        });
+        WWD::SetImagePrefix([&registry](WWD::GAME id) {
+            const Game *game = registry.FindByWwdGame(id);
+            return std::string(game && game->GetInfo().describesAssets ? "GAME_" : "");
         });
         WWD::SetLevelRules([&registry](WWD::GAME id) {
             LevelSets::Rules rules;

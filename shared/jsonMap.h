@@ -3,6 +3,7 @@
 
 #include "cWWD.h"
 #include "levelSets.h"
+#include <algorithm>
 #include <map>
 #include <stdexcept>
 
@@ -20,10 +21,26 @@ namespace WWD {
         // Another property and its bit that is set together with the reference.
         std::string flagProperty;
         int flag = 0;
+        std::vector<std::string> types; // logics that have it, all when empty
+        bool optional = false; // new objects don't say it when it's 0
+        std::vector<int> numbers; // for a list of pairs of a number and a value: the number whose value each field has
+        bool text = false; // shown as the name of the object
+        // Bits that the editor shows in other ways: turned over, and the layer, whose lowest bit "layer" is.
+        int mirror = 0, invert = 0, layer = 0, layers = 0;
+
+        bool IsFor(const std::string &logic) const {
+            return types.empty() || std::find(types.begin(), types.end(), logic) != types.end();
+        }
+
+        // Bits that aren't in the field.
+        int GetShownBits() const { return mirror | invert | layer * (layers ? layers - 1 : 0); }
     };
 
     // What the map of a game needs besides the format itself.
     void SetObjectProperties(std::function<std::vector<ObjectProperty>(GAME game)> getter);
+
+    // What the editor puts before the names of image sets in maps of the game, because its names have the package in them.
+    void SetImagePrefix(std::function<std::string(GAME game)> getter);
 
     // Which levels of the game a map can use. Can be called from any thread.
     void SetLevelRules(std::function<LevelSets::Rules(GAME game)> getter);
@@ -61,8 +78,13 @@ namespace WWD {
 
     // A tile that isn't simply the picture with its number.
     struct TilePicture {
-        int id, picture; // the picture is an id too, -1 for none
-        bool flipX, flipY;
+        struct Look {
+            int picture; // an id too, -1 for none
+            bool flipX, flipY;
+        };
+
+        int id;
+        std::vector<Look> looks; // drawn one over another
     };
 
     struct JsonMapInfo {

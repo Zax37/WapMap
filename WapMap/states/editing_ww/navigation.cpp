@@ -4,10 +4,10 @@
 void State::EditingWW::NavigateToStartLocation()
 {
     int x = hParser->GetStartX(), y = hParser->GetStartY();
-    if (const auto &logic = Games::GetInfo(hParser->GetGame()).startLogic; !logic.empty()) {
+    if (auto *game = GetGameScript(); game && !game->GetInfo().startLogic.empty()) {
         auto *plane = hParser->GetMainPlane();
         for (int i = 0; i < plane->GetObjectsCount(); ++i)
-            if (auto *object = plane->GetObjectByIterator(i); logic == object->GetLogic()) {
+            if (auto *object = plane->GetObjectByIterator(i); game->IsStart(Games::ToScript(*object))) {
                 x = object->GetX();
                 y = object->GetY();
                 break;

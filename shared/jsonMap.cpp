@@ -28,6 +28,7 @@ struct WWD::JsonSource {
 
 namespace {
     std::function<std::vector<WWD::ObjectProperty>(WWD::GAME)> objectProperties;
+    std::function<std::string(WWD::GAME)> imagePrefixes;
     std::function<LevelSets::Rules(WWD::GAME)> levelRules;
 
     [[noreturn]] void Fail(const std::string &what) { throw engine::map::Error("Map: " + what); }
@@ -327,6 +328,7 @@ namespace WWD {
         std::set<int> levels; // that names in the map can begin with now
         Size tileSize; // of the main layer
         std::vector<ObjectProperty> properties;
+        std::string imagePrefix;
         std::map<std::pair<std::string, std::string>, size_t> listLengths; // by type and property
 
         engine::map::Room &CurrentRoom() { return map.rooms[room]; }
@@ -335,6 +337,7 @@ namespace WWD {
             if (const auto path = Resource("tiles"); !path.empty()) game = DetectGameByTilesPath(path, baseLevel);
             if (const auto named = FindGame(map.game); named != Game_Unknown) game = named;
             if (levelRules) rules = levelRules(game);
+            if (imagePrefixes) imagePrefix = imagePrefixes(game);
             const bool own = map.properties.contains("baseLevel");
             if (const int level = LevelSets::BaseLevel(map, rules); level && (own || !baseLevel)) baseLevel = level;
         }
@@ -391,6 +394,7 @@ namespace WWD {
             for (const auto &[number, tile] : map.tiles) {
                 count(number);
                 if (tile.picture) count(*tile.picture);
+                for (const auto &look : tile.over) if (look.picture) count(*look.picture);
             }
             constexpr int ids = 32768, spare = 256; // the spare ones are for tiles that aren't used yet
             auto &numbers = info.numbers;
@@ -406,9 +410,15 @@ namespace WWD {
                 FailTooBig("there are too many tiles for this editor");
             }
             for (const auto &[number, tile] : map.tiles) {
-                if (!tile.picture && !tile.flipX && !tile.flipY) continue;
-                const int shown = tile.picture.value_or(number);
-                info.pictures.push_back({info.numbers.ToId(number), shown < 0 ? -1 : info.numbers.ToId(shown), tile.flipX, tile.flipY});
+                if (!tile.picture && !tile.flipX && !tile.flipY && tile.over.empty()) continue;
+                TilePicture picture{info.numbers.ToId(number)};
+                const auto add = [&](const engine::map::TileLook &look, int usual) {
+                    const int shown = look.picture.value_or(usual);
+                    picture.looks.push_back({shown < 0 ? -1 : info.numbers.ToId(shown), look.flipX, look.flipY});
+                };
+                add(tile, number);
+                for (const auto &look : tile.over) add(look, number);
+                info.pictures.push_back(std::move(picture));
             }
             info.resources = map.resources.dump();
             for (const auto &layer : CurrentRoom().layers)
@@ -590,9 +600,9 @@ namespace WWD {
             return plane.release();
         }
 
-        const ObjectProperty *PropertyOfField(const std::string &field) const {
+        const ObjectProperty *PropertyOfField(const std::string &field, const std::string &logic) const {
             for (const auto &property : properties)
-                if (std::find(property.fields.begin(), property.fields.end(), field) != property.fields.end())
+                if (property.IsFor(logic) && std::find(property.fields.begin(), property.fields.end(), field) != property.fields.end())
                     return &property;
             return nullptr;
         }
@@ -604,21 +614,40 @@ namespace WWD {
             object.SetParam(Param_LocationZ, source.z);
             object.SetLogic(source.type.c_str());
             object.SetName(source.name.c_str());
-            object.SetImageSet(source.image.c_str());
+            object.SetImageSet((source.image.empty() ? "" : imagePrefix + source.image).c_str());
             object.SetAnim(source.animation.c_str());
             object.SetDrawFlags(static_cast<OBJ_DRAW_FLAGS>((source.hidden ? Flag_dr_NoDraw : 0) |
                                                             (source.flipX ? Flag_dr_Mirror : 0) |
                                                             (source.flipY ? Flag_dr_Invert : 0)));
             const auto *own = &source.properties;
             for (const auto &property : properties) {
-                const auto *value = Find(*own, property.name.c_str());
+                const auto *value = property.IsFor(source.type) ? Find(*own, property.name.c_str()) : nullptr;
                 if (!value) continue;
+                if (property.text) {
+                    if (value->is_string()) object.SetName(value->get_ref<const std::string &>().c_str());
+                    continue;
+                }
+                if (!property.numbers.empty()) {
+                    for (size_t i = 0; i < property.fields.size(); ++i)
+                        if (const auto *setting = FindSetting(*value, property.numbers[i])) SetField(object, property.fields[i], Number(setting));
+                    continue;
+                }
+                if (const int shown = property.GetShownBits()) {
+                    const int number = Number(value);
+                    int flags = object.GetDrawFlags();
+                    if (number & property.mirror) flags |= Flag_dr_Mirror;
+                    if (number & property.invert) flags |= Flag_dr_Invert;
+                    object.SetDrawFlags(static_cast<OBJ_DRAW_FLAGS>(flags));
+                    if (property.layer) object.SetParam(Param_LocationZ, (number & property.layer * (property.layers - 1)) / property.layer);
+                    SetField(object, property.fields[0], number & ~shown);
+                    continue;
+                }
                 for (size_t i = 0; i < property.fields.size(); ++i)
                     SetField(object, property.fields[i],
                              !value->is_array() ? Number(i ? nullptr : value) : Number(i < value->size() ? &(*value)[i] : nullptr));
             }
             for (const auto &field : NumberFields())
-                if (!PropertyOfField(field))
+                if (!PropertyOfField(field, source.type))
                     if (const auto *value = Find(*own, field.c_str())) SetField(object, field, Number(value));
             for (int i = 0; i < 6; ++i)
                 if (const auto *r = Find(*own, RectNames[i]); r && r->is_array() && r->size() == 4)
@@ -771,6 +800,46 @@ namespace WWD {
             return layer;
         }
 
+        // The value of a number in a list of pairs.
+        static const Json *FindSetting(const Json &list, int number) {
+            if (!list.is_array()) return nullptr;
+            for (const auto &pair : list)
+                if (pair.is_array() && pair.size() == 2 && Number(&pair[0], number - 1) == number) return &pair[1];
+            return nullptr;
+        }
+
+        static void PutSetting(Json &list, int number, int value) {
+            if (!list.is_array()) list = Json::array();
+            auto place = list.begin();
+            for (; place != list.end(); ++place) {
+                if (!place->is_array() || place->size() != 2) continue;
+                const int other = Number(&(*place)[0]);
+                if (other == number) {
+                    (*place)[1] = value; // also 0, because without it the number can have another value
+                    return;
+                }
+                if (other > number) break;
+            }
+            list.insert(place, Json::array({number, value}));
+        }
+
+        static void StoreReferences(Json &own, const ObjectProperty &property, Object &object, const std::set<int> &ids) {
+            const auto *before = Find(own, property.name.c_str());
+            Json values = Json::array();
+            const auto add = [&](int id) { if (id && ids.contains(id)) values.push_back(id); };
+            const bool wasList = before && before->is_array();
+            for (size_t i = 0; i < property.fields.size(); ++i) {
+                const int id = GetField(object, property.fields[i]);
+                // Fields with 0 are empty, but a map can have an object with this id.
+                if (!id && wasList && i < before->size() && (*before)[i] == 0 && ids.contains(0)) values.push_back(0);
+                add(id);
+            }
+            if (wasList)
+                for (size_t i = property.fields.size(); i < before->size(); ++i) add(Number(&(*before)[i])); // had no field
+            if (values.empty()) own.erase(property.name);
+            else if (!before || *before != values) own[property.name] = std::move(values);
+        }
+
         engine::map::Object WriteObject(Object &object, const std::set<int> &ids) {
             auto result = object.m_hSource ? object.m_hSource->object : engine::map::Object{};
             Object old;
@@ -778,7 +847,8 @@ namespace WWD {
             result.id = object.GetParam(Param_ID);
             result.type = object.GetLogic();
             result.name = object.GetName();
-            result.image = object.GetImageSet();
+            if (std::string image = object.GetImageSet(); image != old.GetImageSet())
+                result.image = image.starts_with(imagePrefix) ? image.substr(imagePrefix.size()) : image;
             result.animation = object.GetAnim();
             // A fraction stays when the object wasn't moved.
             if (const int x = object.GetParam(Param_LocationX); x != old.GetParam(Param_LocationX)) result.x = x;
@@ -788,11 +858,46 @@ namespace WWD {
             result.flipY = object.GetDrawFlags() & Flag_dr_Invert;
             result.hidden = object.GetDrawFlags() & Flag_dr_NoDraw;
 
-            const bool changedType = strcmp(object.GetLogic(), old.GetLogic()) != 0;
+            const std::string logic = object.GetLogic();
+            const bool changedType = logic != old.GetLogic();
             Json &own = result.properties;
+            if (changedType) // what only the old one had
+                for (const auto &property : properties)
+                    if (!property.IsFor(logic) && std::none_of(properties.begin(), properties.end(), [&](const auto &other) {
+                            return other.name == property.name && other.IsFor(logic);
+                        })) own.erase(property.name);
             const auto put = [&](const std::string &key, int value) { Put(own, key.c_str(), value, 0); };
             for (const auto &property : properties) {
-                bool same = true;
+                if (!property.IsFor(logic)) continue;
+                if (property.text) {
+                    const auto &kept = object.m_hSource ? object.m_hSource->object.name : std::string();
+                    result.name = kept;
+                    if (const std::string text = object.GetName(); text != old.GetName()) Put(own, property.name.c_str(), text, std::string());
+                    continue;
+                }
+                if (!property.numbers.empty()) {
+                    for (size_t i = 0; i < property.fields.size(); ++i)
+                        if (const int value = GetField(object, property.fields[i]); value != GetField(old, property.fields[i]))
+                            PutSetting(own[property.name], property.numbers[i], value);
+                    continue;
+                }
+                if (const int shown = property.GetShownBits()) {
+                    const auto &source = object.m_hSource ? object.m_hSource->object : engine::map::Object{};
+                    int number = GetField(object, property.fields[0]) & ~shown;
+                    if (property.mirror) result.flipX = source.flipX, number |= object.GetDrawFlags() & Flag_dr_Mirror ? property.mirror : 0;
+                    if (property.invert) result.flipY = source.flipY, number |= object.GetDrawFlags() & Flag_dr_Invert ? property.invert : 0;
+                    if (property.layer) {
+                        result.z = source.z;
+                        number |= std::clamp(object.GetParam(Param_LocationZ), 0, property.layers - 1) * property.layer;
+                    }
+                    if (number != Number(Find(own, property.name.c_str()))) put(property.name, number);
+                    continue;
+                }
+                if (property.reference && property.list) {
+                    StoreReferences(own, property, object, ids);
+                    continue;
+                }
+                bool same = !changedType || property.types.empty();
                 for (const auto &field : property.fields) same = same && GetField(object, field) == GetField(old, field);
                 if (property.reference) {
                     int id = GetField(object, property.fields[0]);
@@ -800,7 +905,7 @@ namespace WWD {
                     if (id != Number(Find(own, property.name.c_str()))) put(property.name, id);
                     continue;
                 }
-                if (!property.list && !object.m_hSource) { // the game's own objects say it also when it's 0
+                if (!property.list && !object.m_hSource && !property.optional) { // the game's own objects say it also when it's 0
                     own[property.name] = GetField(object, property.fields[0]);
                     continue;
                 }
@@ -833,7 +938,7 @@ namespace WWD {
                 }
             for (const auto &field : NumberFields())
                 // New objects have -1 in "i", which means nothing to games with properties of their own.
-                if (!PropertyOfField(field) && (properties.empty() || object.m_hSource || field != "i") && GetField(object, field) != GetField(old, field))
+                if (!PropertyOfField(field, logic) && (properties.empty() || object.m_hSource || field != "i") && GetField(object, field) != GetField(old, field))
                     put(field, GetField(object, field));
             for (int i = 0; i < 6; ++i)
                 if (const auto r = GetRect(object, i); r != GetRect(old, i))
@@ -846,6 +951,10 @@ namespace WWD {
 
 void WWD::SetObjectProperties(std::function<std::vector<ObjectProperty>(GAME)> getter) {
     objectProperties = std::move(getter);
+}
+
+void WWD::SetImagePrefix(std::function<std::string(GAME)> getter) {
+    imagePrefixes = std::move(getter);
 }
 
 void WWD::SetLevelRules(std::function<LevelSets::Rules(GAME)> getter) {
