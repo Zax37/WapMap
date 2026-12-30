@@ -875,6 +875,7 @@ void State::EditingWW::RenderToViewportBuffer(bool exportImage) {
             iObjectsOnScreen += c;
         delete renderItem;
     }
+    if (scene && !exportImage) scene->DrawFront(*this);
 #ifdef DEBUG_DRAW
     hge->Gfx_RenderLine(0, 0, vPort->GetWidth(), 0, 0xFFFF00FF);
 	hge->Gfx_RenderLine(0, 0, 0, vPort->GetHeight(), 0xFFFF00FF);
@@ -968,6 +969,20 @@ void State::EditingWW::DrawViewport() {
         }
 
         DrawRooms();
+
+        if (vObjectsHL.empty() && !bDragSelection && conMain->getWidgetAt(mx, my) == vPort->GetWidget()) {
+            if (const auto passage = FindPassage(mx, my)) {
+                hge->Gfx_RenderLine(passage->x1, passage->y1, passage->x2, passage->y1, GV->colActive);
+                hge->Gfx_RenderLine(passage->x2, passage->y1, passage->x2, passage->y2, GV->colActive);
+                hge->Gfx_RenderLine(passage->x2, passage->y2, passage->x1, passage->y2, GV->colActive);
+                hge->Gfx_RenderLine(passage->x1, passage->y2, passage->x1, passage->y1, GV->colActive);
+                const auto label = GetPassageLabel(*passage);
+                GV->fntMyriad16->SetColor(0xFF000000);
+                GV->fntMyriad16->Render(mx + 16, my + 16, HGETEXT_LEFT, label.c_str(), 0);
+                GV->fntMyriad16->SetColor(0xFFFFFFFF);
+                GV->fntMyriad16->Render(mx + 15, my + 15, HGETEXT_LEFT, label.c_str(), 0);
+            }
+        }
 
         //if (!bDragSelection) {
             for (auto obj : vObjectsHL) {

@@ -235,6 +235,7 @@ enum OBJMENU {
 	ADV_WARP_GOTO,
 	ADV_CONTAINER_RAND,
 
+	PASSAGE_GOTO,
 	ROOM_GOTO = 1000, // and numbers of rooms
 };
 
@@ -1274,8 +1275,15 @@ namespace State {
 		void NavigateToEndLocation();
         void NavigateToPoint(int x, int y);
         void NavigateToWarpDestination(WWD::Object *warp);
-        void NavigateToPreviousWarp();
+        void NavigateInHistory(bool back);
+        bool CanNavigateInHistory(bool back);
+        void NavigateToRoom(int room);
         std::optional<Games::Destination> GetWarpDestination(WWD::Object *warp); // nothing for other objects
+
+        // Drawn in this room but belonging to another one, at a place of the view. Only while objects are edited.
+        std::optional<cRoomScene::Passage> FindPassage(float x, float y);
+        std::string GetPassageLabel(const cRoomScene::Passage &passage);
+        std::optional<cRoomScene::Passage> passagePicked; // when the menu was opened
 
         // Opens its room when it's another one.
         void NavigateTo(const Games::Destination &destination);
@@ -1284,9 +1292,36 @@ namespace State {
         bool FinishNavigation();
 
         std::optional<Games::Destination> nextPlace;
-        struct {
-            int room = -1, x = 0, y = 0;
-        } leftWarp; // to come back to from the next room
+
+        // On the way to another place of the map. The one that was left goes to the history once the view is there.
+        struct Journey {
+            enum Way { New, Back, Forward } way = New;
+            cLocationHistory::Place from;
+            std::weak_ptr<cMapVersions> map;
+            bool opensRoom = false; // and it ends when that's done
+            float width = 0, height = 0; // of the view, which gets its size back only after the room is opened
+        };
+        std::optional<Journey> journey;
+
+        // Begins a journey, unless this is a part of another one, and ends it if no room has to be opened.
+        class JourneyScope {
+        public:
+            explicit JourneyScope(EditingWW &state, Journey::Way way = Journey::New);
+            ~JourneyScope();
+            JourneyScope(const JourneyScope &) = delete;
+            JourneyScope &operator=(const JourneyScope &) = delete;
+
+        private:
+            EditingWW &state;
+            bool begins;
+        };
+
+        void FinishJourney();
+        std::pair<float, float> GetHalfOfView(); // on the map
+        cLocationHistory::Place GetPlace(); // that is in the middle of the view
+        void ShowPlace(float x, float y);
+        void ShowPoint(int x, int y);
+        void ShowStartLocation(bool anyRoom = false);
         WWD::Object *FindInRoom(WWD::Parser &map, bool (Games::Game::*check)(const Games::Object &));
         bool NavigateToOtherRoom(bool (Games::Game::*check)(const Games::Object &), bool backwards);
 

@@ -39,6 +39,10 @@ add_executable(asset_bundle_tests assetBundle.cpp)
 target_link_libraries(asset_bundle_tests PRIVATE wapcore)
 add_test(NAME asset_bundle_tests COMMAND asset_bundle_tests)
 
+add_executable(location_history_tests locationHistory.cpp)
+target_link_libraries(location_history_tests PRIVATE wapcore)
+add_test(NAME location_history_tests COMMAND location_history_tests)
+
 add_executable(zip_file_tests zipFile.cpp)
 target_link_libraries(zip_file_tests PRIVATE wapcore)
 add_test(NAME zip_file_tests COMMAND zip_file_tests)

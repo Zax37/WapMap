@@ -1465,6 +1465,10 @@ namespace {
             Check(scene->layers[1].scale == 1 && scene->layers[1].paceX == 0.25 && scene->layers[1].x == 7, "lomax: background of the part");
             Check(!scene->loopX && !scene->loopY && scene->width == 320, "lomax: no loop");
         }
+        Check(scene && !scene->front, "lomax: no room in front of the first one");
+        map.room.number = 3;
+        scene = game.GetScene(map);
+        Check(scene && scene->front && scene->front->room == 2 && scene->front->scale < 1, "lomax: the room to go back to");
         map.room.number = 14;
         Check(!game.GetScene(map), "lomax: nothing behind the background");
         map.name = map.room.map = "WEST";

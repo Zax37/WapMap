@@ -128,7 +128,8 @@ cAppMenu::cAppMenu() {
     workcon = hEntries[AppMenu_Navigation]->GetContext();
     workcon->AddElement(APPMEN_GO_SPAWN, GETL2S("AppMenu", "Go_Spawn"), Games::GetEditorIcon("start"));
     workcon->AddElement(APPMEN_GO_END, GETL2S("AppMenu", "Go_End"), Games::GetEditorIcon("finish"));
-    workcon->AddElement(APPMEN_GO_PREV_WARP, GETL2S("AppMenu", "Go_Prev_Warp"), Games::GetEditorIcon("back"));
+    workcon->AddElement(APPMEN_GO_PREVIOUS, GETL2S("AppMenu", "Go_Previous"), Games::GetEditorIcon("back"));
+    workcon->AddElement(APPMEN_GO_NEXT, GETL2S("AppMenu", "Go_Next"), Games::GetEditorIcon("next"));
     workcon->AddElement(APPMEN_GO_LOCATION, GETL2S("AppMenu", "Go_Location"), GV->sprIcons16[Icon16_Location]);
     workcon->AddElement(APPMEN_GO_COORDS, GETL2S("AppMenu", "Go_Coords"), GV->sprIcons16[Icon16_Coords]);
     workcon->AddElement(APPMEN_GO_ROOM, GETL2S("AppMenu", "Go_Room"), Games::GetEditorIcon("rooms"));
@@ -200,6 +201,7 @@ void cAppMenu::SyncDocumentSwitched() {
         SyncRooms();
         SyncLevels();
         SyncUndoState();
+        SyncLocationHistory();
         hEntries[AppMenu_Tools]->GetContext()->GetElementByID(APPMEN_TOOLS_PLAY)->SetEnabled(
                 strlen(GV->editState->hParser->GetFilePath()) > 0);
     }
@@ -211,6 +213,12 @@ void cAppMenu::SyncUndoState() {
     bool canRedo = doc && doc->hUndoMgr && doc->hUndoMgr->CanRedo();
     hEntries[AppMenu_Edit]->GetContext()->GetElementByID(APPMEN_EDIT_UNDO)->SetEnabled(canUndo);
     hEntries[AppMenu_Edit]->GetContext()->GetElementByID(APPMEN_EDIT_REDO)->SetEnabled(canRedo);
+}
+
+void cAppMenu::SyncLocationHistory() {
+    auto *context = hEntries[AppMenu_Navigation]->GetContext();
+    context->GetElementByID(APPMEN_GO_PREVIOUS)->SetEnabled(GV->editState->CanNavigateInHistory(true));
+    context->GetElementByID(APPMEN_GO_NEXT)->SetEnabled(GV->editState->CanNavigateInHistory(false));
 }
 
 void cAppMenu::SyncDocumentClosed() {
@@ -761,8 +769,8 @@ void cAppMenu::action(const gcn::ActionEvent &actionEvent) {
         } else if (id == APPMEN_GO_COORDS) {
             GV->editState->hwinGoToCoords->Open();
             hEntries[AppMenu_Navigation]->GetContext()->setVisible(false);
-        } else if (id == APPMEN_GO_PREV_WARP) {
-            GV->editState->NavigateToPreviousWarp();
+        } else if (id == APPMEN_GO_PREVIOUS || id == APPMEN_GO_NEXT) {
+            GV->editState->NavigateInHistory(id == APPMEN_GO_PREVIOUS);
             hEntries[AppMenu_Navigation]->GetContext()->setVisible(false);
         }
     } else if (actionEvent.getSource() == conLevels) {
