@@ -341,7 +341,6 @@ namespace State {
                             (m_hOwn->slimsScale->getValue() / 100)));
                 m_hOwn->labmsDimensions->setCaption(text);
                 m_hOwn->labmsDimensions->adjustSize();
-#ifdef WITH_MAPSHOT
             } else if (actionEvent.getSource() == m_hOwn->butmsSave) {
                 int complevel;
                 if (m_hOwn->slimsCompression->getScaleEnd() == 9) {
@@ -356,7 +355,6 @@ namespace State {
                                                       m_hOwn->tfmsSaveAs->getText().c_str(),
                                                       complevel, m_hOwn->cpmsPicker->GetColor(),
                                                       dobjects));
-#endif
             } else if (actionEvent.getSource() == m_hOwn->slimsCompression) {
                 if (m_hOwn->slimsCompression->getScaleEnd() == 9) { //png
                     int val = m_hOwn->slimsCompression->getValue();
