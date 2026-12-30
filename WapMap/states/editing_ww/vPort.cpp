@@ -82,8 +82,12 @@ void State::Viewport::ClipScreen() {
     hge->Gfx_SetClipping(iX, iY, iW, iH);
 }
 
+bool State::Viewport::NeedsRedraw() const {
+    return bRedrawViewport || fDrawnCamX != hOwn->fCamX || fDrawnCamY != hOwn->fCamY || fDrawnZoom != hOwn->fZoom;
+}
+
 void State::Viewport::Update() {
-    if (!bRedrawViewport) return;
+    if (!NeedsRedraw()) return;
 
     if (!hge->Gfx_BeginScene(target)) throw std::runtime_error("Cannot begin map viewport scene");
 
@@ -92,6 +96,9 @@ void State::Viewport::Update() {
     hge->Gfx_EndScene();
 
     bRedrawViewport = false;
+    fDrawnCamX = hOwn->fCamX;
+    fDrawnCamY = hOwn->fCamY;
+    fDrawnZoom = hOwn->fZoom;
 }
 
 #ifdef WAPMAP_ENABLE_IMGUI

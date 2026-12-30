@@ -198,6 +198,7 @@ void AdvanceDocumentAssetLoading(DocumentData* document) {
                 tree->UpdateObject(document->hStartingPosObj);
         }
         if (active) {
+            document->bKeepView = true; // the map could be moved while its files were loading
             editor->DocumentSwitched();
             editor->SynchronizeWithParser();
         }

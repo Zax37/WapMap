@@ -165,11 +165,8 @@ void State::EditingWW::Init() {
     iActiveTool = EWW_TOOL_NONE;
     fZoom = 1.0f;
     fDestZoom = 1.0f;
-    fLastZoom = fZoom;
 
     iTilePreviewX = iTilePreviewY = -1;
-
-    fCamLastX = fCamLastY = 0;
 
     FirstRun_data = 0;
 
@@ -1891,9 +1888,13 @@ void State::EditingWW::InitEmpty() {
 }
 
 void State::EditingWW::SynchronizeWithParser() {
-    for (int i = 0; i < hParser->GetPlanesCount(); i++) {
-        if ((hParser->GetPlane(i)->GetFlags() & WWD::Flag_p_MainPlane)) {
-            hmbTile->ddActivePlane->setSelected(i);
+    const bool keepView = MDI->GetActiveDoc() && MDI->GetActiveDoc()->bKeepView;
+    // Selecting a plane also stores it in the document.
+    if (!keepView) {
+        for (int i = 0; i < hParser->GetPlanesCount(); i++) {
+            if ((hParser->GetPlane(i)->GetFlags() & WWD::Flag_p_MainPlane)) {
+                hmbTile->ddActivePlane->setSelected(i);
+            }
         }
     }
 
@@ -2334,27 +2335,10 @@ bool State::EditingWW::Think() {
             fCameraMoveTimer = 0;
     }
 
-    if (fCamX < -WORKSPACE_MARGINS_SIZE) fCamX = -WORKSPACE_MARGINS_SIZE;
-    if (fCamY < -WORKSPACE_MARGINS_SIZE) fCamY = -WORKSPACE_MARGINS_SIZE;
-
-    if (fCamX > hParser->GetMainPlane()->GetPlaneWidthPx() - vPort->GetWidth() / fZoom + WORKSPACE_MARGINS_SIZE)
-        fCamX = hParser->GetMainPlane()->GetPlaneWidthPx() - vPort->GetWidth() / fZoom + WORKSPACE_MARGINS_SIZE;
-
-    if (fCamY > hParser->GetMainPlane()->GetPlaneHeightPx() - vPort->GetHeight() / fZoom + WORKSPACE_MARGINS_SIZE)
-        fCamY = hParser->GetMainPlane()->GetPlaneHeightPx() - vPort->GetHeight() / fZoom + WORKSPACE_MARGINS_SIZE;
+    KeepCameraOnMap();
 
     sliHor->setValue(fCamX);
     sliVer->setValue(fCamY);
-
-    if (fCamLastX != fCamX || fCamLastY != fCamY) {
-        vPort->MarkToRedraw();
-        fCamLastX = fCamX;
-        fCamLastY = fCamY;
-    }
-    if (fLastZoom != fZoom) {
-        vPort->MarkToRedraw();
-        fLastZoom = fZoom;
-    }
 
     if (bConstRedraw)
         vPort->MarkToRedraw();
@@ -2712,6 +2696,14 @@ void State::EditingWW::SetSaved(bool saved) {
 
 void State::EditingWW::SyncSavedState() {
     if (const auto *history = GetHistory()) SetSaved(history->IsSaved());
+}
+
+void State::EditingWW::KeepCameraOnMap() {
+    auto* mainPlane = hParser->GetMainPlane();
+    const float maxX = mainPlane->GetPlaneWidthPx() - vPort->GetWidth() / fZoom + WORKSPACE_MARGINS_SIZE,
+                maxY = mainPlane->GetPlaneHeightPx() - vPort->GetHeight() / fZoom + WORKSPACE_MARGINS_SIZE;
+    fCamX = std::min(std::max(fCamX, float(-WORKSPACE_MARGINS_SIZE)), maxX);
+    fCamY = std::min(std::max(fCamY, float(-WORKSPACE_MARGINS_SIZE)), maxY);
 }
 
 void State::EditingWW::UpdateScrollBars() {
