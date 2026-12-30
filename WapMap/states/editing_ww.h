@@ -1091,19 +1091,21 @@ namespace State {
         using HandlePlace = std::pair<double, double>;
         void RenderHandle(HandlePlace place);
         int FindHandle(const std::vector<HandlePlace> &places, float screenX, float screenY); // -1 when there's none there
-        void SetHandleCursor();
+        void SetHandleCursor(double directionX = 0, double directionY = 0); // of the line it moves along, 0, 0 when it moves freely
 
         // Handles that change a number of the selected object when dragged. The functions for the mouse tell whether they used it.
         struct DraggedHandle {
             WWD::Object *object = nullptr; // null when nothing is dragged
-            std::string field;
+            Games::Object original; // as drawn
+            Games::Handle handle; // of the original
             double offsetX = 0, offsetY = 0; // from the mouse
             bool changed = false;
         } hDraggedHandle;
         std::vector<Games::Handle> GetScriptHandles(WWD::Object *obj);
+        std::vector<int> DragScriptHandle(const Games::Object &object, const Games::Handle &handle, double x, double y);
         const Games::Handle *FindScriptHandle(const std::vector<Games::Handle> &handles, float screenX, float screenY);
         void RenderScriptHandles(WWD::Object *obj, const std::string &dragged);
-        bool IsOverHandle(float screenX, float screenY);
+        bool ShowHandleCursor(float screenX, float screenY);
         bool GrabHandle(float screenX, float screenY);
         bool DragHandle(float screenX, float screenY);
         bool ReleaseHandle(bool accepted);

@@ -786,7 +786,7 @@ namespace Games {
 
         // function(object, context), or function(object, values, context) with a reference to values.
         bool CallWithObject(int function, Object &object, bool writable, const Context &c, int results, int values = -1,
-                            const char *extra = nullptr) {
+                            const char *extra = nullptr, std::initializer_list<double> numbers = {}) {
             lua_rawgeti(L, LUA_REGISTRYINDEX, function);
             ObjectRef *ref = PushObject(object, writable);
             // keeps the userdata alive until it's invalidated below
@@ -797,6 +797,8 @@ namespace Games {
                 lua_rawgeti(L, LUA_REGISTRYINDEX, values);
                 ++arguments;
             }
+            for (double number : numbers) lua_pushinteger(L, static_cast<lua_Integer>(number));
+            arguments += static_cast<int>(numbers.size());
             PushContext(c);
             if (extra) {
                 lua_pushstring(L, extra);
@@ -1680,8 +1682,9 @@ namespace Games {
     }
 
     std::pair<double, double> Handle::GetPlace() const {
-        const double shown = std::clamp(value, min, max);
-        return {x + shown * stepX, y + shown * stepY};
+        if (IsFree()) return {x, y};
+        const double value = std::clamp(shown.empty() ? 0 : shown[0], min, max);
+        return {x + value * stepX, y + value * stepY};
     }
 
     int Handle::GetValueAt(double atX, double atY) const {
@@ -1699,26 +1702,63 @@ namespace Games {
         ForEach(L, -1, [&] {
             if (!lua_istable(L, -1)) return;
             const std::string where = "type '" + type->id + "': handle";
-            host->CheckKeys(where, {"field", "input", "x", "y", "stepX", "stepY", "min", "max"});
             Handle handle;
-            handle.field = GetString(L, -1, "field");
-            handle.input = GetString(L, -1, "input");
-            if (handle.input.empty()) handle.input = handle.field;
             handle.x = GetNumber(L, -1, "x", 0);
             handle.y = GetNumber(L, -1, "y", 0);
-            handle.stepX = GetNumber(L, -1, "stepX", 0);
-            handle.stepY = GetNumber(L, -1, "stepY", 0);
-            handle.min = GetInt(L, -1, "min", 0);
-            handle.max = std::max(handle.min, GetInt(L, -1, "max", INT_MAX));
-            const int *number = IntField(copy, handle.field.c_str());
-            if (!number || handle.stepX == 0 && handle.stepY == 0) {
-                host->Error(where + " needs a number of the object and a step");
+            const bool isFree = GetRaw(L, -1, "drag") == LUA_TFUNCTION;
+            lua_pop(L, 1);
+            if (isFree) {
+                host->CheckKeys(where, {"id", "fields", "inputs", "shown", "x", "y", "drag"});
+                handle.id = GetString(L, -1, "id");
+                handle.fields = GetStrings(L, -1, "fields");
+                handle.inputs = GetStrings(L, -1, "inputs");
+                handle.shown = GetInts(L, -1, "shown");
+            } else {
+                host->CheckKeys(where, {"field", "input", "x", "y", "stepX", "stepY", "min", "max"});
+                handle.id = GetString(L, -1, "field");
+                handle.fields = {handle.id};
+                handle.inputs = {GetString(L, -1, "input")};
+                if (handle.inputs[0].empty()) handle.inputs = handle.fields;
+                handle.stepX = GetNumber(L, -1, "stepX", 0);
+                handle.stepY = GetNumber(L, -1, "stepY", 0);
+                handle.min = GetInt(L, -1, "min", 0);
+                handle.max = std::max(handle.min, GetInt(L, -1, "max", INT_MAX));
+                if (const int *number = IntField(copy, handle.id.c_str())) handle.shown = {*number};
+            }
+            if (handle.inputs.empty()) handle.inputs = handle.fields;
+            const bool numbers = std::ranges::all_of(handle.fields, [&](const auto &field) { return IntField(copy, field.c_str()); });
+            if (handle.id.empty() || handle.fields.empty() || !numbers || handle.inputs.size() != handle.fields.size() ||
+                handle.IsFree() != isFree) {
+                host->Error(where + " needs numbers of the object, and a step or an id and \"drag\"");
                 return;
             }
-            handle.value = *number;
             result.push_back(std::move(handle));
         });
         lua_settop(L, 0);
+        return result;
+    }
+
+    std::vector<int> Game::DragHandle(const Object &object, const Handle &handle, double x, double y, const Context &context) {
+        Object copy = object;
+        const auto [placeX, placeY] = handle.GetPlace();
+        if (!handle.IsFree()) *IntField(copy, handle.fields[0].c_str()) = handle.GetValueAt(x, y);
+        else if (std::abs(x - placeX) >= 1 || std::abs(y - placeY) >= 1) {
+            // The script makes the handle again, with the function that belongs to it.
+            const ObjectType *type = GetType(object);
+            lua_State *L = host->L;
+            if (type && type->handles >= 0 && host->CallWithObject(type->handles, copy, false, context, 1)) {
+                int drag = -1;
+                ForEach(L, -1, [&] {
+                    if (drag < 0 && lua_istable(L, -1) && GetString(L, -1, "id") == handle.id) drag = host->GetReference("drag");
+                });
+                if (drag >= 0 && !host->CallWithObject(drag, copy, true, context, 0, -1, nullptr, {std::round(x), std::round(y)}))
+                    copy = object;
+                host->Unref(drag);
+            }
+            lua_settop(L, 0);
+        }
+        std::vector<int> result;
+        for (const auto &field : handle.fields) result.push_back(*IntField(copy, field.c_str()));
         return result;
     }
 

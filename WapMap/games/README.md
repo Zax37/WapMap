@@ -253,6 +253,16 @@ one drag is one step to undo:
 | `min`, `max` | The lowest and highest number, 0 and no limit by default. |
 | `input` | The field of the object's editor that has this number, `field` by default. While the editor is open the handle changes it, and `changed` should copy it to the object. Without such a field the handle can't be dragged then. |
 
+A handle that can be dragged in every direction has these instead of `field`, `input`, a step and limits:
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Its name, to find it again while it's dragged. |
+| `x`, `y` | Its place. |
+| `drag(obj, x, y, ctx)` | Changes the numbers for a new place. The object is always the one from before the drag. |
+| `fields`, `inputs` | Lists of the numbers that `drag` changes, and of the same ones in the object's editor, in the same order. |
+| `shown` | Numbers shown next to it while it's dragged. |
+
 ## Links
 
 Many objects keep the ids of others: a trigger those of the switches that work it, a pot the one of what comes out of it. `links`

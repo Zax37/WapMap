@@ -394,17 +394,19 @@ namespace Games {
         int offsetX = 0, offsetY = 0; // of a text, in pixels regardless of zoom
     };
 
-    // A point that changes a number of the object when it's dragged on the map.
+    // A point that changes numbers of the object when it's dragged on the map.
     struct Handle {
-        std::string field; // of the object
-        std::string input; // the field of the object's editor with the same number
-        int value = 0;
-        double x = 0, y = 0; // the place when the number is 0
-        double stepX = 0, stepY = 0; // how far it is to the next number; never both 0
+        std::string id;
+        std::vector<std::string> fields; // numbers of the object that it changes
+        std::vector<std::string> inputs; // the fields of the object's editor with the same numbers
+        std::vector<int> shown; // while it's dragged
+        double x = 0, y = 0; // the place when the number is 0, or the only one for a free handle
+        double stepX = 0, stepY = 0; // how far it is to the next number; both 0 when it moves freely
         int min = 0, max = 0;
 
+        bool IsFree() const { return stepX == 0 && stepY == 0; }
         std::pair<double, double> GetPlace() const;
-        int GetValueAt(double x, double y) const; // the closest one
+        int GetValueAt(double x, double y) const; // the closest one, of a handle that isn't free
     };
 
     using Value = std::variant<std::monostate, bool, int, std::string, std::vector<int>>;
@@ -586,6 +588,9 @@ namespace Games {
         std::unique_ptr<Form> OpenEditor(const Object &object, const Context &context); // the form must not outlive the game
 
         std::vector<Handle> GetHandles(const Object &object, const Context &context);
+        // The numbers in the handle's fields after it's moved from its place to another. The object is the one that the handle
+        // was made for.
+        std::vector<int> DragHandle(const Object &object, const Handle &handle, double x, double y, const Context &context);
 
         MovedArea GetMovedArea(const Object &object);
 
