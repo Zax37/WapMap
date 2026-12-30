@@ -852,7 +852,8 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
             else ImGui::SetNextWindowFocus();
         }
         const bool visible = ImGui::Begin(title.c_str(), interactive && doc->bImGuiDocked ? &open : nullptr, flags);
-        auto* window = ImGui::GetCurrentWindow();
+        // GetCurrentWindow() would make ImGui stop reporting the title bar and the tab as hovered.
+        auto* window = ImGui::GetCurrentWindowRead();
         if (interactive && !window->DockIsActive && window->Viewport->PlatformRequestClose) open = false;
         ImGui::PopStyleColor(3);
         ImGui::PopStyleVar();
@@ -962,6 +963,8 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
     if(requestedContextDoc) {
         m_pContextDoc=requestedContextDoc;
         ImGui::OpenPopup("###DocumentContext");
+        // Without a position it would be drawn in the main window, also above a detached map.
+        ImGui::SetNextWindowPos(ImGui::GetMousePos(), ImGuiCond_Appearing);
     }
     if(ImGui::BeginPopup("###DocumentContext")) {
         if(std::find(m_vhDoc.begin(),m_vhDoc.end(),m_pContextDoc)==m_vhDoc.end() || !interactive || bBlock) {
