@@ -766,10 +766,9 @@ namespace Games {
         }
         h.CheckKeys("game.lua", {
             "api", "name", "wwdGame", "levelPrefix", "archive", "executable", "extension", "levels", "packages",
-            "transparent", "startMarker", "logics", "types", "toolbar", "toolbarItems", "items", "launch", "editors",
+            "transparent", "teamColors", "startMarker", "logics", "types", "toolbar", "toolbarItems", "items", "launch", "editors",
             "offered", "levelName", "newMap", "brushPrefix", "brushConstant", "folders", "defaultDirection", "treasures",
-            "installKeys", "movedArea", "properties", "collisions", "assets", "roomName", "startLogic", "mapBundles",
-            "teamColors"
+            "installKeys", "movedArea", "properties", "collisions", "assets", "roomName", "startLogic", "mapBundles"
         });
 
         Info &info = game->info;
