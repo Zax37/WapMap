@@ -237,9 +237,7 @@ void State::MapShot::RenderChunk() {
 
 bool State::MapShot::Render() {
 #ifdef WAPMAP_ENABLE_IMGUI
-    const auto* viewport = ImGui::GetMainViewport();
-    ImGui::SetNextWindowViewport(viewport->ID);
-    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
+    GV->editState->MDI->PlaceDialog(420, 225.f + (sprPreview ? iPreviewH : 0));
     ImGui::SetNextWindowSize({420, 225.f + (sprPreview ? iPreviewH : 0)}, ImGuiCond_Always);
     const auto title = std::string(GETL(Lang_MakingMapshot)) + "###WapMapExportProgress";
     if (WapMapImGui::BeginFixedWindow(title.c_str(), nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse, false)) {

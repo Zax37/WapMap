@@ -310,6 +310,9 @@ void cMDI::DeleteDocByIt(int i) {
     DocumentData *dd = m_vhDoc[i];
     if (m_pRequestedActiveDoc == dd) m_pRequestedActiveDoc = nullptr;
     if (m_pRequestedCloseDoc == dd) m_pRequestedCloseDoc = nullptr;
+#ifdef WAPMAP_ENABLE_IMGUI
+    if (m_pDialogDoc == dd) m_pDialogDoc = nullptr;
+#endif
     if (m_pMapHoveredDoc == dd) m_pMapHoveredDoc = nullptr;
     if (m_pMapCapturedDoc == dd) m_pMapCapturedDoc = nullptr;
 
@@ -500,6 +503,14 @@ void cMDI::PrepareDocToSave(int i) {
 }
 
 bool cMDI::CanBeClosed(int i) {
+#ifdef WAPMAP_ENABLE_IMGUI
+    // The questions are shown over the map they are about.
+    struct Question {
+        const DocumentData *&doc, *previous;
+        ~Question() { doc = previous; }
+    } question{m_pQuestionDoc, m_pQuestionDoc};
+    m_pQuestionDoc = m_vhDoc[i];
+#endif
     if (HasUnappliedChanges(m_vhDoc[i])) {
         std::string text = GETL2S("Various", "UnappliedPrompt");
         if (const auto place = text.find("%s"); place != std::string::npos) text.replace(place, 2, m_vhDoc[i]->szFileName);
@@ -670,9 +681,61 @@ void cMDI::DrawDocumentNavigation(DocumentData* doc, ImVec2 origin, ImVec2 image
 }
 
 // Dialogs and menus of the main window can't stay under the windows of maps.
+// Only a map outside of the main window has one of its own.
+ImGuiViewport* cMDI::GetMapViewport(const DocumentData* doc) const {
+    if (std::find(m_vhDoc.begin(), m_vhDoc.end(), doc) == m_vhDoc.end()) return nullptr;
+    const auto* window = ImGui::FindWindowByID(doc->iWindowId);
+    if (!window || !window->Viewport || window->Viewport == ImGui::GetMainViewport() ||
+        !window->Viewport->PlatformWindowCreated || window->Viewport->Flags & ImGuiViewportFlags_IsMinimized)
+        return nullptr;
+    return window->Viewport;
+}
+
+ImGuiViewport* cMDI::GetDialogViewport() const {
+    return GetMapViewport(m_pQuestionDoc ? m_pQuestionDoc : m_pDialogDoc);
+}
+
+void cMDI::PlaceDialog(const float width, const float height) const {
+    const auto* viewport = GetDialogViewport();
+    if (!viewport) viewport = ImGui::GetMainViewport();
+    // Over a map smaller than the dialog it gets its own window.
+    if (viewport == ImGui::GetMainViewport() || (width <= viewport->WorkSize.x && height <= viewport->WorkSize.y)) {
+        ImGui::SetNextWindowViewport(viewport->ID);
+        ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
+        return;
+    }
+    const auto center = viewport->GetCenter();
+    ImGui::SetNextWindowPos(WapMapImGui::ClampWindowPositionToMonitorWorkArea(
+        {std::floor(center.x - width / 2), std::floor(center.y - height / 2)}, {width, height}), ImGuiCond_Always);
+}
+
+void cMDI::UpdateDialogPlace(const bool interactive) {
+    if (interactive) {
+        m_pRaisedForDialog = nullptr;
+        // Dialogs are shown over the window that is used at the moment. For tools it's the one of the active map.
+        for (const auto* viewport : ImGui::GetCurrentContext()->Viewports) {
+            if ((viewport->Flags & ImGuiViewportFlags_IsFocused) == 0) continue;
+            if (viewport == ImGui::GetMainViewport()) m_pDialogDoc = nullptr;
+            else if (!viewport->Window || (viewport->Window->Flags & ImGuiWindowFlags_Popup) == 0) {
+                m_pDialogDoc = GetActiveDoc();
+                if (GetMapViewport(m_pDialogDoc) == viewport) break;
+                for (const auto* doc : m_vhDoc)
+                    if (GetMapViewport(doc) == viewport) m_pDialogDoc = doc;
+            }
+            break;
+        }
+    }
+    const auto* viewport = GetDialogViewport();
+    const auto id = viewport ? static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(viewport->PlatformHandle)) : 0;
+    Platform::SetDialogParent(id);
+    if (interactive || !viewport || m_pRaisedForDialog == viewport) return;
+    m_pRaisedForDialog = viewport;
+    Platform::RaiseWindow(id, true);
+}
+
 bool cMDI::NeedsMainWindowOnTop(const bool interactive) const {
     if (m_vFloating.empty()) return false;
-    if (!interactive) return true;
+    if (!interactive) return !GetDialogViewport();
     for (const auto& popup : ImGui::GetCurrentContext()->OpenPopupStack) {
         if (!popup.Window || popup.Window->Viewport != ImGui::GetMainViewport()) continue;
         if (popup.Window->Flags & ImGuiWindowFlags_Modal) return true;
@@ -805,6 +868,7 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
             if (const auto* window = ImGui::FindWindowByID(entry.first); window && window->Viewport->PlatformWindowCreated)
                 Platform::RaiseWindow(windowId(window->Viewport), false);
     }
+    UpdateDialogPlace(interactive);
     bool mapWindowFocused = false;
     for (auto* doc : m_vhDoc) {
         const char* filePath = doc->hParser->GetFilePath();
@@ -828,6 +892,10 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
         documentWindowClass.ViewportFlagsOverrideClear = ImGuiViewportFlags_NoTaskBarIcon;
         // Every tab has its own close button.
         documentWindowClass.DockNodeFlagsOverrideSet = ImGuiDockNodeFlags_NoCloseButton;
+        // ImGui removes a tab at once when it's closed, but the map may still stay open after a question.
+        const bool asksBeforeClosing = !doc->bSaved || HasUnappliedChanges(doc);
+        if (asksBeforeClosing)
+            documentWindowClass.TabItemFlagsOverrideSet = ImGuiTabItemFlags_NoAssumedClosure;
         ImGui::SetNextWindowClass(&documentWindowClass);
         ImGui::SetNextWindowDockID(dockspaceId, ImGuiCond_FirstUseEver);
         ImGui::SetNextWindowSizeConstraints({320.f, 200.f}, {FLT_MAX, FLT_MAX});
@@ -835,8 +903,10 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
         ImGui::PushStyleColor(ImGuiCol_ResizeGrip, IM_COL32(0, 0, 0, 0));
         ImGui::PushStyleColor(ImGuiCol_ResizeGripHovered, IM_COL32(0, 0, 0, 0));
         ImGui::PushStyleColor(ImGuiCol_ResizeGripActive, IM_COL32(0, 0, 0, 0));
+        // Without inputs also a dialog in the window of the map wouldn't get them.
+        const bool hasDialog = !interactive && GetDialogViewport() && GetDialogViewport() == GetMapViewport(doc);
         const auto flags=ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | (interactive?0:
-            ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+            (hasDialog ? 0 : ImGuiWindowFlags_NoInputs) | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
             ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBringToFrontOnFocus);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{0,0});
         const bool active = doc == GetActiveDoc();
@@ -851,9 +921,16 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
             if (!active || (focused && focused == ImGui::FindWindowByName(title.c_str()))) doc->bTakeFocus = false;
             else ImGui::SetNextWindowFocus();
         }
-        const bool visible = ImGui::Begin(title.c_str(), interactive && doc->bImGuiDocked ? &open : nullptr, flags);
+        const bool visible = ImGui::Begin(title.c_str(), doc->bImGuiDocked ? &open : nullptr, flags);
+        if (!interactive) open = true;
         // GetCurrentWindow() would make ImGui stop reporting the title bar and the tab as hovered.
         auto* window = ImGui::GetCurrentWindowRead();
+        doc->iWindowId = window->ID;
+        if (!open && asksBeforeClosing && window->DockNode) {
+            window->DockNode->WantCloseTabId = 0;
+            // The question doesn't change which map is active, so its tab stays selected too.
+            if (auto* tabs = window->DockNode->TabBar; tabs && tabs->NextSelectedTabId == window->TabId) tabs->NextSelectedTabId = 0;
+        }
         if (interactive && !window->DockIsActive && window->Viewport->PlatformRequestClose) open = false;
         ImGui::PopStyleColor(3);
         ImGui::PopStyleVar();
@@ -873,10 +950,10 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
         }
         doc->bImGuiDocked = ImGui::IsWindowDocked();
         doc->bImGuiOpen = open;
-        if (open && ImGui::IsWindowDocked() &&
+        if (ImGui::IsWindowDocked() &&
             ImGui::GetWindowViewport()->ID == mainViewportId)
             ++m_iMainViewportDockedDocCount;
-        if (visible && open) {
+        if (visible) {
             if (interactive && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
                 mapWindowFocused = true;
                 m_pRequestedActiveDoc = doc;

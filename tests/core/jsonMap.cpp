@@ -303,6 +303,10 @@ static void TestJoined(const std::string &text) {
         const auto areas = map->GetFormat()->GetRoomAreas();
         CHECK(areas.size() == 4 && areas[1].x1 == 32 && areas[1].y1 == 0 && areas[2].x1 == 32 && areas[2].y1 == 32);
         CHECK(areas[3].x1 == 0 && areas[3].y1 == 96);
+        CHECK(areas[2].reachable && !areas[3].reachable);
+        const auto exits = map->GetFormat()->GetRoomExits();
+        CHECK(exits.size() == 2 && exits[0].from == 2 && exits[0].to == 0 && exits[1].from == 3 && exits[1].to == 1);
+        CHECK(exits[1].x == 16 && exits[1].y == 96 && exits[1].toX == 48 && exits[1].toY == 32);
         auto *plane = map->GetMainPlane();
         CHECK(plane->GetPlaneWidth() == 4 && plane->GetPlaneHeight() == 8);
         CHECK(plane->GetTile(2, 0)->GetID() == 4 && plane->GetTile(3, 2)->GetID() == 9 && plane->GetTile(0, 2)->IsInvisible());

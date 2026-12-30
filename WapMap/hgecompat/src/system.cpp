@@ -241,14 +241,17 @@ void ShutdownImGui() {
 
 // Other systems keep them above their parent window, and raising a window there would also activate it.
 #ifdef _WIN32
-// Menus and dialogs of the main window are drawn in it, so a tool window over them has to wait below it.
-bool CoversPopupOfMainWindow(const ImGuiViewportP* viewport) {
-    if (viewport->Window && viewport->Window->Flags & (ImGuiWindowFlags_Popup | ImGuiWindowFlags_Tooltip)) return false;
-    for (const auto& popup : ImGui::GetCurrentContext()->OpenPopupStack)
-        if (popup.Window && popup.Window->Active && popup.Window->Viewport == ImGui::GetMainViewport() &&
+// Menus and dialogs of the main window or a map are drawn in it, so a tool window over them has to wait below it.
+HWND WindowOfCoveredPopup(const ImGuiViewportP* viewport) {
+    if (viewport->Window && viewport->Window->Flags & (ImGuiWindowFlags_Popup | ImGuiWindowFlags_Tooltip)) return nullptr;
+    for (const auto& popup : ImGui::GetCurrentContext()->OpenPopupStack) {
+        if (!popup.Window || !popup.Window->Active || !popup.Window->Viewport) continue;
+        const auto* owner = popup.Window->Viewport;
+        if ((owner == ImGui::GetMainViewport() || (owner->Flags & ImGuiViewportFlags_NoTaskBarIcon) == 0) &&
             popup.Window->Rect().Overlaps(viewport->GetMainRect()))
-            return true;
-    return false;
+            return static_cast<HWND>(owner->PlatformHandleRaw);
+    }
+    return nullptr;
 }
 
 void PlaceWindowBelow(const HWND window, const HWND above) {
@@ -267,7 +270,7 @@ void KeepToolWindowsAboveMaps() {
         if (found == viewports.end() || !IsWindowVisible(window) || IsIconic(window)) continue;
         if (window == main || ((*found)->Flags & ImGuiViewportFlags_NoTaskBarIcon) == 0) {
             if (!highestMap) highestMap = window;
-        } else if (CoversPopupOfMainWindow(*found)) {
+        } else if (WindowOfCoveredPopup(*found)) {
             if (!highestMap) covered.insert(covered.begin(), window);
         } else if (highestMap) covered.push_back(window);
     }
@@ -275,8 +278,8 @@ void KeepToolWindowsAboveMaps() {
     for (const auto window : covered) {
         const auto found = std::find_if(viewports.begin(), viewports.end(),
                                         [&](const auto* viewport) { return viewport->PlatformHandleRaw == window; });
-        if (CoversPopupOfMainWindow(*found)) {
-            PlaceWindowBelow(window, main);
+        if (const HWND owner = WindowOfCoveredPopup(*found)) {
+            PlaceWindowBelow(window, owner);
             continue;
         }
         const HWND above = GetWindow(highestMap, GW_HWNDPREV);

@@ -6,6 +6,8 @@
 #include "../imguiTheme.h"
 #include "../windows/mapStatistics.h"
 #include "../games/editor.h"
+#include "../cMDI.h"
+#include "editing_ww.h"
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -126,7 +128,7 @@ bool State::MapStats::RenderNative() {
     if(!ImGui::IsPopupOpen(title.c_str())) ImGui::OpenPopup(title.c_str());
     const auto* viewport=ImGui::GetMainViewport();
     const ImVec2 size{std::min(680.f,viewport->WorkSize.x-16),std::min(510.f,viewport->WorkSize.y-16)};
-    ImGui::SetNextWindowViewport(viewport->ID); ImGui::SetNextWindowPos(viewport->GetCenter(),ImGuiCond_Always,{.5f,.5f});
+    GV->editState->MDI->PlaceDialog(size.x,size.y);
     ImGui::SetNextWindowSize(size,ImGuiCond_Always); ImGui::SetNextWindowScroll({0,0});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{0,0}); ImGui::PushStyleColor(ImGuiCol_ModalWindowDimBg,IM_COL32(0,0,0,145));
     bool open=true;

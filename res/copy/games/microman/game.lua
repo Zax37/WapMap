@@ -30,6 +30,7 @@ return {
         if room.name == "" then return "{EditObj_MicroMan.WholeMap}" end
         local notes = {}
         if room.name == "1" then notes[1] = "{EditObj_MicroMan.FirstRoom}" end
+        if room.name == "75" then notes[1] = "{EditObj_MicroMan.DemoRoom}" end -- the game plays by itself there
         for _, kind in ipairs({ "SaveDisk", "Transporter", "RobotBoss", "ShipBoss" }) do
             if has(room.logics, kind) then notes[#notes + 1] = "{EditObj_MicroMan." .. kind .. "}" end
         end

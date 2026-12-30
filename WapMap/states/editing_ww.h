@@ -233,6 +233,7 @@ enum OBJMENU {
 	ADV_CONTAINER_RAND,
 
 	ADDTOTOOLBAR,
+	ROOM_GOTO = 1000, // and numbers of rooms
 };
 
 #define OBJMENU_PROPERTIES   OBJMENU::PROPERTIES
@@ -571,6 +572,15 @@ namespace State {
         void mouseExited(MouseEvent& mouseEvent) override;
 
         void showObjectModeContextMenu(MouseEvent& mouseEvent);
+
+        // Frames and names of rooms that are open at once, and ways to those that aren't next to each other.
+        void DrawRooms();
+
+        // Adds the rooms that this place of the map leads to or from, and that aren't next to it.
+        void AddRoomsToContext(SHR::Context *context, int x, int y);
+
+        // False when the chosen element isn't one of them.
+        bool GoToRoomFromContext(int id);
 
         int contextX, contextY;
 
