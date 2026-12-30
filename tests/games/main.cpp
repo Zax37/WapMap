@@ -861,7 +861,16 @@ namespace {
         Check(form->Set("items", Numbers{33, 1}) && object().logic == "BackStackedCrates" && object().params[ParamZ] == 1000 &&
               object().userRects[0] == Rect{1, 0, 0, 0} && !form->Set("durability", 1), "two crates");
         Check(form->Set("items", Numbers{33, 0, 5}) && object().userRects[0] == Rect{5, 0, 0, 0}, "no gaps in a stack");
-        Check(!form->Set("items", Numbers{1, 1, 1, 1, 1}), "too many items");
+        Check(!form->Set("items", Numbers{1, 1, 1, 1, 1, 1, 1, 1, 1, 1}), "too many items");
+        const auto fields = [&] {
+            std::vector<std::pair<std::string, int>> all;
+            for (const auto &field : form->GetFields()) all.emplace_back(field.id, field.max);
+            return all;
+        };
+        const auto before = fields();
+        Check(form->Set("special", true), "special items");
+        for (int i = 0; i < 20; ++i)
+            Check(form->Set("randomize", true) && fields() == before, "random items don't move other fields");
         Check(form->Save() && object().params[ParamHealth] == 0, "a stack has no durability");
         Check(form->Set("items", Numbers{33}) && object().logic == "BehindCrate" && object().params[ParamZ] == 1100, "one crate again");
         Check(!form->Set("destination", Numbers{5, 6}) && form->Set("items", Numbers{32}) && object().logic == "BackStackedCrates" &&

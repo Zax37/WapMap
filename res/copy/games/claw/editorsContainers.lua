@@ -99,7 +99,14 @@ local crate = {
             alignmentField(),
             customZField(v),
             { kind = "separator" },
-            -- Always there, with all slots, so that random items don't move the fields below.
+            { kind = "checkbox", id = "special", label = "EditObj_Container.IncludeSpecials" },
+            {
+                kind = "checkbox", id = "randomCount", label = "EditObj_Container.RandomItemCount",
+                enabled = isStackable(obj, ctx)
+            },
+            { kind = "button", id = "randomize", label = "EditObj_Container.Randomize", sameRow = true },
+            { kind = "separator" },
+            -- Always there, with all slots, so that random items don't move anything.
             {
                 kind = "point", id = "destination", label = "EditObj_Container.WarpDest",
                 enabled = hasItem(v.items, warpItem)
@@ -109,13 +116,6 @@ local crate = {
                 columns = 1, upwards = true, -- a stack
                 imageSet = isStackable(obj, ctx) and obj.imageSet or nil, count = slots
             },
-            { kind = "separator" },
-            { kind = "checkbox", id = "special", label = "EditObj_Container.IncludeSpecials" },
-            {
-                kind = "checkbox", id = "randomCount", label = "EditObj_Container.RandomItemCount",
-                enabled = isStackable(obj, ctx)
-            },
-            { kind = "button", id = "randomize", label = "EditObj_Container.Randomize" },
         }
     end,
     changed = function(obj, v, ctx, field)
