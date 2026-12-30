@@ -23,7 +23,7 @@ end
 -- The level's usual one, unless the map has only others.
 local function elevatorOf(ctx)
     local usual = levelInfo(ctx.level).elevator
-    return not isLoaded(ctx, usual) and hasAny(ctx, "pathElevators") and available(ctx, "pathElevators")[1] or usual
+    return not isLoaded(ctx, usual) and hasAny(ctx, "elevators") and available(ctx, "elevators")[1] or usual
 end
 
 return {

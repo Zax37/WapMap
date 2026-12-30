@@ -20,9 +20,14 @@ local function isLeftTower(imageSet)
     return baseName(imageSet) == "TOWERCANNONLEFT"
 end
 
+local function isTower(imageSet)
+    return isLeftTower(imageSet) or baseName(imageSet) == "TOWERCANNONRIGHT"
+end
+
+-- A tower with graphics that have no other side keeps them.
 local function setTower(obj, imageSet, right)
     obj.logic = right and "TowerCannonRight" or "TowerCannonLeft"
-    obj.imageSet = besides(imageSet, right and "TOWERCANNONRIGHT" or "TOWERCANNONLEFT")
+    obj.imageSet = isTower(imageSet) and besides(imageSet, right and "TOWERCANNONRIGHT" or "TOWERCANNONLEFT") or imageSet
 end
 
 local function setMirrored(obj, mirrored)
@@ -41,8 +46,9 @@ return {
         if isSkull(obj) then
             v.right = not hasFlag(obj.drawFlags, flags.draw.mirror)
         else
-            v.right = not isLeftTower(obj.imageSet)
-            if v.right then obj.imageSet = besides(obj.imageSet, "TOWERCANNONRIGHT") end
+            v.right = obj.logic ~= "TowerCannonLeft"
+            if isTower(obj.imageSet) then v.right = not isLeftTower(obj.imageSet) end
+            if ctx.isNew and not isTower(obj.imageSet) then obj.imageSet = besides(obj.imageSet, "TOWERCANNONRIGHT") end
         end
         v.imageSet = kindOf(obj)
         v.speed = { obj.speedX == 0 and 500 or obj.speedX, obj.speedY }
@@ -52,7 +58,7 @@ return {
     end,
     layout = function(obj, v, ctx)
         return {
-            imageSetField(availableWith(ctx, "cannons", kindOf(obj)), 0),
+            imageSetField(ctx, availableWith(ctx, "cannons", kindOf(obj)), 0),
             {
                 kind = "choice", id = "right", label = "EditObj_WallCannon.Direction",
                 options = {
@@ -72,7 +78,7 @@ return {
             if isSkull(obj) then
                 setMirrored(obj, not v.right)
             else
-                if isLeftTower(obj.imageSet) == v.right then obj.x = obj.x + (v.right and 49 or -49) end -- stays in the same tower
+                if (obj.logic == "TowerCannonLeft") == v.right then obj.x = obj.x + (v.right and 49 or -49) end -- stays in the same tower
                 setTower(obj, obj.imageSet, v.right)
             end
         elseif field == "imageSet" then

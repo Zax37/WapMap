@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 struct cImageInfo {
     enum Format {
@@ -44,6 +45,15 @@ namespace ImageFile {
     // for the pixels a PID file skips, and strengths of light are greys, with nothing where they don't change the map.
     byte *DecodeImage(const std::string &strExt, const unsigned char *ptr, unsigned int len, int *pW, int *pH,
                       PID::Palette **pal, const std::optional<std::uint32_t> &transparent = {});
+
+    struct Pixels {
+        int width = 0, height = 0;
+        std::vector<std::uint32_t> colors; // ARGB
+    };
+
+    // Whether people would take them for the same picture. Levels of Claw have their own palettes, so the same image is never
+    // exactly the same in two of them, and some are cut a few pixels differently.
+    bool LookAlike(const Pixels &a, const Pixels &b);
 }
 
 #endif

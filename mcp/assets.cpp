@@ -165,6 +165,17 @@ const Picture *Assets::GetImage(const std::string &set, int id) {
     return Load(image->second, "I" + set + '/' + std::to_string(image->first));
 }
 
+bool Assets::HaveSameLook(const std::string &first, const std::string &second) {
+    const auto a = imageSets.find(first), b = imageSets.find(second);
+    if (a == imageSets.end() || b == imageSets.end() ||
+        !std::ranges::equal(a->second, b->second, {}, [](const auto &image) { return image.first; }, [](const auto &image) { return image.first; }))
+        return false;
+    const auto toPixels = [](const Picture *picture) {
+        return picture ? ImageFile::Pixels{picture->width, picture->height, picture->pixels} : ImageFile::Pixels();
+    };
+    return ImageFile::LookAlike(toPixels(GetImage(first, -1)), toPixels(GetImage(second, -1)));
+}
+
 const Picture *Assets::GetTile(const std::string &set, int id) {
     const auto found = tileSets.find(ToUpper(set));
     if (found == tileSets.end()) return nullptr;

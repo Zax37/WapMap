@@ -121,6 +121,7 @@ end
 local elevator = {
     title = "EditObj_Elevator.WinCaption",
     open = function(obj, v)
+        v.imageSet = obj.imageSet
         v.kind = "standard"
         for _, kind in ipairs(logics) do
             if obj.logic == kind.logic or obj.logic == kind.oneWay then v.kind = kind.kind end
@@ -174,7 +175,8 @@ local elevator = {
         setMinMax(obj, area)
         defaultZ(obj, 2000)
     end,
-    layout = function(obj, v)
+    layout = function(obj, v, ctx)
+        local imageSets = availableWith(ctx, "elevators", v.imageSet)
         local kinds = {}
         for i, kind in ipairs(logics) do kinds[i] = { value = kind.kind, label = kind.label, hint = kind.hint } end
         local automatic = v.mode == "automatic"
@@ -182,6 +184,7 @@ local elevator = {
         local speed, speedX, speedY, speedLock = pairFields(v, "speed", "EditObj_Elevator.Speed", maxInt)
         local function isTooSlow(number) return number.enabled and v[number.id] > 0 and v[number.id] < 60 end
         return {
+            { kind = "imageChoice", id = "imageSet", options = imageOptions(imageSets, 0, ctx), columns = 6 },
             { kind = "choice", id = "kind", options = kinds },
             {
                 kind = "checkbox", id = "oneWay", label = "EditObj_Elevator.OneWay",
@@ -212,7 +215,9 @@ local elevator = {
     end,
     changed = function(obj, v, ctx, field)
         local place = false
-        if field == "kind" then
+        if field == "imageSet" then
+            obj.imageSet = v.imageSet
+        elseif field == "kind" then
             local wasOneWay = v.oneWay
             if not findKind(v.kind).oneWay then v.oneWay = false end
             setElevatorLogic(obj, v)
@@ -365,8 +370,7 @@ local pathElevator = {
         selectStep(v, 1)
     end,
     layout = function(obj, v, ctx)
-        local imageSets = available(ctx, "pathElevators")
-        if not contains(imageSets, v.imageSet) then imageSets[#imageSets + 1] = v.imageSet end
+        local imageSets = availableWith(ctx, "elevators", v.imageSet)
 
         local wait = v.action == "wait"
         local closed = isClosed(v.steps)
@@ -383,7 +387,7 @@ local pathElevator = {
         end
         local fields = {
             confirm = not closed and "EditObj_ElevPath.MsgDifferentEnd" or nil,
-            { kind = "imageChoice", id = "imageSet", options = imageOptions(imageSets, 0), columns = 6 },
+            { kind = "imageChoice", id = "imageSet", options = imageOptions(imageSets, 0, ctx), columns = 6 },
             { kind = "number", id = "speed", label = "EditObj_ElevPath.Speed", min = 0, max = maxInt },
             { kind = "separator" },
             { kind = "list", id = "step", label = "EditObj_ElevPath.Steps", rows = maxPathSteps, options = steps },

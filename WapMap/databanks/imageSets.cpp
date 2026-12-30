@@ -45,7 +45,18 @@ std::vector<std::string> cBankImageSet::GetNames() const {
     return names;
 }
 
+bool cBankImageSet::HaveSameLook(const std::string &first, const std::string &second) {
+    const auto key = std::minmax(first, second);
+    if (const auto found = mapSameLook.find(key); found != mapSameLook.end()) return found->second;
+    auto *a = GetAssetByID(first.c_str()), *b = GetAssetByID(second.c_str());
+    bool same = a && b && a->GetSpritesCount() > 0 && a->GetSpritesCount() == b->GetSpritesCount();
+    for (int i = 0; same && i < a->GetSpritesCount(); ++i) same = a->GetIMGByIterator(i)->GetID() == b->GetIMGByIterator(i)->GetID();
+    same = same && ImageFile::LookAlike(hDC->GetPixels(a->GetIMGByIterator(0)->GetFile()), hDC->GetPixels(b->GetIMGByIterator(0)->GetFile()));
+    return mapSameLook[key] = same;
+}
+
 bool cSprBankAssetIMG::CreateSprite() {
+    ((cBankImageSet *) _hBank)->mapSameLook.clear();
     size_t lp = GetFile().strPath.find_last_of('/');
     _strName = GetFile().strPath.substr((lp == std::string::npos ? 0 : lp + 1));
 
@@ -456,6 +467,7 @@ cSprBankAsset *cBankImageSet::AllocateAssetForMountPoint(cDC_MountEntry mountEnt
         m_vAssets.push_back(as);
         mapAssets[strID] = as;
         ++iRevision;
+        mapSameLook.clear();
     }
     cSprBankAssetIMG *img = new cSprBankAssetIMG(mountEntry.vFiles[0], as->m_vSprites.size(), this, as, iFrame);
     as->AddIMG(img);
@@ -478,6 +490,7 @@ void cBankImageSet::DeleteAsset(cSprBankAsset *hAsset) {
     if (set->GetSpritesCount() == 0) {
         mapAssets.erase(strSet);
         ++iRevision;
+        mapSameLook.clear();
         for (size_t i = 0; i < m_vAssets.size(); i++)
             if (m_vAssets[i] == set) {
                 delete m_vAssets[i];
