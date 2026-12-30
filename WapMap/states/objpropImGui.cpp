@@ -29,8 +29,9 @@ void State::cObjectProp::DrawImGui(bool interactive) {
     const auto title = std::string(window->getCaption()) + (interactive ? "###WapMapObjectProperties" : "###WapMapObjectPropertiesBackdrop");
     if (interactive && !ImGui::IsPopupOpen(title.c_str())) ImGui::OpenPopup(title.c_str());
     if (interactive && nativePosition) {
-        const auto* viewport = ImGui::GetMainViewport();
-        ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_FirstUseEver, {0.5f, 0.5f});
+        const auto* map = GV->editState->MDI->GetDialogViewport();
+        ImGui::SetNextWindowPos((map ? map : ImGui::GetMainViewport())->GetCenter(),
+                                map ? ImGuiCond_Appearing : ImGuiCond_FirstUseEver, {0.5f, 0.5f});
         nativePosition = false;
     } else if (!interactive && nativeHasPosition) {
         ImGui::SetNextWindowPos({nativeWindowPosition[0], nativeWindowPosition[1]}, ImGuiCond_Always);

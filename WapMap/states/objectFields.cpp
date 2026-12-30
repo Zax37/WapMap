@@ -552,7 +552,10 @@ void State::ObjectFields::Draw(bool interactive) {
     const float list = std::min(listHeight, mostHeight);
     const float height = title_ + 6 + list + 8 + 26 + 10 + 33 + 10;
     if (!interactive) ImGui::SetNextWindowPos({windowX, windowY}, ImGuiCond_Always);
-    else if (!positioned) ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
+    else if (!positioned) {
+        const auto *map = GV->editState->MDI->GetDialogViewport();
+        ImGui::SetNextWindowPos((map ? map : viewport)->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
+    }
     ImGui::SetNextWindowSize({WindowWidth, height}, ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
     ImGui::PushStyleColor(ImGuiCol_ModalWindowDimBg, IM_COL32(0, 0, 0, 90));

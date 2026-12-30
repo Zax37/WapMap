@@ -40,7 +40,8 @@ inline void ClampMovingWindowToMonitorWorkArea() {
     if (!context.MovingWindow) return;
 
     auto* window = context.MovingWindow->RootWindowDockTree;
-    if (window->DockNode || !window->ViewportOwned) return;
+    // A window that was docked with another one can still have a node of its own.
+    if (window->DockIsActive || !window->ViewportOwned) return;
 
     const auto position = window->Pos;
     const auto clampedPosition = ClampWindowPositionToMonitorWorkArea(position, window->Size);

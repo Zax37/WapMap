@@ -6,6 +6,8 @@
 #include "../langID.h"
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../imguiTheme.h"
+#include "../cMDI.h"
+#include "editing_ww.h"
 #include "../legacyText.h"
 #include "../cInterfaceSheet.h"
 #endif
@@ -286,14 +288,18 @@ bool State::Dialog::RenderImGui() {
         ImGui::OpenPopup(title.c_str());
         nativePosition = false;
     }
-    ImGui::SetNextWindowViewport(viewport->ID);
-    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
+    if (GV->editState && GV->editState->MDI) {
+        GV->editState->MDI->PlaceDialog(width, height);
+    } else { // while the program starts
+        ImGui::SetNextWindowViewport(viewport->ID);
+        ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
+    }
     ImGui::SetNextWindowSize({width, height}, ImGuiCond_Always);
     ImGui::SetNextWindowScroll({0, 0});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
     ImGui::PushStyleColor(ImGuiCol_ModalWindowDimBg, IM_COL32(0, 0, 0, 145));
     const bool shown = ImGui::BeginPopupModal(title.c_str(), nullptr,
-        ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
+        ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
         ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PopStyleColor(); ImGui::PopStyleVar();
     if (!shown) return false;
