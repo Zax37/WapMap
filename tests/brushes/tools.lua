@@ -80,10 +80,13 @@ local function changes(old)
     return list
 end
 
+-- Levels of Claw only as far as they are still drawn by oldBrushes.lua.
+local old = { [2] = true, [4] = true, [6] = true, [8] = true }
+
 local function each(id, levels, check)
     for level = 1, levels do
         game, loaded = id, {}
-        local brushes, names = include("level" .. level), {}
+        local brushes, names = id == "claw" and not old[level] and {} or include("level" .. level), {}
         for _, brush in ipairs(brushes) do
             if brush.settings then brush.settings() end
             names[brush.name] = brush

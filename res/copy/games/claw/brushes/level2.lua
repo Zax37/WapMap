@@ -1,5 +1,5 @@
 -- Brushes of level 2. brush/README.md describes the fields.
-return include("brushes") {
+return include("oldBrushes") {
     tiles = include("level2tiles"),
     shapes = include("level2shapes"),
     edges = { { "[01]0[01][01]0[01][01]0[01]", -2 } },

@@ -24,6 +24,7 @@ bool State::EditingWW::TileThink(bool pbConsumed) {
             iTileWriteIDx = iTileWriteIDy = -1;
             vPort->MarkToRedraw();
         }
+        if (iActiveTool == EWW_TOOL_BRUSH && CancelStructure()) return 0;
         SetTool(EWW_TOOL_NONE);
         vTileGhosting.clear();
         return 0;
@@ -54,6 +55,16 @@ bool State::EditingWW::TileThink(bool pbConsumed) {
     if (const bool showsFill = tilePicked == EWW_TILE_FILL && CanSetFillColor(); wintpFillColor->isVisible() != showsFill)
         wintpFillColor->setVisible(showsFill);
 #endif
+
+    if (iActiveTool == EWW_TOOL_BRUSH && hwinBrushPicker->GetTool() == BrushToolSelect && (bVPfocused || structureDragged)) {
+        if (!hge->Input_GetKeyState(HGEK_SPACE) || structureDragged) {
+            const float worldX = Scr2WrdX(GetActivePlane(), mx), worldY = Scr2WrdY(GetActivePlane(), my);
+            const int hx = std::floor(worldX / GetActivePlane()->GetTileWidth()), hy = std::floor(worldY / GetActivePlane()->GetTileHeight());
+            const bool inside = hx >= 0 && hy >= 0 && hx < GetActivePlane()->GetPlaneWidth() && hy < GetActivePlane()->GetPlaneHeight();
+            StructureThink(inside ? hx : -1, inside ? hy : -1);
+        }
+        return 0;
+    }
 
     if (iActiveTool == EWW_TOOL_BRUSH && !bVPfocused) {
         // Coming back over the map with the button held starts a new stroke, but an unfinished shape is dropped.
@@ -179,7 +190,7 @@ static void AddLine(std::vector<cBrushUse> &uses, int x, int y, int toX, int toY
 void State::EditingWW::BrushThink(int hx, int hy) {
     auto *plane = GetActivePlane();
     auto *set = hTileset->GetSet(plane->GetImageSet(0));
-    auto *brush = set ? set->GetPickedBrush() : nullptr;
+    auto *brush = !set ? nullptr : hwinBrushPicker->GetTool() == BrushToolErase ? set->GetEraser() : set->GetPickedBrush();
     const auto shape = hwinBrushPicker->GetShape();
     const auto paintOn = hwinBrushPicker->GetPaintOn();
     const bool overMap = hx >= 0 && hy >= 0;

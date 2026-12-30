@@ -1,27 +1,53 @@
 -- Brushes of level 12. brush/README.md describes the fields.
+
 return include("brushes") {
-    tiles = include("level12tiles"),
-    shapes = include("level12shapes"),
-    edges = { { ".1.100.0.", 10 }, { ".1.001.0.", 13 }, { ".0.100.1.", 29 }, { ".0.001.1.", 30 } },
-    groups = {
-        rock = { { 1, 3 }, { 6, 10 }, { 12, 22 }, { 24, 39 }, { 41, 46 }, 48, 49, 51, 52, 56, 57, 58, 59, 60, 61, 62, 63, 64, 66, 67,
-            { 69, 73 } },
-        wall = { { 74, 86 }, { 173, 180 } },
-        river = { { 145, 149 }, 151 },
+    terrain = {
+        open = "w", -- the wall in the background
+        least = { thin = true, steps = true, narrow = true },
+        tiles = {
+            ["...."] = { -2 },
+            ["rrrr"] = {
+                { "<!!_!!", 21 }, { ">!!_!!", 22 }, { "<!!", 17 }, { ">!!", 19 },
+                { "<r!", 28 }, { ">r!", 31 }, { "<!r", 60 }, { ">!r", 26 }, 18,
+            },
+            ["...r"] = { 1 }, [".w.r"] = { 1 }, ["..wr"] = { 37 }, ["*w*r"] = { 37 }, ["w**r"] = { 37 }, ["vvvr"] = { 37 },
+            ["*.r."] = { 7 }, ["**r*"] = { 43 }, ["vvrv"] = { 43 },
+            ["..rr"] = { { "<!!", 2 }, { ">!!", 6 }, 3 },
+            ["**rr"] = { { "<!!", 38 }, { ">!!", 42 }, 39, 41 },
+            [".r.r"] = { { "_!!", 27 }, { "_rr", 25 }, 16 },
+            ["*r*r"] = { { "_!!", 64 }, { "_rr", 62 }, 52 }, ["vrvr"] = { { "_rr", 62 }, 52 }, ["wrvr"] = { 52 },
+            ["r.r."] = { { "_!!", 32 }, { "_rr", 24 }, 20 },
+            ["r*r*"] = { { "_!!", 69 }, { "_rr", 61 }, 51 }, ["rvrv"] = { { "_rr", 61 }, 51 }, ["rwrv"] = { 51 },
+            [".r.."] = { 33 }, ["wrww"] = { 70 },
+            ["rr.."] = { { "<..", 34 }, { ">..", 35 }, 12 },
+            ["rrww"] = { { "<!!", 71 }, { ">!!", 72 }, 48 },
+            ["r..."] = { 36 }, ["rwww"] = { 73 },
+            [".rrr"] = { 30 }, ["wrrr"] = { 67 }, ["vrrr"] = { 67 },
+            ["r.rr"] = { 29 }, ["rwrr"] = { 66 }, ["rvrr"] = { 66 },
+            ["rrr."] = { 10 }, ["rrrw"] = { 46 }, ["rr.r"] = { 13 }, ["rrwr"] = { 49 },
+            -- the wall against the air
+            ["wwww"] = { 80 },
+            ["...w"] = { 75 }, ["..ww"] = { { "<rr", 174 }, { ">rr", 173 }, 76 }, ["..w."] = { 78 },
+            [".w.w"] = { { "_rr", 177 }, 79 }, ["w.w."] = { { "_rr", 178 }, 81 },
+            [".w.."] = { 82 }, ["ww.."] = { { "<rr", 180 }, { ">rr", 179 }, 86 }, ["w..."] = { 85 },
+            [".www"] = { 74 }, ["w.ww"] = { 77 }, ["ww.w"] = { { "<rr", 175 }, 83 }, ["www."] = { { ">rr", 176 }, 84 },
+            -- the end of the wall under a rock
+            ["rrw."] = { 81 }, ["rr.w"] = { 79 }, [".r.w"] = { 79 }, [".rww"] = { 74 }, ["wrw."] = { 81 }, ["wr.."] = { 85 },
+            ["wr.w"] = { 83 }, ["r.w."] = { 81 }, ["r.ww"] = { 77 }, ["rw.w"] = { 79 }, ["rw.."] = { 82 }, ["rww."] = { 84 },
+            -- the river: always with the wall above, in a trough of rock
+            ["vvvv"] = { 152 }, ["wwvv"] = { 151 }, ["vvrr"] = { 68 },
+        },
+        also = {
+            rrrr = { 14, 45, 56, 58, 59, 63, 65, 9 }, [".r.r"] = { 8 }, ["r.r."] = { 15 }, ["?r?r"] = { 44 }, ["r?r?"] = { 57 },
+            wrvr = { 181 },
+        },
     },
     brushes = {
-        { name = "Rock", name_PL = "Skała", icon = 18, paint = 18, use = { "rock" }, sizes = true },
-        { name = "Wall in the background", name_PL = "Ściana w tle", icon = 80, paint = 80, use = { "wall", "rock" },
-            sizes = true },
-        { name = "Remove", name_PL = "Usuwanie", icon = 39, paint = wmEMPTY, use = { "rock", "wall" }, sizes = true },
-        { name = "River", name_PL = "Rzeka", icon = 151, shape = { { 76 }, { 151 }, { 152 } }, use = { "wall" },
-            reach = { 1, 0, 1, 0 } },
-        { name = "Ground on the river", name_PL = "Ziemia na rzece", icon = 147, paint = { 145, 146, 147, 148, 149 },
-            use = { "river" }, reach = { 2, 0, 2, 0 } },
-        { name = "Deadly bottom", name_PL = "Śmiertelne dno", icon = 68, paint = 68, reach = 0 },
-        { name = "Ladder", name_PL = "Drabina", icon = 91, paint = { 88, 91 }, use = { 88, 91, 94 },
-            reach = { 0, 2, 0, 2 } },
-        { name = "Ladder on the wall", name_PL = "Drabina na ścianie", icon = 90, paint = { 87, 90 },
-            use = { 87, 90, 93 }, reach = { 0, 2, 0, 2 } },
+        { name = "Rock", name_PL = "Skała", icon = 18, fill = "r" },
+        { name = "Wall in the background", name_PL = "Ściana w tle", icon = 80, fill = "w" },
+        { name = "Deadly river", name_PL = "Śmiertelna rzeka", icon = 151, fill = "v" },
+        { name = "Ground on the river", name_PL = "Ziemia na rzece", icon = 147,
+            line = { across = true, on = { wwvv = { first = { 145, 146 }, middle = 147, last = { 148, 149 } } } } },
+        { name = "Ladder", name_PL = "Drabina", icon = 91, line = { 88, 91, 94, on = { w = { 87, 90, 93 } } } },
     },
 }

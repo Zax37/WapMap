@@ -1,24 +1,100 @@
 -- Brushes of level 14. brush/README.md describes the fields.
+
+-- Falling lava: S is where it comes out of a rock, W the rest of it.
+local draw = {}
+function draw.S(near)
+    if near(0, 1) ~= "W" then return end
+    return near(-1, 0) ~= "S" and 48 or near(1, 0) ~= "S" and 50 or 49
+end
+function draw.W(near, tile)
+    local above, below = near(0, -1), near(0, 1)
+    if above ~= "S" and above ~= "W" or below ~= "W" and tile(0, 1) ~= 45 then return end
+    local left, right = near(-1, 0) ~= "W", near(1, 0) ~= "W"
+    if left and right then return end
+    if not left and not right then return 41 end
+    if above == "S" then return left and 51 or tile(1, 0) == 10 and 54 or 52 end
+    if below ~= "W" then return left and 44 or 46 end
+    return left and 40 or 42
+end
+
+-- Lava falls from a rock into a lake. When one of them isn't there, it's made.
+local REACH = 30
+local function fall(tools, map, x1, y1, x2, y2, removing)
+    if removing then return tools.remove(map, x1, y1, x2, y2, "SW") end
+    local function letter(x, y) return tools.letter(map, x, y) end
+    local function isRow(corners, y)
+        local at = tools.reader(map)
+        for x = x1, x2 do
+            if not tools.cornersOf(at, x, y):find(corners) then return false end
+        end
+        return true
+    end
+    if x1 == x2 and letter(x1 - 1, y1) ~= "W" and letter(x1 + 1, y1) ~= "W" then x2 = x2 + 1 end
+    for y = y1, y2 do
+        for x = x1, x2 do
+            if letter(x, y) ~= "." or not tools.isAllowed(map.plane, x, y) then return end
+        end
+    end
+    local top, bottom, wanted = y1, y2, {}
+    while top > y1 - REACH and top > 0 and isRow("^%.%.%.%.$", top - 1) do top = top - 1 end
+    if not isRow("^rr%.%.$", top - 1) or not isRow("^rrrr$", top - 2) then
+        if y1 - top < 3 or isRow("^%.%.%.%.$", top - 1) then top = y1 end
+        for x = x1 - 1, x2 + 2 do
+            wanted[tools.key(x, top)] = "."
+            wanted[tools.key(x, top - 1)] = "r"
+            wanted[tools.key(x, top - 2)] = "r"
+        end
+        tools.change(map, wanted, {})
+    end
+    while bottom < y2 + REACH and isRow("^%.%.%.%.$", bottom + 1) do bottom = bottom + 1 end
+    if not isRow("^%.%.[lr][lr]$", bottom + 1) then bottom = y2 end
+    if not isRow("^%.%.ll$", bottom + 1) then
+        local painted
+        wanted, painted = {}, {}
+        tools.markPit(map, wanted, painted, "l", x1, x2, bottom + 1)
+        tools.change(map, wanted, painted)
+        if not isRow("^%.%.ll$", bottom + 1) then bottom = bottom + 1 end
+    end
+    if not isRow("^%.%.ll$", bottom + 1) then return tools.finishLines(map) end
+    for x = x1, x2 do
+        for y = top - 1, bottom + 1 do tools.put(map, x, y, "W") end
+        tools.put(map, x, top - 2, "S")
+    end
+    tools.finishLines(map)
+end
+
 return include("brushes") {
-    tiles = include("level14tiles"),
-    shapes = include("level14shapes"),
-    groups = {
-        rock = { { 1, 8 }, 10, 14, 18, 24, 26, 38, 63, 64 },
-        lake = { 9, { 43, 47 }, 60, 61 },
-        fall = { { 40, 42 }, 44, 46, { 48, 52 } },
+    terrain = {
+        floors = { l = { walls = true, depth = 3 } }, -- a lake of lava
+        tiles = {
+            ["...r"] = { 1 }, ["..rr"] = { 2 }, ["..r."] = { 3 },
+            [".r.r"] = { 4 }, ["r.r."] = { 8 },
+            [".r.."] = { 14 }, ["rr.."] = { 38 }, ["r..."] = { 18 },
+            [".rrr"] = { 26 }, ["r.rr"] = { 24 }, ["rrr."] = { 63 }, ["rr.r"] = { 64 },
+            ["rrrr"] = {
+                { "^rl", 9 }, { "^ll", 9 }, { "^lr", 9 },
+                { "^..<.*", 5 }, { "^..>.*", 7 }, { "^..", 6 }, { "^r.", 5 }, { "^.r", 7 }, 10,
+            },
+            ["r.rl"] = { 61 }, ["..ll"] = { 43, 47 }, [".rlr"] = { 60 },
+            ["rlrr"] = { 45 }, ["llrr"] = { 45 }, ["lrrr"] = { 45 },
+        },
+        also = {
+            ["..rr"] = { 57 }, [".r.r"] = { 66 }, ["r.r."] = { 62 }, ["rr.."] = { 55, 39 }, ["rrrr"] = { 35, 36, 37 },
+        },
+    },
+    things = {
+        letters = { S = { 49, 48, 50 }, W = { 41, 40, 42, 51, 52, 54, 44, 46 } },
+        corners = { S = "rrrr", W = { [51] = "rr..", [52] = "rr..", [54] = "rr.r", [44] = "..ll", [46] = "..ll", [41] = "????" } },
+        draw = draw,
     },
     brushes = {
-        { name = "Rock", name_PL = "Skała", icon = 10, paint = 10, use = { "rock" }, sizes = true },
-        { name = "Remove", name_PL = "Usuwanie", icon = 2, paint = wmEMPTY, use = { "rock" }, sizes = true },
-        { name = "Lava", name_PL = "Lawa", icon = 45, shape = { { { 43, 47, 60, 61, 41 } }, { 45 }, { 9 } },
-            use = { "lake", "rock", 41 }, reach = { 2, 0, 2, 0 } },
-        { name = "Falling lava", name_PL = "Spadająca lawa", icon = 41, shape = { { { 40, 41 }, { 41, 42 } } },
-            use = { "fall" }, reach = { 1, 1, 1, 1 } },
-        { name = "Ladder", name_PL = "Drabina", icon = 58, paint = { 58, 65 }, use = { 58, 59, 65 },
-            reach = { 0, 2, 0, 2 } },
-        { name = "Face in a ceiling", name_PL = "Twarz w suficie", icon = 55, paint = 55, reach = 0 },
-        { name = "Grate in a floor", name_PL = "Krata w podłodze", icon = 57, paint = 57, reach = 0 },
-        { name = "Ring on the right", name_PL = "Obręcz po prawej", icon = 62, paint = 62, reach = 0 },
-        { name = "Ring on the left", name_PL = "Obręcz po lewej", icon = 66, paint = 66, reach = 0 },
+        { name = "Rock", name_PL = "Skała", icon = 10, fill = "r" },
+        { name = "Lava", name_PL = "Lawa", icon = 43, pit = "l" },
+        { name = "Falling lava", name_PL = "Spadająca lawa", icon = 41, place = fall },
+        { name = "Ladder", name_PL = "Drabina", icon = 58, line = { 65, 58, 59 } },
+        { name = "Face in a ceiling", name_PL = "Twarz w suficie", icon = 55, stamp = { { 55 } } },
+        { name = "Grate in a floor", name_PL = "Krata w podłodze", icon = 57, stamp = { { 57 } } },
+        { name = "Ring on the right", name_PL = "Obręcz po prawej", icon = 62, stamp = { { 62 } } },
+        { name = "Ring on the left", name_PL = "Obręcz po lewej", icon = 66, stamp = { { 66 } } },
     },
 }

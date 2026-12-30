@@ -453,6 +453,13 @@ cBrush::cBrush(const char *pszName, cDataController *hDC, std::vector<std::strin
     m_bTools = lua_toboolean(m_L, 1);
     lua_pop(m_L, 1);
 
+    lua_getglobal(m_L, "brushEraser");
+    m_bEraser = lua_toboolean(m_L, 1);
+    lua_pop(m_L, 1);
+    lua_getglobal(m_L, "cbPick");
+    m_bStructures = lua_isfunction(m_L, 1);
+    lua_pop(m_L, 1);
+
     lua_getglobal(m_L, "brushStepX");
     m_iStepX = std::max(1, int(lua_tointeger(m_L, 1)));
     lua_pop(m_L, 1);
@@ -567,19 +574,79 @@ bool cBrush::Apply(WWD::Plane *phPlane, const std::vector<cBrushUse> &uses, bool
         for (size_t i = 0; i < uses.size(); ++i) Place(phPlane, uses[i], remove);
     }
     hGhostingBank = 0;
-    if (preview) {
-        preview->clear();
-        for (const auto &[place, tile] : mPreviewTiles) {
-            const auto &[plane, x, y] = place;
-            if (GetTileForScript(plane, x, y) == tile) continue;
-            TileGhost ghost;
-            ghost.x = x;
-            ghost.y = y;
-            ghost.pl = plane;
-            ghost.id = tile == BRUSH_EMPTY ? EWW_TILE_ERASE : tile == BRUSH_FILLED ? EWW_TILE_FILL : tile;
-            preview->push_back(ghost);
-        }
+    CollectPreview(preview);
+    return GV_BRUSH_bChanges;
+}
+
+void cBrush::CollectPreview(std::vector<TileGhost> *preview) {
+    if (!preview) return;
+    preview->clear();
+    for (const auto &[place, tile] : mPreviewTiles) {
+        const auto &[plane, x, y] = place;
+        if (GetTileForScript(plane, x, y) == tile) continue;
+        TileGhost ghost;
+        ghost.x = x;
+        ghost.y = y;
+        ghost.pl = plane;
+        ghost.id = tile == BRUSH_EMPTY ? EWW_TILE_ERASE : tile == BRUSH_FILLED ? EWW_TILE_FILL : tile;
+        preview->push_back(ghost);
     }
+}
+
+std::optional<cBrushStructure> cBrush::CallForStructure(const char *function, WWD::Plane *plane, const std::vector<int> &arguments,
+                                                        std::vector<TileGhost> *preview) {
+    GV_BRUSH_bChanges = 0;
+    if (m_enStatus != BrushOK || !m_bStructures) return std::nullopt;
+    enPaintOn = BrushPaintEverywhere;
+    mPreviewTiles.clear();
+    hGhostingBank = preview;
+    const int top = lua_gettop(m_L);
+    lua_getglobal(m_L, function);
+    lua_pushlightuserdata(m_L, plane);
+    for (const int argument : arguments) lua_pushinteger(m_L, argument);
+    const bool failed = lua_pcall(m_L, 1 + int(arguments.size()), LUA_MULTRET, 0) != 0;
+    hGhostingBank = 0;
+    CollectPreview(preview);
+    std::optional<cBrushStructure> result;
+    if (failed) {
+        GV->Console->Printf("~r~Brush LUA: %s~w~", lua_tostring(m_L, -1));
+    } else if (lua_isnumber(m_L, top + 1)) {
+        // In the order in which brush/lib/structures.lua returns them.
+        const auto number = [&](int index) { return int(lua_tointeger(m_L, top + index)); };
+        const auto text = [&](int index) { return std::string(lua_isstring(m_L, top + index) ? lua_tostring(m_L, top + index) : ""); };
+        cBrushStructure found;
+        found.x1 = number(1);
+        found.y1 = number(2);
+        found.x2 = number(3);
+        found.y2 = number(4);
+        const std::string sides = text(5), moves = text(6);
+        found.left = sides.find('l') != std::string::npos;
+        found.right = sides.find('r') != std::string::npos;
+        found.top = sides.find('t') != std::string::npos;
+        found.bottom = sides.find('b') != std::string::npos;
+        found.movesX = moves.find('x') != std::string::npos;
+        found.movesY = moves.find('y') != std::string::npos;
+        found.name = text(7);
+        found.isEdge = lua_toboolean(m_L, top + 8);
+        found.x = number(9);
+        found.y = number(10);
+        result = found;
+    }
+    lua_settop(m_L, top);
+    return result;
+}
+
+std::optional<cBrushStructure> cBrush::FindStructure(WWD::Plane *plane, int x, int y) {
+    return CallForStructure("cbPick", plane, {x, y});
+}
+
+std::optional<cBrushStructure> cBrush::ReshapeStructure(WWD::Plane *plane, const cBrushStructure &from, const cBrushStructure &to,
+                                                        std::vector<TileGhost> *preview) {
+    return CallForStructure("cbReshape", plane, {from.x, from.y, to.x1, to.y1, to.x2, to.y2}, preview);
+}
+
+bool cBrush::RemoveStructure(WWD::Plane *plane, const cBrushStructure &structure) {
+    CallForStructure("cbReshape", plane, {structure.x, structure.y});
     return GV_BRUSH_bChanges;
 }
 

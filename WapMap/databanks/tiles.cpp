@@ -221,6 +221,8 @@ void cBankTile::ReloadBrushes() {
         for (auto *old : m_vhSet->m_vBrushes) delete old;
         m_vhSet->m_vBrushes.clear();
         m_vhSet->m_iPickedBrush = -1;
+        delete m_vhSet->m_hEraser;
+        m_vhSet->m_hEraser = NULL;
     }
 
     const auto &game = Games::GetInfo(hDC->GetGame());
@@ -243,7 +245,8 @@ void cBankTile::ReloadBrushes() {
             if (brush->GetStatus() == BrushOK) {
                 cTileImageSet *set = GetSet(brush->GetLayerName());
                 brush->SetOwner(set);
-                set->m_vBrushes.push_back(brush);
+                if (brush->IsEraser() && !set->m_hEraser) set->m_hEraser = brush;
+                else set->m_vBrushes.push_back(brush);
                 continue;
             }
             // After the last brush the script leaves the game unset.
@@ -370,6 +373,7 @@ cTileImageSet::~cTileImageSet() {
         delete m_vTile;
     for (auto & m_vBrush : m_vBrushes)
         delete m_vBrush;
+    delete m_hEraser;
 }
 
 cTile *cBankTile::FindTile(short piID) {

@@ -1,0 +1,762 @@
+-- Things that fill an area: rock, walls, caves, water. What is remembered are the corners of tiles: every corner lies
+-- inside of one material, or in the air. A tile follows from its four corners, and its variant from the corners around
+-- them, so the same shape always looks the same, no matter in what order it was painted, and it's finished on every side.
+--
+-- Corners of a tile are written as four letters: top left, top right, bottom left, bottom right. "." is the air.
+-- See brush/README.md for the description of a level. Works in Lua 5.1 and 5.4.
+
+local terrain = {}
+
+local EMPTY = -2
+local OUTSIDE = -3
+local FAR = 100 -- how many rows down a condition looks
+local ROUNDS = 40 -- how many times a shape is finished anew when finishing it changes something else
+local AIR = "."
+local floor, min, max = math.floor, math.min, math.max
+
+-- Places as numbers, also a little outside of the map.
+local function key(x, y) return (y + 16) * 65536 + x + 16 end
+local function split(k) return k % 65536 - 16, floor(k / 65536) - 16 end
+terrain.key, terrain.split = key, split
+
+-- Always the same number from 1 to n for a place, so that painting again doesn't shuffle tiles.
+local function chance(x, y, n)
+    local value = (x * 374761 + y * 668265) % 1000003
+    value = (value * 7919 + 104729) % 1000003
+    return floor(value / 1000003 * n) + 1
+end
+terrain.chance = chance
+
+local AROUND = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } }
+local STRAIGHT = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
+
+-- Corners next to those of the tile, by side.
+local SIDES = {
+    ["<"] = { { -1, 0 }, { -1, 1 } },
+    [">"] = { { 2, 0 }, { 2, 1 } },
+    ["^"] = { { 0, -1 }, { 1, -1 } },
+    ["_"] = { { 0, 2 }, { 1, 2 } },
+    ["="] = { { 0, 0 }, { 1, 0 } },
+    ["/"] = { { -1, -1 }, { 2, -1 } },
+    ["|"] = { { -1, 2 }, { 2, 2 } },
+}
+
+-- "<.r^**" is true when the two corners to the left are "." and "r". ">" is for the right side, "^" for what is above and "_" for
+-- what is below, "/" for those above on the left and on the right, "|" for those below on the left and on the right, "=" for the
+-- upper corners of the tile itself. "*" stands
+-- for anything and "!" for anything but the main material of the level. "vrc" looks further: below the tile, the first two corners
+-- that differ from its own lower ones are "r" and "c".
+local function readCondition(text, main)
+    local tests = {}
+    for side, first, second in text:gmatch("([<>^_=/|v])(.)(.)") do
+        for i, letter in ipairs({ first, second }) do
+            if side == "v" then
+                if i == 1 then tests[#tests + 1] = { down = { first, second } } end
+                letter = "*"
+            end
+            if letter ~= "*" then
+                local at = SIDES[side][i]
+                tests[#tests + 1] = { at[1], at[2], letter ~= "!" and letter, main }
+            end
+        end
+    end
+    return tests
+end
+
+-- `level.tiles` lists tiles by corners. Plain numbers are to choose from; a table is a rule, { condition, tiles... }, and the
+-- first one that's true goes before the numbers.
+-- `level.also` lists tiles that have such corners, but are placed only by hand or by other brushes: a window in a wall.
+-- `level.like` says which corners to use when there's no tile for some.
+-- `level.floors` lists letters for the top of the main material: grass, spikes.
+-- `level.open` lists letters of what's in the background, so that one can stand in front of it. "*" in corners stands for any of
+-- them, or for the air.
+-- `level.flat` lists letters of what has a flat top, such as water, so that anything can be right above it.
+function terrain.learn(level)
+    local model = {
+        choices = {}, plain = {}, valid = {}, list = {}, corners = {}, at = { {}, {}, {}, {} },
+        maybe = { {}, {}, {}, {} }, base = {},
+        costs = level.costs or {}, single = level.single, main = level.main or "r", names = {}, floors = level.floors or {},
+        open = { [AIR] = true }, hasBack = level.open ~= nil, least = level.least, complete = level.complete, flat = {},
+    }
+    for letter in (level.open or ""):gmatch(".") do model.open[letter] = true end
+    for letter in (level.flat or ""):gmatch(".") do model.flat[letter] = true end
+    -- Calls `use` with every meaning of corners that have "*" in them.
+    local function expand(corners, use)
+        local place = corners:find("*", 1, true)
+        if not place then return use(corners) end
+        for letter in (AIR .. (level.open or "")):gmatch(".") do
+            expand(corners:sub(1, place - 1) .. letter .. corners:sub(place + 1), use)
+        end
+    end
+    local function toBase(corners)
+        return (corners:gsub(".", function(letter) return model.floors[letter] and model.main end))
+    end
+    model.toBase = toBase
+    local meanings = {} -- [tile] = every shape that it's used for
+    local function label(tile, corners)
+        local known = model.corners[tile]
+        meanings[tile] = meanings[tile] or {}
+        table.insert(meanings[tile], corners)
+        if known then
+            -- A tile used for more than one shape says nothing about corners that differ.
+            local result = {}
+            for i = 1, 4 do
+                local one, other = known:sub(i, i), corners:sub(i, i)
+                result[i] = toBase(one) ~= toBase(other) and "?" or model.floors[one] and one or other
+            end
+            corners = table.concat(result)
+        end
+        model.corners[tile] = corners
+        for i = 1, 4 do
+            local letter = corners:sub(i, i)
+            model.at[i][tile] = letter ~= "?" and letter or nil
+            if letter == "?" then
+                local known = {}
+                for _, own in ipairs(meanings[tile]) do
+                    if own:sub(i, i) ~= "?" then known[toBase(own:sub(i, i))] = true end
+                end
+                model.maybe[i][tile] = next(known) and known
+            end
+        end
+    end
+    label(EMPTY, "....")
+    local function add(corners, list)
+        local choice = { rules = {}, tiles = {}, set = {} }
+        for _, entry in ipairs(list) do
+            local rule, first = choice, 1
+            if type(entry) == "table" then
+                rule, first = { when = readCondition(entry[1], model.main), tiles = {}, set = {} }, 2
+                if entry[1]:find("v", 1, true) then model.looksDown = true end
+                choice.rules[#choice.rules + 1] = rule
+            else
+                entry = { entry }
+            end
+            for i = first, #entry do
+                local tile = entry[i]
+                rule.tiles[#rule.tiles + 1] = tile
+                rule.set[tile] = true
+                if tile ~= EMPTY and model.plain[tile] ~= corners then label(tile, corners) end
+                model.plain[tile] = corners
+            end
+        end
+        model.choices[corners] = choice
+        model.valid[toBase(corners)] = true
+    end
+    local order = {}
+    for corners in pairs(level.tiles) do order[#order + 1] = corners end
+    table.sort(order)
+    for _, corners in ipairs(order) do
+        expand(corners, function(one)
+            if one == corners or not level.tiles[one] and not (level.like and level.like[one]) then add(one, level.tiles[corners]) end
+        end)
+    end
+    if not model.choices["...."] then
+        model.choices["...."] = { rules = {}, tiles = { EMPTY }, set = { [EMPTY] = true } }
+        model.valid["...."] = true
+    end
+    for corners, list in pairs(level.also or {}) do
+        for _, tile in ipairs(list) do label(tile, (corners:gsub("*", "?"))) end
+    end
+    for corners, other in pairs(level.like or {}) do
+        expand(corners, function(one)
+            if one == corners or not level.tiles[one] and not level.like[one] then
+                model.choices[one] = assert(model.choices[other], other)
+                model.valid[toBase(one)] = true
+            end
+        end)
+    end
+    for corners in pairs(model.valid) do model.list[#model.list + 1] = corners end
+    table.sort(model.list)
+    for i, corners in ipairs(model.list) do
+        model.names[i] = { corners:sub(1, 1), corners:sub(2, 2), corners:sub(3, 3), corners:sub(4, 4) }
+    end
+    setmetatable(model.base, { __index = function(_, letter) return letter end })
+    for letter in pairs(model.floors) do model.base[letter] = model.main end
+    return model
+end
+
+-- Tells how big the map is, in tiles. Corners outside of it repeat the nearest ones.
+function terrain.setSize(model, width, height)
+    model.width, model.height = width, height
+    model.right, model.bottom = model.single and width - 1 or width, model.single and height - 1 or height
+end
+
+-- Reads corners of the map; `get(x, y)` returns a tile. A corner is what most of the tiles around it say. An empty tile
+-- counts less, because it may be a place where a map isn't finished.
+function terrain.reader(model, get)
+    local known, at, maybe, base, floors, main = {}, model.at, model.maybe, model.base, model.floors, model.main
+    local flat = next(model.flat) and model.flat
+    local right, bottom = model.right, model.bottom
+    local read
+    function read(x, y)
+        x, y = max(0, min(right, x)), max(0, min(bottom, y))
+        local k = key(x, y)
+        local material = known[k]
+        if material then return material end
+        local best, most, votes, possible = AIR, 0, {}, nil
+        local isEdge = x == 0 or y == 0 or x == right or y == bottom -- where only two tiles meet
+        local top, under, bare -- what lies there: by tiles above, by tiles below, and if tiles above show nothing
+        for i = 1, 4 do
+            local tile = get(x - AROUND[i][1], y - AROUND[i][2])
+            local letter = at[i][tile]
+            if flat and i < 3 and flat[letter] then
+                known[k] = letter
+                return letter
+            end
+            if not letter and maybe[i][tile] then
+                -- A tile that fits more than one shape counts only when the others say nothing.
+                possible = possible or {}
+                for one in pairs(maybe[i][tile]) do possible[one] = (possible[one] or 0) + 1 end
+            elseif letter then
+                if floors[letter] then
+                    if i > 2 then top = letter else under = letter end
+                elseif i > 2 and letter == main then
+                    bare = true
+                end
+                letter = base[letter]
+                local count = (votes[letter] or 0) + (tile == EMPTY and 0.4 or 1)
+                votes[letter] = count
+                if count > most or count == most and (best == AIR) ~= isEdge then best, most = letter, count end
+            end
+        end
+        if most == 0 and possible then
+            -- Out of what is possible take what is above, or on the left.
+            local above = y > 0 and base[read(x, y - 1)]
+            local left = x > 0 and not possible[above] and base[read(x - 1, y)]
+            if possible[above] then
+                best = above
+            elseif possible[left] then
+                best = left
+            else
+                for one, count in pairs(possible) do
+                    if count > most or count == most and one < best then best, most = one, count end
+                end
+            end
+        end
+        top = top or not bare and under
+        if top and best == main then best = top end
+        known[k] = best
+        return best
+    end
+    return read
+end
+
+local function cornersOf(at, x, y) return at(x, y) .. at(x + 1, y) .. at(x, y + 1) .. at(x + 1, y + 1) end
+terrain.cornersOf = cornersOf
+
+-- Goes down from a tile to the first corners that differ from its lower ones.
+local function endsWith(base, at, x, y, wanted)
+    local left, right = base[at(x, y + 1)], base[at(x + 1, y + 1)]
+    for row = y + 2, y + FAR do
+        local one, other = base[at(x, row)], base[at(x + 1, row)]
+        if one ~= left or other ~= right then return one == wanted[1] and other == wanted[2] end
+    end
+    return false
+end
+
+-- Tiles that fit in a place: a table with `tiles` and `set`, or nil.
+function terrain.choose(model, at, x, y)
+    local corners, base, choices = cornersOf(at, x, y), model.base, model.choices
+    local choice = choices[corners] or choices[model.toBase(corners:sub(1, 2)) .. corners:sub(3, 4)]
+        or choices[model.toBase(corners)]
+    if not choice then return nil, corners end
+    for _, rule in ipairs(choice.rules) do
+        local fits = true
+        for _, test in ipairs(rule.when) do
+            local letter = test.down or at(x + test[1], y + test[2])
+            if test.down then
+                fits = endsWith(base, at, x, y, test.down)
+            elseif test[3] then
+                fits = letter == test[3] or base[letter] == test[3]
+            else
+                fits = base[letter] ~= test[4]
+            end
+            if not fits then break end
+        end
+        if fits then return rule, corners end
+    end
+    return choice, corners
+end
+
+-- Changes corners that weren't asked for until there's a tile for every place.
+local function repair(model, now, set, locked, cells, erasing, material)
+    local changed = {} -- how many times each corner was changed
+    local costs, valid, base = model.costs, model.valid, model.base
+    local function solid(x, y) return base[now(x, y)] end
+    local function cost(from, to, k)
+        local extra = locked(k) + (changed[k] or 0) * 30
+        local own = costs[(erasing and "-" or "+") .. from .. to] or costs[from .. to]
+        if own then return own + extra end
+        if erasing then return (to == AIR and 1 or from == AIR and 5 or 2) + extra end
+        return (from == AIR and (to == material and 1 or 1.4) or to == AIR and 20 or to == material and 2 or 2.4) + extra
+    end
+    local list, queued = {}, {}
+    local function add(k)
+        if not queued[k] then
+            queued[k] = true
+            list[#list + 1] = k
+        end
+    end
+    for _, k in ipairs(cells) do add(k) end
+    local i, steps = 1, 0
+    while list[i] and steps < 20000 do
+        local x, y = split(list[i])
+        queued[list[i]] = nil
+        list[i] = false
+        i = i + 1
+        local own = { solid(x, y), solid(x + 1, y), solid(x, y + 1), solid(x + 1, y + 1) }
+        if not valid[table.concat(own)] and x >= 0 and y >= 0 and x < model.width and y < model.height then
+            steps = steps + 1
+            local full = { now(x, y), now(x + 1, y), now(x, y + 1), now(x + 1, y + 1) }
+            local found = {}
+            for number, letters in ipairs(model.names) do
+                local total = 0
+                for n = 1, 4 do
+                    if own[n] ~= letters[n] then
+                        total = total + cost(own[n], letters[n], key(x + AROUND[n][1], y + AROUND[n][2]))
+                        if total >= 1000 then break end
+                    end
+                end
+                if total < 1000 then found[#found + 1] = { total, number } end
+            end
+            table.sort(found, function(a, b) return a[1] ~= b[1] and a[1] < b[1] or a[1] == b[1] and a[2] < b[2] end)
+            -- Out of those that cost about the same take the one that spoils the least around.
+            local best, least
+            for _, candidate in ipairs(found) do
+                if candidate[1] > found[1][1] + 1.5 then break end
+                local letters, total = model.names[candidate[2]], candidate[1]
+                for n = 1, 4 do set(x + AROUND[n][1], y + AROUND[n][2], letters[n]) end
+                for dy = -1, 1 do
+                    for dx = -1, 1 do
+                        if not valid[cornersOf(solid, x + dx, y + dy)] then total = total + 0.6 end
+                    end
+                end
+                if not least or total < least then best, least = letters, total end
+            end
+            for n = 1, 4 do set(x + AROUND[n][1], y + AROUND[n][2], full[n]) end
+            for n = 1, 4 do
+                if best and best[n] ~= own[n] then
+                    local cornerX, cornerY = x + AROUND[n][1], y + AROUND[n][2]
+                    local k = key(cornerX, cornerY)
+                    set(cornerX, cornerY, best[n])
+                    changed[k] = (changed[k] or 0) + 1
+                    for dy = -1, 0 do
+                        for dx = -1, 0 do add(key(cornerX + dx, cornerY + dy)) end
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- Some rocks have no tiles for certain narrow shapes. Such a place grows a little when it's painted, and goes away when something
+-- next to it was erased. `level.least` tells which shapes there are no tiles for:
+--   thin: a platform one row of corners high,
+--   steps: stairs with steps one tile wide (seen from above) or one tile high (seen from below),
+--   narrow: a pillar two columns of corners wide; wider ones and those of one column are fine.
+local function smooth(model, now, set, changes, wanted, locked, material, round)
+    local rules, main, base, again = model.least, model.main, model.base, false
+    local isBack = not material or model.open[material] -- something is being erased or put in the background
+    local function solid(x, y) return base[now(x, y)] == main end
+    local function change(fills, x, y)
+        if x < 0 or y < 0 or x > model.right or y > model.bottom or locked(key(x, y)) >= 100 or solid(x, y) == fills then
+            return false
+        end
+        local letter = fills and main
+        if not fills then
+            for _, side in ipairs(STRAIGHT) do
+                local other = now(x + side[1], y + side[2])
+                if model.base[other] ~= main and (not letter or other == material) then letter = other end
+            end
+        end
+        if not letter then return false end
+        set(x, y, letter)
+        again = true
+        return true
+    end
+    -- Makes the first of changes that can be made: { fills, x, y }. When it doesn't help, because something else undoes it, the
+    -- next rounds begin with others.
+    local function fix(ways)
+        local first = floor((round - 1) / 3)
+        for i = 0, #ways - 1 do
+            local way = ways[(first + i) % #ways + 1]
+            if change(way[1], way[2], way[3]) then return end
+        end
+    end
+    local list, seen = {}, {}
+    for k in pairs(changes) do
+        local x, y = split(k)
+        for dy = -1, 1 do
+            for dx = -2, 1 do
+                local near = key(x + dx, y + dy)
+                if not seen[near] and x + dx >= 0 and y + dy >= 0 and x + dx <= model.right and y + dy <= model.bottom then
+                    seen[near] = true
+                    list[#list + 1] = near
+                end
+            end
+        end
+    end
+    table.sort(list)
+    for _, k in ipairs(list) do
+        local x, y = split(k)
+        if rules.thin and solid(x, y) and not solid(x, y - 1) and not solid(x, y + 1) then
+            local less, below, above = { false, x, y }, { true, x, y + 1 }, { true, x, y - 1 }
+            fix(isBack and { less, below, above } or { below, above, less })
+        end
+        if rules.steps then
+            -- The part that has just been painted is the one that changes. Otherwise a long line of steps would fill up.
+            for side = -1, 1, 2 do
+                if solid(x, y) and not solid(x, y - 1) and solid(x - side, y - 1) and not solid(x + side, y) then
+                    local less, wider, higher = { false, x, y }, { true, x + side, y }, { true, x, y - 1 }
+                    fix(isBack and { less, wider, higher }
+                        or wanted[key(x - side, y - 1)] and not wanted[k] and { higher, wider, less } or { wider, higher, less })
+                end
+                if solid(x, y) and not solid(x, y + 1) and solid(x + side, y - 1) and not solid(x + side, y) then
+                    local less, deeper = { false, x, y }, { false, x + side, y - 1 }
+                    local wider, lower = { true, x + side, y }, { true, x, y + 1 }
+                    fix(isBack and (wanted[key(x + side, y)] and { deeper, less, wider } or { less, deeper, wider })
+                        or wanted[k] and not wanted[key(x + side, y - 1)] and { lower, wider, less } or { wider, lower, less })
+                end
+            end
+        end
+        if rules.narrow and solid(x, y) and solid(x + 1, y) and not solid(x - 1, y) and not solid(x + 2, y) then
+            local less, wider, other = { false, x + 1, y }, { true, x + 2, y }, { true, x - 1, y }
+            fix(isBack and { less, { false, x, y }, wider, other } or { wider, other, less })
+        end
+    end
+    return again
+end
+
+-- What lies on the top of the main material. Grass covers a hill from one end to the other, or not at all. Spikes fill a
+-- pit from wall to wall; where a wall is missing, they get one.
+local function coverFloors(model, now, set, changes, wanted, locked)
+    local floors, main, base, open = model.floors, model.main, model.base, model.open
+    local again = false
+    local function isFloor(x, y) return base[now(x, y)] == main and open[now(x, y - 1)] end
+    -- What sticks out above the floor takes a whole row of tiles: there has to be the same background behind it, and no ceiling.
+    local function makeSpace(x1, x2, y, cover)
+        local count, back = {}, nil
+        for x = x1, x2 do
+            local letter = now(x, y - 1)
+            count[letter] = (count[letter] or 0) + 1
+            if not back or count[letter] > count[back] then back = letter end
+        end
+        for x = x1, x2 do
+            for row = y - 2, y - 1 do
+                local letter, k = now(x, row), key(x, row)
+                if letter ~= back and row >= 0 then
+                    if locked(k) >= 1000 or not open[letter] and (wanted[k] or wanted[key(x, y)] ~= cover) then return false end
+                    set(x, row, back)
+                    again = true
+                end
+            end
+        end
+        -- They also lean on the wall to the right.
+        if x2 < model.right and y > 1 and base[now(x2 + 1, y - 2)] ~= main then
+            if locked(key(x2 + 1, y - 2)) >= 100 then return false end
+            set(x2 + 1, y - 2, main)
+            again = true
+        end
+        return true
+    end
+    local list, seen = {}, {}
+    for k in pairs(changes) do list[#list + 1] = k end
+    table.sort(list)
+    for _, k in ipairs(list) do
+        local cornerX, cornerY = split(k)
+        for dy = -1, 2 do
+            for dx = -1, 1 do
+                local x, y = cornerX + dx, cornerY + dy
+                if x >= 0 and y >= 0 and not seen[key(x, y)] then
+                    local letter = now(x, y)
+                    if not isFloor(x, y) then
+                        seen[key(x, y)] = true
+                        if floors[letter] then set(x, y, main) end
+                    else
+                        local x1, x2 = x, x
+                        while x1 > 0 and isFloor(x1 - 1, y) do x1 = x1 - 1 end
+                        while x2 < model.right and isFloor(x2 + 1, y) do x2 = x2 + 1 end
+                        local painted, present = nil, nil
+                        local count = {}
+                        for i = x1, x2 do
+                            seen[key(i, y)] = true
+                            local here, asked = now(i, y), wanted[key(i, y)]
+                            if asked and base[asked] == main then painted = painted ~= nil and floors[painted] and painted or asked end
+                            if floors[here] then
+                                count[here] = (count[here] or 0) + 1
+                                if not present or count[here] > count[present] then present = here end
+                            end
+                        end
+                        local cover = painted or present
+                        if painted and not floors[painted] and present and floors[present].walls then cover = present end
+                        local kind = cover and floors[cover]
+                        local wallLeft = x1 > 0 and base[now(x1 - 1, y)] == main
+                        local wallRight = x2 < model.right and base[now(x2 + 1, y)] == main
+                        if not kind then
+                            for i = x1, x2 do if floors[now(i, y)] then set(i, y, main) end end
+                        elseif not kind.walls then
+                            local fits = (x1 == 0 or not wallLeft) and (x2 == model.right or not wallRight)
+                            for i = x1, x2 do
+                                local new = fits and cover or main
+                                if now(i, y) ~= new then set(i, y, new) end
+                            end
+                        else
+                            local deep = true
+                            for i = x1, x2 do
+                                for depth = 1, kind.depth or 1 do
+                                    if base[now(i, y + depth)] ~= main then
+                                        if locked(key(i, y + depth)) == 0 then
+                                            set(i, y + depth, main)
+                                            again = true
+                                        else
+                                            deep = false
+                                        end
+                                    end
+                                end
+                            end
+                            if deep and kind.tall and (wallLeft or x1 == 0) and (wallRight or x2 == model.right)
+                                and not makeSpace(x1, x2, y, cover) then
+                                for i = x1, x2 do if floors[now(i, y)] then set(i, y, main) end end
+                            elseif deep and (wallLeft or x1 == 0) and (wallRight or x2 == model.right) then
+                                for i = x1, x2 do if now(i, y) ~= cover then set(i, y, cover) end end
+                            else
+                                -- Runs of spikes that touch something else than a wall.
+                                local i = x1
+                                while i <= x2 do
+                                    if floors[now(i, y)] then
+                                        local first, last = i, i
+                                        while last < x2 and floors[now(last + 1, y)] do last = last + 1 end
+                                        i = last + 1
+                                        local function supported(column)
+                                            for depth = 1, kind.depth or 1 do
+                                                if base[now(column, y + depth)] ~= main then return false end
+                                            end
+                                            return locked(key(column, y - 1)) == 0
+                                        end
+                                        local from, to = first, last
+                                        if not (first == x1 and (wallLeft or x1 == 0)) then
+                                            while from <= to and not supported(from) do from = from + 1 end
+                                        end
+                                        if not (last == x2 and (wallRight or x2 == model.right)) then
+                                            while to >= from and not supported(to) do to = to - 1 end
+                                        end
+                                        local openLeft = not (from == x1 and (wallLeft or x1 == 0))
+                                        local openRight = not (to == x2 and (wallRight or x2 == model.right))
+                                        local length = to - from + 1 - (openLeft and 1 or 0) - (openRight and 1 or 0)
+                                        for column = first, last do
+                                            if column < from or column > to or length < 2 then set(column, y, main) end
+                                        end
+                                        if length >= 2 then
+                                            for _, column in ipairs({ openLeft and from or -1, openRight and to or -1 }) do
+                                                if column >= 0 then
+                                                    for row = y - (kind.tall and 2 or 1), y do set(column, row, main) end
+                                                    again = true
+                                                end
+                                            end
+                                        end
+                                    else
+                                        i = i + 1
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return again
+end
+
+-- Lets the level finish shapes for which there are more rules than a list of tiles can tell, such as water at the bottom of
+-- a cave. `complete` gets a table with functions and the changed corners. It's called again until it changes nothing.
+local function completeShapes(model, now, set, changes, wanted, locked, material, round, notes, before, erasing, allows)
+    local base, again, list = model.base, false, {}
+    for k in pairs(changes) do list[#list + 1] = k end
+    table.sort(list)
+    -- `material` is what is being painted. `notes` is a table for the level, the same one in every round.
+    local shape = {
+        right = model.right, bottom = model.bottom, key = key, split = split, material = material, round = round, notes = notes,
+        before = before, erasing = erasing, -- a function that reads corners as they were, and whether it's the eraser
+    }
+    -- The material of a corner, without what lies on its top.
+    function shape.at(x, y) return base[now(x, y)] end
+    shape.now = now
+    function shape.wanted(x, y) return wanted[key(x, y)] end
+    function shape.put(x, y, letter)
+        if x < 0 or y < 0 or x > model.right or y > model.bottom or not allows(key(x, y), letter) or now(x, y) == letter then
+            return false
+        end
+        set(x, y, letter)
+        again = true
+        return true
+    end
+    model.complete(shape, list)
+    return again
+end
+
+-- Changes corners of a map.
+-- `wanted`: { [key of a corner] = letter }.
+-- `painted`: { [key of a tile] = true } for tiles that are drawn anew even if they fit, windows and all.
+-- `blocked(x, y)`: true for tiles that belong to something else and have to stay.
+-- Returns { { x, y, tile }, ... } and a function that reads corners after the change.
+function terrain.edit(model, get, wanted, painted, blocked, erasing)
+    local before = terrain.reader(model, get)
+    local right, bottom = model.right, model.bottom
+    local changes = {}
+    local function now(x, y)
+        x, y = max(0, min(right, x)), max(0, min(bottom, y))
+        return changes[key(x, y)] or before(x, y)
+    end
+    local function set(x, y, letter)
+        if x >= 0 and y >= 0 and x <= right and y <= bottom then changes[key(x, y)] = letter end
+    end
+    local free, loose, isAbove, says = {}, {}, {}, {}
+    local function isFree(k)
+        if free[k] == nil then
+            local x, y = split(k)
+            free[k], loose[k], isAbove[k] = true, true, true
+            for i = 1, 4 do
+                local tileX, tileY = x - AROUND[i][1], y - AROUND[i][2]
+                if not painted[key(tileX, tileY)] and blocked(tileX, tileY) then
+                    free[k] = false
+                    if i < 3 then isAbove[k] = false end
+                    local tile = get(tileX, tileY)
+                    local own = model.at[i][tile]
+                    if own or model.maybe[i][tile] then loose[k] = false end
+                    if own then says[k] = (says[k] == nil or says[k] == own) and own end
+                end
+            end
+        end
+        return free[k]
+    end
+    -- Can a corner have this letter? What covers everything, such as a waterfall, can have any background, and water can be right
+    -- below anything.
+    local function allows(k, letter)
+        return isFree(k) or loose[k] and model.open[letter] or isAbove[k] and model.flat[letter] or says[k] == letter
+    end
+    local corners, cells = {}, {}
+    for k in pairs(wanted) do corners[#corners + 1] = k end
+    table.sort(corners)
+    local function addCells(x, y)
+        for i = 1, 4 do cells[#cells + 1] = key(x - AROUND[i][1], y - AROUND[i][2]) end
+    end
+    for _, k in ipairs(corners) do
+        local x, y = split(k)
+        if allows(k, wanted[k]) then set(x, y, wanted[k]) end
+        addCells(x, y)
+    end
+    -- A cave that ends just before a rock reaches it.
+    if model.hasBack and not erasing then
+        local open, base, main = model.open, model.base, model.main
+        local filled = {}
+        local function fill(x, y, back)
+            set(x, y, back)
+            addCells(x, y)
+            filled[#filled + 1] = { x, y, back }
+        end
+        for _, k in ipairs(corners) do
+            local x, y = split(k)
+            for _, side in ipairs(STRAIGHT) do
+                local own, gap, far = now(x, y), key(x + side[1], y + side[2]), now(x + 2 * side[1], y + 2 * side[2])
+                if now(x + side[1], y + side[2]) == AIR and not wanted[gap] and isFree(gap) then
+                    local back = base[own] == main and far or base[far] == main and own
+                    if back and back ~= AIR and open[back] then fill(x + side[1], y + side[2], back) end
+                end
+            end
+        end
+        -- The same in a corner of a room.
+        for i = 1, #filled do
+            local one = filled[i]
+            for _, side in ipairs(STRAIGHT) do
+                local x, y = one[1] + side[1], one[2] + side[2]
+                if now(x, y) == AIR and not wanted[key(x, y)] and isFree(key(x, y)) then
+                    local rocks, isClosed = 0, true
+                    for _, other in ipairs(STRAIGHT) do
+                        local letter = now(x + other[1], y + other[2])
+                        if base[letter] == main then rocks = rocks + 1 elseif letter ~= one[3] then isClosed = false end
+                    end
+                    if isClosed and rocks > 0 then fill(x, y, one[3]) end
+                end
+            end
+        end
+    end
+    -- What was painted gives way only when there's no other way out, and what belongs to something else never does.
+    local function locked(k)
+        return not isFree(k) and 1000 or wanted[k] and 100 or 0
+    end
+    -- What is painted grows more easily than the rest.
+    local count, material = {}, nil
+    for _, k in ipairs(corners) do
+        local letter = model.base[wanted[k]]
+        if letter ~= AIR then
+            count[letter] = (count[letter] or 0) + 1
+            if not material or count[letter] > count[material] then material = letter end
+        end
+    end
+    repair(model, now, set, locked, cells, erasing, material)
+    if next(model.floors) or model.least or model.complete then
+        local notes = {}
+        for round = 1, ROUNDS do
+            local again = model.least and smooth(model, now, set, changes, wanted, locked, material, round)
+            again = coverFloors(model, now, set, changes, wanted, locked) or again
+            again = model.complete and completeShapes(model, now, set, changes, wanted, locked, material, round, notes,
+                before, erasing, allows) or again
+            if not again then break end
+            cells = {}
+            for k in pairs(changes) do
+                local x, y = split(k)
+                for i = 1, 4 do cells[#cells + 1] = key(x - AROUND[i][1], y - AROUND[i][2]) end
+            end
+            table.sort(cells)
+            repair(model, now, set, locked, cells, erasing, material)
+        end
+    end
+
+    local result, done = {}, {}
+    local function draw(x, y)
+        local k = key(x, y)
+        if done[k] then return end
+        done[k] = true
+        local tile = get(x, y)
+        if tile == OUTSIDE or not painted[k] and blocked(x, y) then return end
+        local after, own = terrain.choose(model, now, x, y)
+        if not after or after.set[tile] then return end
+        if not painted[k] then
+            local touched = false
+            for i = 1, 4 do touched = touched or wanted[key(x + AROUND[i][1], y + AROUND[i][2])] ~= nil end
+            if not touched and after == terrain.choose(model, before, x, y) then return end
+            -- A window or a hole that someone put there stays as long as there's a wall around it.
+            if model.corners[tile] == model.toBase(own) and not model.plain[tile] then return end
+        end
+        result[#result + 1] = { x, y, after.tiles[chance(x, y, #after.tiles)] }
+    end
+    -- Tiles of a side that depend on how it ends far below.
+    if model.looksDown then
+        for k in pairs(changes) do
+            local x, y = split(k)
+            for column = x - 1, x do
+                draw(column, y - 1)
+                local row = y - 2
+                while row >= 0 and row > y - FAR do
+                    draw(column, row)
+                    if now(column, row) ~= now(column, row + 1) or now(column + 1, row) ~= now(column + 1, row + 1) then break end
+                    row = row - 1
+                end
+            end
+        end
+    end
+    local all = {}
+    for k in pairs(changes) do all[#all + 1] = k end
+    for k in pairs(painted) do all[#all + 1] = k end
+    table.sort(all)
+    for _, k in ipairs(all) do
+        local x, y = split(k)
+        for dy = -2, 1 do
+            for dx = -2, 1 do draw(x + dx, y + dy) end
+        end
+    end
+    return result, now
+end
+
+return terrain

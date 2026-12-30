@@ -9,4 +9,5 @@ return function(level, index, game, number)
     enableSettings = brush.settings and 1 or 0
     if brush.step then brushStepX, brushStepY = brush.step[1], brush.step[2] end
     cbInitSettings, cbBrushPlaced = brush.settings, brush.placed
+    brushEraser, cbPick, cbReshape = brush.eraser, brush.pick, brush.reshape
 end

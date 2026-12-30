@@ -678,12 +678,14 @@ int State::EditingWW::RenderPlane(WWD::Plane *plane, int pl) {
                                 }
                             }
                         } else if (cy == tgIterator->y && cx == tgIterator->x && plane == tgIterator->pl) {
-                            if (tgIterator->id >= 0 && tgIterator->id != tile->GetID()) {
+                            if (tgIterator->id == EWW_TILE_ERASE && bGhostsAreFinal) {
+                                ghosted = true;
+                            } else if (tgIterator->id >= 0 && (tgIterator->id != tile->GetID() || tile->IsInvisible() || tile->IsFilled())) {
                                 auto *ctile = hTileset->GetSet(plane->GetImageSet(0))->GetTile(tgIterator->id);
                                 hgeSprite *spr = ctile ? ctile->GetImage() : GV->sprUnknownTile;
-                                spr->SetColor(SETA(col, 160));
+                                spr->SetColor(bGhostsAreFinal ? col : SETA(col, 160));
                                 spr->SetHotSpot(0, 0);
-                                spr->RenderEx(posX, posY, 0, fZoom);
+                                spr->RenderEx(posX, posY, 0, fZoom + 0.0001);
                                 if (bDrawTileProperties && pl == GetActivePlaneID()) {
                                     DrawTileAttributes(tgIterator->id, posX, posY, fZoom, fZoom);
                                 }
@@ -975,6 +977,7 @@ void State::EditingWW::DrawViewport() {
         }
 
         DrawRooms();
+        DrawStructures();
 
         if (vObjectsHL.empty() && !bDragSelection && conMain->getWidgetAt(mx, my) == vPort->GetWidget()) {
             if (const auto passage = FindPassage(mx, my)) {

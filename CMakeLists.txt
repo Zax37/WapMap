@@ -263,6 +263,7 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/WapMap/states/editing_ww/lmListModel.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/editing_ww/modeObject.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/editing_ww/modeTile.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/states/editing_ww/tileStructures.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/editing_ww/navigation.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/editing_ww/nativeChrome.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/editing_ww/procHotkeysHandle.cpp

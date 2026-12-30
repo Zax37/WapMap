@@ -1,35 +1,224 @@
 -- Brushes of level 5. brush/README.md describes the fields.
+
+-- R is the upper row of a roof and U the lower one, one tile to the right.
+local draw = {}
+function draw.R(near)
+    local left, right = 0, 0
+    while left < 3 and near(-left - 1, 0) == "R" do left = left + 1 end
+    while right < 3 and near(right + 1, 0) == "R" do right = right + 1 end
+    if left + right < 3 then return end
+    if left == 0 then return 201 end
+    if left == 1 then return 202 end
+    if right == 0 then return 206 end
+    if right == 1 then return 205 end
+    return near(0, 1) == "U" and near(0, 2) == "|" and 204 or 203
+end
+function draw.U(near)
+    if near(0, -1) ~= "R" or near(-1, -1) ~= "R" then return end
+    if near(-2, -1) ~= "R" then return 207 end
+    if near(1, -1) ~= "R" then return 222 end
+    return near(0, 1) == "|" and near(2, -1) == "R" and 221 or 219
+end
+
+local function roof(tools, map, x1, y1, x2, y2, removing)
+    if removing then return tools.remove(map, x1, y1, x2, y2, "RU") end
+    local function letter(x, y) return tools.letter(map, x, y) end
+    local y = letter(x1, y1) == "U" and y1 - 1 or y1
+    local function fits(x)
+        return (letter(x, y) == "." or letter(x, y) == "R") and (letter(x, y + 1) == "." or letter(x, y + 1) == "U")
+            and tools.isAllowed(map.plane, x, y)
+    end
+    for _, part in ipairs(tools.rows(map, x1, x2, y, "R", 4, fits)) do
+        local painted = {}
+        for x = part[1], part[2] do
+            for j = y, y + 1 do if letter(x, j) == "." then painted[tools.key(x, j)] = true end end
+        end
+        tools.clear(map, {}, painted)
+        for x = part[1], part[2] do tools.put(map, x, y, "R") end
+        local x = part[1]
+        while letter(x - 1, y) == "R" do x = x - 1 end
+        while letter(x + 1, y) == "R" do
+            x = x + 1
+            if letter(x, y + 1) == "." then tools.put(map, x, y + 1, "U") end
+        end
+    end
+    tools.finishLines(map)
+end
+
+-- A clay bridge from bank to bank: D are its arches, K the tops of posts between them and P the rest of the posts. Its ends are
+-- the same as those of a clay fence.
+local FIRST, MIDDLE, LAST = 233, 234, 244
+local function isDeck(letter) return letter == "D" or letter == "K" or letter == "|" end
+function draw.D(near)
+    local left, right = near(-1, 0), near(1, 0)
+    if not isDeck(left) then return isDeck(right) and FIRST or nil end
+    if not isDeck(right) then return LAST end
+    if left ~= "D" then return right == "D" and 526 or MIDDLE end
+    return right == "D" and 527 or 524
+end
+function draw.K(near)
+    if near(0, 1) == "P" and near(-1, 0) == "D" and near(1, 0) == "D" then return 525 end
+    return draw.D(near)
+end
+function draw.P(near, tile, corner)
+    local above, below = near(0, -1), near(0, 1)
+    if above ~= "K" and above ~= "P" then return end
+    if corner(0, 2) == "s" and corner(1, 2) == "s" then return 529 end -- between spikes
+    return (below == "P" or corner(0, 2) ~= "." and corner(1, 2) ~= ".") and 528 or nil
+end
+
+local LONGEST, DEEPEST = 40, 14
+local function bridge(tools, map, x1, y1, x2, y2, removing)
+    if removing then return tools.remove(map, x1, y1, x2, y2, "DKP") end
+    local at = tools.reader(map)
+    local function isFree(x, y)
+        local letter = tools.letter(map, x, y)
+        return tools.cornersOf(at, x, y) == "...." and (letter == "." or letter == "#" or letter == "D" or letter == "K")
+    end
+    local function findBank(x, y, side)
+        for i = x, x + side * LONGEST, side do
+            if not isFree(i, y) then return end
+            if tools.isGround(map, at, i, y + 1) then return i end
+        end
+    end
+    local middle, left, right, row = math.floor((x1 + x2) / 2), nil, nil, nil
+    for _, dy in ipairs({ 0, 1, -1, 2, -2, 3, 4, 5, 6 }) do
+        if not tools.isGround(map, at, middle, y1 + dy + 1) then
+            left, right = findBank(middle, y1 + dy, -1), findBank(middle, y1 + dy, 1)
+            if left and right then
+                row = y1 + dy
+                break
+            end
+        end
+    end
+    if not row then
+        if tools.isGround(map, at, middle, y1 + 1) then return end
+        left, right, row = x1, math.max(x2, x1 + 4), y1
+        for x = left, right do if not isFree(x, row) then return end end
+    end
+    if right - left < 3 or not tools.isAllowed(map.plane, middle, row) then return end
+    -- How many tiles there are down to the bottom.
+    local function measure(x)
+        for depth = 0, DEEPEST do
+            if tools.cornersOf(at, x, row + 1 + depth) ~= "...." then
+                local bottom = tools.cornersOf(at, x, row + 1 + depth)
+                return bottom:sub(3, 3) ~= "." and bottom:sub(4, 4) ~= "." and depth or 0
+            end
+            local letter = tools.letter(map, x, row + 1 + depth)
+            if letter ~= "." and letter ~= "#" and letter ~= "P" then return 0 end
+        end
+        return 0
+    end
+    local inside = right - left - 1
+    local arches = math.max(1, math.floor((inside + 1) / 4 + 0.5))
+    local isPost, x = {}, left
+    for i = 1, arches - 1 do
+        x = x + math.floor((inside - (arches - 1)) * i / arches) - math.floor((inside - (arches - 1)) * (i - 1) / arches) + 1
+        isPost[x] = measure(x)
+    end
+    -- Posts of a bridge that was there go away.
+    for i = left, right do
+        local j = row + 1
+        while tools.letter(map, i, j) == "P" do
+            map.set(i, j, wmEMPTY)
+            j = j + 1
+        end
+    end
+    map.set(left, row, FIRST)
+    map.set(right, row, LAST)
+    for i = left + 1, right - 1 do
+        local depth = isPost[i] or 0
+        tools.put(map, i, row, depth > 0 and "K" or "D")
+        for j = 1, depth do tools.put(map, i, row + j, "P") end
+    end
+    tools.finishLines(map)
+end
+
 return include("brushes") {
-    tiles = include("level5tiles"),
-    shapes = include("level5shapes"),
-    edges = { { ".1.000.0.", 535 }, { ".1.001.0.", 306 }, { ".1.100.0.", 314 } },
-    groups = {
-        stones = { 299, 300, 301, 302, { 306, 316 }, 322, 518, 535 },
-        spikes = { { 402, 407 }, 497 },
-        roof = { 201, 202, 203, 205, 206, 207, 219, 222 },
-        clay = { 201, 202, 203, 205, 206, 208, 209, 217, 218, 220, 222, 224, 225, 245 },
-        wood = { { 255, 260 }, 262, 263, 264, 265, 266, 281, 401 },
+    terrain = {
+        floors = { s = { walls = true } }, -- spikes
+        tiles = {
+            ["...."] = { { "_ss", 402 }, -2 },
+            ["...r"] = { { "_s*", 403 }, 299 },
+            ["..rr"] = { { "<..", 300 }, 309, 310, 301 },
+            ["..r."] = { 311, 302 },
+            [".r.r"] = { { "_s*", 497 }, 312 },
+            ["r.r."] = { 314 },
+            [".r.."] = { 315 },
+            ["rr.."] = { { "<..", 316 }, 535 },
+            ["r..."] = { 322 },
+            [".rrr"] = { 305 },
+            ["r.rr"] = { 308 },
+            ["rrrr"] = { { "<.s", 407 }, { "<.r", 306 }, { "<..", 313 }, 307 },
+            ["r.rs"] = { 404 }, ["..ss"] = { 405 }, [".rsr"] = { 406 },
+        },
+        like = { ["rrr."] = "rrrr", ["rr.r"] = "rrrr" },
+        also = {
+            ["..rr"] = { 247, 248, 249, 293, 294, 295, 296, 297, 298, 503, 508 }, ["r.r."] = { 518 }, [".r.r"] = { 519 },
+        },
+    },
+    things = {
+        letters = {
+            R = { 203, 201, 202, 204, 205, 206 }, U = { 219, 207, 221, 222 },
+            D = { 527, 526, 524 }, K = { 525 }, P = { 528, 529 },
+        },
+        draw = draw,
     },
     brushes = {
-        { name = "Stones", name_PL = "Kamienie", icon = 307, paint = 307, inside = { 307, 313 }, use = { "stones" }, sizes = true },
-        { name = "Remove", name_PL = "Usuwanie", icon = 301, paint = wmEMPTY, use = { "stones" }, sizes = true },
-        { name = "Spikes in the ground", name_PL = "Kolce w ziemi", icon = 405, paint = { 405, 406 },
-            use = { "spikes", "stones" }, reach = { 2, 2, 2, 1 } },
-        { name = "Roof to walk on", name_PL = "Dach do chodzenia", icon = 203, paint = { 202, 203, 205 },
-            use = { "roof" }, reach = { 2, 0, 2, 1 } },
-        { name = "Ladder", name_PL = "Drabina", icon = 231, paint = { 231, 516 }, use = { 231, 498, 516 },
-            reach = { 0, 2, 0, 2 } },
-        { name = "Clay fence", name_PL = "Gliniany mur", icon = 234, paint = { 233, 234, 235, 244 },
-            use = { 233, 234, 235, 244 }, reach = { 2, 0, 2, 0 } },
-        { name = "Clay bridge", name_PL = "Gliniany most", icon = 526, stamp = {
-            { 233, 526, 527, 524, 525, 526, 527, 524, 244 },
-            { -9, -9, -9, -9, 528, -9, -9, -9, -9 },
-            { -9, -9, -9, -9, 528, -9, -9, -9, -9 },
+        { name = "Stones", name_PL = "Kamienie", icon = 307, fill = "r" },
+        { name = "Spikes in the ground", name_PL = "Kolce w ziemi", icon = 405, pit = "s" },
+        { name = "Roof to walk on", name_PL = "Dach do chodzenia", icon = 203, place = roof },
+        { name = "Ladder", name_PL = "Drabina", icon = 231,
+            line = { 516, 231, 498, from = "U", foot = { [300] = 303, [301] = 303, [309] = 303, [310] = 303 } } },
+        { name = "Clay fence", name_PL = "Gliniany mur", icon = 234, line = { FIRST, MIDDLE, LAST, across = true, joins = "DK" } },
+        { name = "Clay bridge", name_PL = "Gliniany most", icon = 526, place = bridge },
+        { name = "Clay house", name_PL = "Gliniany dom", icon = 246, ground = "r", sink = 1, stamp = {
+            { -9, -9, -9, 201, 202, 203, 203, 203, 203, 203, 204, 205, 206 },
+            { -9, -9, -9, -9, 208, 209, 209, 210, 212, 213, 215, 219, 222 },
+            { -9, -9, -9, 223, 224, 246, 225, 226, 227, 228, 229, -9, -9 },
+            { 233, 234, 234, 235, 236, 253, 237, 238, 239, 240, 241, 243, 244 },
+            { -9, -9, -9, -9, -9, -9, -9, 247, 248, 249, -9, -9, -9 },
         } },
-        { name = "Clay house", name_PL = "Gliniany dom", icon = 246, stamp = "clayHouse" },
-        { name = "Clay tower", name_PL = "Gliniana wieża", icon = 511, stamp = "clayTower" },
-        { name = "Wooden house", name_PL = "Drewniany dom", icon = 261, stamp = "woodenHouse" },
-        { name = "Wooden house with a door", name_PL = "Drewniany dom z drzwiami", icon = 279, stamp = "woodenDoor" },
-        { name = "Invisible ground", name_PL = "Niewidzialne podłoże", icon = 509, paint = 509, reach = 0 },
+        { name = "Clay tower", name_PL = "Gliniana wieża", icon = 511, ground = "r", stamp = {
+            { -9, 201, 202, 203, 203, 205, 206, -9 },
+            { -9, -9, 208, 209, 209, 209, 222, -9 },
+            { -9, -9, 224, 225, 225, 225, -9, -9 },
+            { -9, -9, 224, 225, 225, 225, -9, -9 },
+            { -9, -9, 224, 510, 511, 225, -9, -9 },
+            { -9, -9, 224, 512, 513, 225, -9, -9 },
+            { -9, -9, 224, 514, 515, 225, -9, -9 },
+            { -9, -9, 224, 225, 225, 225, -9, -9 },
+            { -9, 223, 224, 246, 246, 225, -9, -9 },
+            { 233, 235, 236, 253, 253, 237, 243, 244 },
+        } },
+        { name = "Wooden house", name_PL = "Drewniany dom", icon = 261, ground = "r", sink = 1, stamp = {
+            { -9, -9, -9, -9, 259, 256, 257, -9, -9, -9 },
+            { -9, -9, -9, 259, 401, 266, 258, 257, -9, -9 },
+            { -9, -9, 259, 260, 266, 261, 266, 262, 263, -9 },
+            { -9, -9, 264, 265, 266, 266, 266, 281, -9, -9 },
+            { -9, -9, 264, 267, 268, 268, 268, 269, 270, -9 },
+            { -9, -9, 264, 400, 275, 275, 275, 276, -9, -9 },
+            { -9, -9, 264, 265, 266, 261, 266, 281, -9, -9 },
+            { -9, -9, 264, 265, 266, 266, 266, 281, -9, -9 },
+            { -9, -9, 264, 265, 266, 261, 266, 281, -9, -9 },
+            { -9, -9, 264, 265, 266, 266, 266, 281, -9, -9 },
+            { 284, 285, 287, 288, 289, 289, 289, 282, 290, -9 },
+            { 293, 294, 295, 296, 295, 296, 295, 296, 297, 298 },
+        } },
+        { name = "Wooden house with a door", name_PL = "Drewniany dom z drzwiami", icon = 279, ground = "r", sink = 1, stamp = {
+            { -9, -9, -9, -9, 259, 256, 257, -9, -9, -9 },
+            { -9, -9, -9, 259, 401, 266, 258, 257, -9, -9 },
+            { -9, -9, 259, 260, 266, 261, 266, 262, 263, -9 },
+            { -9, -9, 264, 265, 266, 266, 266, 281, -9, -9 },
+            { -9, -9, 264, 267, 268, 268, 268, 269, 270, -9 },
+            { -9, -9, 264, 400, 275, 275, 275, 276, -9, -9 },
+            { -9, -9, 264, 265, 266, 261, 266, 281, -9, -9 },
+            { -9, -9, 264, 265, 266, 266, 266, 281, -9, -9 },
+            { -9, -9, 264, 267, 268, 268, 268, 269, 270, -9 },
+            { -9, -9, 264, 271, 273, 274, 275, 276, -9, -9 },
+            { 284, 285, 287, 277, 279, 291, 289, 282, 290, -9 },
+            { 293, 294, 295, 296, 295, 296, 295, 296, 297, 298 },
+        } },
+        { name = "Invisible ground", name_PL = "Niewidzialne podłoże", icon = 509, stamp = { { 509 } } },
     },
 }

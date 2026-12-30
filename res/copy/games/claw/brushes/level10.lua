@@ -1,26 +1,53 @@
 -- Brushes of level 10. brush/README.md describes the fields.
+
 return include("brushes") {
-    tiles = include("level10tiles"),
-    shapes = include("level10shapes"),
-    groups = {
-        rock = { 29, 30, 33, 34, 35, 39, 42, 44, 45, 46, 47, 49, 50, 51, 52, 53, 159, 193, 218, 219, 224, 225 },
-        cave = { { 10, 17 }, { 19, 27 } },
-        spikes = { { 142, 144 }, 149, 150, 152, 202, 203, 206, 207 },
+    terrain = {
+        open = "c", -- the inside of a cave
+        floors = { s = { walls = true, tall = true } }, -- spikes
+        tiles = {
+            ["...."] = { { "_ss", 142 }, -2 },
+            ["rrrr"] = { 51 },
+            ["...r"] = { 45 }, [".c.r"] = { 45 }, ["cccr"] = { 44 }, ["c.cr"] = { 44 },
+            ["**rr"] = { 46 },
+            ["*.r."] = { 47 }, ["**rc"] = { 42 }, ["*cr."] = { 42 },
+            [".r.r"] = { { "_s*", 149 }, 50 }, ["*r*r"] = { { "_s*", 150 }, 49 },
+            ["r.r."] = { 52 }, ["r*r*"] = { 53 },
+            [".r.."] = { 29 }, ["crcc"] = { 34 }, ["crc."] = { 34 },
+            ["rr.."] = { 30 }, ["rr.c"] = { 216 }, ["rrc."] = { 217 }, ["rrcc"] = { 35 },
+            ["r..."] = { 33 }, ["rccc"] = { 39 }, ["rcc."] = { 39 }, ["rc.c"] = { 39 }, ["r.cc"] = { 39 },
+            ["*rrr"] = { 159 }, ["r*rr"] = { 224 }, ["rrr*"] = { 218 }, ["rr*r"] = { 219 },
+            ["**ss"] = { 144 }, ["*rsr"] = { 152 },
+            -- the cave, with ragged edges against the air
+            ["cccc"] = { { "_ss", 143 }, 19 },
+            ["...c"] = { 12 }, ["..cc"] = { 15 }, ["..c."] = { 16 },
+            [".c.c"] = { 10, 10, 10, 26, 17 }, ["c.c."] = { 11, 11, 11, 27, 20 },
+            [".c.."] = { 21 }, ["cc.."] = { 24 }, ["c..."] = { 25 },
+            [".ccc"] = { 13 }, ["c.cc"] = { 14 }, ["ccc."] = { 23 }, ["cc.c"] = { 22 },
+        },
+        also = { rrrr = { 223, 225 }, cccc = { 18 }, [".r.r"] = { 173 }, ["*rrr"] = { 193 }, rrcc = { 214 }, crcc = { 213 },
+            rccc = { 215 } },
     },
     brushes = {
-        { name = "Rock", name_PL = "Skała", icon = 51, paint = 51, inside = { 51 }, use = { "rock" }, sizes = true },
-        { name = "Hole in a rock", name_PL = "Dziura w skale", icon = 223, paint = 223, reach = 0 },
-        { name = "Cave", name_PL = "Jaskinia", icon = 19, paint = 19, use = { "cave", "rock" }, sizes = true },
-        { name = "Dark place in a cave", name_PL = "Ciemne miejsce w jaskini", icon = 18, paint = 18, reach = 0 },
-        { name = "Remove", name_PL = "Usuwanie", icon = 46, paint = wmEMPTY, use = { "rock", "cave" }, sizes = true },
-        { name = "Spikes", name_PL = "Kolce", icon = 142,
-            shape = { { { 142, 143, 149, 150, 202, 203 } }, { { 144, 152, 206, 207 } } }, use = { "spikes", "rock" },
-            reach = { 1, 0, 1, 1 } },
-        { name = "Ladder", name_PL = "Drabina", icon = 154, paint = { 153, 154, 156, 157 }, use = { { 153, 158 } },
-            reach = { 0, 2, 0, 2 } },
+        { name = "Rock", name_PL = "Skała", icon = 51, fill = "r" },
+        { name = "Hole in a rock", name_PL = "Dziura w skale", icon = 223, stamp = { { 223 } }, inside = true },
+        { name = "Cave", name_PL = "Jaskinia", icon = 19, fill = "c" },
+        { name = "Dark place in a cave", name_PL = "Ciemne miejsce w jaskini", icon = 18, stamp = { { 18 } }, inside = true },
+        { name = "Crack in a cave", name_PL = "Szczelina w jaskini", icon = 221, line = { on = { c = { 220, 221, 222 } } } },
+        { name = "Spikes", name_PL = "Kolce", icon = 142, pit = "s" },
+        { name = "Ladder", name_PL = "Drabina", icon = 154, line = { 153, 154, 155, on = { c = { 156, 157, 158 } } } },
+        { name = "Boards on rocks", name_PL = "Deski na skałach", icon = 125,
+            line = { first = { 163, 124 }, middle = 125, last = { 126, 164 }, across = true, ground = true, byWall = true } },
         { name = "Ship's wheel", name_PL = "Ster", icon = 120, stamp = { { 120, 121 } } },
-        { name = "Boards on rocks", name_PL = "Deski na skałach", icon = 125, stamp = "boards" },
-        { name = "Upper part of a skull", name_PL = "Górna część czaszki", icon = 83, stamp = "skull" },
-        { name = "Lower part of a skull", name_PL = "Dolna część czaszki", icon = 106, stamp = "jaw" },
+        { name = "Upper part of a skull", name_PL = "Górna część czaszki", icon = 83, hangs = true, stamp = {
+            { 67, 68, 69, 70, 71, 72, 73 },
+            { 80, 81, 82, 83, 84, 85, 86 },
+            { 88, 89, 89, 89, 89, 89, 90 },
+        } },
+        { name = "Lower part of a skull", name_PL = "Dolna część czaszki", icon = 106, stamp = {
+            { -9, 98, 100, 101, 99, 100, 101, 102 },
+            { 103, 104, 106, 107, 105, 106, 107, 108 },
+            { 109, 110, 111, 112, 112, 112, 113, 114 },
+            { 115, 116, 117, -9, -9, -9, 118, 119 },
+        } },
     },
 }

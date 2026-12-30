@@ -1,5 +1,5 @@
 -- Brushes of level 8. brush/README.md describes the fields.
-return include("brushes") {
+return include("oldBrushes") {
     tiles = include("level8tiles"),
     groups = {
         mast = { 32, 33, 34, 37, 82, 84, 509, 515, 516, 524, 525, 529, 586 },

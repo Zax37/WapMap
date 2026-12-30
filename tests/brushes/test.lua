@@ -84,7 +84,8 @@ end
 -- The first brush of these levels has edges for every side of a rectangle.
 local complete = { [1] = true, [2] = true, [3] = true, [10] = true, [14] = true }
 
-for level = 1, 14 do
+-- Only levels that are still drawn by oldBrushes.lua.
+for _, level in ipairs({ 2, 4, 6, 8 }) do
     local brushes, tiles = include("level" .. level), include("level" .. level .. "tiles")
     known, size = {}, 1
     local kinds = { [wmEMPTY] = "empty" }

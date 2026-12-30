@@ -8,6 +8,10 @@
 #include "../shared/gcnWidgets/wWin.h"
 #include "../shared/gcnWidgets/wScrollArea.h"
 
+#include <optional>
+#include <string>
+#include <vector>
+
 extern "C" {
 #include <lua.h>
 #include <lualib.h>
@@ -69,6 +73,16 @@ enum enBrushPaintOn {
     BrushPaintOnTiles
 };
 
+// What stands on the map as one thing: a ladder, a house, a rock, or a straight edge of a big rock.
+struct cBrushStructure {
+    int x = 0, y = 0; // one of its tiles, the script finds it again there
+    int x1 = 0, y1 = 0, x2 = 0, y2 = 0; // the first and the last tile
+    bool left = false, right = false, top = false, bottom = false; // which sides can be dragged
+    bool movesX = false, movesY = false; // in which directions all of it can be moved
+    bool isEdge = false;
+    std::string name;
+};
+
 class cBrush {
 private:
     std::vector<cBrushSetting *> vSettings;
@@ -82,7 +96,13 @@ private:
     char *m_szLayerName;
     int m_iStepX = 1, m_iStepY = 1;
     int m_iID;
-    bool m_bTools = false;
+    bool m_bTools = false, m_bEraser = false, m_bStructures = false;
+
+    // Calls a function that returns a structure. With `preview` changes go there.
+    std::optional<cBrushStructure> CallForStructure(const char *function, WWD::Plane *plane, const std::vector<int> &arguments,
+                                                    std::vector<TileGhost> *preview = NULL);
+
+    static void CollectPreview(std::vector<TileGhost> *preview);
 
     void Place(WWD::Plane *phPlane, const cBrushUse &use, bool remove);
 
@@ -124,6 +144,23 @@ public:
     // Uses the brush in all these places, one after another. With `preview` the map stays as it is and the changes go there.
     bool Apply(WWD::Plane *phPlane, const std::vector<cBrushUse> &uses, bool remove, enBrushPaintOn paintOn,
                std::vector<TileGhost> *preview = NULL);
+
+    // Removes whatever is on the map. It's a tool of its own, not one of the brushes to choose from.
+    bool IsEraser() const { return m_bEraser; }
+
+    // The script knows what stands on the map and can draw it anew in another place.
+    bool HasStructures() const { return m_bStructures; }
+
+    // What's in this place, if it can be taken as a whole.
+    std::optional<cBrushStructure> FindStructure(WWD::Plane *plane, int x, int y);
+
+    // Moves or stretches `from` to the tiles of `to`. Returns what came out of it, for example shorter if something stood in the
+    // way, or nothing when there's no room; then the map doesn't change.
+    std::optional<cBrushStructure> ReshapeStructure(WWD::Plane *plane, const cBrushStructure &from, const cBrushStructure &to,
+                                                    std::vector<TileGhost> *preview = NULL);
+
+    // True if the map has changed.
+    bool RemoveStructure(WWD::Plane *plane, const cBrushStructure &structure);
 
     // From now on wmGetTileBefore() remembers what was on the map.
     static void StartStroke();

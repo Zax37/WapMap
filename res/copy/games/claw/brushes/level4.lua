@@ -1,5 +1,5 @@
 -- Brushes of level 4. brush/README.md describes the fields.
-return include("brushes") {
+return include("oldBrushes") {
     tiles = include("level4tiles"),
     groups = {
         thin = { 101, 104, 134, 139, 141, 144, 600 },

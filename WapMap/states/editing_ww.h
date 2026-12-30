@@ -26,6 +26,7 @@
 #include "../cColorPicker.h"
 #include "../wViewport.h"
 #include "../cTileGhost.h"
+#include "../cBrush.h"
 #include "../vpFocusWidg.h"
 #include "guichan.hpp"
 #include "../cAutoUpdater.h"
@@ -848,6 +849,17 @@ namespace State {
 
         void BrushThink(int hx, int hy);
 
+        void StructureThink(int hx, int hy);
+
+        void DrawStructures();
+
+        // Stops dragging, or forgets what is selected. False when there was nothing to do.
+        bool CancelStructure();
+
+        void ForgetStructures();
+
+        void DeletePickedStructure();
+
         void PencilThink(int hx, int hy, int hxUnwrapped, int hyUnwrapped);
 
         void WriteIDThink(int hx, int hy);
@@ -1244,6 +1256,16 @@ namespace State {
         int iBrushButton = 0; // the mouse button that the brush is used with now, the right one removes
         bool bBrushPreviewDue = false, bBrushPreviewShift = false;
         float fBrushPreviewSince = 0, fBrushPreviewTime = 0;
+
+        // Selecting what brushes build: ladders, houses, edges of rocks. See tileStructures.cpp.
+        std::optional<cBrushStructure> structureHovered, structurePicked;
+        std::optional<cBrushStructure> structureDragged; // as it was before dragging
+        std::optional<cBrushStructure> structureTarget; // where it was last asked to be
+        WWD::Plane *structurePlane = nullptr;
+        int iStructureSideX = 0, iStructureSideY = 0; // which side is dragged: -1 or 1, both 0 when all of it moves
+        int iStructureGrabX = 0, iStructureGrabY = 0, iStructureHoverX = -1, iStructureHoverY = -1;
+        bool bStructureFits = true;
+        bool bGhostsAreFinal = false; // vTileGhosting shows the map exactly as it's going to be
 
         SHR::Slider *sliZoom;
 

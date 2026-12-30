@@ -53,6 +53,7 @@ private:
     std::vector<cTile *> m_vTiles;
     std::vector<cBrush *> m_vBrushes;
     int m_iPickedBrush = -1;
+    cBrush *m_hEraser = NULL;
 
     bool isActionTileset;
 
@@ -90,6 +91,9 @@ public:
     cBrush *GetPickedBrush() { return GetPickedBrushIndex() < 0 ? NULL : m_vBrushes[m_iPickedBrush]; }
 
     void PickBrush(int it) { m_iPickedBrush = it; }
+
+    // The brush that removes, and knows structures that others build. It isn't on the list; NULL when the level has none.
+    cBrush *GetEraser() { return m_hEraser; }
 
     const char *GetName() { return m_szName; }
     int GetTileWidth() const { return tileWidth; }

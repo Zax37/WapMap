@@ -2604,6 +2604,7 @@ void State::EditingWW::CloseTool(int iNewTool) {
     } else if (iActiveTool == EWW_TOOL_BRUSH) {
         hmbTile->butIconBrush->setHighlight(false);
         vTileGhosting.clear();
+        ForgetStructures();
         if (iNewTool != EWW_TOOL_BRUSH)
             hwinBrushPicker->Close();
     } else if (iActiveTool == EWW_TOOL_DUPLICATE) {
@@ -4085,6 +4086,7 @@ void State::EditingWW::GoToHistoryStep(int position) {
         position == int(history->GetPosition()))
         return;
     vTileGhosting.clear();
+    ForgetStructures();
     iTileDrawStartX = iTileDrawStartY = -1;
     iLastBrushPlacedX = iLastBrushPlacedY = lastbrushx = lastbrushy = -1;
     const auto [version, own] = history->Locate(position);
