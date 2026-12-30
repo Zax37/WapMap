@@ -3,8 +3,8 @@
 
 #define MAJOR_VERSION 0
 #define MINOR_VERSION 6
-#define PATCH_VERSION 0
-#define WA_VER 40
+#define PATCH_VERSION 1
+#define WA_VER 41
 
 #define PRODUCT_NAME "WapMap"
 #define INTERNAL_NAME PRODUCT_NAME ".exe"
