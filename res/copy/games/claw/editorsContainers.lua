@@ -99,10 +99,13 @@ local crate = {
             alignmentField(),
             customZField(v),
             { kind = "separator" },
-            hasItem(v.items, warpItem) and
-                { kind = "point", id = "destination", label = "EditObj_Container.WarpDest" },
+            -- Always there, with all slots, so that random items don't move the fields below.
             {
-                kind = "items", id = "items", label = "EditObj_Container.Treasures", max = slots,
+                kind = "point", id = "destination", label = "EditObj_Container.WarpDest",
+                enabled = hasItem(v.items, warpItem)
+            },
+            {
+                kind = "items", id = "items", label = "EditObj_Container.Treasures", max = isStackable(obj, ctx) and 9 or 1,
                 columns = 1, upwards = true, -- a stack
                 imageSet = isStackable(obj, ctx) and obj.imageSet or nil, count = slots
             },

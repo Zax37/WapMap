@@ -67,7 +67,15 @@ namespace ObjEdit {
         bool nativeReturning = false; // the map keeps the focus
         bool nativeValid = true;
         bool nativeTextFields = false; // fields that aren't numerical hold any text
-        float nativeHeightLimit = 0, nativeFooterY = -1;
+        float nativeFooterY = -1;
+        // What the window keeps, 0 for the size of the content. "win" has the size of the whole content.
+        struct NativeSize { int width = 0; float height = 0; };
+        NativeSize nativeSize;
+        int nativeLeastWidth = 0;
+        float nativeWidth = 0, nativeHeight = 0; // of the window in the last frame
+        bool nativeDocked = false, nativeResizing = false, nativeScrollbar = false;
+        void PlaceNativeWindow();
+        void ReadNativeSize();
         struct NativeInteger { std::array<char, 64> text{}; std::string legacy; };
         std::map<SHR::TextField*, NativeInteger> nativeIntegers;
         struct NativeText { std::array<char, 4096> text{}; std::string legacy; };
@@ -157,6 +165,12 @@ namespace ObjEdit {
         void GetWindowPosition(int& x, int& y);
 
         void SetWindowPosition(int x, int y);
+
+#ifdef WAPMAP_ENABLE_IMGUI
+        NativeSize GetNativeSize() const { return {nativeSize.width, nativeHeight}; }
+
+        void SetNativeSize(NativeSize size) { nativeSize = size; }
+#endif
 
         virtual void HandleEscape();
 

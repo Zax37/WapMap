@@ -45,7 +45,8 @@ namespace ObjEdit {
         SHR::cTooltip hTooltip;
         const gcn::Widget *hHinted = nullptr;
 #ifdef WAPMAP_ENABLE_IMGUI
-        bool nativeMoved = false;
+        int nativeBuiltWidth = 0; // for which the fields were laid out
+        bool nativeComplete = false; // the type of a new object is chosen, so the window has all its fields
 #endif
 
         Control *GetPicked();

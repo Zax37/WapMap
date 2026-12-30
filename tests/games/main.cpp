@@ -1994,7 +1994,12 @@ namespace {
                 Check(form && !form->CanSave() && form->Set("kind", Value("2")) && form->Save(), "gex: the type is chosen for " + item.id);
                 if (form && item.id == "fly") Equal(form->GetTitle(), std::string("EditObj_Gex.Fly"), "gex: title after the type is chosen");
                 if (form && item.id == "fly") Check(form->GetObject().params[ParamSmarts] % 16384 == 0x137, "gex: the value of the button stays");
-                if (form && item.id == "other") Check(form->GetObject().params[ParamSmarts] == 16697, "gex: the value of the level");
+                if (form && item.id == "other") {
+                    Check(form->GetObject().params[ParamSmarts] == 16697, "gex: the value of the level");
+                    form = game.OpenEditor(made->object, context);
+                    Check(form->Set("kind", Value("1")) && form->Set("kind", Value("2")) && form->Save() &&
+                              form->GetObject().params[ParamSmarts] == 16697, "gex: another type changes the value");
+                }
                 continue;
             }
             Check(form && form->Save(), "gex: window of " + item.id);

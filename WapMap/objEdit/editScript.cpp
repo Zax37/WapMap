@@ -207,7 +207,9 @@ namespace ObjEdit {
     void cEditObjScript::Build() {
         Clear();
         bRebuild = false;
+#ifndef WAPMAP_ENABLE_IMGUI
         const gcn::Rectangle before = win->getDimension(); // adding widgets can stretch the window
+#endif
         const auto &fields = hForm->GetFields();
         const auto isKind = [](Field::Kind kind) { return [kind](const Field &field) { return field.kind == kind; }; };
         const bool hasSound = std::ranges::any_of(fields, isKind(Field::Sound));
@@ -216,8 +218,15 @@ namespace ObjEdit {
         const bool hasManyImages = std::ranges::any_of(fields, [](const auto &field) {
             return field.kind == Field::ImageChoice && field.options.size() > 20 && !field.columns;
         });
-        const int width = hasSound ? 361 : hasImages ? cImagePicker::WIDTH + 2 * MARGIN : hasManyImages ? 10 * (IMAGE_SIZE + 6) + 2 * MARGIN
-            : 330, end = width - MARGIN;
+        int width = hasSound ? 361 : hasImages ? cImagePicker::WIDTH + 2 * MARGIN : hasManyImages ? 10 * (IMAGE_SIZE + 6) + 2 * MARGIN
+            : 330;
+#ifdef WAPMAP_ENABLE_IMGUI
+        nativeLeastWidth = width = std::max(width, nativeLeastWidth);
+        nativeBuiltWidth = nativeSize.width;
+        nativeComplete = hForm->CanSave();
+        width = std::max(width, nativeBuiltWidth);
+#endif
+        const int end = width - MARGIN;
 
         // Fields with short inputs are aligned in a column.
         int column = 0;
@@ -561,11 +570,12 @@ namespace ObjEdit {
         const int titleHeight = win->getChildrenArea().y;
 #endif
         const int height = titleHeight + y + _butSave->getHeight() + MARGIN;
+#ifdef WAPMAP_ENABLE_IMGUI
+        win->setSize(width, height); // see PlaceNativeWindow
+#else
         const int bottom = before.y + before.height;
         const bool resized = before.height && (before.height != height || before.width != width);
         win->setDimension(gcn::Rectangle(win->getX(), resized ? std::max(0, bottom - height) : win->getY(), width, height));
-#ifdef WAPMAP_ENABLE_IMGUI
-        nativeMoved |= resized;
 #endif
 
         const auto items = std::ranges::find_if(fields, isKind(Field::Items));
@@ -1300,15 +1310,7 @@ namespace ObjEdit {
 #ifdef WAPMAP_ENABLE_IMGUI
     void cEditObjScript::DrawImGui() {
         if (!hForm || bRebuild || nativeBusy) return;
-        const auto main = ImGui::GetMainViewport()->Pos;
-        if (nativeMoved && !nativePosition)
-            ImGui::SetNextWindowPos({main.x + win->getX(), main.y + win->getY()}, ImGuiCond_Always);
-        nativeMoved = false;
         nativeTextFields = true;
-        // Before the first frame the position is relative to the map.
-        const auto *viewport = ImGui::GetMainViewport();
-        const float top = nativePosition && !nativeOnScreen ? NativeInventoryUi::MapOrigin().y + win->getY() : main.y + win->getY();
-        nativeHeightLimit = std::max(180.f, viewport->WorkPos.y + viewport->WorkSize.y - top);
         if (!BeginNativeWindow()) return;
 
         const float title = ImGui::GetFrameHeight();
@@ -1397,6 +1399,8 @@ namespace ObjEdit {
             hInventory->DrawImGui(nativeInventorySelection);
             NativeInventoryUi::PreviewPayload();
         }
+        if (nativeComplete && nativeSize.height <= 0) nativeSize.height = nativeHeight;
+        if (nativeSize.width != nativeBuiltWidth) bRebuild = true;
     }
 #endif
 }
