@@ -2,6 +2,8 @@
 #define H_WIN_BRUSHPICKER
 
 #include <algorithm>
+#include <map>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -33,10 +35,13 @@ private:
     SHR::But *butReload;
     SHR::Lab *labReload;
     SHR::Slider *sliList;
-    SHR::Container *conSettings;
+    SHR::Container *conSettings, *conSliders;
     // settings that all brushes have
-    SHR::Lab *labShape, *labPaintOn, *labRemoving;
-    SHR::DropDown *ddShape, *ddPaintOn;
+    SHR::But *butShapes[3]; // in the order of enBrushShape
+    SHR::Lab *labPaintOn, *labRemoving;
+    SHR::DropDown *ddPaintOn;
+    enBrushShape shape = BrushShapePoint;
+    std::map<std::string, int> sliderValues; // by name, so all brushes have the same size
     WIDG::Viewport *vp;
     int shownBrush = 0; // the one whose settings are in conSettings
     int settingsHeight = 0;
@@ -54,13 +59,24 @@ private:
 
     void Layout();
 
+    void SetShape(enBrushShape newShape);
+
+    // The slider of the chosen brush, usually its size, is at the top. A rectangle doesn't use it.
+    cBrushSetting *GetSlider(cBrush *brush);
+
+    // Gives the slider the value that it had in other brushes.
+    void RestoreSliders(cBrush *brush);
+
+    // Remembers a new value and shows it in the label.
+    void UpdateSlider(cBrushSetting *slider);
+
     // Labels and controls of the chosen brush and those common to all of them, from top to bottom.
     std::vector<std::pair<SHR::Lab *, gcn::Widget *>> GetRows(cBrush *brush);
 
 public:
     winBrushPicker();
 
-    enBrushShape GetShape() { return enBrushShape(std::max(0, ddShape->getSelected())); }
+    enBrushShape GetShape() { return shape; }
 
     enBrushPaintOn GetPaintOn() { return enBrushPaintOn(std::max(0, ddPaintOn->getSelected())); }
 

@@ -5,7 +5,7 @@ local tiles = include("dungeontiles")
 local WALL, FLOOR = "W", "F"
 local HORIZONTAL_DOOR, VERTICAL_DOOR = "H", "V" -- in a wall that runs horizontally or vertically
 local TABLE, EMPTY = "T", "E"
-local SIZES = 5
+local SIZES = 10
 local EVERYWHERE, ON_EMPTY = 0, 1 -- what wmGetPaintOn returns, besides 2 for only where something is
 
 local function kindOf(tile)
@@ -145,8 +145,7 @@ local function brush(name, name_PL, icon, kind, firstTile, sizes)
     local setting
     if sizes then
         function entry.settings()
-            setting = wmAddSetting(wmDropDown, wmGetLangCode() == "PL" and "Rozmiar" or "Size")
-            for n = 1, SIZES do wmAddDropDownOption(setting, n .. " x " .. n) end
+            setting = wmAddSetting(wmSlider, wmGetLangCode() == "PL" and "Rozmiar" or "Size", 1, SIZES)
         end
     end
     function entry.placed(plane, x, y, x2, y2, removing)
@@ -154,7 +153,7 @@ local function brush(name, name_PL, icon, kind, firstTile, sizes)
         if x2 then
             width, height = x2 - x + 1, y2 - y + 1
         else
-            width = setting and math.max(0, wmGetSettingValue(setting)) + 1 or 1
+            width = setting and wmGetSettingValue(setting) or 1
             height = width
             x, y = x - math.floor((width - 1) / 2), y - math.floor((width - 1) / 2)
         end

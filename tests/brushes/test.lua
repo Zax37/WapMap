@@ -1,7 +1,7 @@
 -- Runs all brushes of Claw without the editor: lua tests/brushes/test.lua res/copy
 local root = assert(arg[1], "path of res/copy expected")
 
-wmEMPTY, wmFILLED, wmOUTOFBOUND, wmDropDown = -2, -1, -3, 3
+wmEMPTY, wmFILLED, wmOUTOFBOUND, wmDropDown, wmSlider = -2, -1, -3, 3, 4
 local WIDTH, HEIGHT = 24, 18
 local unpack = table.unpack or unpack
 local map, objects, known, size
@@ -15,7 +15,7 @@ end
 function wmGetLangCode() return "EN" end
 function wmAddSetting() return "size" end
 function wmAddDropDownOption() end
-function wmGetSettingValue() return size - 1 end
+function wmGetSettingValue() return size end
 function wmGetObjectsInArea(x1, y1, x2, y2)
     local result, count = {}, 0 -- like in the editor: numbered from 0, nothing when there are none
     for object in pairs(objects) do
@@ -97,7 +97,7 @@ for level = 1, 14 do
         assert(brush.name_PL and known[brush.icon], where .. ": no Polish name or icon")
         assert(not names[brush.name], where .. ": used twice")
         names[brush.name] = brush
-        for n = 1, brush.settings and 5 or 1, 4 do
+        for n = 1, brush.settings and 10 or 1, 9 do
             size = n
             if brush.settings then brush.settings() end
             clear()

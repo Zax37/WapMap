@@ -18,9 +18,10 @@ namespace Mcp {
         ~Brushes();
 
         struct Setting {
-            enum Kind { Checkbox = 1, Text = 2, Choice = 3 } kind = Checkbox;
+            enum Kind { Checkbox = 1, Text = 2, Choice = 3, Slider = 4 } kind = Checkbox;
             std::string label, value; // the value of a checkbox and a choice is a number
             std::vector<std::string> options;
+            int from = 0, to = 0; // of a slider
         };
 
         struct Brush {
@@ -39,7 +40,7 @@ namespace Mcp {
         // Files that couldn't be used, and what the scripts said.
         const std::vector<std::string> &GetLog() const { return log; }
 
-        // The settings are by label. A choice is an option or its number from 0.
+        // The settings are by label. A choice is an option or its number from 0, a slider is a number.
         void Set(Brush &brush, const Json &values);
         Brush &Find(const std::string &name);
 

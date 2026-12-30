@@ -8,12 +8,17 @@
 #include "../imguiTheme.h"
 #endif
 
+#include <cmath>
+
 #define BRUSH_PICKER_WIDTH 290
 #define BRUSH_ICON 64
 #define BRUSH_ROW (BRUSH_ICON + 4)
 #define SETTING_ROW 25
 #define SETTING_X 125
 #define RELOAD_HEIGHT 42
+#define SLIDERS_Y 36 // below the buttons with shapes
+#define SLIDER_ROW 40
+#define LIST_Y (SLIDERS_Y + SLIDER_ROW + 4)
 
 winBrushPicker::winBrushPicker() : cWindow(GETL2S("BrushPicker", "WinCaption"), BRUSH_PICKER_WIDTH, 300) {
     vp = new WIDG::Viewport(this, 0);
@@ -23,7 +28,7 @@ winBrushPicker::winBrushPicker() : cWindow(GETL2S("BrushPicker", "WinCaption"), 
     sliList->setOrientation(SHR::Slider::VERTICAL);
     sliList->setDimension(gcn::Rectangle(0, 0, 15, 100));
     sliList->setMarkerLength(40);
-    myWin.add(sliList, BRUSH_PICKER_WIDTH - 20, 2);
+    myWin.add(sliList, BRUSH_PICKER_WIDTH - 20, LIST_Y + 2);
 
     conSettings = new SHR::Container();
     conSettings->setOpaque(false);
@@ -45,11 +50,22 @@ winBrushPicker::winBrushPicker() : cWindow(GETL2S("BrushPicker", "WinCaption"), 
         widget->adjustSize();
         return widget;
     };
-    labShape = label(L"Shape");
-    ddShape = dropDown({L"ShapePoint", L"ShapeLine", L"ShapeRectangle"});
+    const Gfx32Icons shapeIcons[] = {Icon_Point, Icon_Line, Icon_Rect};
+    for (int i = 0; i < 3; ++i) {
+        butShapes[i] = new SHR::But(GV->hGfxInterface, GV->sprIcons[shapeIcons[i]]);
+        butShapes[i]->setDimension(gcn::Rectangle(0, 0, 32, 32));
+        butShapes[i]->addActionListener(this);
+        myWin.add(butShapes[i], 6 + i * 35, 2);
+    }
+    butShapes[shape]->setHighlight(true);
     labPaintOn = label(L"PaintOn");
     ddPaintOn = dropDown({L"PaintEverywhere", L"PaintOnEmpty", L"PaintOnTiles"});
     labRemoving = label(L"Removing");
+
+    conSliders = new SHR::Container();
+    conSliders->setOpaque(false);
+    conSliders->setDimension(gcn::Rectangle(8, SLIDERS_Y, BRUSH_PICKER_WIDTH - 16, SLIDER_ROW));
+    myWin.add(conSliders);
 
     butReload = new SHR::But(GV->hGfxInterface, GV->sprIcons[Icon_Reload]);
     butReload->setDimension(gcn::Rectangle(0, 0, 32, 32));
@@ -66,11 +82,41 @@ cTileImageSet *winBrushPicker::GetSet() {
     return es->hTileset->GetSet(es->GetActivePlane()->GetImageSet(0));
 }
 
+void winBrushPicker::SetShape(enBrushShape newShape) {
+    shape = newShape;
+    for (int i = 0; i < 3; ++i) butShapes[i]->setHighlight(i == shape);
+    GV->editState->vTileGhosting.clear();
+    GV->editState->vPort->MarkToRedraw();
+}
+
+cBrushSetting *winBrushPicker::GetSlider(cBrush *brush) {
+    return brush && shape != BrushShapeRectangle ? brush->GetSlider() : nullptr;
+}
+
+void winBrushPicker::RestoreSliders(cBrush *brush) {
+    if (!brush) return;
+    for (auto *setting : brush->GetSettings()) {
+        if (setting->iType != BrushSetSlider) continue;
+        auto *slider = static_cast<SHR::Slider *>(setting->hWidg);
+        if (const auto known = sliderValues.find(setting->strName); known != sliderValues.end())
+            slider->setValue(std::clamp<double>(known->second, slider->getScaleStart(), slider->getScaleEnd()));
+    }
+}
+
+void winBrushPicker::UpdateSlider(cBrushSetting *setting) {
+    const int value = std::lround(static_cast<SHR::Slider *>(setting->hWidg)->getValue());
+    sliderValues[setting->strName] = value;
+    const std::string caption = setting->strName + ": " + std::to_string(value);
+    if (setting->labDesc->getCaption() == caption) return;
+    setting->labDesc->setCaption(caption.c_str());
+    setting->labDesc->adjustSize();
+}
+
 std::vector<std::pair<SHR::Lab *, gcn::Widget *>> winBrushPicker::GetRows(cBrush *brush) {
     std::vector<std::pair<SHR::Lab *, gcn::Widget *>> rows;
     if (!brush) return rows;
-    for (auto *setting : brush->GetSettings()) rows.emplace_back(setting->labDesc, setting->hWidg);
-    rows.emplace_back(labShape, ddShape);
+    for (auto *setting : brush->GetSettings())
+        if (setting->iType != BrushSetSlider) rows.emplace_back(setting->labDesc, setting->hWidg);
     rows.emplace_back(labPaintOn, ddPaintOn);
     if (brush->HasTools()) rows.emplace_back(labRemoving, nullptr);
     return rows;
@@ -84,6 +130,8 @@ void winBrushPicker::Pick(cTileImageSet *set, int brush) {
 
 void winBrushPicker::action(const gcn::ActionEvent &actionEvent) {
     if (actionEvent.getSource() == butReload) reload = true;
+    for (int i = 0; i < 3; ++i)
+        if (actionEvent.getSource() == butShapes[i]) SetShape(enBrushShape(i));
 }
 
 #ifndef WAPMAP_ENABLE_IMGUI
@@ -104,6 +152,12 @@ void winBrushPicker::Layout() {
         // A deleted brush has already taken its settings out.
         shownBrush = id;
         conSettings->clear();
+        conSliders->clear();
+        RestoreSliders(brush);
+        if (auto *setting = brush ? brush->GetSlider() : nullptr) {
+            conSliders->add(setting->labDesc, 0, 0);
+            conSliders->add(setting->hWidg, 0, 20);
+        }
         int y = 0;
         for (const auto &[label, control] : GetRows(brush)) {
             conSettings->add(label, 0, y);
@@ -112,13 +166,16 @@ void winBrushPicker::Layout() {
         }
         settingsHeight = y;
     }
+    auto *slider = GetSlider(brush);
+    conSliders->setVisible(slider != nullptr);
+    if (slider) UpdateSlider(slider);
     const int bottom = myWin.getHeight() - 20, settings = settingsHeight ? settingsHeight + 8 : 0;
     butReload->setY(bottom - RELOAD_HEIGHT + 4);
     labReload->setY(bottom - RELOAD_HEIGHT + 10);
     // It goes on below, next to the reload button, so that lists have where to unfold.
     const int settingsY = bottom - RELOAD_HEIGHT - settings + 4;
     conSettings->setDimension(gcn::Rectangle(5, settingsY, BRUSH_PICKER_WIDTH - 12, settingsHeight ? bottom - settingsY : 0));
-    sliList->setHeight(std::max(40, bottom - RELOAD_HEIGHT - settings - 4));
+    sliList->setHeight(std::max(40, bottom - RELOAD_HEIGHT - settings - 4 - LIST_Y));
     const int scroll = set ? set->GetBrushesCount() * BRUSH_ROW + 4 - sliList->getHeight() : 0;
     sliList->setEnabled(scroll > 0);
     if (scroll > 0) sliList->setScaleEnd(scroll);
@@ -149,11 +206,12 @@ void winBrushPicker::Draw(int) {
     const bool hasMouse = es->conMain->getWidgetAt(mx, my) == &myWin;
     int dx, dy;
     myWin.getAbsolutePosition(dx, dy);
-    const int right = dx + myWin.getWidth() - 1, top = dy + 19, height = sliList->getHeight();
+    const int right = dx + myWin.getWidth() - 1, top = dy + 19 + LIST_Y, height = sliList->getHeight();
     const auto line = [&](int y) {
         hge->Gfx_RenderLine(dx, y, right, y, GV->colLineDark);
         hge->Gfx_RenderLine(dx, y + 1, right, y + 1, GV->colLineBright);
     };
+    line(top - 3);
     if (settingsHeight) line(dy + 17 + conSettings->getY() - 5);
     line(dy + 17 + butReload->getY() - 5);
 
@@ -224,7 +282,7 @@ void winBrushPicker::DrawImGui() {
         ImGui::SetNextWindowSize({BRUSH_PICKER_WIDTH, std::min(700.f, float(e.vPort->GetHeight()))}, ImGuiCond_FirstUseEver);
         positionOnOpen = false;
     }
-    ImGui::SetNextWindowSizeConstraints({BRUSH_PICKER_WIDTH, 320}, {FLT_MAX, FLT_MAX});
+    ImGui::SetNextWindowSizeConstraints({BRUSH_PICKER_WIDTH, 360}, {FLT_MAX, FLT_MAX});
     const char *caption = GETL2S("BrushPicker", "WinCaption");
     const auto title = std::string(caption) + "###WapMapBrushPicker";
     bool visible = true;
@@ -239,15 +297,31 @@ void winBrushPicker::DrawImGui() {
         if (const int id = picked ? picked->GetID() : 0; id != shownBrush) {
             shownBrush = id;
             drafts.clear();
+            RestoreSliders(picked);
         }
 
         const auto rows = GetRows(picked);
         const float settings = rows.empty() ? 0 : rows.size() * float(SETTING_ROW) + 10;
         const float reloadY = size.y - RELOAD_HEIGHT, settingsY = reloadY - settings;
-        ImGui::SetCursorPos({4, 27});
+        for (int i = 0; i < 3; ++i) {
+            ImGui::SetCursorPos({7 + i * 35.f, 28});
+            if (WapMapImGui::GuichanControl(butShapes[i], drafts)) SetShape(enBrushShape(i));
+        }
+        if (auto *setting = GetSlider(picked)) {
+            UpdateSlider(setting);
+            ImGui::SetCursorPos({9, 26.f + SLIDERS_Y});
+            WapMapImGui::GuichanControl(setting->labDesc, drafts);
+            ImGui::SetCursorPos({9, 46.f + SLIDERS_Y});
+            if (WapMapImGui::GuichanControl(setting->hWidg, drafts)) {
+                UpdateSlider(setting);
+                e.vPort->MarkToRedraw();
+            }
+        }
+        draw->AddLine({origin.x, origin.y + LIST_Y + 24}, {origin.x + size.x, origin.y + LIST_Y + 24}, IM_COL32(86, 86, 86, 128));
+        ImGui::SetCursorPos({4, 27 + LIST_Y});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0, 0});
-        if (ImGui::BeginChild("brushes", {size.x - 6, settingsY - 31}, ImGuiChildFlags_NavFlattened)) {
+        if (ImGui::BeginChild("brushes", {size.x - 6, settingsY - 31 - LIST_Y}, ImGuiChildFlags_NavFlattened)) {
             if (set && !set->GetBrushesCount())
                 WapMapImGui::WrappedBitmapText(*hge, font, GETL(Lang_NoBrushes), ImGui::GetContentRegionAvail().x);
             const float width = ImGui::GetContentRegionAvail().x;
