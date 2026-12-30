@@ -21,6 +21,7 @@
 #include "../../shared/gcnWidgets/wContext.h"
 #include "../../shared/gcnWidgets/wTree.h"
 #include "../cMDI.h"
+#include "../roomScene.h"
 #include "../cSoundPlayer.h"
 #include "../cColorPicker.h"
 #include "../wViewport.h"
@@ -57,6 +58,7 @@
 #include "../windows/mediaBrowser.h"
 #include "../windows/goToLocation.h"
 #include "../windows/history.h"
+#include "../windows/rooms.h"
 #include "../windows/hotkeys.h"
 #include "../../shared/platformTypes.h"
 #include "../platform/platform.h"
@@ -78,6 +80,7 @@ typedef unsigned char byte;
 #define COL_ORANGE_ARROW 0xFFffae00
 
 #define TILE_PICK_COLOR         0x7700FF00
+#define LOOPED_COPY_COLOR       0x90FFFFFF // of a looping room seen again beyond its edges
 #define TILE_HIGHLIGHT_COLOR    0x77FFFF00
 
 #define TILE_PICK_COLOR_SOLID       0xFF00FF00
@@ -315,6 +318,8 @@ enum OBJMENU {
 
 //forward declarations
 class cAppMenu;
+
+class cRenderableItem;
 
 class cNativeController;
 
@@ -736,6 +741,8 @@ namespace State {
 
         friend class winNewMap;
 
+        friend class ::cRoomScene;
+
     public:
 
         EditingWW();
@@ -1034,6 +1041,16 @@ namespace State {
         bool bEditObjDelete;
         ObjEdit::cObjEdit *hEditObj;
 
+        // Easy edit belongs to its map: it hides when another one becomes active, see DocumentData::objectEdit.
+        void SuspendObjectEdit();
+
+        void ResumeObjectEdit();
+
+        void DropObjectEdit();
+
+        bool HasUnappliedObjectEdit(const DocumentData *document) const;
+
+
         Games::Game *GetGameScript(); // null when the map's game isn't supported
 
         const Games::ObjectType *GetObjectType(WWD::Object *obj); // null for objects the game script doesn't describe
@@ -1149,6 +1166,11 @@ namespace State {
 
         int iManipulatedGuide;
         bool bShowGuideLines;
+        bool bShowScene = true; // what the game shows behind a room and beyond its edges
+
+        // Null when it isn't shown.
+        std::shared_ptr<cRoomScene> GetRoomScene();
+        void AddLoopedObjects(const cRoomScene &scene, int planeID, std::vector<cRenderableItem *> &items);
 
         int RenderPlane(WWD::Plane *plane, int pl);
 
@@ -1185,6 +1207,7 @@ namespace State {
 #endif
         winLocationsBrowser *hwinLocationsBrowser;
         winHistory *hwinHistory = nullptr;
+        winRooms *hwinRooms = nullptr;
         winTilePicker *hwinTilePicker;
         winBrushPicker *hwinBrushPicker;
 
@@ -1201,10 +1224,26 @@ namespace State {
 		void UpdateSelectAreaWindowButtons(SHR::But* source = NULL);
 		void PutToBottomRight(SHR::Win* window);
 
-		void NavigateToStartLocation();
+        // In another room only when there's none in this one and it's allowed.
+		void NavigateToStartLocation(bool anyRoom = false);
 		void NavigateToEndLocation();
         void NavigateToPoint(int x, int y);
         void NavigateToWarpDestination(WWD::Object *warp);
+        void NavigateToPreviousWarp();
+        std::optional<Games::Destination> GetWarpDestination(WWD::Object *warp); // nothing for other objects
+
+        // Opens its room when it's another one.
+        void NavigateTo(const Games::Destination &destination);
+
+        // Does the rest after the room was opened. False when there's nothing to do.
+        bool FinishNavigation();
+
+        std::optional<Games::Destination> nextPlace;
+        struct {
+            int room = -1, x = 0, y = 0;
+        } leftWarp; // to come back to from the next room
+        WWD::Object *FindInRoom(WWD::Parser &map, bool (Games::Game::*check)(const Games::Object &));
+        bool NavigateToOtherRoom(bool (Games::Game::*check)(const Games::Object &), bool backwards);
 
         cTileClipboardEntry *arTileClipboard[TILE_CLIPBOARD_CAPACITY] = {NULL};
         int iCurTileCbE = CLIPBOARD_IS_EMPTY;

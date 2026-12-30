@@ -213,6 +213,11 @@ private:
     float fBundlesChangeTime = -1; // when their files were last seen changing, negative when they weren't
     std::vector<cAssetBank<cAsset> *> vhBanks;
     PID::Palette *hPalette;
+    using ColorChanges = std::map<DWORD, DWORD>;
+    std::map<std::string, std::vector<ColorChanges>> mapTeamColors; // read when needed
+
+    // For each of the game's basic palettes, what its colors become in the team.
+    const std::vector<ColorChanges> &_GetTeamColors(const std::string &colors);
     PID::Palette *hDefaultPalette;
     bool feedsMounted = false;
     cParallelLoop *hLooper;
@@ -306,7 +311,10 @@ public:
 
     bool RenderImageRaw(byte *hData, HTEXTURE texDest, int iRx, int iRy, int iRowSpan, int w, int h, PID::Palette *pal = 0);
 
-    bool RenderImage(cFile hFile, HTEXTURE texDest, int iRx, int iRy, int iRowSpan);
+    bool RenderImage(cFile hFile, HTEXTURE texDest, int iRx, int iRy, int iRowSpan, const std::string &colors = {});
+
+    // Whether the game has palettes of this team, to give to RenderImage.
+    bool HasTeamColors(const std::string &colors) { return !_GetTeamColors(colors).empty(); }
 
     // Reads and decodes the files on many threads, each opened just once. IsLoadableImage, GetImageRaw and RenderImage
     // use the results until they're released. Everything's kept in memory, so big sets should be split into parts.

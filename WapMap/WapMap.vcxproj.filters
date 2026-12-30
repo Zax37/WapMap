@@ -165,6 +165,9 @@
     <ClCompile Include="states\mapshot.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="states\objectFields.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="states\objpropImGui.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -276,6 +279,9 @@
     <ClCompile Include="..\shared\sheetFile.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\shared\iconFile.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\shared\cSFS.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -304,6 +310,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="cMapGraphics.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="roomScene.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="cVirtualFeed.cpp">
@@ -606,6 +615,9 @@
     <ClCompile Include="windows\brushPicker.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="windows\rooms.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="windows\objectToolOptions.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -836,6 +848,9 @@
     <ClInclude Include="states\objedit.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="states\objectFields.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="states\objprop.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -905,6 +920,9 @@
     <ClInclude Include="..\shared\sheetFile.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\shared\iconFile.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\shared\platformTypes.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -963,6 +981,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="cMapGraphics.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="roomScene.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="cVirtualFeed.h">
@@ -1139,6 +1160,9 @@
     <ClInclude Include="windows\goToCoords.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="windows\draftWindow.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="windows\mapProperties.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1158,6 +1182,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="windows\brushPicker.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="windows\rooms.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="windows\objectToolOptions.h">

@@ -297,11 +297,7 @@ void winLocationsBrowser::RefreshLists() {
             lmLocs[Locs::Checkpoints]->addLocationLinkedToObject(obj);
             continue;
         }
-        // mapping warps
-        if (obj->GetParam(WWD::Param_SpeedX) <= 0 && obj->GetParam(WWD::Param_SpeedY) <= 0)
-            continue;
-
-        if (type->Is("warp")) {
+        if (GV->editState->GetWarpDestination(obj)) {
             lmLocs[Locs::Warps]->addLocationLinkedToObject(obj);
         }
     }
@@ -333,7 +329,9 @@ void winLocationsBrowser::Close() {
 
 void winLocationsBrowser::OnDocumentChange() {
 #ifdef WAPMAP_ENABLE_IMGUI
-    Close();
+    if (nativeOpen && document != GV->editState->hParser) resetScroll = true;
+    document = GV->editState->hParser;
+    pendingAction = nullptr;
 #endif
     RefreshLists();
     lbLocs->setSelected(-1);
@@ -510,10 +508,11 @@ void winLocationsBrowser::DrawImGui() {
         ImGui::SetNextWindowFocus(); positionOnOpen = false;
     }
     ImGui::SetNextWindowSize({250, 401}, ImGuiCond_Always);
-    const auto title = std::string(getStr(L"WinCaption")) + "###WapMapLocations";
+    const auto caption = cMDI::GetWindowCaption(getStr(L"WinCaption"), 250);
+    const auto title = caption + "###WapMapLocations";
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar)) {
-        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, getStr(L"WinCaption"));
+        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, caption.c_str());
         const auto area = myWin.getChildrenArea(); const auto origin = ImGui::GetWindowPos();
         const auto position = [&](float x, float y) { ImGui::SetCursorPos({area.x + x, area.y + y}); };
         auto* draw = ImGui::GetWindowDrawList();

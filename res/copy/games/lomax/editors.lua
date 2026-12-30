@@ -2,10 +2,10 @@
 return function(assets)
 
 local flags = include("flags")
+local kinds = include("kinds")
 
 local text = function(key) return "EditObj_Lomax." .. key end
 local maxParameters = 8
-local withButton = { Pots = true, Generator = true, Music = true, Timer = true }
 
 -- Every object can wait until another one brings it to life, and has a place among the layers.
 local function openCommon(obj, v)
@@ -116,36 +116,27 @@ waker.changed = function(obj, v, ctx, field)
     wakerChanged(obj, v, ctx, field)
 end
 
-local timer = editor(text("Timer"), function(obj, v)
-    v.seconds = obj.user1
-end, function()
-    return { { kind = "number", id = "seconds", label = text("Seconds"), min = 0, max = 5999 } }
-end, function(obj, v)
-    obj.user1 = v.seconds
-end)
-
-local music = editor(text("Music"), function(obj, v)
-    v.song = obj.user1
-end, function()
-    return { { kind = "number", id = "song", label = text("Song"), min = 0, max = 255 } }
-end, function(obj, v)
-    obj.user1 = v.song
-end)
-
--- What the numbers of other kinds mean differs, so they are only numbered.
+-- What the numbers of a kind mean is in kinds.lua; those of others are only numbered.
 local function countParameters(obj, v)
-    v.count = math.min(assets.counts[obj.logic] or maxParameters, maxParameters)
+    local named = kinds.get(obj.logic).parameters or {}
+    v.count = math.max(math.min(assets.counts[obj.logic] or 0, maxParameters), #named)
     for i = 1, maxParameters do
         v["parameter" .. i] = obj["user" .. i]
         if v["parameter" .. i] ~= 0 then v.count = math.max(v.count, i) end
     end
 end
 
--- All kinds that the map can have and that don't have a button of their own.
-local function kindField(ctx)
+local function openFlags(obj, v)
+    for _, flag in ipairs(kinds.get(obj.logic).flags or {}) do v["flag" .. flag[1]] = flags.has(obj.smarts, flag[1]) end
+end
+
+-- Kinds of the same category that the map can have, or all of them when the object has none yet or nothing is known
+-- about it.
+local function kindField(obj, ctx)
+    local category = kinds.categoryOf(obj.logic)
     local options = {}
     for _, kind in ipairs(ctx.logics()) do
-        if not withButton[kind] then
+        if obj.logic == "" or kinds.categoryOf(kind) == category then
             local picture = assets.picture(kind, ctx)
             options[#options + 1] = { value = kind, imageSet = picture.imageSet, index = picture.frame - 1, hint = kind }
         end
@@ -155,36 +146,49 @@ local function kindField(ctx)
 end
 
 local object = editor(text("Object"), function(obj, v)
-    v.new, v.kind = obj.logic == "", obj.logic
+    v.kind = obj.logic
     countParameters(obj, v)
+    openFlags(obj, v)
 end, function(obj, v, ctx)
-    local fields = {}
-    if v.new then
-        fields[1] = kindField(ctx)
-        fields[1].invalid = v.kind == ""
-        if v.kind == "" then return fields end
-    end
-    fields[#fields + 1] = { kind = "label", label = obj.logic }
+    local fields = { kindField(obj, ctx) }
+    fields[1].invalid = v.kind == ""
+    if v.kind == "" then return fields end
+    local kind = kinds.get(obj.logic)
+    fields[#fields + 1] = { kind = "label", label = text("Category_" .. kind[1]) }
+    local names = kind.parameters or {}
     for i = 1, v.count do
         fields[#fields + 1] = {
-            kind = "number", id = "parameter" .. i, label = "{EditObj_Lomax.Parameter} " .. i, sameRow = i % 2 == 0
+            kind = "number", id = "parameter" .. i, sameRow = i % 2 == 0,
+            label = names[i] and text(names[i]) or "{EditObj_Lomax.Parameter} " .. i
         }
     end
-    fields[#fields + 1] = { kind = "checkbox", id = "special", label = text("Special"), hint = text("SpecialHint") }
+    for _, flag in ipairs(kind.flags or {}) do
+        fields[#fields + 1] = {
+            kind = "checkbox", id = "flag" .. flag[1], label = text(flag[2]), hint = flag[3] and text(flag[3])
+        }
+    end
+    if kind[1] == "other" then
+        fields[#fields + 1] = { kind = "checkbox", id = "special", label = text("Special"), hint = text("SpecialHint") }
+    end
     return fields
 end, function(obj, v)
     for i = 1, v.count do obj["user" .. i] = v["parameter" .. i] end
+    for _, flag in ipairs(kinds.get(obj.logic).flags or {}) do
+        obj.smarts = flags.set(obj.smarts, flag[1], v["flag" .. flag[1]])
+    end
 end)
 
 local objectChanged = object.changed
 object.changed = function(obj, v, ctx, field)
-    if field == "kind" then
-        obj.logic = v.kind
+    if field == "kind" and v.kind ~= obj.logic then
+        kinds.create(obj, v.kind)
+        openCommon(obj, v)
         countParameters(obj, v)
+        openFlags(obj, v)
     end
     objectChanged(obj, v, ctx, field)
 end
 
-return { pot = pot, waker = waker, timer = timer, music = music, object = object }
+return { pot = pot, waker = waker, object = object }
 
 end

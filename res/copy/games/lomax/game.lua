@@ -1,6 +1,7 @@
 -- The Adventures of Lomax, as maps in the common format (*.map.json). Kinds of objects and all pictures are read from the
 -- files next to the map, see assets.lua.
 local assets = include("assets")
+local levels = include("levels")
 
 local function has(list, name)
     for _, entry in ipairs(list) do
@@ -15,6 +16,7 @@ return {
     offered = false, -- maps are recognized by the game named in them, and there's nothing to install
     transparent = { index = 0 },
     startLogic = "Start",
+    icons = { "../../icon/ICON.ico", "../icon/ICON.ico", "ICON.ico" },
 
     properties = {
         { name = "flags", field = "smarts" },
@@ -24,16 +26,31 @@ return {
     collisions = include("collisions"),
     assets = assets.list,
 
-    -- Rooms only have numbers, so the menu tells what they are by their size and doors.
+    scene = include("scene"),
+
+    -- Rooms only have numbers, so the list tells what they are by their size, doors and place in the game.
     roomName = function(room)
         local text = room.name .. "  (" .. room.width .. " x " .. room.height .. ")"
+        local place = levels.find(room.map, room.number)
+        if place then
+            if levels.isPlayed(place) then
+                text = text .. "  {EditObj_Lomax.Level} " .. place.level .. "." .. place.part
+                if place.index > 1 then text = text .. "  {EditObj_Lomax.Behind} " .. place.rooms[place.index - 1] end
+            else
+                text = text .. "  {EditObj_Lomax.Background}"
+            end
+        end
         if has(room.logics, "Start") then text = text .. "  {EditObj_Lomax.Start}" end
+        if has(room.logics, "Exit") then text = text .. "  {EditObj_Lomax.Exit}" end
         if has(room.logics, "Finish") then text = text .. "  {EditObj_Lomax.Finish}" end
         return text
     end,
 
     types = include("types")(assets),
-    toolbar = { { "pot", "waker" }, { "music", "timer" }, { "other" } },
+    toolbar = {
+        { "pot", "moneybag", "magicBox" }, { "enemy", "obstacle" }, { "platform", "climbing", "water" },
+        { "door", "waker", "control" }, { "scenery", "other" }
+    },
     toolbarItems = include("toolbarItems"),
     editors = include("editors")(assets),
 }

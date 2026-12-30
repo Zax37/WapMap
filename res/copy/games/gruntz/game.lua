@@ -22,6 +22,7 @@ return {
     folders = { images = "IMAGEZ", sounds = "SOUNDZ", anims = "ANIZ", tiles = "TILEZ", logics = "LOGICZ" },
     defaultDirection = "SOUTH", -- animations are shared by all directions of an object
     transparent = { color = 0xFF0084 },
+    teamColors = { folder = "GRUNTZ/PALETTEZ", from = { "TOOL", "TOY" } },
     startMarker = { imageSet = "GAME_GRUNTSELECTEDSPRITE" },
 
     logics = include("logics"),

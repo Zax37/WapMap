@@ -28,6 +28,8 @@ namespace State {
 
 struct DocumentData;
 
+namespace ObjEdit { class cObjEdit; }
+
 class cBankLogic;
 
 class cBankTile;
@@ -87,6 +89,8 @@ struct stLocation {
 
 class DocumentAssetLoading;
 
+class cRoomScene;
+
 struct DocumentData {
     DocumentAssetLoading* assetLoading = nullptr;
     cBankImageSet *hSprBank = nullptr;
@@ -108,16 +112,18 @@ struct DocumentData {
     int iTilesOnScreen = 0;
     int iObjectsOnScreen = 0;
     bool bImGuiOpen = true;
-    bool bTakeFocus = false; // instead of the document that it replaces
+    bool bTakeFocus = false; // the window of the map gets the focus, which also shows its tab
     bool bImGuiDocked = false;
 
     WWD::Parser *hParser;
+    std::shared_ptr<cRoomScene> scene; // made when it's first drawn
     char *szFileName;
     std::vector<State::PlaneData *> hPlaneData;
     WWD::Object *hStartingPosObj;
     float fCamX, fCamY;
     float fPrevWarpX = 0.0f;
     float fPrevWarpY = 0.0f;
+    int iPrevWarpRoom = -1; // when it's in another room
     int iSelectedPlane;
     bool bKeepView = false; // the camera, zoom and plane were set before the map was loaded
     bool bSaved;
@@ -126,6 +132,13 @@ struct DocumentData {
     int iTileSelectX1, iTileSelectY1, iTileSelectX2, iTileSelectY2;
     int iTilePicked[TILE_INVENTORY_SLOTS] = {-3, -3, -3, -3, -3, -3, -3, -3};
     int iTileSlot = 0;
+
+    // Easy edit hidden while another map is active.
+    struct ObjectEdit {
+        ObjEdit::cObjEdit *editor = nullptr;
+        bool creating = false;
+        WWD::Object *created = nullptr;
+    } objectEdit;
 
     cUndoManager *hUndoMgr = nullptr;
     // The next document takes them over when it shows the same map, see cMDI::Reopen.
@@ -242,6 +255,11 @@ public:
 
     bool IsAnyDocUnsaved();
 
+    // Something typed into a properties window hasn't been written to the map yet.
+    static bool HasUnappliedChanges(DocumentData *document);
+
+    void DropObjectEdit(int i);
+
     void SaveCurrent();
 
     void ReportSaveError(const WWD::Exception &exc, const char *pszPath);
@@ -314,6 +332,11 @@ public:
 
     // For the tab: the file without its extension and, when there are many, the room.
     static std::string GetDocName(WWD::Parser &parser);
+
+    static WWD::Parser *GetActiveParser();
+
+    // Caption of a tool window that shows the active map; names the map when more than one is open.
+    static std::string GetWindowCaption(const char *caption, int windowWidth);
 
     void UnlockMapReload() { bReloadingMap = 0; };
 

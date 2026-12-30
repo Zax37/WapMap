@@ -12,7 +12,12 @@ constexpr size_t limits[] = {58, 63, 31, 255, 127, 127, 127};
 constexpr int rows[] = {15, 40, 65, 100, 125, 150, 175};
 }
 
-winMapProperties::winMapProperties() : cWindow(GETL(Lang_MapProperties), 460, 290) {}
+bool cMapPropertiesDraft::IsChanged() const {
+    for (size_t i = 0; i < fields.size(); ++i) if (savedFields[i] != fields[i].data()) return true;
+    return compression != savedCompression || useZ != savedUseZ;
+}
+
+winMapProperties::winMapProperties() : cDraftWindow(GETL(Lang_MapProperties), 460, 290) {}
 
 void winMapProperties::Open() {
     auto* editor = GV->editState;
@@ -24,9 +29,10 @@ void winMapProperties::Open() {
     for (int field = 0; field < 7; ++field) {
         const std::string text = values[field];
         std::snprintf(fields[field].data(), fields[field].size(), "%s", text.c_str());
+        savedFields[field] = fields[field].data();
     }
-    compression = document->GetFlag(WWD::Flag_w_Compress);
-    useZ = document->GetFlag(WWD::Flag_w_UseZCoords);
+    compression = savedCompression = document->GetFlag(WWD::Flag_w_Compress);
+    useZ = savedUseZ = document->GetFlag(WWD::Flag_w_UseZCoords);
     editor->winWorld->setVisible(false);
     open = positionOnOpen = true;
 }
@@ -52,14 +58,16 @@ void winMapProperties::DrawImGui() {
         positionOnOpen = false;
     }
     ImGui::SetNextWindowSize(ImVec2(460.f, 290.f), ImGuiCond_Always);
-    const auto title = std::string(GETL(Lang_MapProperties)) + "###WapMapMapProperties";
+    const auto caption = cMDI::GetWindowCaption(GETL(Lang_MapProperties), 460);
+    const auto title = caption + "###WapMapMapProperties";
     bool visible = true;
     const bool drawContent = WapMapImGui::BeginFixedWindow(title.c_str(), &visible,
-        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar);
+        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar | AppearingFlags());
     bool save = false, cancel = !visible;
     std::array<std::optional<std::string>, 7> encoded;
     if (drawContent) {
-        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, GETL(Lang_MapProperties));
+        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, caption.c_str());
+        ImGui::PushID(document); // a field being edited must not carry its text over to another map
         const auto children = myWin.getChildrenArea();
         const auto origin = ImGui::GetWindowPos();
         const char* labels[] = {GETL(Lang_Name), GETL(Lang_Author), GETL(Lang_Date), GETL(Lang_PathREZ),
@@ -121,6 +129,7 @@ void winMapProperties::DrawImGui() {
         ImGui::PopID();
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows))
             cancel |= ImGui::IsKeyPressed(ImGuiKey_Escape);
+        ImGui::PopID();
     }
     ImGui::End();
     if (cancel) { Close(); return; }

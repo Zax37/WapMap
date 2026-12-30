@@ -318,7 +318,8 @@ Workspace::Workspace(const Options &options) : options(options) {
         std::vector<WWD::ObjectProperty> result;
         if (const auto *game = games.FindByWwdGame(id))
             for (const auto &p : game->GetInfo().properties)
-                result.push_back({p.name, p.fields, p.list, p.reference, p.flagProperty, p.flag});
+                result.push_back({p.name, p.fields, p.list, p.reference, p.flagProperty, p.flag, p.types, p.optional, p.numbers, p.text,
+                                  p.mirror, p.invert, p.layer, p.layers, p.axis, p.special});
         return result;
     });
 #endif

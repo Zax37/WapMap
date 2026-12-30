@@ -64,6 +64,7 @@ namespace ObjEdit {
 #ifdef WAPMAP_ENABLE_IMGUI
         bool nativeWindow = false, nativePosition = true, nativeInputFocused = false, nativeBusy = false;
         bool nativeOnScreen = false;
+        bool nativeReturning = false; // the map keeps the focus
         bool nativeValid = true;
         bool nativeTextFields = false; // fields that aren't numerical hold any text
         float nativeHeightLimit = 0, nativeFooterY = -1;
@@ -158,6 +159,18 @@ namespace ObjEdit {
         void SetWindowPosition(int x, int y);
 
         virtual void HandleEscape();
+
+        // The window hides when another map becomes active and comes back with this one. Both are called while the map is
+        // the active one.
+        virtual void Suspend();
+
+        virtual void Resume();
+
+        // The graphics and sounds of the map were loaded again. Called between the two above.
+        virtual void AssetsReplaced() {};
+
+        // Whether closing the window would lose anything. A new object isn't on the map until it's saved.
+        virtual bool HasUnappliedChanges(bool creating) { return !bObjectSaved && (creating || ChangesMade()); }
     };
 };
 

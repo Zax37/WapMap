@@ -78,6 +78,7 @@ void WWD::History::SwapFields(Object &a, Object &b) {
 bool WWD::History::Equal(Object *a, Object *b) {
     const auto *metaA = a->GetMeta(), *metaB = b->GetMeta();
     if (!metaA != !metaB || (metaA && metaA->locationListIndex != metaB->locationListIndex)) return false;
+    if (a->m_hSource != b->m_hSource) return false; // properties of a *.map.json that have no field here
     return std::equal(std::begin(a->m_iParams), std::end(a->m_iParams), b->m_iParams) &&
            std::equal(std::begin(a->m_iUserValues), std::end(a->m_iUserValues), b->m_iUserValues) &&
            a->m_iFlagsAdd == b->m_iFlagsAdd && a->m_iFlagsDynamic == b->m_iFlagsDynamic &&
@@ -314,6 +315,7 @@ std::unique_ptr<WWD::History::Step> WWD::History::TakePending() {
 
 bool WWD::History::End() {
     if (m_session || !m_pending) return false;
+    if (auto *format = m_parser->GetFormat(); format && !m_pending->tiles.empty()) format->Tidy(*m_parser);
     auto step = TakePending();
     if (step->IsEmpty()) return false;
 

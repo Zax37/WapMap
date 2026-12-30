@@ -19,6 +19,7 @@ public:
 
     struct Folders {
         std::string images, tiles, anims;
+        std::string palettes; // the whole path of what is in PALETTES, left out when empty
     };
 
     // The first of these directories that has converted files, or the directory above the map (up to three levels) that

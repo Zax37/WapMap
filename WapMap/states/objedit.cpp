@@ -314,6 +314,25 @@ namespace ObjEdit {
         SetKill(true);
     }
 
+    void cObjEdit::Suspend() {
+        GV->editState->hInvCtrl->SetClipboardEmpty();
+        _bDragging = false;
+        _iMoveInitX = _iMoveInitY = -1;
+#ifdef WAPMAP_ENABLE_IMGUI
+        nativeInputFocused = false;
+        if (nativeWindow) return;
+#endif
+        win->setVisible(false);
+    }
+
+    void cObjEdit::Resume() {
+#ifdef WAPMAP_ENABLE_IMGUI
+        nativeReturning = true;
+        if (nativeWindow) return;
+#endif
+        win->setVisible(true);
+    }
+
     void cObjEdit::SaveChanges() {
         bObjectSaved = true;
 
@@ -351,7 +370,8 @@ namespace ObjEdit {
             if (nativePosition && !nativeOnScreen && win->getY() > 0) win->setY(win->getY() - (requiredHeight - win->getHeight()));
             win->setHeight(requiredHeight);
         }
-        const auto title = std::string(win->getCaption()) +
+        const std::string caption = cMDI::GetWindowCaption(win->getCaption().c_str(), win->getWidth());
+        const auto title = caption +
             "###ObjectEditor" + std::to_string(reinterpret_cast<std::uintptr_t>(this));
         if (nativePosition) {
             const auto origin = nativeOnScreen ? ImGui::GetMainViewport()->Pos : NativeInventoryUi::MapOrigin();
@@ -363,13 +383,14 @@ namespace ObjEdit {
         nativeFooterY = -1;
         bool open = true;
         const bool shown = WapMapImGui::BeginFixedWindow(title.c_str(), &open,
-            ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
+            ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
+            (std::exchange(nativeReturning, false) ? ImGuiWindowFlags_NoFocusOnAppearing : 0));
         if (!open) nativeAction = win;
         nativeInputFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
         if (!shown) { ImGui::End(); return false; }
         const auto p = ImGui::GetWindowPos(), main = ImGui::GetMainViewport()->Pos;
         win->setPosition(static_cast<int>(p.x - main.x), static_cast<int>(p.y - main.y));
-        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, win->getCaption().c_str());
+        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, caption.c_str());
         nativeValid = true;
         return true;
     }

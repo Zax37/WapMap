@@ -175,11 +175,9 @@ void AdvanceDocumentAssetLoading(DocumentData* document) {
     if (job->Succeeded()) {
         auto* editor = GV->editState;
         const bool active = editor->MDI->GetActiveDoc() == document;
-        if (active) {
-            // Asset browsers and object editors may retain pointers into banks.
-            if (editor->iActiveTool == EWW_TOOL_EDITOBJ) editor->SetTool(EWW_TOOL_NONE);
-            editor->PrepareForDocumentSwitch();
-        }
+        // Asset browsers and object editors may retain pointers into banks.
+        if (active) editor->PrepareForDocumentSwitch();
+        if (document->objectEdit.editor) document->objectEdit.editor->AssetsReplaced();
         auto& pending = job->pending;
         std::swap(document->hDataCtrl, pending.hDataCtrl);
         std::swap(document->hTilesBank, pending.hTilesBank);

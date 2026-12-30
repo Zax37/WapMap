@@ -17,17 +17,19 @@ void Attributes(WWD::TileAttrib* attribute, ImVec2 p, float size) {
     const float sx = size / w, sy = size / h;
     auto* draw = ImGui::GetWindowDrawList();
     draw->PushClipRect(p, {p.x + size, p.y + size}, true);
+    const auto* game = GV->editState->GetGameScript();
     const auto paint = [&](int x1, int y1, int x2, int y2, WWD::TILE_ATTRIB value) {
         x1 = std::clamp(x1, 0, w); x2 = std::clamp(x2, 0, w);
         y1 = std::clamp(y1, 0, h); y2 = std::clamp(y2, 0, h);
         if (value == WWD::Attrib_Clear || x2 <= x1 || y2 <= y1) return;
-        const ImU32 color = value == WWD::Attrib_Solid ? IM_COL32(0, 0, 255, 119) :
+        const auto* own = game ? game->GetInfo().GetCollision(value) : nullptr;
+        const ImU32 color = own ? IM_COL32(own->color >> 16 & 255, own->color >> 8 & 255, own->color & 255, 119) :
+            value == WWD::Attrib_Solid ? IM_COL32(0, 0, 255, 119) :
             value == WWD::Attrib_Ground ? IM_COL32(0, 255, 0, 119) :
             value == WWD::Attrib_Climb ? IM_COL32(255, 255, 0, 119) :
             value == WWD::Attrib_Death ? IM_COL32(255, 0, 0, 119) : IM_COL32(255, 255, 255, 119);
         draw->AddRectFilled({p.x + x1 * sx, p.y + y1 * sy}, {p.x + x2 * sx, p.y + y2 * sy}, color);
     };
-    const auto* game = GV->editState->GetGameScript();
     const auto* collision = game && attribute->getType() == WWD::AttribType_Single ?
         game->GetInfo().GetCollision(static_cast<WWD::SingleTileAttrib*>(attribute)->getAttrib()) : nullptr;
     if (collision) WapMapImGui::Ground(draw, p, size, collision->color, collision->left, collision->right);

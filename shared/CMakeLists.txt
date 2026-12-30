@@ -23,6 +23,7 @@ add_library(wapcore STATIC
     jsonMap.cpp
     levelSets.cpp
     mapFile.cpp
+    iconFile.cpp
     sheetFile.cpp
 )
 target_compile_features(wapcore PUBLIC cxx_std_20)

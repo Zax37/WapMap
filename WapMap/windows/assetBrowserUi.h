@@ -14,6 +14,8 @@ struct State {
     gcn::Widget* action{};
     const void* set{};
     const void* asset{};
+    // The banks were replaced, so nothing from the previous ones may be used.
+    void Follow(WWD::Parser* active) { document = active; action = nullptr; set = asset = nullptr; resetGrid = true; }
     void Close() { open = false; action = nullptr; document = nullptr; }
 };
 inline void Position(const gcn::Rectangle& area, float x, float y) { ImGui::SetCursorPos({area.x + x, area.y + y}); }

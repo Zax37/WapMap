@@ -45,27 +45,27 @@ cmmbTile::cmmbTile(int startX) : cModeMenuBar(startX) {
     startX += 160;
     vSeparators.push_back(startX);
 
-    butIconSelect = GV->editState->MakeButton(startX, LAY_MODEBAR_Y, Icon_Select, GV->editState->conMain);
+    butIconSelect = GV->editState->MakeButton(startX, LAY_MODEBAR_Y + 1, Icon_Select, GV->editState->conMain);
     butIconSelect->setRenderBG(false);
     butIconSelect->SetTooltip(GETL2("Tooltip", Lang_TT_Select));
     startX += 32;
-    butIconPencil = GV->editState->MakeButton(startX, LAY_MODEBAR_Y, Icon_Pencil, GV->editState->conMain);
+    butIconPencil = GV->editState->MakeButton(startX, LAY_MODEBAR_Y + 1, Icon_Pencil, GV->editState->conMain);
     butIconPencil->setRenderBG(false);
     butIconPencil->SetTooltip(GETL2("Tooltip", Lang_TT_Pencil));
     startX += 32;
-    butIconBrush = GV->editState->MakeButton(startX, LAY_MODEBAR_Y, Icon_Brush, GV->editState->conMain);
+    butIconBrush = GV->editState->MakeButton(startX, LAY_MODEBAR_Y + 1, Icon_Brush, GV->editState->conMain);
     butIconBrush->setRenderBG(false);
     butIconBrush->SetTooltip(GETL2("Tooltip", Lang_TT_Brush));
     startX += 32;
-    butIconFill = GV->editState->MakeButton(startX, LAY_MODEBAR_Y, Icon_Fill, GV->editState->conMain);
+    butIconFill = GV->editState->MakeButton(startX, LAY_MODEBAR_Y + 1, Icon_Fill, GV->editState->conMain);
     butIconFill->setRenderBG(false);
     butIconFill->SetTooltip(GETL2("Tooltip", Lang_TT_Fill));
     startX += 32;
-    butIconWriteID = GV->editState->MakeButton(startX, LAY_MODEBAR_Y, Icon_WriteID, GV->editState->conMain);
+    butIconWriteID = GV->editState->MakeButton(startX, LAY_MODEBAR_Y + 1, Icon_WriteID, GV->editState->conMain);
     butIconWriteID->setRenderBG(false);
     butIconWriteID->SetTooltip(GETL2("Tooltip", Lang_TT_WriteID));
     startX += 32;
-    butZoom = GV->editState->MakeButton(startX, LAY_MODEBAR_Y, Icon_Zoom, GV->editState->conMain);
+    butZoom = GV->editState->MakeButton(startX, LAY_MODEBAR_Y + 1, Icon_Zoom, GV->editState->conMain);
     butZoom->setRenderBG(false);
     butZoom->SetTooltip(GETL2("Tooltip", Lang_TT_ZoomTool));
 }
@@ -105,7 +105,7 @@ cmmbObject::cmmbObject(int startX) : cModeMenuBar(startX) {
     conNewObject->hide();
     conNewObject->addActionListener(this);
 
-    int yOff = LAY_MODEBAR_Y;
+    int yOff = LAY_MODEBAR_Y + 1;
 
     butIconSearchObject = GV->editState->MakeButton(69, yOff, Icon_Search, GV->editState->conMain, 1, 0);
     butIconSearchObject->SetTooltip(GETL2("Tooltip", Lang_TT_SearchObject));

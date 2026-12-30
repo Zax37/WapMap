@@ -10,13 +10,15 @@ class winObjectSearch : public cWindow {
     std::array<char, 1025> query{};
     std::vector<WWD::Object*> pendingSelection;
     bool navigate{};
+    // The new map was opened on a plane without objects; the window waits for the object mode.
+    bool waiting{};
 public:
     winObjectSearch();
     void Open() override;
     void Close() override;
     void Think() override;
     void DrawImGui() override;
-    void OnDocumentChange() override { Close(); }
+    void OnDocumentChange() override;
     bool isOpened() override { return open; }
 };
 #endif

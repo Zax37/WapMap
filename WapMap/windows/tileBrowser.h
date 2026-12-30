@@ -28,6 +28,8 @@ private:
     int iSelectedTileSet, iSelectedTile, iHighlightedTS, iHighlightedT;
 #ifdef WAPMAP_ENABLE_IMGUI
     AssetBrowserUi::State native;
+    std::string selectedSet; // to find the same tile in another map
+    int selectedTileID = -1;
     void ThinkNative();
     void DrawImGui() override;
 #endif

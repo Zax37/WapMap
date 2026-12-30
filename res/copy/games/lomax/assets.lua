@@ -1,4 +1,7 @@
 -- What the editor shows: sheets of tiles and pictures that the converter writes next to the map.
+local hints = include("hints")
+local levels = include("levels")
+
 local assets = { counts = {} } -- how many parameters each kind has, as far as it's known
 
 local lastOfFrame, flipX, flipY = 128, 8, 16
@@ -71,7 +74,7 @@ end
 
 function assets.list(map)
     local result = { tileSets = {}, images = {}, logics = {} }
-    local firstRow = map.room.number * palettesOfRoom
+    local firstRow = levels.colorsOf(map.room.map, map.room.number) * palettesOfRoom
 
     for _, set in ipairs(map.tileSets) do
         local prefix, palette = set:match("^(.*)%-tiles%-(%d+)$")
@@ -98,6 +101,11 @@ function assets.list(map)
     if main then
         eachKind(main, function(name, kind)
             if name == "Krug" then addImages(result.images, name, kind, main, "MAIN", 0) end
+        end)
+        hints.addImages(result.images, main, function(kind)
+            local images = {}
+            addImages(images, kind.name, kind, main, "MAIN", 0)
+            return images[setName(kind.name)]
         end)
     end
 

@@ -29,6 +29,7 @@ windows. The file returns a table:
 | `folders` | `{ images, sounds, anims, tiles, logics }`: names of the folders in the archive. `IMAGES`, `SOUNDS`, `ANIS`, `TILES` and `LOGICS` by default. |
 | `defaultDirection` | Part of image set names that the names of animations leave out. |
 | `transparent` | `{ index = n }` (palette index) or `{ color = 0xRRGGBB }`. |
+| `teamColors` | `{ folder, from }` for images in the colors of a team. `folder` is the place of palettes in the archive (of what is in `PALETTES`, for converted games) and `from` lists the basic ones. With `from = { "TOOL" }` the team `RED` turns the colors of `TOOL.PAL` into those at the same places of `REDTOOL.PAL`. |
 | `startMarker` | `{ imageSet, frame, z }` drawn where the player starts. |
 | `logics` | All logics of the game: suggested in object properties, which warn about any other. Every game has its own list. |
 | `types` | Kinds of objects, below. |
@@ -41,7 +42,12 @@ windows. The file returns a table:
 | `installKeys` | List of `{ key, prefix, subkey, value }`: where in `HKEY_LOCAL_MACHINE` the installation directory is written. With `prefix` the first subkey of `key` that begins with it is searched. |
 | `launch` | Parameters for testing a map, below. |
 | `startLogic` | Logic of the object where the player starts, for games that don't use the place from the map's header. The menu has no item for that place then. |
-| `properties`, `collisions`, `assets`, `roomName` | For maps in the common format, below. |
+| `startPlace` | `{ room, x, y }`: where the player starts when no object with `startLogic` is in the map. |
+| `isEnd` | `function(obj)`: whether the player finishes there, for objects with the trait `levelEnd`. All of them by default. |
+| `icons` | Paths of the game's `*.ico` files, as seen from the map. The first one that is there is shown on the tab of the map in place of `icon.png`. |
+| `scene` | `function(map)`: what the game shows behind a room, below. |
+| `isStart` | `function(obj)`, for games where the logic alone doesn't tell that the player starts there. Needs `startLogic` too. |
+| `properties`, `collisions`, `assets`, `roomName`, `roomLinks` | For maps in the common format, below. |
 
 Everything except `api` is optional. `toolbar` and `items` can also be functions that take the level number and return the
 list. Mistakes, unknown fields included, are logged; a game whose `game.lua` fails isn't available.
@@ -85,8 +91,19 @@ A `*.map.json` belongs to the game whose directory is named in its `game`. What 
 | `fields` | The same for a list of numbers, in place of `field`. Numbers that don't fit are kept. |
 | `reference` | `true` when it's the `id` of another object. It's removed together with that object. |
 | `flagProperty`, `flag` | A property with a bit that is set when there is a reference. |
+| `types` | Logics that have this property, all by default. The same field can show other properties of other logics. |
+| `optional` | `true` when new objects don't have to say it when it's 0. |
+| `numbers` | For a list of `{ number, value }` pairs: the number whose value each of `fields` shows. Other pairs are kept. |
+| `text` | `true` for a text, shown in the field `name`. |
+| `mirror`, `invert` | Bits of the number that turn the object over; the editor shows them in its own way. |
+| `layer`, `layers` | The lowest bit and the number of values of a part of the number that is shown as `z`. |
+| `axis` | `"x"` or `"y"` when it's a place in the room, `"direction"` when the direction of the object tells which one. |
+| `special` | `{ inFile, inEditor }`: a number that isn't a place, and what the editor shows for it. |
 
 Other properties go by the names from Objects below.
+
+The fields only matter to scripts and drawing. The object properties window of such maps shows everything that the object has in the
+file, under its own names, and suggests what objects of the same type have in the map and what `properties` lists for this type.
 
 `collisions` is a list of `{ value, label, color, left, right }`: the kinds of ground of the game, in place of clear, solid,
 ground, climb and death. `color` is `0xAARRGGBB`. `left` and `right` tell how high the ground reaches at both edges of the tile, in
@@ -96,17 +113,31 @@ hundredths of it.
 file), `room`, `tileSets` (names of the sheets of tiles) and `readJson(name)`, which reads a file from the directory of the map and
 returns `nil` when there's none. The function returns a table with:
 
-- `tileSets`: a part (below) for the name of each sheet;
+- `tileSets`: a part (below) for the name of each sheet, or `{ tiles = { [number] = list of parts } }` when tiles aren't in rows;
 - `images`: for the name of each image set, a table of images by their ids. An image is a list of parts drawn one over another.
-  The editor puts `GAME_` before these names;
+  The editor puts `GAME_` before these names, and before those that objects have in the file;
 - `logics`: what the objects of this map can be, in place of `logics` of the game.
 
-A part is a table with `file`, an 8-bit PNG next to the map, or in the directory of the script with `own = true`; `palette` and
+A part is a table with `file`, a PNG next to the map or one directory above it (`../name.png`), or in the directory of the script with `own = true`; `palette` and
 `row`, another PNG with colors in rows (the file's own colors without it); `x`, `y`, `width`, `height` in the file (all of it by default);
-`offsetX`, `offsetY` of its upper left corner from the object; `flipX` and `flipY`. Color 0 is transparent.
+`offsetX`, `offsetY` of its upper left corner from the object; `flipX` and `flipY`. Color 0 is transparent, or
+what is more than half transparent in a PNG without a palette.
 
 `roomName(room)` returns how a room is called in the menu. A room has `name`, `number` (from 0), `width` and `height` in tiles, and
-`logics`, a list of those that its objects have.
+`map` (the name of the map) and `logics`, a list of those that its objects have.
+
+`scene(map)` tells how the game shows a room together with others. It's only a picture in the editor: nothing of it is saved. `map` is
+the same as for `assets`, and `map.objects(number)` gives copies of the objects of a room. The function returns nothing, or a table with:
+
+- `width` and `height` of the game's screen in pixels, and `top`, when the camera doesn't show the first rows;
+- `loopX` and `loopY`, when whoever leaves the room at one side comes back at the other: the editor shows it repeated then;
+- `centerX` and `centerY`, the place of the screen that rooms with a `scale` get closer to, the middle by default;
+- `layers`, the rooms behind, the nearest one first. Each has `room` (its number), `scale`, and `paceX`, `paceY`, `x`, `y`: where the
+  camera in it is, as a part of the way of the camera in the edited room and pixels added to it.
+
+`roomLinks` is for games whose rooms make up one map: `{ left, right, up, down }` are the names of the properties of a room that
+tell the names of the rooms next to it. The editor then opens all rooms at once, as one more room with an empty `name`, and
+puts everything back in its room when saving. All rooms have to have the same size, and one layer.
 
 ## Objects
 
@@ -121,6 +152,7 @@ one. `obj` can only be used during the call, and only changed where noted.
 
 `ctx` holds:
 
+- `room`, the one that is open, as in `roomName`;
 - `level`, `planeWidth` and `planeHeight`; `x` and `y`, where a new object is placed;
 - `bounds` of the drawn object, `hotX` and `hotY`: the hot spot of its image, from the center of the image;
 - `movedX` and `movedY`, how far the object has just been dragged;
@@ -128,6 +160,8 @@ one. `obj` can only be used during the call, and only changed where noted.
 - `firstSound`, one of the loaded sounds for objects that must have some;
 - `hasImageSet(name)`, `hasSound(name)`, `images(set)` (ids of the images), `imageWidth(set, id)`, `text("Section.Key")`;
 - `object(id)`, another object of the map to read from, or `nil`;
+- `objects(logic, fields)`, a list of the objects of the map with this logic, each a table with `id`, `x`, `y`, `logic`,
+  `imageSet` and the listed fields, for example `{ "smarts", "moveRect" }`;
 - `logics()`, a list of what objects of the map can be.
 
 ## Types
@@ -145,13 +179,23 @@ The first entry that matches the object is used, so put special cases first.
 | `sprite(obj, ctx)` | What to draw instead of the object's own image, below. |
 | `contents(obj)` | Ids of the items inside. The table can also have `unusable` (ids that do nothing there), and `imageSet` drawn behind the first `count` items. |
 | `overlay(obj, ctx)` | List of things to draw on the map for the object. |
+| `destination(obj, ctx)` | Where an object with the trait `warp` leads to: `{ room, x, y }`, or `{ room, logic }` for the first object with this logic there. Without `room` it's the same one. Nothing when it doesn't lead anywhere. |
 
 Traits: `enemy`, `boss`, `treasure` (can drop items), `soundTrigger`, `checkpoint`, `levelEnd`, `warp` (leads to `speedX`,
-`speedY`), `container` (its contents can be randomized) and `noDescription` (its parameters aren't written on the map).
+`speedY` without `destination`), `container` (its contents can be randomized) and `noDescription` (its parameters aren't written on the map).
 
 A sprite has these fields, all optional: `imageSet`, `frame`, `x` and `y` that move it, `copies` with `stepX` and `stepY` to
 repeat it in a row, `behind` with a list of `{ imageSet, frame, x, y }` drawn before it, and `margin`, a rectangle that tells
-how much further than the sprite the drawing reaches (`x1` and `y1` are negative then).
+how much further than the sprite the drawing reaches (`x1` and `y1` are negative then), and `alpha` from 0 to 255. For rooms drawn
+behind another one it can have `marker = true` when only the editor shows it, `order` (higher ones are in front), and `onScreen`
+with `paceX`, `paceY`, `everyX`, `everyY`: it has a place on the screen then, moved back by this part of the way of the camera and
+repeated every this many pixels.
+
+`front` is a list like `behind`, but drawn after the sprite, never turned over, and doesn't need a `margin`. It shows what the
+game adds to the object or what is hidden in it, like the king on a fort in Gruntz. The sprite and the parts of both lists can have
+`colors`, the name of a team from `teamColors`. A part whose image isn't loaded is left out. The place of the object doesn't
+change, and nothing of this is saved in the map. A sprite is only given `hasImageSet` and the hot spot in `ctx`; other objects can
+be shown by an overlay, which is drawn for the selected object.
 
 An overlay is a list of tables with these fields:
 

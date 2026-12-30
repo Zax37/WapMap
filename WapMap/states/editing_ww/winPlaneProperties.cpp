@@ -250,8 +250,16 @@ void State::EditingWW::SyncPlaneProperties() {
     //conpmPlanes->setHeight(hParser->GetPlanesCount()*19);
 }
 
+// The plane with all rooms stands for the planes of each of them.
+static bool WholeMapIsOpen(WWD::Parser &parser) {
+    if (!parser.GetFormat() || parser.GetFormat()->GetRoomAreas().empty()) return false;
+    GV->StateMgr->Push(new State::Dialog(PRODUCT_NAME, GETL2S("PlaneProperties", "OpenRoomFirst"), ST_DIALOG_ICON_INFO));
+    return true;
+}
+
 bool State::EditingWW::SavePlaneProperties() {
     if (!hParser || lbpmPlanes->getSelected() < 0 || lbpmPlanes->getSelected() > hParser->GetPlanesCount()) return false;
+    if (WholeMapIsOpen(*hParser)) return false;
     const int tileset = ddpmTileSet->getSelected();
     if (!ddpmTileSet->getListModel() || tileset < 0 || tileset >= ddpmTileSet->getListModel()->getNumberOfElements()) return false;
     WWD::Plane *pl = NULL;
@@ -493,6 +501,7 @@ bool State::EditingWW::SavePlaneProperties() {
 }
 
 void State::EditingWW::DeletePlaneProperties() {
+    if (WholeMapIsOpen(*hParser)) return;
     if (hParser->GetPlane(lbpmPlanes->getSelected())->GetFlags() & WWD::Flag_p_MainPlane) {
         GV->StateMgr->Push(
                 new State::Dialog(PRODUCT_NAME, GETL2S("PlaneProperties", "MainPlaneDelete"), ST_DIALOG_ICON_WARNING,

@@ -11,7 +11,10 @@ class hgeSprite;
 namespace Games {
     Object ToScriptAsDrawn(WWD::Object &object); // with the position, image and flip shown on the map right now
 
-    Room ToScript(const WWD::MapFormat::Room &room, int number);
+    Room ToScript(const WWD::MapFormat::Room &room, int number, WWD::Parser &map);
+
+    // What scripts get about a map: everything but its files.
+    MapInfo DescribeMap(WWD::Parser &map);
 
     // An empty description for games without a script.
     const Info &GetInfo(WWD::GAME game);
@@ -28,10 +31,16 @@ namespace Games {
 
     // icon.png, iconBig.png and levels.png (icons of the levels next to each other) from the game's directory.
     hgeSprite *GetGameIcon(WWD::GAME game, int level = 0);
+
+    // The one from the files of the game when they are around the map, see GameInfo::icons.
+    hgeSprite *GetMapIcon(WWD::GAME game, int level, const std::string &map);
     hgeSprite *GetBigGameIcon(WWD::GAME game);
 
     // From a file with the icon of a toolbar button and, to the right of it, the one for menus. Null when it can't be read.
     hgeSprite *GetToolbarIcon(const std::string &drawing, bool forMenu);
+
+    // One of the menu icons in the icons directory, for things that games have in common.
+    hgeSprite *GetEditorIcon(const std::string &name);
 
     // Reads the header of the map. "known" tells whether it's a map of a supported game.
     hgeSprite *GetFileIcon(const char *path, bool *known = nullptr);

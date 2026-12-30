@@ -2,6 +2,7 @@
 #include "../../../shared/commonFunc.h"
 #include "../../langID.h"
 #include "../../cObjectUserData.h"
+#include "../objectFields.h"
 #include "../objprop.h"
 #include <cmath>
 #include "../../cNativeController.h"
@@ -341,6 +342,12 @@ bool State::EditingWW::ObjectThink(bool pbConsumed) {
 void State::EditingWW::OpenObjectWindow(WWD::Object *obj, bool bMove) {
     if (obj != hStartingPosObj) {
         UndoBeginObjectEdit("ObjectProperties");
+#ifdef WAPMAP_ENABLE_IMGUI
+        if (WWD::GetMapObject(*hParser, *obj)) { // a WWD has a fixed set of fields, the common format doesn't
+            GV->StateMgr->Push(new ObjectFields(this, obj, bMove));
+            return;
+        }
+#endif
         GV->StateMgr->Push(new ObjProp(this, obj, bMove));
     }
 }
@@ -369,6 +376,11 @@ const Games::ObjectType *State::EditingWW::GetObjectType(WWD::Object *obj) {
 Games::Context State::EditingWW::GetScriptContext(int x, int y) {
     Games::Context context;
     context.level = hParser->GetBaseLevel();
+    auto *mainPlane = hParser->GetMainPlane();
+    context.room.map = hParser->GetName();
+    context.room.number = hParser->GetFormat() ? hParser->GetFormat()->GetRoom() : 0;
+    context.room.width = mainPlane->GetPlaneWidth();
+    context.room.height = mainPlane->GetPlaneHeight();
     context.x = x;
     context.y = y;
     context.planeWidth = GetActivePlane()->GetPlaneWidthPx();
@@ -394,6 +406,14 @@ Games::Context State::EditingWW::GetScriptContext(int x, int y) {
             if (auto *object = plane->GetObjectByIterator(i); object->GetParam(WWD::Param_ID) == id)
                 return Games::ToScriptAsDrawn(*object);
         return {};
+    };
+    context.objects = [this](const std::string &logic) {
+        std::vector<Games::Object> result;
+        auto *plane = hParser->GetMainPlane();
+        for (int i = 0; i < plane->GetObjectsCount(); ++i)
+            if (auto *object = plane->GetObjectByIterator(i); logic == object->GetLogic())
+                result.push_back(Games::ToScriptAsDrawn(*object));
+        return result;
     };
     return context;
 }
@@ -455,7 +475,7 @@ void State::EditingWW::CreateObjectWithEasyEdit(gcn::Widget *widg) {
 bool State::EditingWW::AreObjectSpecificOptionsAvailable(WWD::Object *obj, SHR::Context **conMod) {
     const auto *type = GetObjectType(obj);
     SHR::Context *context = !type ? nullptr
-                            : type->Is("warp") ? advcon_Warp
+                            : type->Is("warp") && GetWarpDestination(obj) ? advcon_Warp
                             : type->Is("container") ? advcon_Container : nullptr;
     if (context && conMod) *conMod = context;
     return context != nullptr;
