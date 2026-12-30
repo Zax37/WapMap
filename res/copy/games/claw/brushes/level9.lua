@@ -249,9 +249,10 @@ local function completePlanks(tools, map, x, y)
     for _, side in ipairs({ not left and -1 or 0, not right and 1 or 0 }) do
         local column = side < 0 and first or last
         if side ~= 0 and tools.letter(map, column, y + 1) == "N" and tools.letter(map, column + side, y) == "." then
-            if not map.erasing then
+            local isCut = map.erasing and (map.isArea or has(PLANKS, kindOf[map.original(column + side, y)] or "-"))
+            if not isCut then
                 put(map, column + side, y, "D")
-            elseif has(PLANKS, kindOf[map.original(column + side, y)] or "-") then
+            else
                 local _, last = follow(tools, map, column, y, 0, 1, "N")
                 for row = y + 1, last do empty(map, column, row) end
             end
@@ -500,9 +501,11 @@ local function ropes(tools, map, x1, y1, x2, y2, removing)
     tools.finishLines(map)
 end
 
--- A net hangs from the planks above, down to the cursor. On boards it may begin anywhere, and elsewhere it gets planks.
-local function net(tools, map, x1, y1, x2, y2, removing)
+-- A net hangs from the planks above, down to the cursor. On boards it may begin anywhere, and elsewhere it gets planks. The one
+-- drawn as a rectangle hangs only from planks right above it.
+local function net(tools, map, x1, y1, x2, y2, removing, isArea)
     if removing then return tools.remove(map, x1, y1, x2, y2, "NM") end
+    local reach = isArea and 2 or LONGEST
     for x = x1, x2 do
         local letter = tools.letter(map, x, y1)
         if has("DVHKL", letter) then
@@ -513,10 +516,10 @@ local function net(tools, map, x1, y1, x2, y2, removing)
         if own and tools.isAllowed(map.plane, x, y1) then
             local set = own == "M" and "WM" or ".gN"
             local top = y1
-            while y1 - top < LONGEST and has(set, tools.letter(map, x, top - 1)) do top = top - 1 end
+            while y1 - top < reach and has(set, tools.letter(map, x, top - 1)) do top = top - 1 end
             local above = tools.letter(map, x, top - 1)
             local hangs = own == "M" and has("KL", above) or own == "N" and has("DHV", above)
-            if y1 - top >= LONGEST or not hangs then top = y1 end
+            if not hangs then top = y1 end
             local bottom = math.max(y2, top + (hangs and 1 or 2))
             if hangs or own == "M" or not has("DHVKLWMC", tools.letter(map, x, top)) then
                 for y = top, bottom do
