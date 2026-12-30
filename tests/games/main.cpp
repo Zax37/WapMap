@@ -880,7 +880,7 @@ namespace {
         Check(form->Set("special", true), "special items");
         for (int i = 0; i < 20; ++i)
             Check(form->Set("randomize", true) && fields() == before, "random items don't move other fields");
-        Check(form->Save() && object().params[ParamHealth] == 0, "a stack has no durability");
+        Check(form->Set("items", Numbers{33, 1}) && form->Save() && object().params[ParamHealth] == 0, "a stack has no durability");
         Check(form->Set("items", Numbers{33}) && object().logic == "BehindCrate" && object().params[ParamZ] == 1100, "one crate again");
         Check(!form->Set("destination", Numbers{5, 6}) && form->Set("items", Numbers{32}) && object().logic == "BackStackedCrates" &&
               form->Set("destination", Numbers{5, 6}) && object().params[ParamSpeedY] == 6, "crate with a warp");
