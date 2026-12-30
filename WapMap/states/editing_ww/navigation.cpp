@@ -283,3 +283,72 @@ bool State::EditingWW::GoToRoomFromContext(int id)
     vPort->MarkToRedraw();
     return true;
 }
+
+const std::vector<Games::RoomLayer> &State::EditingWW::GetRoomLayers()
+{
+    static const std::vector<Games::RoomLayer> none;
+    const auto *document = MDI ? MDI->GetActiveDoc() : nullptr;
+    const auto *format = hParser ? hParser->GetFormat() : nullptr;
+    auto *game = format ? GetGameScript() : nullptr;
+    if (!game || !document || document->hParser != hParser || !document->versions) return none;
+    auto &known = document->versions->roomLayers;
+    const int room = format->GetRoom();
+    if (known && known->first == room) return known->second;
+    // One background can belong to many rooms, so what led to it matters.
+    if (!known || std::ranges::find(known->second, room, &Games::RoomLayer::room) == known->second.end()) {
+        const auto rooms = format->GetRooms();
+        known.emplace();
+        document->versions->layerPlace.reset();
+        if (room >= 0 && room < static_cast<int>(rooms.size())) known->second = game->GetRoomLayers(Games::ToScript(rooms[room], room, *hParser));
+        std::erase_if(known->second, [&](const auto &layer) { return layer.room < 0 || layer.room >= static_cast<int>(rooms.size()); });
+        for (auto &layer : known->second) layer.label = Games::GetText(layer.label);
+    }
+    known->first = room;
+    return known->second;
+}
+
+std::string State::EditingWW::GetPlaneLabel(int plane)
+{
+    const std::string name = hParser->GetPlane(plane)->GetName();
+    return name.empty() ? std::string(GETL2S("Various", "UnnamedLayer")) + " " + std::to_string(plane + 1) : name;
+}
+
+std::vector<State::EditingWW::LayerChoice> State::EditingWW::GetLayerChoices()
+{
+    std::vector<LayerChoice> result;
+    if (!hParser) return result;
+    const int planes = hParser->GetPlanesCount();
+    for (int i = 0; i < planes; ++i) result.push_back({GetPlaneLabel(i), -1, i});
+    const auto &rooms = GetRoomLayers();
+    int order = 0;
+    for (const auto &[room, label] : rooms) {
+        if (room != hParser->GetFormat()->GetRoom()) result.push_back({label, room, order++});
+        else if (planes == 1) result[0] = {label, -1, order++};
+        else for (int i = 0; i < planes; ++i) {
+            result[i].label = label + ": " + result[i].label;
+            result[i].order = order++;
+        }
+    }
+    return result;
+}
+
+void State::EditingWW::SyncLayerList()
+{
+    hmbTile->SetLayerListShown(GetLayerChoices().size() > 1);
+    hmbObject->SetLayerListShown(!GetRoomLayers().empty());
+}
+
+void State::EditingWW::OpenRoomLayer(int room)
+{
+    auto *document = MDI->GetActiveDoc();
+    auto place = GetPlace();
+    auto &left = document->versions->layerPlace;
+    const auto scene = document->scene ? document->scene : cRoomScene::Load(*hParser, GetGameScript());
+    if (scene->HasLayers()) left = place;
+    else if (left) place = *left; // back from the background
+    if (const auto there = scene->GetPlaceInLayer(room, place.x, place.y)) {
+        place.x = static_cast<float>(there->first);
+        place.y = static_cast<float>(there->second);
+    }
+    NavigateTo({room, static_cast<int>(std::lround(place.x)), static_cast<int>(std::lround(place.y))});
+}

@@ -49,6 +49,16 @@ return {
         return text
     end,
 
+    roomLayers = function(room)
+        local place = levels.find(room.map, room.number)
+        local result = {}
+        for index, number in ipairs(place and place.rooms or {}) do
+            local kind = levels.isPlayed({ index = index, deep = place.deep, rooms = place.rooms }) and "Room" or "Backdrop"
+            result[index] = { room = number, label = "{EditObj_Lomax." .. kind .. "} " .. number }
+        end
+        return result
+    end,
+
     types = include("types")(assets),
     toolbar = {
         { "pot", "moneybag", "magicBox" }, { "enemy", "obstacle" }, { "platform", "climbing", "water" },

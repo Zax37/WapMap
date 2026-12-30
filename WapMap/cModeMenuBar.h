@@ -49,6 +49,12 @@ public:
     cmmbTile(int startX);
 
     ~cmmbTile();
+
+    // Without the list the buttons take its place.
+    void SetLayerListShown(bool shown);
+
+private:
+    bool bLayerListShown = true;
 };
 
 // A toolbar button described by a game script.
@@ -70,6 +76,7 @@ private:
         hgeSprite *icon, *menuIcon; // while the image isn't there
     };
     std::vector<cShownIcon> vShownIcons;
+    bool bLayerListShown = false;
 
 protected:
     virtual void _setVisible(bool bVis);
@@ -90,6 +97,9 @@ public:
     const cGameToolbarButton *GetGameButton(const gcn::Widget *widget) const;
 
     virtual void DocumentSwitched();
+
+    // The list of layers of the other bar, for games where they are rooms with their own objects.
+    void SetLayerListShown(bool shown);
 
     // Images come and go with the graphics of the map, so this has to be called before drawing.
     void UpdateIcons();

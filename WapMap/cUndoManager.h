@@ -3,7 +3,11 @@
 
 #include "../shared/cHistory.h"
 #include "../shared/locationHistory.h"
+#include "games/game.h"
 #include <memory>
+#include <optional>
+#include <utility>
+#include <vector>
 
 struct DocumentData;
 
@@ -34,6 +38,11 @@ public:
     size_t active = 0;
 
     cLocationHistory places; // where the view was in all rooms
+
+    // Rooms that are layers of the opened one, or of the one that it was opened from. The first number is of the room
+    // that they were last checked for.
+    std::optional<std::pair<int, std::vector<Games::RoomLayer>>> roomLayers;
+    std::optional<cLocationHistory::Place> layerPlace; // where the view was when a background was chosen
 
     cMapVersions() = default;
 

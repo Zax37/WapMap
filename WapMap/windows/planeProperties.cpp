@@ -142,8 +142,7 @@ void winPlaneProperties::DrawImGui() {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {4.f, 3.f});
             for (int i = 0; i <= planeCount; ++i) {
                 ImGui::PushID(i);
-                const char* text = i == planeCount ? GETL2S("PlaneProperties", "NewPlane") : document->GetPlane(i)->GetName();
-                const std::string utf8 = text;
+                const std::string utf8 = i == planeCount ? GETL2S("PlaneProperties", "NewPlane") : e.GetPlaneLabel(i);
                 if (ImGui::Selectable(utf8.c_str(), selected == i)) load(i);
                 ImGui::PopID();
             }

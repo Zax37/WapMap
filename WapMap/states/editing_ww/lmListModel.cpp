@@ -5,6 +5,7 @@
 #include "../../databanks/imageSets.h"
 #include "../../databanks/anims.h"
 #include "../../databanks/sounds.h"
+#include <algorithm>
 #include <cwchar>
 #include <iterator>
 
@@ -17,15 +18,18 @@ namespace State {
     }
 
     std::string EditingWWlModel::getElementAt(int i) {
-        if (m_iType == LMODEL_PLANES) {
+        if (m_iType == LMODEL_LAYERS) {
+            const auto choices = m_hOwn->GetLayerChoices();
+            return i >= 0 && i < static_cast<int>(choices.size()) ? choices[i].label : "---";
+        } else if (m_iType == LMODEL_PLANES) {
             if (m_hOwn->hParser != NULL && i >= 0 && i < m_hOwn->hParser->GetPlanesCount())
-                return m_hOwn->hParser->GetPlane(i)->GetName();
+                return m_hOwn->GetPlaneLabel(i);
             else
                 return "---";
         } else if (m_iType == LMODEL_PLANESPROP) {
             if (m_hOwn->hParser == NULL) return "---";
             else if (i >= 0 && i < m_hOwn->hParser->GetPlanesCount())
-                return m_hOwn->hParser->GetPlane(i)->GetName();
+                return m_hOwn->GetPlaneLabel(i);
             else if (i == m_hOwn->hParser->GetPlanesCount())
                 return GETL2S("PlaneProperties", "NewPlane");
             else
@@ -121,7 +125,9 @@ namespace State {
     }
 
     int EditingWWlModel::getNumberOfElements() {
-        if (m_iType == LMODEL_PLANES) {
+        if (m_iType == LMODEL_LAYERS)
+            return std::max<int>(m_hOwn->GetLayerChoices().size(), 1);
+        else if (m_iType == LMODEL_PLANES) {
             if (m_hOwn->hParser != NULL)
                 return m_hOwn->hParser->GetPlanesCount();
             else

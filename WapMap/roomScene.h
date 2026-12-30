@@ -31,6 +31,9 @@ public:
     // Draws what leads from here to the room in front.
     void DrawFront(State::EditingWW &state) const;
 
+    // Where a layer that is this room has what is seen at a place of the edited map, when the game's screen is around it.
+    std::optional<std::pair<double, double>> GetPlaceInLayer(int room, double x, double y) const;
+
     // Something drawn by DrawFront.
     struct Passage {
         Games::Destination destination;

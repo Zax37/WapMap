@@ -1471,6 +1471,18 @@ namespace {
         Check(scene && scene->front && scene->front->room == 2 && scene->front->scale < 1, "lomax: the room to go back to");
         map.room.number = 14;
         Check(!game.GetScene(map), "lomax: nothing behind the background");
+        const auto roomLayers = [&](const char *name, int room) {
+            Room asked;
+            asked.map = name;
+            asked.number = room;
+            std::string all;
+            for (const auto &layer : game.GetRoomLayers(asked)) all += std::to_string(layer.room) + (layer.label.find("Backdrop") != std::string::npos ? "b " : " ");
+            return all;
+        };
+        Equal(roomLayers("VILLAGE", 1), std::string("0 1 13 14b "), "lomax: layers of a deep part");
+        Equal(roomLayers("MEDIEVAL", 12), std::string("0 11b 12b 13b "), "lomax: layers of a part with backgrounds");
+        Equal(roomLayers("MAP", 0), std::string(), "lomax: a room alone has no layers");
+        Equal(roomLayers("VILLAGE", 99), std::string(), "lomax: unknown rooms have no layers");
         map.name = map.room.map = "WEST";
         map.room.number = 11;
         map.objects = [](int) {

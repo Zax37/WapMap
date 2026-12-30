@@ -185,6 +185,19 @@ std::pair<double, double> cRoomScene::GetCamera(State::EditingWW &state) const {
     return {x, y};
 }
 
+std::optional<std::pair<double, double>> cRoomScene::GetPlaceInLayer(int room, double x, double y) const {
+    for (const auto &layer : layers) {
+        if (layer.info.room != room) continue;
+        auto *plane = layer.map->GetMainPlane();
+        const double width = plane->GetPlaneWidthPx(), halfX = info.width / 2., halfY = info.height / 2.;
+        x = (x - halfX) * layer.info.paceX + layer.info.x + halfX;
+        y = (y - halfY) * layer.info.paceY + layer.info.y + halfY;
+        if (width > 0) x -= std::floor(x / width) * width; // layers are repeated
+        return std::pair(x, y);
+    }
+    return {};
+}
+
 void cRoomScene::DrawBehind(State::EditingWW &state) const {
     if (layers.empty()) return;
     const double zoom = state.fZoom;

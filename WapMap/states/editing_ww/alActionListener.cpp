@@ -215,7 +215,12 @@ namespace State {
             if (file)
                 m_hOwn->tfmsSaveAs->setText(Platform::NarrowPath(*file), 1);
         } else if (actionEvent.getSource() == m_hOwn->hmbTile->ddActivePlane && m_hOwn->hParser != NULL) {
-            m_hOwn->SwitchPlane();
+            auto *list = m_hOwn->hmbTile->ddActivePlane;
+            if (const int chosen = list->getSelected(); chosen >= m_hOwn->hParser->GetPlanesCount()) {
+                const auto choices = m_hOwn->GetLayerChoices();
+                list->setSelected(m_hOwn->MDI->GetActiveDoc()->iSelectedPlane, false);
+                if (chosen < static_cast<int>(choices.size())) m_hOwn->OpenRoomLayer(choices[chosen].room);
+            } else m_hOwn->SwitchPlane();
         } else if (actionEvent.getSource() == m_hOwn->buttpfcShow) {
             if (m_hOwn->wintpFillColor->getHeight() == 61) {
                 m_hOwn->wintpFillColor->setWidth(202);

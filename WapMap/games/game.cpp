@@ -330,7 +330,7 @@ namespace Games {
         const Context *context = nullptr;     // only during a call
         const MapInfo *map = nullptr;         // only during a call that has one
         int toolbarItems = -1, toolbar = -1, items = -1, launch = -1, editors = -1, movedArea = -1,
-            assets = -1, roomName = -1, isStart = -1, isEnd = -1, scene = -1;
+            assets = -1, roomName = -1, isStart = -1, isEnd = -1, scene = -1, roomLayers = -1;
 
         ~Host() { if (L) lua_close(L); }
 
@@ -917,7 +917,7 @@ namespace Games {
             "transparent", "teamColors", "startMarker", "logics", "types", "toolbar", "toolbarItems", "items", "launch", "editors",
             "offered", "levelName", "newMap", "brushPrefix", "brushConstant", "folders", "defaultDirection", "treasures",
             "installKeys", "movedArea", "properties", "collisions", "assets", "roomName", "roomLinks", "startLogic", "startPlace", "icons", "isStart", "isEnd", "scene",
-            "mapBundles", "links"
+            "mapBundles", "links", "roomLayers"
         });
 
         Info &info = game->info;
@@ -1154,6 +1154,7 @@ namespace Games {
         h.isStart = GetFunction(L, -1, "isStart");
         h.isEnd = GetFunction(L, -1, "isEnd");
         h.scene = GetFunction(L, -1, "scene");
+        h.roomLayers = GetFunction(L, -1, "roomLayers");
         info.describesAssets = h.assets >= 0;
         lua_settop(L, 0);
         return game;
@@ -1345,6 +1346,30 @@ namespace Games {
             result = std::move(scene);
         }
         lua_settop(L, 0);
+        return result;
+    }
+
+    std::vector<RoomLayer> Game::GetRoomLayers(const Room &room) {
+        Host &h = *host;
+        lua_State *L = h.L;
+        std::vector<RoomLayer> result;
+        if (h.roomLayers < 0) return result;
+        lua_rawgeti(L, LUA_REGISTRYINDEX, h.roomLayers);
+        h.PushRoom(room);
+        if (h.Call(1, 1) && lua_istable(L, -1)) {
+            ForEach(L, -1, [&] {
+                if (!lua_istable(L, -1)) return;
+                h.CheckKeys("room layer", {"room", "label"});
+                result.push_back({GetInt(L, -1, "room", -1), GetString(L, -1, "label")});
+            });
+            const auto isThis = [&](const RoomLayer &layer) { return layer.room == room.number; };
+            if (std::ranges::count_if(result, isThis) != 1) {
+                if (!result.empty()) h.Error("roomLayers: the room itself has to be there once");
+                result.clear();
+            }
+        }
+        lua_settop(L, 0);
+        if (result.size() < 2) result.clear();
         return result;
     }
 
