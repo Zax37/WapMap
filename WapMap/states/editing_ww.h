@@ -329,6 +329,7 @@ class winOptions;
 class winAbout;
 
 class winTilePicker;
+class winBrushPicker;
 
 namespace SHR {
     class ComboBut;
@@ -722,6 +723,7 @@ namespace State {
         float fade_fTimer;
         byte fade_iAction;
 
+        bool bZPressedWithCtrl = false; // it was for undoing, so letting it go doesn't choose the zoom tool
         int lastbrushx, lastbrushy, iLastBrushPlacedX, iLastBrushPlacedY;
 
         friend class EditingWWMainListener;
@@ -815,6 +817,8 @@ namespace State {
         void TileClipboardGhostPreview(int mouseX, int mouseY);
 
         void FloodFill(int x, int y, int tile);
+
+        void BrushThink(int hx, int hy);
 
         void PencilThink(int hx, int hy, int hxUnwrapped, int hyUnwrapped);
 
@@ -1131,6 +1135,9 @@ namespace State {
         void Export();
 
         int iTileDrawStartX = -1, iTileDrawStartY = -1;
+        int iBrushButton = 0; // the mouse button that the brush is used with now, the right one removes
+        bool bBrushPreviewDue = false, bBrushPreviewShift = false;
+        float fBrushPreviewSince = 0, fBrushPreviewTime = 0;
 
         SHR::Slider *sliZoom;
 
@@ -1179,6 +1186,7 @@ namespace State {
         winLocationsBrowser *hwinLocationsBrowser;
         winHistory *hwinHistory = nullptr;
         winTilePicker *hwinTilePicker;
+        winBrushPicker *hwinBrushPicker;
 
         void TextEditMoveToNextTile(bool saving = false);
 

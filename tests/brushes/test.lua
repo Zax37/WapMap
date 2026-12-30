@@ -3,6 +3,7 @@ local root = assert(arg[1], "path of res/copy expected")
 
 wmEMPTY, wmFILLED, wmOUTOFBOUND, wmDropDown = -2, -1, -3, 3
 local WIDTH, HEIGHT = 24, 18
+local unpack = table.unpack or unpack
 local map, objects, known, size
 
 function wmGetTile(_, x, y) return map[y] and map[y][x] or wmOUTOFBOUND end
@@ -35,6 +36,7 @@ function include(name)
     if loaded[name] == nil then
         local path = root .. "/games/claw/brushes/" .. name .. ".lua"
         local file = io.open(path)
+        if not file and name:match("shapes$") then return end
         if file then file:close() else path = root .. "/brush/lib/" .. name .. ".lua" end
         loaded[name] = dofile(path)
     end
@@ -85,8 +87,9 @@ local complete = { [1] = true, [2] = true, [3] = true, [10] = true, [14] = true 
 for level = 1, 14 do
     local brushes, tiles = include("level" .. level), include("level" .. level .. "tiles")
     known, size = {}, 1
-    for _, list in pairs(tiles.kinds) do
-        for _, tile in ipairs(list) do known[tile] = true end
+    local kinds = { [wmEMPTY] = "empty" }
+    for kind, list in pairs(tiles.kinds) do
+        for _, tile in ipairs(list) do known[tile], kinds[tile] = true, kind end
     end
     local names = {}
     for _, brush in ipairs(brushes) do
@@ -146,12 +149,105 @@ for level = 1, 14 do
                         local n = way == 1 and i or 14 - i
                         local x, y = 8 + n % 5, 7 + math.floor(n / 5)
                         brush.placed(nil, x, y)
-                        painted[map[y][x]] = true
+                        painted[kinds[map[y][x]]] = true
                     end
                     for i = 0, 14 do
                         local tile = map[7 + math.floor(i / 5)][8 + i % 5]
-                        assert(painted[tile], ("level %d, %s: %d instead of what was painted"):format(level, brush.name, tile))
+                        assert(painted[kinds[tile]], ("level %d, %s: %d instead of what was painted"):format(level, brush.name, tile))
                     end
+                end
+            end
+        end
+    end
+
+    -- A shape looks the same no matter in what order it was painted.
+    local shapes = {
+        { "######", "######", "######" }, { "#.....", "##....", "###...", "####.." }, { "..##", ".###", "###.", "##.." },
+        { "#", "#", "#", "#" }, { "#######" }, { "####", "#..#", "#..#", "####" }, { "##.##", "##.##" }, { "#..#", ".##.", "#..#" },
+    }
+    size = 1
+    for number, brush in ipairs(brushes) do
+        if brush.settings and brush.name ~= "Remove" and include("level" .. level .. "shapes") then
+            for i, shape in ipairs(shapes) do
+                local cells, first = {}, nil
+                for y, row in ipairs(shape) do
+                    for x = 1, #row do
+                        if row:sub(x, x) == "#" then cells[#cells + 1] = { x + 7, y + 6 } end
+                    end
+                end
+                for step = 1, #cells do
+                    if step == 1 or step == 5 or step == #cells - 1 then
+                        clear()
+                        local n = 0
+                        local done = {}
+                        for _ = 1, #cells do
+                            while done[n % #cells + 1] do n = n + 1 end
+                            local cell = cells[n % #cells + 1]
+                            done[n % #cells + 1] = true
+                            brush.placed(nil, cell[1], cell[2])
+                            n = n + step
+                        end
+                        first = first or text()
+                        assert(text() == first, ("level %d, %s: shape %d depends on the order"):format(level, brush.name, i))
+                    end
+                end
+            end
+        end
+    end
+
+    -- Removing empties what was chosen, never adds anything where it was empty, and doesn't reach far.
+    if names.Remove then
+        for number, brush in ipairs(brushes) do
+            if brush ~= names.Remove then
+                clear()
+                size = 3
+                for x = 4, 19, 3 do brushes[1].placed(nil, x, 12) end
+                size = 1
+                rectangle(brush, 8, 7, 12, 11)
+                for i = 0, 11 do
+                    size = i % 3 + 1
+                    local x, y = 4 + (i * 7) % 16, 4 + (i * 5) % 10
+                    local before = {}
+                    for j = 0, HEIGHT - 1 do before[j] = {} for k = 0, WIDTH - 1 do before[j][k] = map[j][k] end end
+                    names.Remove.placed(nil, x, y)
+                    local left, top = x - math.floor((size - 1) / 2), y - math.floor((size - 1) / 2)
+                    local where = ("level %d, removing %s at %d, %d"):format(level, brush.name, x, y)
+                    for j = 0, HEIGHT - 1 do
+                        for k = 0, WIDTH - 1 do
+                            local inside = k >= left and k < left + size and j >= top and j < top + size
+                            assert(not inside or map[j][k] == wmEMPTY or level == 4, where .. ": something is left")
+                            assert(before[j][k] ~= wmEMPTY or map[j][k] == wmEMPTY, where .. ": something was added")
+                            assert(before[j][k] == map[j][k] or k >= left - 5 and k < left + size + 5 and j >= top - 5
+                                and j < top + size + 5, where .. ": a change far away")
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    -- Things painted inside of a rock or a wall don't make holes around them.
+    local material
+    for _, brush in ipairs(brushes) do
+        if brush.settings and brush.name ~= "Remove" then material = material or brush end
+    end
+    for _, brush in ipairs(brushes) do
+        if material and not brush.settings and not brush.step then
+            clear()
+            size = 5
+            for y = 2, WIDTH, 5 do
+                for x = 2, WIDTH, 5 do
+                    if map[y] and map[y][x] then material.placed(nil, x, y) end
+                end
+            end
+            size = 1
+            local before = {}
+            for y = 0, HEIGHT - 1 do before[y] = { [0] = map[y][0], unpack(map[y]) } end
+            for x = 8, 12 do brush.placed(nil, x, 9) end
+            for y = 0, HEIGHT - 1 do
+                for x = 0, WIDTH - 1 do
+                    assert(map[y][x] ~= wmEMPTY or before[y][x] == wmEMPTY or y >= 9 and x >= 8,
+                        ("level %d, %s: a hole at %d, %d"):format(level, brush.name, x, y))
                 end
             end
         end
@@ -184,7 +280,7 @@ clear()
 local byName = {}
 for _, brush in ipairs(include("level2")) do byName[brush.name] = brush end
 rectangle(byName.Palisade, 3, 3, 16, 12)
-rectangle(byName["Floor on a palisade"], 4, 7, 15, 7)
+rectangle(byName.Floor, 4, 7, 15, 7)
 rectangle(byName["Tar pit"], 7, 7, 11, 7)
 rectangle(byName["Tar pit"], 7, 7, 11, 7)
 local surfaces = {}

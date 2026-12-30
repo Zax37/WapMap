@@ -1,6 +1,11 @@
 -- Brushes of level 9. brush/README.md describes the fields.
 return include("brushes") {
     tiles = include("level9tiles"),
+    shapes = include("level9shapes"),
+    edges = {
+        { "011011011", 82 }, { "011011000", 82 }, { "000011011", 82 }, { "110110110", 14 }, { "110110000", 14 },
+        { "000110110", 14 },
+    },
     groups = {
         thick = { 40, 41, 44, 45, 50, 51, 56, 57, 62, 63, 109, 110, 145, 149 },
         thin = { 32, 33, 34, 43, 111, 143, 144 },
@@ -31,6 +36,7 @@ return include("brushes") {
         { name = "Rock", name_PL = "Skała", icon = 167, paint = 167, use = { { 163, 168 } } },
         { name = "Sail", name_PL = "Żagiel", icon = 132, stamp = "sail", hangs = true },
         { name = "Wreck", name_PL = "Wrak", icon = 72, stamp = "wreck" },
-        { name = "Remove", name_PL = "Usuwanie", icon = 59, paint = wmEMPTY, use = { "planks", "thick", "thin" } },
+        { name = "Remove", name_PL = "Usuwanie", icon = 59, paint = wmEMPTY, use = { "planks", "thick", "thin" },
+            sizes = true },
     },
 }

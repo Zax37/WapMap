@@ -1,6 +1,8 @@
 -- Brushes of level 11. brush/README.md describes the fields.
 return include("brushes") {
     tiles = include("level11tiles"),
+    shapes = include("level11shapes"),
+    edges = { { "111000000", 13 }, { "011000000", 36 }, { "110000000", 37 } },
     groups = {
         rock = { { 1, 11 }, { 13, 21 }, { 23, 25 }, 27, { 31, 48 }, 50, 51, 52, 53, 54, 56, 57, 60, 61, 62, 63, 64, 68, 65, 26,
             29, 22, 69, 72, { 74, 78 } },

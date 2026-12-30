@@ -1,6 +1,8 @@
 -- Brushes of level 5. brush/README.md describes the fields.
 return include("brushes") {
     tiles = include("level5tiles"),
+    shapes = include("level5shapes"),
+    edges = { { ".1.000.0.", 535 }, { ".1.001.0.", 306 }, { ".1.100.0.", 314 } },
     groups = {
         stones = { 299, 300, 301, 302, { 306, 316 }, 322, 518, 535 },
         spikes = { { 402, 407 }, 497 },
@@ -9,7 +11,7 @@ return include("brushes") {
         wood = { { 255, 260 }, 262, 263, 264, 265, 266, 281, 401 },
     },
     brushes = {
-        { name = "Stones", name_PL = "Kamienie", icon = 307, paint = 307, use = { "stones" }, sizes = true },
+        { name = "Stones", name_PL = "Kamienie", icon = 307, paint = 307, inside = { 307, 313 }, use = { "stones" }, sizes = true },
         { name = "Remove", name_PL = "Usuwanie", icon = 301, paint = wmEMPTY, use = { "stones" }, sizes = true },
         { name = "Spikes in the ground", name_PL = "Kolce w ziemi", icon = 405, paint = { 405, 406 },
             use = { "spikes", "stones" }, reach = { 2, 2, 2, 1 } },

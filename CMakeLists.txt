@@ -316,6 +316,8 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/WapMap/windows/mediaBrowser.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/windows/goToLocation.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/windows/history.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/windows/guichanControls.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/windows/brushPicker.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/windows/hotkeys.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/windows/newMap.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/windows/options.cpp

@@ -2,15 +2,11 @@
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../states/editing_ww.h"
 #include "../databanks/tiles.h"
-#include "../cBrush.h"
 #include "../games/editor.h"
 #include "../imguiTheme.h"
-#include "../legacyText.h"
 #include "../langID.h"
 #include "assetBrowserUi.h"
-#include "coordinateNavigation.h"
 #include "tilePropertyGeometry.h"
-#include <cstdio>
 
 // The guichan widgets of winTilePicker hold the state and the captions. This
 // file shows them with ImGui; the guichan window itself stays hidden.
@@ -59,7 +55,7 @@ void Attributes(WWD::TileAttrib* attribute, ImVec2 p, float size) {
 bool winTilePicker::Eligible() const {
     auto& e = *GV->editState;
     return e.hParser && (e.iActiveTool == EWW_TOOL_PENCIL || e.iActiveTool == EWW_TOOL_FILL ||
-        e.iActiveTool == EWW_TOOL_BRUSH || e.iActiveTool == EWW_TOOL_PIPETTE);
+        e.iActiveTool == EWW_TOOL_PIPETTE);
 }
 void winTilePicker::Open() {
     if (!Eligible()) return;
@@ -78,8 +74,11 @@ void winTilePicker::Think() {
     if (!Eligible()) { Close(); return; }
     if (!open) Open();
     auto& e = *GV->editState;
-    if (document != e.hParser) { Close(); return; }
     if (!e._isOnTop()) return;
+    if (document != e.hParser) {
+        // the window follows the active map
+        document = e.hParser; pendingAction = nullptr; drafts.clear(); Rebuild(true);
+    }
     if (stopRequested) { e.SetTool(EWW_TOOL_NONE); Close(); return; }
     if (pendingAction) {
         auto* source = pendingAction; pendingAction = nullptr;
@@ -88,15 +87,8 @@ void winTilePicker::Think() {
         myWin.setVisible(false);
     }
     if (!Eligible()) { Close(); return; }
-    auto* doc = e.MDI->GetActiveDoc();
-    auto* set = e.hTileset ? e.hTileset->GetSet(e.GetActivePlane()->GetImageSet(0)) : nullptr;
-    if (e.iActiveTool == EWW_TOOL_BRUSH && doc->iBrushPicked != EWW_TILE_NONE &&
-        (!set || doc->iBrushPicked < 0 || doc->iBrushPicked >= set->GetBrushesCount())) {
-        doc->iBrushPicked = EWW_TILE_NONE; Rebuild(); drafts.clear();
-    }
     if (previousHeight != e.vPort->GetHeight()) {
         previousHeight = e.vPort->GetHeight(); Rebuild();
-        if (e.iActiveTool == EWW_TOOL_BRUSH && doc->iBrushPicked >= 0) HandleBrushSwitch(doc->iBrushPicked, doc->iBrushPicked);
     }
 }
 void winTilePicker::DrawTileImGui(const int tile, const ImVec2 p, const float size, const bool selected, const bool hovered, const bool info, const bool byTileID) {
@@ -147,16 +139,14 @@ void winTilePicker::DrawImGui() {
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse)) {
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, GETL2S("TilePicker", "WinCaption"));
-        const bool brushes = e.iActiveTool == EWW_TOOL_BRUSH;
         const auto origin = ImGui::GetWindowPos();
         for (int i = 0; i < TILE_INVENTORY_SLOTS; ++i) {
             ImGui::PushID(i); ImGui::SetCursorPos({3, 27.f + i * 51});
             const auto p = ImGui::GetCursorScreenPos();
             if (ImGui::InvisibleButton("##slot", {48, 48}, ImGuiButtonFlags_EnableNav)) {
                 doc->iTileSlot = i; e.vTileGhosting.clear(); e.vPort->MarkToRedraw();
-                if (brushes) pendingAction = butPoint;
             }
-            DrawTileImGui(doc->iTilePicked[i], p, 48, !brushes && i == doc->iTileSlot, ImGui::IsItemHovered() || WapMapImGui::IsKeyboardFocused(), false);
+            DrawTileImGui(doc->iTilePicked[i], p, 48, i == doc->iTileSlot, ImGui::IsItemHovered() || WapMapImGui::IsKeyboardFocused(), false);
             const auto number = std::to_string(i + 1);
             WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), *hge, *GV->fntMyriad16, {p.x + 4, p.y + 3}, number.c_str(), IM_COL32_BLACK);
             WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), *hge, *GV->fntMyriad16, {p.x + 3, p.y + 2}, number.c_str(), IM_COL32_WHITE);
@@ -175,38 +165,9 @@ void winTilePicker::DrawImGui() {
             ImGui::SetCursorPos({static_cast<float>(area.x + widget->getX()), static_cast<float>(area.y + widget->getY())});
             if (widget == cbShowTileID) ImGui::SetCursorPos({left + 8, height - 44});
             if (widget == cbShowProperties) ImGui::SetCursorPos({left + 8, height - 24});
-            if (widget == butReloadBrush) ImGui::SetCursorPos({left + 5, height - 40});
-            if (widget == labReloadBrush) ImGui::SetCursorPos({left + 40, height - 34});
             ImGui::BeginDisabled(!widget->isLocallyEnabled() || pendingAction != nullptr);
-            if (auto* label = dynamic_cast<SHR::Lab*>(widget)) WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), *hge, *GV->fntMyriad16, ImGui::GetCursorScreenPos(), label->getCaption().c_str());
-            else if (auto* button = dynamic_cast<SHR::But*>(widget)) {
-                if (WapMapImGui::BitmapButton(*hge, *GV->fntMyriad16, *GV->hGfxInterface, button->getCaption().c_str(), {static_cast<float>(button->getWidth()), static_cast<float>(button->getHeight())}, button->isHighlighted())) pendingAction = button;
-                const auto p = ImGui::GetItemRectMin();
-                if (const auto* icon = button->getIcon()) WapMapImGui::Sprite(ImGui::GetWindowDrawList(), *hge, icon, {p.x + (button->getWidth() - icon->GetWidth()) / 2, p.y + (button->getHeight() - icon->GetHeight()) / 2});
-            } else if (auto* box = dynamic_cast<SHR::CBox*>(widget)) {
-                bool value = box->isSelected();
-                if (WapMapImGui::BitmapCheckbox(*hge, *GV->fntMyriad16, *GV->hGfxInterface, box->getCaption().c_str(), value)) box->setSelected(value);
-            } else if (auto* slider = dynamic_cast<SHR::Slider*>(widget)) {
-                float value = static_cast<float>(std::lround(slider->getValue()));
-                if (WapMapImGui::BitmapSlider(*hge, *GV->hGfxInterface, "##value", value, static_cast<float>(slider->getScaleStart()), static_cast<float>(slider->getScaleEnd()), static_cast<float>(slider->getWidth()), 0)) { slider->setValue(std::lround(value)); pendingAction = slider; }
-            } else if (auto* field = dynamic_cast<SHR::TextField*>(widget)) {
-                auto [entry, added] = drafts.try_emplace(widget); auto& draft = entry->second;
-                if (added || draft.legacy != field->getText()) { const std::string text = field->getText(); std::snprintf(draft.text.data(), draft.text.size(), "%s", text.c_str()); draft.legacy = field->getText(); }
-                ImGui::SetNextItemWidth(static_cast<float>(field->getWidth()));
-                const bool changed = ImGui::InputText("##text", draft.text.data(), draft.text.size(), field->IsNumericalOnly() ? ImGuiInputTextFlags_CharsDecimal : ImGuiInputTextFlags_None);
-                const auto encoded = LegacyText::MapText(draft.text.data(), 128);
-                const bool valid = encoded && (!field->IsNumericalOnly() || CoordinateNavigation::Parse(*encoded).has_value());
-                if (!valid) ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(220, 75, 75, 255));
-                if (changed && valid) { field->setText(*encoded); draft.legacy = *encoded; }
-            } else if (auto* dropdown = dynamic_cast<SHR::DropDown*>(widget)) {
-                auto* model = dropdown->getListModel(); const int selected = dropdown->getSelected();
-                const auto text = model && selected >= 0 && selected < model->getNumberOfElements() ? std::string(model->getElementAt(selected)) : std::string{};
-                ImGui::SetNextItemWidth(static_cast<float>(dropdown->getWidth()));
-                if (WapMapImGui::BeginCombo(*hge, GV->hGfxInterface->sprDropDownBarArrow, "##choice", text.c_str())) {
-                    for (int i = 0; model && i < model->getNumberOfElements(); ++i) { ImGui::PushID(i); const std::string label = model->getElementAt(i); if (ImGui::Selectable(label.c_str(), i == selected)) dropdown->setSelected(i); ImGui::PopID(); }
-                    ImGui::EndCombo();
-                }
-            }
+            if (WapMapImGui::GuichanControl(widget, drafts) &&
+                (dynamic_cast<SHR::But*>(widget) || dynamic_cast<SHR::Slider*>(widget))) pendingAction = widget;
             ImGui::EndDisabled(); ImGui::PopID();
         }
         ImGui::PopStyleVar();
@@ -214,45 +175,30 @@ void winTilePicker::DrawImGui() {
         ImGui::SetCursorPos({left + 4, static_cast<float>(iTilePickerOffUp + 16)});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0}); ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0, 0});
         ImGui::PushStyleColor(ImGuiCol_ChildBg, WapMapImGui::Grey(0x2f));
-        int pickedBrush = doc->iBrushPicked;
         if (ImGui::BeginChild("tiles", {width - left - 6, static_cast<float>(std::max(40, sliPicker->getHeight()))}, ImGuiChildFlags_NavFlattened)) {
             // Erasing and filling precede the tiles of the set.
-            const int count = set ? brushes ? set->GetBrushesCount() : set->GetTilesCount() + 2 : 0;
-            const int columns = brushes ? 1 : 4;
+            const int count = set ? set->GetTilesCount() + 2 : 0;
+            const int columns = 4;
             const float size = static_cast<float>(iTileDim), cell = size + 4;
-            if (brushes && set && !count) WapMapImGui::WrappedBitmapText(*hge, *GV->fntMyriad16, GETL(Lang_NoBrushes), ImGui::GetContentRegionAvail().x);
             const auto start = ImGui::GetCursorPos(); ImGuiListClipper clipper; clipper.Begin((count + columns - 1) / columns, cell);
             while (clipper.Step()) for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row) {
                 for (int column = 0; column < columns; ++column) {
                     const int item = row * columns + column; if (item >= count) break;
                     ImGui::PushID(item); ImGui::SetCursorPos({start.x + column * cell, start.y + row * cell});
                     const auto p = ImGui::GetCursorScreenPos();
-                    const bool clicked = ImGui::InvisibleButton("##asset", {brushes ? ImGui::GetContentRegionAvail().x : cell, cell}, ImGuiButtonFlags_EnableNav);
+                    const bool clicked = ImGui::InvisibleButton("##asset", {cell, cell}, ImGuiButtonFlags_EnableNav);
                     bool hovered = ImGui::IsItemHovered() || WapMapImGui::IsKeyboardFocused();
-                    if (brushes) {
-                        auto* brush = set->GetBrushByIterator(item);
-                        if (clicked) pickedBrush = item;
-                        DrawTileImGui(brush->GetIcon(), {p.x + 2, p.y + 2}, size, item == doc->iBrushPicked, hovered, false, true);
-                        WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), *hge, *GV->fntMyriad16, {p.x + size + 10, p.y + size / 2 - 8}, brush->GetName());
-                        if (hovered) { const std::string text = brush->GetName(); ImGui::SetTooltip("%s", text.c_str()); }
-                    } else {
-                        const int tile = item == 0 ? EWW_TILE_ERASE : item == 1 ? EWW_TILE_FILL : item - 2;
-                        auto& picked = doc->iTilePicked[doc->iTileSlot];
-                        if (clicked) { picked = tile; e.vTileGhosting.clear(); e.vPort->MarkToRedraw(); }
-                        hovered = hovered || (e.iActiveTool == EWW_TOOL_PIPETTE && e.iPipetteTileHL != EWW_TILE_NONE && e.iPipetteTileHL == tile);
-                        DrawTileImGui(tile, {p.x + 2, p.y + 2}, size, tile == picked, hovered, true);
-                    }
+                    const int tile = item == 0 ? EWW_TILE_ERASE : item == 1 ? EWW_TILE_FILL : item - 2;
+                    auto& picked = doc->iTilePicked[doc->iTileSlot];
+                    if (clicked) { picked = tile; e.vTileGhosting.clear(); e.vPort->MarkToRedraw(); }
+                    hovered = hovered || (e.iActiveTool == EWW_TOOL_PIPETTE && e.iPipetteTileHL != EWW_TILE_NONE && e.iPipetteTileHL == tile);
+                    DrawTileImGui(tile, {p.x + 2, p.y + 2}, size, tile == picked, hovered, true);
                     ImGui::PopID();
                 }
                 ImGui::SetCursorPos({start.x, start.y + (row + 1) * cell}); ImGui::Dummy({1, 0});
             }
         }
         ImGui::EndChild(); ImGui::PopStyleColor(); ImGui::PopStyleVar(2);
-        if (pickedBrush != doc->iBrushPicked) {
-            const int previous = doc->iBrushPicked; doc->iBrushPicked = pickedBrush;
-            HandleBrushSwitch(previous, pickedBrush);
-            e.vTileGhosting.clear(); e.vPort->MarkToRedraw(); drafts.clear();
-        }
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape)) stopRequested = true;
     }
     ImGui::End(); if (!visible) stopRequested = true;

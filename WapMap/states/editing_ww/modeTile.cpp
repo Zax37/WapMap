@@ -1,18 +1,22 @@
 #include "../editing_ww.h"
 #include "../../globals.h"
 #include "../../../shared/commonFunc.h"
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include "../../databanks/tiles.h"
 #include "../../cBrush.h"
 #include "../../windows/tilePicker.h"
+#include "../../windows/brushPicker.h"
 
 extern HGE *hge;
 
 bool State::EditingWW::TileThink(bool pbConsumed) {
     int tilePicked = MDI->GetActiveDoc()->iTilePicked[MDI->GetActiveDoc()->iTileSlot];
-    int brushPicked = MDI->GetActiveDoc()->iBrushPicked;
 
-    if (bUndoStrokeActive && !hge->Input_GetKeyState(HGEK_LBUTTON)) UndoEnd();
+    const bool strokeHeld = iActiveTool == EWW_TOOL_BRUSH ? iBrushButton && hge->Input_GetKeyState(iBrushButton)
+                                                         : hge->Input_GetKeyState(HGEK_LBUTTON);
+    if (bUndoStrokeActive && !strokeHeld) UndoEnd();
 
     if (hge->Input_KeyDown(HGEK_ESCAPE)) {
         if (conWriteID->isVisible()) {
@@ -51,8 +55,15 @@ bool State::EditingWW::TileThink(bool pbConsumed) {
         wintpFillColor->setVisible(showsFill);
 #endif
 
-    if ((iActiveTool == EWW_TOOL_BRUSH && !bVPfocused)) {
-        vTileGhosting.clear();
+    if (iActiveTool == EWW_TOOL_BRUSH && !bVPfocused) {
+        // Coming back over the map with the button held starts a new stroke, but an unfinished shape is dropped.
+        iLastBrushPlacedX = iLastBrushPlacedY = lastbrushx = lastbrushy = -1;
+        iTileDrawStartX = iTileDrawStartY = -1;
+        if (!strokeHeld) iBrushButton = 0;
+        if (!vTileGhosting.empty()) {
+            vTileGhosting.clear();
+            vPort->MarkToRedraw();
+        }
         return 0;
     }
 
@@ -77,8 +88,10 @@ bool State::EditingWW::TileThink(bool pbConsumed) {
             }
         }
 
-        if (iActiveTool == EWW_TOOL_BRUSH && (hx != lastbrushx || hy != lastbrushy))
-            vTileGhosting.clear();
+        // Dividing rounds towards zero, so half a tile before the map would be a part of it.
+        if (iActiveTool == EWW_TOOL_BRUSH &&
+            (Scr2WrdX(GetActivePlane(), mx) < 0 || Scr2WrdY(GetActivePlane(), my) < 0))
+            hx = hy = -1;
 
         iPipetteTileHL = EWW_TILE_NONE;
         if (iActiveTool == EWW_TOOL_PIPETTE || iActiveTool == EWW_TOOL_WRITEID) {
@@ -101,13 +114,6 @@ bool State::EditingWW::TileThink(bool pbConsumed) {
                     }
                 }
             }
-        } else if (iActiveTool == EWW_TOOL_BRUSH) {
-            if ((hx != lastbrushx || hy != lastbrushy) && brushPicked >= 0) {
-                cBrush *brush = hTileset->GetSet(GetActivePlane()->GetImageSet(0))->GetBrushByIterator(
-                        brushPicked);
-                if (brush)
-                    brush->ApplyGhosting(GetActivePlane(), hx, hy, &vTileGhosting);
-            }
         }
 
         if (lockDrawing) {
@@ -120,6 +126,8 @@ bool State::EditingWW::TileThink(bool pbConsumed) {
             return 0;
         } else if (iActiveTool == EWW_TOOL_PENCIL) {
             PencilThink(hx, hy, hxUnwrapped, hyUnwrapped);
+        } else if (iActiveTool == EWW_TOOL_BRUSH) {
+            BrushThink(hx, hy);
         } else if (iActiveTool == EWW_TOOL_WRITEID && (hge->Input_KeyDown(HGEK_LBUTTON) ||
                                                         hge->Input_KeyDown(HGEK_ENTER) &&
                                                         !conWriteID->isVisible())) {
@@ -133,26 +141,7 @@ bool State::EditingWW::TileThink(bool pbConsumed) {
                     FloodFill(hx, hy, tilePicked);
                 hPlaneData[GetActivePlaneID()]->bUpdateBuffer = 1;
                 vPort->MarkToRedraw();
-            } else if (iActiveTool == EWW_TOOL_BRUSH && brushPicked >= 0) {
-                if (iLastBrushPlacedX != hx || iLastBrushPlacedY != hy) {
-                    vTileGhosting.clear();
-                    cBrush *brush = hTileset->GetSet(GetActivePlane()->GetImageSet(0))->GetBrushByIterator(
-                            brushPicked);
-                    // the brush says itself which planes it is going to change, see wmPlaceTile
-                    UndoBeginStroke("Brush");
-                    if (brush->Apply(GetActivePlane(), hx, hy)) {
-                        MarkUnsaved();
-                        vPort->MarkToRedraw();
-                    }
-                    iLastBrushPlacedX = hx;
-                    iLastBrushPlacedY = hy;
-                }
             }
-        }
-
-        if (iActiveTool == EWW_TOOL_BRUSH && hx != -1 && hy != -1) {
-            lastbrushx = hx;
-            lastbrushy = hy;
         }
 
         if (hx != iTilePreviewX || hy != iTilePreviewY) {
@@ -170,6 +159,159 @@ bool State::EditingWW::TileThink(bool pbConsumed) {
         vPort->MarkToRedraw();
     }
     return 0;
+}
+
+// Tiles from one to the other, side by side, without the first one.
+static void AddLine(std::vector<cBrushUse> &uses, int x, int y, int toX, int toY) {
+    const int dx = abs(toX - x), dy = abs(toY - y), stepX = toX > x ? 1 : -1, stepY = toY > y ? 1 : -1;
+    for (int doneX = 0, doneY = 0; doneX != dx || doneY != dy;) {
+        if (doneY == dy || doneX < dx && (2 * doneX + 1) * dy < (2 * doneY + 1) * dx) {
+            x += stepX;
+            ++doneX;
+        } else {
+            y += stepY;
+            ++doneY;
+        }
+        uses.push_back({x, y});
+    }
+}
+
+void State::EditingWW::BrushThink(int hx, int hy) {
+    auto *plane = GetActivePlane();
+    auto *set = hTileset->GetSet(plane->GetImageSet(0));
+    auto *brush = set ? set->GetPickedBrush() : nullptr;
+    const auto shape = hwinBrushPicker->GetShape();
+    const auto paintOn = hwinBrushPicker->GetPaintOn();
+    const bool overMap = hx >= 0 && hy >= 0;
+
+    const bool released = iBrushButton && !hge->Input_GetKeyState(iBrushButton);
+    const bool removing = iBrushButton == HGEK_RBUTTON;
+
+    // Every click starts a new stroke.
+    if (!iBrushButton) {
+        if (hge->Input_GetKeyState(HGEK_LBUTTON)) iBrushButton = HGEK_LBUTTON;
+        else if (brush && brush->HasTools() && overMap && hge->Input_KeyDown(HGEK_RBUTTON)) iBrushButton = HGEK_RBUTTON;
+        if (iBrushButton) {
+            iLastBrushPlacedX = iLastBrushPlacedY = -1;
+            cBrush::StartStroke();
+            if (shape != BrushShapePoint && overMap && hge->Input_KeyDown(iBrushButton)) {
+                iTileDrawStartX = hx;
+                iTileDrawStartY = hy;
+            }
+            lastbrushx = lastbrushy = -1; // the right button changes the preview
+        }
+    }
+    const bool remove = iBrushButton ? iBrushButton == HGEK_RBUTTON : removing;
+    if (released) iBrushButton = 0;
+
+    if (!brush) {
+        iTileDrawStartX = iTileDrawStartY = -1;
+        return;
+    }
+
+    std::vector<cBrushUse> uses;
+    if (shape != BrushShapePoint && iTileDrawStartX != -1) {
+        // Beyond the map a shape goes on to its border.
+        int x = overMap ? hx : lastbrushx, y = overMap ? hy : lastbrushy;
+        if (x < 0 || y < 0) x = iTileDrawStartX, y = iTileDrawStartY;
+        const int targetX = x, targetY = y;
+        int dx = x - iTileDrawStartX, dy = y - iTileDrawStartY;
+        if (hge->Input_GetKeyState(HGEK_SHIFT)) {
+            const int size = std::max(abs(dx), abs(dy));
+            if (shape == BrushShapeLine && abs(dx) > 2 * abs(dy)) dy = 0;
+            else if (shape == BrushShapeLine && abs(dy) > 2 * abs(dx)) dx = 0;
+            else {
+                dx = dx < 0 ? -size : size;
+                dy = dy < 0 ? -size : size;
+            }
+        }
+        x = std::clamp(iTileDrawStartX + dx, 0, plane->GetPlaneWidth() - 1);
+        y = std::clamp(iTileDrawStartY + dy, 0, plane->GetPlaneHeight() - 1);
+        const bool shift = hge->Input_GetKeyState(HGEK_SHIFT);
+        if (!released && targetX == lastbrushx && targetY == lastbrushy && shift == bBrushPreviewShift && !bBrushPreviewDue)
+            return;
+
+        if (shape == BrushShapeRectangle) {
+            uses.push_back({std::min(x, iTileDrawStartX), std::min(y, iTileDrawStartY),
+                            std::max(x, iTileDrawStartX), std::max(y, iTileDrawStartY)});
+        } else {
+            std::vector<cBrushUse> line = {{iTileDrawStartX, iTileDrawStartY}};
+            AddLine(line, iTileDrawStartX, iTileDrawStartY, x, y);
+            for (const auto &place : line)
+                if (uses.empty() || remove || abs(place.x - uses.back().x) >= brush->GetStepX() ||
+                    abs(place.y - uses.back().y) >= brush->GetStepY())
+                    uses.push_back(place);
+        }
+        if (released) {
+            iTileDrawStartX = iTileDrawStartY = -1;
+            vTileGhosting.clear();
+            bBrushPreviewDue = false;
+            UndoBeginStroke("Brush");
+            if (brush->Apply(plane, uses, remove, paintOn)) MarkUnsaved();
+            UndoEnd();
+            vPort->MarkToRedraw();
+        } else {
+            if (targetX != lastbrushx || targetY != lastbrushy || shift != bBrushPreviewShift) {
+                bBrushPreviewDue = true;
+                fBrushPreviewSince = hge->Timer_GetTime();
+            }
+            // Large shapes of some brushes take a while, so the preview waits until the mouse slows down.
+            if (hge->Timer_GetTime() - fBrushPreviewSince >= std::min(fBrushPreviewTime, 0.3f)) {
+                const auto start = std::chrono::steady_clock::now();
+                brush->Apply(plane, uses, remove, paintOn, &vTileGhosting);
+                fBrushPreviewTime = std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
+                if (fBrushPreviewTime < 0.04f) fBrushPreviewTime = 0;
+                bBrushPreviewDue = false;
+                vPort->MarkToRedraw();
+            }
+        }
+        bBrushPreviewShift = shift;
+        lastbrushx = targetX;
+        lastbrushy = targetY;
+        return;
+    }
+
+    if (released) cBrush::StartStroke();
+    if (hx != lastbrushx || hy != lastbrushy) {
+        vTileGhosting.clear();
+        if (overMap) brush->Apply(plane, {{hx, hy}}, remove, paintOn, &vTileGhosting);
+        lastbrushx = hx;
+        lastbrushy = hy;
+        vPort->MarkToRedraw();
+    }
+    if (shape != BrushShapePoint || !iBrushButton) return;
+    if (!overMap) {
+        iLastBrushPlacedX = iLastBrushPlacedY = -1;
+        return;
+    }
+    if (iLastBrushPlacedX == hx && iLastBrushPlacedY == hy) return;
+
+    vTileGhosting.clear();
+    // the brush says itself which planes it is going to change, see wmPlaceTile
+    UndoBeginStroke("Brush");
+    // A fast mouse skips tiles, so the brush goes through all of them, side by side.
+    std::vector<cBrushUse> path;
+    const int x = iLastBrushPlacedX, y = iLastBrushPlacedY;
+    if (x < 0 || y < 0 || plane->GetFlag(WWD::Flag_p_XWrapping) && abs(hx - x) > plane->GetPlaneWidth() / 2 ||
+        plane->GetFlag(WWD::Flag_p_YWrapping) && abs(hy - y) > plane->GetPlaneHeight() / 2) {
+        uses.push_back({hx, hy});
+        iLastBrushPlacedX = hx;
+        iLastBrushPlacedY = hy;
+    } else {
+        AddLine(path, x, y, hx, hy);
+    }
+    for (const auto &place : path) {
+        // Removing looks for whole things under the cursor, so it doesn't skip any tiles.
+        if (!remove && abs(place.x - iLastBrushPlacedX) < brush->GetStepX() &&
+            abs(place.y - iLastBrushPlacedY) < brush->GetStepY()) continue;
+        uses.push_back(place);
+        iLastBrushPlacedX = place.x;
+        iLastBrushPlacedY = place.y;
+    }
+    if (brush->Apply(plane, uses, remove, paintOn)) {
+        MarkUnsaved();
+        vPort->MarkToRedraw();
+    }
 }
 
 void State::EditingWW::PipetteTileHighlight() {

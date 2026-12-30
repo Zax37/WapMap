@@ -1,6 +1,7 @@
 -- Brushes of level 14. brush/README.md describes the fields.
 return include("brushes") {
     tiles = include("level14tiles"),
+    shapes = include("level14shapes"),
     groups = {
         rock = { { 1, 8 }, 10, 14, 18, 24, 26, 38, 63, 64 },
         lake = { 9, { 43, 47 }, 60, 61 },

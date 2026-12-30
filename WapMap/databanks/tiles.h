@@ -52,6 +52,7 @@ private:
 
     std::vector<cTile *> m_vTiles;
     std::vector<cBrush *> m_vBrushes;
+    int m_iPickedBrush = -1;
 
     bool isActionTileset;
 
@@ -82,6 +83,13 @@ public:
     int GetMaxTileID() { return m_iTileMaxID; }
 
     cBrush *GetBrushByIterator(int it) { return m_vBrushes[it]; }
+
+    // The brush chosen for this tileset, in every map and plane that uses it; -1 or NULL when there is none.
+    int GetPickedBrushIndex() { return m_iPickedBrush < GetBrushesCount() ? m_iPickedBrush : -1; }
+
+    cBrush *GetPickedBrush() { return GetPickedBrushIndex() < 0 ? NULL : m_vBrushes[m_iPickedBrush]; }
+
+    void PickBrush(int it) { m_iPickedBrush = it; }
 
     const char *GetName() { return m_szName; }
     int GetTileWidth() const { return tileWidth; }

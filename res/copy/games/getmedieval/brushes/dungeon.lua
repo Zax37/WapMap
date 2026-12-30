@@ -6,6 +6,7 @@ local WALL, FLOOR = "W", "F"
 local HORIZONTAL_DOOR, VERTICAL_DOOR = "H", "V" -- in a wall that runs horizontally or vertically
 local TABLE, EMPTY = "T", "E"
 local SIZES = 5
+local EVERYWHERE, ON_EMPTY = 0, 1 -- what wmGetPaintOn returns, besides 2 for only where something is
 
 local function kindOf(tile)
     if tile < 1 then return EMPTY end
@@ -77,7 +78,8 @@ local function tableTile(get, first, x, y)
     return before and (after and first + 1 or first + 2) or first
 end
 
-local function placeKind(plane, left, top, size, kind, firstTile)
+-- `allowed(x, y)` says which of the tiles may change.
+local function placeKind(plane, left, top, width, height, kind, firstTile, allowed)
     local changed = {} -- tiles of the new kind, before they get their final look
     local function read(tiled, x, y)
         local tile = tiled and changed[y * 65536 + x] or wmGetTile(plane, x, y)
@@ -87,22 +89,26 @@ local function placeKind(plane, left, top, size, kind, firstTile)
     local function at(x, y) return kindOf(get(x, y)) end
     local function before(x, y) return kindOf(read(false, x, y)) end
 
-    for y = top, top + size - 1 do
-        for x = left, left + size - 1 do
-            if get(x, y) ~= wmOUTOFBOUND then changed[y * 65536 + x] = firstTile end
+    for y = top, top + height - 1 do
+        for x = left, left + width - 1 do
+            if get(x, y) ~= wmOUTOFBOUND and allowed(x, y) then changed[y * 65536 + x] = firstTile end
         end
     end
+    if next(changed) == nil then return end
     if kind ~= WALL then
-        for y = top - 1, top + size do
-            for x = left - 1, left + size do
-                if get(x, y) == wmEMPTY then changed[y * 65536 + x] = 43 end
+        local walls = {}
+        for key in pairs(changed) do
+            for i = 0, 8 do
+                local x, y = key % 65536 + i % 3 - 1, math.floor(key / 65536) + math.floor(i / 3) - 1
+                if get(x, y) == wmEMPTY then walls[y * 65536 + x] = true end
             end
         end
+        for key in pairs(walls) do changed[key] = 43 end
     end
 
     local result = {}
-    for y = top - 2, top + size + 1 do
-        for x = left - 2, left + size + 1 do
+    for y = top - 2, top + height + 1 do
+        for x = left - 2, left + width + 1 do
             local tile = get(x, y)
             if tile ~= wmOUTOFBOUND then
                 local new, now = changed[y * 65536 + x], at(x, y)
@@ -114,7 +120,7 @@ local function placeKind(plane, left, top, size, kind, firstTile)
                     local key = floorKey(at, x, y)
                     if new or key ~= floorKey(before, x, y) then tile = find(tiles.floors, key) end
                 elseif now == TABLE then
-                    local near = x >= left - 1 and x <= left + size and y >= top - 1 and y <= top + size
+                    local near = x >= left - 1 and x <= left + width and y >= top - 1 and y <= top + height
                     if near then
                         tile = tableTile(get, tile < VERTICAL_TABLE and HORIZONTAL_TABLE or VERTICAL_TABLE, x, y)
                     end
@@ -126,6 +132,14 @@ local function placeKind(plane, left, top, size, kind, firstTile)
     for _, change in ipairs(result) do wmPlaceTile(plane, change[1], change[2], change[3]) end
 end
 
+-- What is left when the right button takes something away.
+local BEHIND = {
+    [FLOOR] = { WALL, 43 }, [WALL] = { FLOOR, 125 }, [TABLE] = { FLOOR, 125 },
+    [HORIZONTAL_DOOR] = { WALL, 43 }, [VERTICAL_DOOR] = { WALL, 43 },
+}
+-- Doors are only made in walls and tables on the floor, so that's an empty place for them.
+local FREE = { [FLOOR] = EMPTY, [WALL] = EMPTY, [TABLE] = FLOOR, [HORIZONTAL_DOOR] = WALL, [VERTICAL_DOOR] = WALL }
+
 local function brush(name, name_PL, icon, kind, firstTile, sizes)
     local entry = { name = name, name_PL = name_PL, icon = icon, layer = "ACTION" }
     local setting
@@ -135,10 +149,29 @@ local function brush(name, name_PL, icon, kind, firstTile, sizes)
             for n = 1, SIZES do wmAddDropDownOption(setting, n .. " x " .. n) end
         end
     end
-    function entry.placed(plane, x, y)
-        local size = setting and math.max(0, wmGetSettingValue(setting)) + 1 or 1
-        local shift = math.floor((size - 1) / 2)
-        placeKind(plane, x - shift, y - shift, size, kind, firstTile)
+    function entry.placed(plane, x, y, x2, y2, removing)
+        local width, height
+        if x2 then
+            width, height = x2 - x + 1, y2 - y + 1
+        else
+            width = setting and math.max(0, wmGetSettingValue(setting)) + 1 or 1
+            height = width
+            x, y = x - math.floor((width - 1) / 2), y - math.floor((width - 1) / 2)
+        end
+        if removing then
+            placeKind(plane, x, y, width, height, BEHIND[kind][1], BEHIND[kind][2], function(tileX, tileY)
+                local tile = wmGetTile(plane, tileX, tileY)
+                return kindOf(tile) == kind and (kind ~= TABLE or tile >= firstTile and tile <= firstTile + 2)
+            end)
+        else
+            local where = wmGetPaintOn and wmGetPaintOn() or EVERYWHERE
+            placeKind(plane, x, y, width, height, kind, firstTile, function(tileX, tileY)
+                if where == EVERYWHERE then return true end
+                local before = kindOf(wmGetTileBefore(plane, tileX, tileY))
+                if where == ON_EMPTY then return before == FREE[kind] end
+                return before ~= EMPTY
+            end)
+        end
     end
     return entry
 end

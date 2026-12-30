@@ -126,7 +126,6 @@ struct DocumentData {
     int iTileSelectX1, iTileSelectY1, iTileSelectX2, iTileSelectY2;
     int iTilePicked[TILE_INVENTORY_SLOTS] = {-3, -3, -3, -3, -3, -3, -3, -3};
     int iTileSlot = 0;
-    int iBrushPicked = -1;
 
     cUndoManager *hUndoMgr = nullptr;
     // The next document takes them over when it shows the same map, see cMDI::Reopen.

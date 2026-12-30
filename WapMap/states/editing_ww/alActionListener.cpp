@@ -1339,6 +1339,7 @@ namespace State {
                 && !keyEvent.isAltPressed()
                 && !keyEvent.isShiftPressed()
                 && !keyEvent.isMetaPressed()
+                && !m_hOwn->bZPressedWithCtrl
                 && m_hOwn->iActiveTool < EWW_TOOL_ZOOM) {
             m_hOwn->SetTool(EWW_TOOL_ZOOM);
         } else if (m_hOwn->iMode == EWW_MODE_OBJECT && !m_hOwn->vObjectsPicked.empty()) {

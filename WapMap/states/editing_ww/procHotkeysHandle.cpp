@@ -18,6 +18,7 @@ void State::EditingWW::HandleHotkeys() {
     bool bCtrl = hge->Input_GetKeyState(HGEK_CTRL),
         bShift = hge->Input_GetKeyState(HGEK_SHIFT),
         bAlt = hge->Input_GetKeyState(HGEK_ALT);
+    if (hge->Input_KeyDown(HGEK_Z)) bZPressedWithCtrl = bCtrl;
     // Undoing works also after a click on a toolbar or in a window, just not while a text is edited.
     auto *focused = conMain->_getFocusHandler()->getFocused();
     const bool bTyping = dynamic_cast<SHR::TextField *>(focused) || dynamic_cast<SHR::TextBox *>(focused);
@@ -158,7 +159,8 @@ void State::EditingWW::HandleHotkeys() {
             }
         }
 
-        int iOldP = iActiveTool == EWW_TOOL_BRUSH ? dd->iBrushPicked : dd->iTilePicked[dd->iTileSlot];
+        auto *brushSet = iActiveTool == EWW_TOOL_BRUSH ? hTileset->GetSet(GetActivePlane()->GetImageSet(0)) : NULL;
+        int iOldP = brushSet ? brushSet->GetPickedBrushIndex() : dd->iTilePicked[dd->iTileSlot];
         if (hge->Input_KeyDown(HGEK_ADD)) {
             auto *set = hTileset->GetSet(GetActivePlane()->GetImageSet(0));
             if (!set) return;
@@ -175,7 +177,7 @@ void State::EditingWW::HandleHotkeys() {
                     dd->iTilePicked[dd->iTileSlot]++;
                 vPort->MarkToRedraw();
             } else if (iActiveTool == EWW_TOOL_BRUSH && iOldP + 1 < set->GetBrushesCount()) {
-                dd->iBrushPicked++;
+                set->PickBrush(iOldP + 1);
                 vPort->MarkToRedraw();
             }
         } else if (hge->Input_KeyDown(HGEK_SUBTRACT)) {
@@ -192,7 +194,7 @@ void State::EditingWW::HandleHotkeys() {
                     dd->iTilePicked[dd->iTileSlot] = EWW_TILE_ERASE;
                 vPort->MarkToRedraw();
             } else if (iActiveTool == EWW_TOOL_BRUSH && iOldP > 0) {
-                dd->iBrushPicked--;
+                set->PickBrush(iOldP - 1);
                 vPort->MarkToRedraw();
             }
         }

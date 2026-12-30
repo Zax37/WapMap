@@ -5,7 +5,6 @@
 #include "langID.h"
 #include "states/editing_ww.h"
 #include "windows/goToLocation.h"
-#include "windows/tilePicker.h"
 #include <algorithm>
 #include <sstream>
 
@@ -184,8 +183,6 @@ void cUndoManager::PlanesReplacing() {
     if (!m_doc) return;
     auto *editor = GV->editState;
     if (IsActive()) {
-        editor->hwinTilePicker->HandleBrushSwitch(m_doc->iBrushPicked, EWW_TILE_NONE);
-        m_doc->iBrushPicked = EWW_TILE_NONE;
         editor->vObjectsPicked.clear();
         editor->vObjectsHL.clear();
         editor->vObjectsBrushCB.clear();

@@ -1,13 +1,14 @@
 -- Brushes of level 10. brush/README.md describes the fields.
 return include("brushes") {
     tiles = include("level10tiles"),
+    shapes = include("level10shapes"),
     groups = {
         rock = { 29, 30, 33, 34, 35, 39, 42, 44, 45, 46, 47, 49, 50, 51, 52, 53, 159, 193, 218, 219, 224, 225 },
         cave = { { 10, 17 }, { 19, 27 } },
         spikes = { { 142, 144 }, 149, 150, 152, 202, 203, 206, 207 },
     },
     brushes = {
-        { name = "Rock", name_PL = "Skała", icon = 51, paint = 51, use = { "rock" }, sizes = true },
+        { name = "Rock", name_PL = "Skała", icon = 51, paint = 51, inside = { 51 }, use = { "rock" }, sizes = true },
         { name = "Hole in a rock", name_PL = "Dziura w skale", icon = 223, paint = 223, reach = 0 },
         { name = "Cave", name_PL = "Jaskinia", icon = 19, paint = 19, use = { "cave", "rock" }, sizes = true },
         { name = "Dark place in a cave", name_PL = "Ciemne miejsce w jaskini", icon = 18, paint = 18, reach = 0 },
