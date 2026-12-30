@@ -506,6 +506,7 @@ return function(level)
             local list = map.changes()
             if #list == 0 then break end
             done = {}
+            local drawn = {}
             for _, k in ipairs(list) do
                 local x, y = split(k)
                 finish(x, y)
@@ -513,9 +514,13 @@ return function(level)
                 finish(x, y + 1)
                 finish(x - 1, y)
                 finish(x + 1, y)
-                if things then
-                    for dy = -2, 2 do
-                        for dx = -2, 2 do finishThing(map, x + dx, y + dy) end
+                for row = y - 2, things and y + 2 or y - 3 do
+                    for column = x - 2, x + 2 do
+                        local own = key(column, row)
+                        if not drawn[own] then
+                            drawn[own] = true
+                            finishThing(map, column, row)
+                        end
                     end
                 end
             end
@@ -927,6 +932,7 @@ return function(level)
                 local own = lineOf[tile]
                 local fits = tile ~= wmOUTOFBOUND and not stampsWith[tile] and not (own and own.line == line)
                     and not footOf[tile] and isAllowed(map.plane, x, cellY) and (not line.ground or isOnFloor(map, x, cellY))
+                if line.avoids and line.avoids:find(letterAt(map, x, cellY), 1, true) then fits = false end
                 local letter = findVariant(line, at, x, cellY)
                 fits = fits and letter
                 if fits and #letter == 4 then
@@ -1249,7 +1255,11 @@ return function(level)
                     for column = 0, columns - 1 do
                         local left, top = x + column * width, y + line * height
                         local stamp = stamps[terrain.chance(left, top, #stamps)]
-                        if isAllowedAll(plane, stamp, left, top) then
+                        local fits = isAllowedAll(plane, stamp, left, top)
+                        for _, cell in ipairs(brush.avoids and stamp or {}) do
+                            fits = fits and not brush.avoids:find(letterAt(map, left + cell[1], top + cell[2]), 1, true)
+                        end
+                        if fits then
                             placeStamp(map, stamp, left, top, line == lines - 1 and not isExact and brush.ground, brush.sink)
                         end
                     end
