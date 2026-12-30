@@ -178,8 +178,16 @@ end, function(obj, v)
     end
 end)
 
+-- The path of a platform follows right away.
+local function showChange(obj, v, field)
+    local parameter, flag = field:match("^parameter(%d+)$"), field:match("^flag(%d+)$")
+    if parameter then obj["user" .. parameter] = v[field] end
+    if flag then obj.smarts = flags.set(obj.smarts, tonumber(flag), v[field]) end
+end
+
 local objectChanged = object.changed
 object.changed = function(obj, v, ctx, field)
+    showChange(obj, v, field)
     if field == "kind" and v.kind ~= obj.logic then
         kinds.create(obj, v.kind)
         openCommon(obj, v)

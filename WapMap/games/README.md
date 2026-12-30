@@ -205,13 +205,13 @@ An overlay is a list of tables with these fields:
 
 | Field | Meaning |
 | --- | --- |
-| `kind` | `area`, `arrow`, `image` or `text`. |
+| `kind` | `area`, `arrow`, `line`, `image` or `text`. |
 | `x1`, `y1`, `x2`, `y2` | Place on the map; images and texts only use `x1`, `y1`. An edge of an area at 0 is unbounded. |
 | `color` | `0xAARRGGBB`. |
 | `text`, `values` | A text, and numbers shown after it. An area can have them too. |
 | `fill` | `false` only draws the outline of an area. |
 | `twoHeaded` | An arrow with both ends. |
-| `imageSet`, `frame` | An image; the object itself when there is none. |
+| `imageSet`, `frame`, `angle` | An image; the object itself when there is no `imageSet`. The angle is in degrees, clockwise. |
 | `centered`, `large`, `offsetX`, `offsetY` | Look of a text; the offsets are in pixels regardless of zoom. |
 | `nextToImage` | A text to the right of the last image, whose center is at `x1`, `y1`. |
 

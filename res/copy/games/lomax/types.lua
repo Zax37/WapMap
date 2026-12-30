@@ -23,6 +23,7 @@ end
 
 local function sprite(obj, ctx) return look(obj, assets.picture(obj.logic, ctx)) end
 
+local addPath = include("paths")(assets)
 local surfaces = include("bridges")(assets)
 local function bridgeSprite(obj, ctx)
     local result = sprite(obj, ctx)
@@ -85,6 +86,12 @@ local function wakerOverlay(obj, ctx)
     return result
 end
 
+local function pathOverlay(obj, ctx)
+    local result = addPath(obj, ctx)
+    for _, command in ipairs(linkOverlay(obj, ctx)) do result[#result + 1] = command end
+    return result
+end
+
 local function parallax()
     local result = { "Parallax" }
     for i = 2, 30 do result[i] = "Parallax " .. i end
@@ -111,7 +118,7 @@ return {
         traits = { "warp" }, destination = overBridge
     },
     { id = "far", logics = parallax(), editor = "object", sprite = farSprite, overlay = linkOverlay },
-    { id = "object", anyLogic = true, editor = "object", sprite = sprite, overlay = linkOverlay },
+    { id = "object", anyLogic = true, editor = "object", sprite = sprite, overlay = pathOverlay },
 }
 
 end

@@ -322,7 +322,7 @@ namespace Games {
     };
 
     struct DrawCommand {
-        enum Kind { Area, Arrow, Image, Text } kind = Area;
+        enum Kind { Area, Arrow, Line, Image, Text } kind = Area;
         Rect rect; // on the map; an area's edge at 0 is unbounded, images and texts only use x1, y1
         bool fill = true;
         std::optional<std::uint32_t> color; // ARGB
@@ -330,6 +330,7 @@ namespace Games {
         std::vector<int> values; // shown after the text
         std::string imageSet; // of an image, the object itself is drawn when there is none
         int frame = -1; // id of the image in the set, -1 for the first one
+        int angle = 0; // of an image, in degrees clockwise
         bool twoHeaded = false;
         bool centered = false, large = false; // a text
         bool nextToImage = false; // a text to the right of the last image, whose center is at x1, y1
