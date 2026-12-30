@@ -30,7 +30,10 @@
 #define APPMEN_VIEW_TILEPROP   3
 #define APPMEN_VIEW_GUIDELINES 4
 #define APPMEN_VIEW_HISTORY    5
-#define APPMEN_VIEW_SCENE      6
+
+// In the list of planes, after their numbers.
+#define APPMEN_PLANES_LOOPS    9999
+#define APPMEN_PLANES_ROOM     10000 // and further, with the number of the room
 
 #define APPMEN_GO_SPAWN         1
 #define APPMEN_GO_END           2

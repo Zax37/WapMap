@@ -1358,8 +1358,6 @@ namespace Games {
         return result;
     }
 
-    bool Game::HasScene() const { return host->scene >= 0; }
-
     std::optional<Scene> Game::GetScene(const MapInfo &map) {
         Host &h = *host;
         lua_State *L = h.L;

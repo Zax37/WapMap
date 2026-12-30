@@ -1257,7 +1257,6 @@ namespace State {
 
         int iManipulatedGuide;
         bool bShowGuideLines;
-        bool bShowScene = true; // what the game shows behind a room and beyond its edges
 
         // The list on the toolbar: layers of the map, then other rooms that are layers in the game. The active one of the
         // first ones is what the list has selected, also while it's hidden.
@@ -1272,7 +1271,9 @@ namespace State {
         void SyncLayerList();
         void OpenRoomLayer(int room);
 
-        // Null when it isn't shown.
+        std::string GetRoomLayerLabel(int room);
+
+        // What the game shows behind the open room and beyond its edges. Can be null.
         std::shared_ptr<cRoomScene> GetRoomScene();
         void AddLoopedObjects(const cRoomScene &scene, int planeID, std::vector<cRenderableItem *> &items);
 
