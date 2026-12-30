@@ -760,7 +760,15 @@ namespace State {
         window->add(tddadvLogic, xOffset + 85, yOffset);
         tddadvLogic->setVisible(rbLogicStandard->isSelected());
 
-        tddadvCustomLogic = new SHR::TextDropDown(isCustomLogic ? obj->GetName() : "", GV->editState->hCustomLogics);
+        lmCustomLogics = new gcn::GenericListModel();
+        auto *custLogics = GV->editState->hCustomLogics;
+        auto globalScriptName = custLogics->GetGlobalScript()->GetName();
+        for (int i = 0; i < custLogics->getNumberOfElements(); i++) {
+            if (custLogics->getElementAt(i) != globalScriptName)
+                lmCustomLogics->addElement(custLogics->getElementAt(i));
+        }
+
+        tddadvCustomLogic = new SHR::TextDropDown(isCustomLogic ? obj->GetName() : "", lmCustomLogics);
         tddadvCustomLogic->setDimension(gcn::Rectangle(0, 0, 230, 20));
         tddadvCustomLogic->SetGfx(&GV->gcnParts);
         tddadvCustomLogic->addActionListener(hAL);
@@ -1474,6 +1482,7 @@ namespace State {
         delete ddAdvType;
         delete lmAdvType;
         delete lmLogics;
+        delete lmCustomLogics;
         for (int i = 0; i < 8; i++) {
             delete labadvUserValue[i];
             delete tfadvUserValue[i];

@@ -107,7 +107,7 @@ namespace State {
         SHR::RadBut *rbLogicStandard, *rbLogicCustom;
         cRectPropGUI *guirectMinMax, *guirectMove, *guirectHit, *guirectAttack, *guirectClip, *guirectUser[2];
         SHR::DropDown *ddAdvType;
-        gcn::GenericListModel *lmAdvType, *lmLogics;
+        gcn::GenericListModel *lmAdvType, *lmLogics, *lmCustomLogics;
         cObjPropVP *vpCB;
         WIDG::Viewport *vpAdv, *vpisPick;
         State::EditingWW *hState;
