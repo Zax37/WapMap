@@ -74,7 +74,7 @@ return {
             return {
                 {
                     kind = "imageChoice", id = "item", label = "EditObj_Inventory.Effect",
-                    options = itemOptions(supplies)
+                    options = itemOptions(supplies), columns = 4
                 },
             }
         end,
@@ -102,7 +102,7 @@ return {
             return {
                 {
                     kind = "imageChoice", id = "item", label = "EditObj_Inventory.Effect",
-                    options = itemOptions(powerups)
+                    options = itemOptions(powerups), columns = 4
                 },
                 {
                     kind = "number", id = "time", label = "EditObj_SpecialPowerup.Time", min = 0, max = maxInt,

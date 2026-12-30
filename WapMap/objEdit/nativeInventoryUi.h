@@ -15,13 +15,13 @@ inline ImVec2 MapOrigin() {
     const auto* document = GV->editState->MDI->GetActiveDoc();
     return document ? ImVec2{document->fViewportX, document->fViewportY} : ImGui::GetMainViewport()->Pos;
 }
-inline void Image(const cInventoryItem& item, ImVec2 p, float size, bool warn = false) {
+inline void Image(const cInventoryItem& item, ImVec2 p, float size, bool warn = false, bool animated = true) {
     if (item.first.empty()) return;
     auto* bank = GV->editState->SprBank;
     auto* asset = bank ? bank->GetAssetByID(item.first.c_str()) : nullptr;
     auto* sprite = GV->sprSmiley;
     if (asset && asset->GetSpritesCount() > 0) {
-        auto* image = asset->GetIMGByIterator(GV->editState->hInvCtrl->GetAnimFrame() % asset->GetSpritesCount());
+        auto* image = asset->GetIMGByIterator(animated ? GV->editState->hInvCtrl->GetAnimFrame() % asset->GetSpritesCount() : 0);
         if (image && image->GetSprite()) sprite = image->GetSprite();
     }
     if (!sprite || sprite->GetWidth() <= 0 || sprite->GetHeight() <= 0) return;

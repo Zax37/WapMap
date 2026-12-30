@@ -379,7 +379,8 @@ namespace Games {
         int count = 0;
         std::vector<int> unusable; // items that can be put in but do nothing
         int rows = 0; // of a list or of a text with more than one line
-        int columns = 0; // of a grid of icons, all in a row when 0
+        int columns = 0; // of a grid of icons, all in a row when 0, or of Items
+        bool upwards = false; // Items with the first row at the bottom
         bool sameRow = false; // next to the field before it
         std::string confirm; // a question to ask before pressing a button
         bool saves = false; // a button that saves the object and closes the window

@@ -1552,7 +1552,7 @@ namespace Games {
             h.CheckKeys("field", {
                 "kind", "id", "label", "min", "max", "enabled", "invalid", "forNext", "pickHeight", "mirrored", "imageSet",
                 "frame", "count", "unusable", "options", "hint", "rows",
-                "columns", "sameRow", "confirm", "saves", "groups", "separate"
+                "columns", "upwards", "sameRow", "confirm", "saves", "groups", "separate"
             });
             field.id = GetString(L, -1, "id");
             field.label = GetString(L, -1, "label");
@@ -1570,6 +1570,7 @@ namespace Games {
             field.hint = GetString(L, -1, "hint");
             field.rows = std::clamp(GetInt(L, -1, "rows"), 0, 100);
             field.columns = std::clamp(GetInt(L, -1, "columns"), 0, 100);
+            field.upwards = GetBool(L, -1, "upwards", false);
             field.sameRow = GetBool(L, -1, "sameRow", false);
             field.confirm = GetString(L, -1, "confirm");
             field.saves = GetBool(L, -1, "saves", false);

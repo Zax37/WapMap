@@ -272,7 +272,8 @@ A field is a table with these keys, most of them optional:
 | `invalid` | `true` marks the value as wrong; the object can't be saved until it's corrected. |
 | `min`, `max` | Range of a number, or `max` as the number of slots of `items`. |
 | `options` | List of `{ value, label, icon, imageSet, index, hint, enabled, gap }` to choose from. Without `index` the image is animated. `gap` is an empty place in a grid. |
-| `columns` | Of a grid of icons or images; as many as fit by default. |
+| `columns` | Of a grid of icons or images, as many as fit by default; or of `items`, 6 by default. |
+| `upwards` | `items` with the first row at the bottom, like things that stand on each other. |
 | `rows` | Of a list, or of a text with more than one line. |
 | `sameRow` | Placed next to the field before it. |
 | `saves` | A button that saves the object and closes the window. |

@@ -127,7 +127,7 @@ return {
                     invalid = isInvalidArea(v.area, true, true)
                 },
                 { kind = "button", id = "clear", label = "EditObj_Enemy.Clear", enabled = v.patrol },
-                slots > 0 and { kind = "items", id = "items", label = "EditObj_Enemy.Treasures", max = slots },
+                slots > 0 and { kind = "items", id = "items", label = "EditObj_Enemy.Treasures", max = slots, columns = 3 },
                 defaultDamage[obj.logic] and { kind = "number", id = "damage", label = "EditObj_Enemy.Damage" },
                 hasDestination(obj, v) and {
                     kind = "point", id = "destination",

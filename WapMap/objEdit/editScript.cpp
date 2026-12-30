@@ -185,7 +185,7 @@ namespace ObjEdit {
             const auto &a = control->field, &b = *field;
             return a.kind == b.kind && a.id == b.id && a.label == b.label && a.min == b.min && a.max == b.max &&
                    a.forNext == b.forNext && a.pickHeight == b.pickHeight && a.unusable == b.unusable &&
-                   a.rows == b.rows && a.columns == b.columns && a.sameRow == b.sameRow &&
+                   a.rows == b.rows && a.columns == b.columns && a.upwards == b.upwards && a.sameRow == b.sameRow &&
                    (a.kind == Field::List || std::ranges::equal(a.options, b.options, [](const auto &x, const auto &y) {
                        return x.label == y.label && x.icon == y.icon && x.imageSet == y.imageSet && x.hint == y.hint && x.gap == y.gap;
                    }));
@@ -456,14 +456,14 @@ namespace ObjEdit {
                         control.label = addLabel(control, label, MARGIN, y + 1);
                         y += 22;
                     }
-                    constexpr int columns = 6;
+                    const int columns = field.columns ? field.columns : 6, rows = (field.max + columns - 1) / columns;
                     for (int i = 0; i < field.max; ++i) {
                         auto *slot = add(control, new SHR::InvTab(&GV->gcnParts), MARGIN + i % columns * (SLOT_SIZE + 3),
-                                         y + i / columns * (SLOT_SIZE + 3));
+                                         y + (field.upwards ? rows - 1 - i / columns : i / columns) * (SLOT_SIZE + 3));
                         slot->SetUnusable(field.unusable);
                         control.slots.push_back(slot);
                     }
-                    y += (field.max + columns - 1) / columns * (SLOT_SIZE + 3) + 4;
+                    y += rows * (SLOT_SIZE + 3) + 4;
                     break;
                 }
                 case Field::Animation: {

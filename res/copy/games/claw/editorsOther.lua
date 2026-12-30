@@ -84,7 +84,7 @@ return {
                     kind = "area", id = "area", label = "EditObj_CrabNest.ActivationArea",
                     invalid = isInvalidArea(v.area, true)
                 },
-                { kind = "items", id = "items", max = 9, imageSet = crabOf(obj), count = v.count },
+                { kind = "items", id = "items", max = 9, columns = 3, imageSet = crabOf(obj), count = v.count },
             }
         end,
         changed = function(obj, v, ctx, field)

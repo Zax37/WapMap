@@ -103,6 +103,7 @@ local crate = {
                 { kind = "point", id = "destination", label = "EditObj_Container.WarpDest" },
             {
                 kind = "items", id = "items", label = "EditObj_Container.Treasures", max = slots,
+                columns = 1, upwards = true, -- a stack
                 imageSet = isStackable(obj, ctx) and obj.imageSet or nil, count = slots
             },
             { kind = "separator" },
@@ -173,7 +174,8 @@ local statue = {
             customZField(v),
             { kind = "separator" },
             {
-                kind = "items", id = "items", label = "EditObj_Container.Treasures", max = 9, unusable = { warpItem }
+                kind = "items", id = "items", label = "EditObj_Container.Treasures", max = 9, columns = 3,
+                unusable = { warpItem }
             },
             { kind = "separator" },
             { kind = "checkbox", id = "special", label = "EditObj_Container.IncludeSpecials" },
