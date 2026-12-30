@@ -54,6 +54,19 @@ struct cBrushSetting {
     enBrushSettingType iType;
 };
 
+// Where the brush is used: under the cursor, or in a whole area when x2 and y2 are given.
+struct cBrushUse {
+    int x, y;
+    int x2 = -1, y2 = -1;
+};
+
+// Which tiles the brush may paint, the script asks for it with wmGetPaintOn().
+enum enBrushPaintOn {
+    BrushPaintEverywhere = 0,
+    BrushPaintOnEmpty,
+    BrushPaintOnTiles
+};
+
 class cBrush {
 private:
     std::vector<cBrushSetting *> vSettings;
@@ -67,6 +80,9 @@ private:
     char *m_szLayerName;
     int m_iStepX = 1, m_iStepY = 1;
     int m_iID;
+    bool m_bTools = false;
+
+    void Place(WWD::Plane *phPlane, const cBrushUse &use, bool remove);
 
     friend class cTileImageSet;
 
@@ -92,9 +108,16 @@ public:
 
     int GetStepY() { return m_iStepY; };
 
-    bool Apply(WWD::Plane *phPlane, int piX, int piY);
+    // The script fills areas, looks at wmGetPaintOn() and removes what it paints by itself. The editor does the first two
+    // for scripts that don't.
+    bool HasTools() { return m_bTools; };
 
-    void ApplyGhosting(WWD::Plane *phPlane, int piX, int piY, std::vector<TileGhost> *vec);
+    // Uses the brush in all these places, one after another. With `preview` the map stays as it is and the changes go there.
+    bool Apply(WWD::Plane *phPlane, const std::vector<cBrushUse> &uses, bool remove, enBrushPaintOn paintOn,
+               std::vector<TileGhost> *preview = NULL);
+
+    // From now on wmGetTileBefore() remembers what was on the map.
+    static void StartStroke();
 
     void SetOwner(cTileImageSet *n) { m_hOwner = n; };
 

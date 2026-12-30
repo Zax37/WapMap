@@ -29,6 +29,28 @@ winBrushPicker::winBrushPicker() : cWindow(GETL2S("BrushPicker", "WinCaption"), 
     conSettings->setOpaque(false);
     myWin.add(conSettings, 5, 0);
 
+    const auto dropDown = [this](std::initializer_list<const wchar_t *> options) {
+        auto *model = new cDynamicListModel();
+        for (const wchar_t *option : options) model->Add(GETL2SV("BrushPicker", option));
+        auto *widget = new SHR::DropDown();
+        widget->SetGfx(&GV->gcnParts);
+        widget->adjustHeight();
+        widget->setWidth(BRUSH_PICKER_WIDTH - SETTING_X - 15);
+        widget->setListModel(model);
+        widget->setSelected(0);
+        return widget;
+    };
+    const auto label = [](const wchar_t *key) {
+        auto *widget = new SHR::Lab(GETL2SV("BrushPicker", key));
+        widget->adjustSize();
+        return widget;
+    };
+    labShape = label(L"Shape");
+    ddShape = dropDown({L"ShapePoint", L"ShapeLine", L"ShapeRectangle"});
+    labPaintOn = label(L"PaintOn");
+    ddPaintOn = dropDown({L"PaintEverywhere", L"PaintOnEmpty", L"PaintOnTiles"});
+    labRemoving = label(L"Removing");
+
     butReload = new SHR::But(GV->hGfxInterface, GV->sprIcons[Icon_Reload]);
     butReload->setDimension(gcn::Rectangle(0, 0, 32, 32));
     butReload->addActionListener(this);
@@ -42,6 +64,16 @@ cTileImageSet *winBrushPicker::GetSet() {
     auto *es = GV->editState;
     if (!es->hParser || !es->hTileset || !es->MDI->GetActiveDoc() || !es->GetActivePlane()) return nullptr;
     return es->hTileset->GetSet(es->GetActivePlane()->GetImageSet(0));
+}
+
+std::vector<std::pair<SHR::Lab *, gcn::Widget *>> winBrushPicker::GetRows(cBrush *brush) {
+    std::vector<std::pair<SHR::Lab *, gcn::Widget *>> rows;
+    if (!brush) return rows;
+    for (auto *setting : brush->GetSettings()) rows.emplace_back(setting->labDesc, setting->hWidg);
+    rows.emplace_back(labShape, ddShape);
+    rows.emplace_back(labPaintOn, ddPaintOn);
+    if (brush->HasTools()) rows.emplace_back(labRemoving, nullptr);
+    return rows;
 }
 
 void winBrushPicker::Pick(cTileImageSet *set, int brush) {
@@ -73,17 +105,19 @@ void winBrushPicker::Layout() {
         shownBrush = id;
         conSettings->clear();
         int y = 0;
-        if (brush) for (auto *setting : brush->GetSettings()) {
-            conSettings->add(setting->labDesc, 0, y);
-            conSettings->add(setting->hWidg, SETTING_X, y);
+        for (const auto &[label, control] : GetRows(brush)) {
+            conSettings->add(label, 0, y);
+            if (control) conSettings->add(control, SETTING_X, y);
             y += SETTING_ROW;
         }
-        conSettings->setDimension(gcn::Rectangle(5, 0, BRUSH_PICKER_WIDTH - 12, y));
+        settingsHeight = y;
     }
-    const int bottom = myWin.getHeight() - 20, settings = conSettings->getHeight() ? conSettings->getHeight() + 8 : 0;
+    const int bottom = myWin.getHeight() - 20, settings = settingsHeight ? settingsHeight + 8 : 0;
     butReload->setY(bottom - RELOAD_HEIGHT + 4);
     labReload->setY(bottom - RELOAD_HEIGHT + 10);
-    conSettings->setY(bottom - RELOAD_HEIGHT - settings + 4);
+    // It goes on below, next to the reload button, so that lists have where to unfold.
+    const int settingsY = bottom - RELOAD_HEIGHT - settings + 4;
+    conSettings->setDimension(gcn::Rectangle(5, settingsY, BRUSH_PICKER_WIDTH - 12, settingsHeight ? bottom - settingsY : 0));
     sliList->setHeight(std::max(40, bottom - RELOAD_HEIGHT - settings - 4));
     const int scroll = set ? set->GetBrushesCount() * BRUSH_ROW + 4 - sliList->getHeight() : 0;
     sliList->setEnabled(scroll > 0);
@@ -120,7 +154,7 @@ void winBrushPicker::Draw(int) {
         hge->Gfx_RenderLine(dx, y, right, y, GV->colLineDark);
         hge->Gfx_RenderLine(dx, y + 1, right, y + 1, GV->colLineBright);
     };
-    if (conSettings->getHeight()) line(dy + 17 + conSettings->getY() - 5);
+    if (settingsHeight) line(dy + 17 + conSettings->getY() - 5);
     line(dy + 17 + butReload->getY() - 5);
 
     auto *set = GetSet();
@@ -190,7 +224,7 @@ void winBrushPicker::DrawImGui() {
         ImGui::SetNextWindowSize({BRUSH_PICKER_WIDTH, std::min(700.f, float(e.vPort->GetHeight()))}, ImGuiCond_FirstUseEver);
         positionOnOpen = false;
     }
-    ImGui::SetNextWindowSizeConstraints({BRUSH_PICKER_WIDTH, 260}, {FLT_MAX, FLT_MAX});
+    ImGui::SetNextWindowSizeConstraints({BRUSH_PICKER_WIDTH, 320}, {FLT_MAX, FLT_MAX});
     const char *caption = GETL2S("BrushPicker", "WinCaption");
     const auto title = std::string(caption) + "###WapMapBrushPicker";
     bool visible = true;
@@ -207,7 +241,8 @@ void winBrushPicker::DrawImGui() {
             drafts.clear();
         }
 
-        const float settings = picked && picked->HasSettings() ? picked->GetSettings().size() * float(SETTING_ROW) + 10 : 0;
+        const auto rows = GetRows(picked);
+        const float settings = rows.empty() ? 0 : rows.size() * float(SETTING_ROW) + 10;
         const float reloadY = size.y - RELOAD_HEIGHT, settingsY = reloadY - settings;
         ImGui::SetCursorPos({4, 27});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
@@ -243,14 +278,14 @@ void winBrushPicker::DrawImGui() {
             draw->AddLine({origin.x, origin.y + y}, {origin.x + size.x, origin.y + y}, IM_COL32(86, 86, 86, 128));
         };
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {4, 1});
-        if (picked && settings) {
+        if (!rows.empty()) {
             line(settingsY);
             float y = settingsY + 7;
-            for (auto *setting : picked->GetSettings()) {
+            for (const auto &[label, control] : rows) {
                 ImGui::SetCursorPos({8, y + 2});
-                WapMapImGui::GuichanControl(setting->labDesc, drafts);
+                WapMapImGui::GuichanControl(label, drafts);
                 ImGui::SetCursorPos({SETTING_X + 8, y});
-                if (WapMapImGui::GuichanControl(setting->hWidg, drafts)) e.vPort->MarkToRedraw();
+                if (control && WapMapImGui::GuichanControl(control, drafts)) e.vPort->MarkToRedraw();
                 y += SETTING_ROW;
             }
         }

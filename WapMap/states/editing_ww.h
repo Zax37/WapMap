@@ -818,6 +818,8 @@ namespace State {
 
         void FloodFill(int x, int y, int tile);
 
+        void BrushThink(int hx, int hy);
+
         void PencilThink(int hx, int hy, int hxUnwrapped, int hyUnwrapped);
 
         void WriteIDThink(int hx, int hy);
@@ -1133,6 +1135,9 @@ namespace State {
         void Export();
 
         int iTileDrawStartX = -1, iTileDrawStartY = -1;
+        int iBrushButton = 0; // the mouse button that the brush is used with now, the right one removes
+        bool bBrushPreviewDue = false, bBrushPreviewShift = false;
+        float fBrushPreviewSince = 0, fBrushPreviewTime = 0;
 
         SHR::Slider *sliZoom;
 

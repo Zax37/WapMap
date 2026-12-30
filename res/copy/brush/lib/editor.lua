@@ -5,6 +5,7 @@ return function(level, index, game, number)
     if not brush then return end -- without gameID the editor knows that there are no more brushes
     gameID, levelID, layerName = game, number, brush.layer
     brushName, brushName_PL, brushIcon = brush.name, brush.name_PL, brush.icon
+    brushTools = true
     enableSettings = brush.settings and 1 or 0
     if brush.step then brushStepX, brushStepY = brush.step[1], brush.step[2] end
     cbInitSettings, cbBrushPlaced = brush.settings, brush.placed

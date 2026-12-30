@@ -8,6 +8,15 @@ A brush places tiles that fit what's already on the map. There are two places fo
 
 "Reload brushes" in the brush window reads both again, so there's no need to restart the editor.
 
+## Painting
+
+* **Shape**: a point follows the mouse, a line and a rectangle are drawn from where the button was pressed to where it's
+  released. Shift makes a square, or a straight line. A rectangle ignores the size of the brush.
+* **Where to paint**: "Only on empty" leaves everything that's already on the map, except for edges of rocks and walls, which
+  follow the shape. "Only on tiles" doesn't paint in the air. Things of many tiles, like a door, are painted whole or not at
+  all.
+* **The right mouse button** removes what the chosen brush paints and leaves the rest. A door goes as a whole.
+
 ## Brushes of a level
 
 `level<N>shapes.lua` is for what fills an area: rock, walls, caves, in other words brushes with `sizes`. It lists what the
@@ -60,7 +69,8 @@ same fields: `kinds` (`solid`, `edge`, `back`, `fringe`, `climb`, `death`), `rig
 count, ... }`).
 
 A level file may also return the brushes themselves, for games whose tiles follow other rules: a list of tables with
-`name`, `name_PL`, `icon`, `layer`, `placed(plane, x, y)` and optionally `settings()`. Gruntz and Get Medieval do so.
+`name`, `name_PL`, `icon`, `layer`, `placed(plane, x, y, x2, y2, removing)` and optionally `settings()`. With `x2` and `y2`
+the brush fills an area, otherwise they are nil. `removing` is true for the right button. Gruntz and Get Medieval do so.
 
 ### Gruntz
 
@@ -77,7 +87,14 @@ variants lie next to each other in the original maps and which don't fit togethe
 * Areas 4, 5 and 8 have empty tiles in pits, with the plane behind them visible. In the others fill a new map with ground
   first.
 
+* "Only on empty" means only on plain ground, "Only on tiles" everything else. Bridges and ramps ignore it, because they only
+  fit over water and on a slope.
+* The right button on "Hill" lowers slopes, like "Ground". It does nothing with "Ground".
+
 ### Get Medieval
+
+The right button leaves a wall in place of floor and doors, and floor in place of walls and tables. For "Only on empty" doors
+belong in walls and tables on the floor.
 
 All dungeons share `dungeon.lua`. In the original maps a tile follows from its neighbours, and `dungeontiles.lua` (made by
 `tools/brushes/getmedieval.py`) says which. "Floor" makes walls around itself where the map is empty; "Wall" removes
@@ -90,7 +107,10 @@ optionally `brushName_PL`, and `brushIcon`. The editor calls `cbBrushPlaced(plan
 
 `wmGetTile(plane, x, y)` returns a tile, `wmEMPTY`, `wmFILLED` or `wmOUTOFBOUND`, and `wmPlaceTile(plane, x, y, tile)`
 changes it. `brushStepX` and `brushStepY` say how far the mouse has to be dragged before the brush is used again, for
-brushes that place a whole house. With `enableSettings = 1` the editor calls `cbInitSettings()`, which can add settings with `wmAddSetting(type,
+brushes that place a whole house. The editor repeats the brush to fill an area and checks the tile under the cursor when it may
+not paint everywhere. A script that does it better sets `brushTools = true`: then `cbBrushPlaced(plane, x, y, x2, y2, removing)`
+gets the corners of an area, `removing` is true for the right button, `wmGetPaintOn()` returns 0 for everywhere, 1 for only on
+empty and 2 for only on tiles, and `wmGetTileBefore(plane, x, y)` returns the tile from before the current stroke. With `enableSettings = 1` the editor calls `cbInitSettings()`, which can add settings with `wmAddSetting(type,
 label)` and read them later with `wmGetSettingValue(setting)`. `include("name")` returns the result of `name.lua` from
 `brush` or `brush/lib`.
 

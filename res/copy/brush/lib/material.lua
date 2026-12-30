@@ -167,7 +167,7 @@ local function drawsEdge(model, number, way)
 end
 
 -- Paints tiles listed in `cells` (key = { x, y }) with a material, or removes it when `number` is 0. Returns what to place:
--- a list of { x, y, tile }.
+-- a list of { x, y, tile }. A removed cell with `edges` isn't left empty when something around it needs an edge there.
 function material.paint(model, get, cells, number)
     local tiles, classes = {}, {}
     local function tileAt(x, y)
@@ -235,6 +235,9 @@ function material.paint(model, get, cells, number)
         local x, y = cell[1], cell[2]
         if number ~= 0 then
             break
+        elseif cell.edges then
+            classes[key(x, y)] = 0
+            cover(x, y)
         elseif tileAt(x, y) ~= EMPTY and tileAt(x, y) ~= OUTSIDE then
             -- The tile will be empty, so edges have to fit in what's around it.
             classes[key(x, y)] = 0
@@ -277,7 +280,7 @@ function material.paint(model, get, cells, number)
             local best, least
             if tileAt(x, y) == OUTSIDE or byHand(x, y) and not (at == now and cells[k]) then
                 best = tileAt(x, y)
-            elseif at == now and number == 0 and cells[k] then
+            elseif at == now and number == 0 and cells[k] and not cells[k].edges then
                 best = EMPTY
             elseif round > 1 and (x + y + round) % 2 == 1 then
                 best = pick(x, y, round - 1)
@@ -303,7 +306,7 @@ function material.paint(model, get, cells, number)
     for y = y1 - ROUNDS, y2 + ROUNDS do
         for x = x1 - ROUNDS, x2 + ROUNDS do
             local k, tile = key(x, y), tileAt(x, y)
-            if tile ~= OUTSIDE and (cells[k] or not byHand(x, y)) and (number ~= 0 or tile ~= EMPTY) then
+            if tile ~= OUTSIDE and (cells[k] or not byHand(x, y)) and (number ~= 0 or tile ~= EMPTY or cells[k]) then
                 local new = pickNow(x, y, ROUNDS)
                 -- A variant that someone chose stays as long as its shape does.
                 if new ~= tile and (number == 0 and cells[k]

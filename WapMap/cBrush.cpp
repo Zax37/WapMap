@@ -5,6 +5,8 @@
 #include "langID.h"
 #include "cDataController.h"
 #include <algorithm>
+#include <map>
+#include <tuple>
 
 #include "states/editing_ww.h"
 
@@ -16,6 +18,17 @@ bool GV_BRUSH_bSettingsInit;
 cBrush *GV_BRUSH_ptr = NULL;
 std::vector<TileGhost> *hGhostingBank = 0;
 bool GV_BRUSH_bChanges;
+
+typedef std::tuple<WWD::Plane *, int, int> cBrushPlace;
+static std::map<cBrushPlace, int> mPreviewTiles; // changes of the preview
+static std::map<cBrushPlace, int> mTilesBefore; // what the current stroke has changed, as it was before
+static enBrushPaintOn enPaintOn = BrushPaintEverywhere;
+
+static int GetTileForScript(WWD::Plane *plane, int x, int y) {
+    WWD::Tile *tile = plane->GetTile(x, y);
+    if (!tile) return BRUSH_OUTOFBOUND;
+    return tile->IsInvisible() ? BRUSH_EMPTY : tile->IsFilled() ? BRUSH_FILLED : tile->GetID();
+}
 
 int wmAddDropDownOption(lua_State *L) {
     int argc = lua_gettop(L);
@@ -143,32 +156,27 @@ int wmGetTile(lua_State *L) {
     int x = lua_tonumber(L, 2);
     int y = lua_tonumber(L, 3);
 
-    if (hGhostingBank != NULL) {
-        for (int i = 0; i < hGhostingBank->size(); i++) {
-            if (hGhostingBank->at(i).x == x && hGhostingBank->at(i).y == y && hGhostingBank->at(i).pl == plane) {
-                if (hGhostingBank->at(i).id == EWW_TILE_ERASE) {
-                    lua_pushinteger(L, BRUSH_EMPTY);
-                    return 1;
-                } else if (hGhostingBank->at(i).id == EWW_TILE_FILL) {
-                    lua_pushinteger(L, BRUSH_FILLED);
-                    return 1;
-                } else {
-                    lua_pushinteger(L, hGhostingBank->at(i).id);
-                    return 1;
-                }
-            }
+    if (hGhostingBank != NULL)
+        if (const auto found = mPreviewTiles.find({plane, x, y}); found != mPreviewTiles.end()) {
+            lua_pushinteger(L, found->second);
+            return 1;
         }
-    }
-    WWD::Tile* tile = plane->GetTile(x, y);
-    if (!tile)
-        lua_pushinteger(L, BRUSH_OUTOFBOUND);
-    else if (tile->IsInvisible())
-        lua_pushinteger(L, BRUSH_EMPTY);
-    else if (tile->IsFilled())
-        lua_pushinteger(L, BRUSH_FILLED);
-    else
-        lua_pushinteger(L, tile->GetID());
+    lua_pushinteger(L, GetTileForScript(plane, x, y));
+    return 1;
+}
 
+static int wmGetTileBefore(lua_State *L) {
+    luaL_checktype(L, 1, LUA_TLIGHTUSERDATA);
+    WWD::Plane *plane = static_cast<WWD::Plane *>(lua_touserdata(L, 1));
+    int x = luaL_checknumber(L, 2);
+    int y = luaL_checknumber(L, 3);
+    const auto found = mTilesBefore.find({plane, x, y});
+    lua_pushinteger(L, found != mTilesBefore.end() ? found->second : GetTileForScript(plane, x, y));
+    return 1;
+}
+
+static int wmGetPaintOn(lua_State *L) {
+    lua_pushinteger(L, enPaintOn);
     return 1;
 }
 
@@ -204,27 +212,10 @@ int wmPlaceTile(lua_State *L) {
 
     WWD::Tile* t = plane->GetTile(x, y);
     if (hGhostingBank != 0) {
-        if (t->IsInvisible() && tile == BRUSH_EMPTY) return 0;
-        if (t->IsFilled() && tile == BRUSH_FILLED) return 0;
-        if (!t->IsInvisible() && !t->IsFilled() && t->GetID() == tile) return 0;
-        TileGhost tg;
-        tg.x = x;
-        tg.y = y;
-        if (tile == BRUSH_EMPTY)
-            tg.id = EWW_TILE_ERASE;
-        else if (tile == BRUSH_FILLED)
-            tg.id = EWW_TILE_FILL;
-        else
-            tg.id = tile;
-        tg.pl = plane;
-        for (int i = 0; i < hGhostingBank->size(); i++)
-            if (hGhostingBank->at(i).x == tg.x && hGhostingBank->at(i).y == tg.y && hGhostingBank->at(i).pl == tg.pl) {
-                hGhostingBank->erase(hGhostingBank->begin() + i);
-                i--;
-            }
-        hGhostingBank->push_back(tg);
+        mPreviewTiles[{plane, x, y}] = tile;
         return 0;
     }
+    mTilesBefore.emplace(cBrushPlace{plane, x, y}, GetTileForScript(plane, x, y));
 
     // Brushes can change other planes than the active one. It's captured only once in a stroke.
     GV->editState->UndoSnapshotTiles(plane);
@@ -302,6 +293,8 @@ cBrush::cBrush(const char *pszName, cDataController *hDC, std::vector<std::strin
 
     lua_register(m_L, "wmPlaceTile", wmPlaceTile);
     lua_register(m_L, "wmGetTile", wmGetTile);
+    lua_register(m_L, "wmGetTileBefore", wmGetTileBefore);
+    lua_register(m_L, "wmGetPaintOn", wmGetPaintOn);
     lua_register(m_L, "wmRandInt", gv_wmRandInt);
     lua_register(m_L, "wmAddSetting", wmAddSetting);
     lua_register(m_L, "wmGetSettingValue", wmGetSettingValue);
@@ -442,6 +435,10 @@ cBrush::cBrush(const char *pszName, cDataController *hDC, std::vector<std::strin
     m_iIconTile = lua_tointeger(m_L, 1);
     lua_pop(m_L, 1);
 
+    lua_getglobal(m_L, "brushTools");
+    m_bTools = lua_toboolean(m_L, 1);
+    lua_pop(m_L, 1);
+
     lua_getglobal(m_L, "brushStepX");
     m_iStepX = std::max(1, int(lua_tointeger(m_L, 1)));
     lua_pop(m_L, 1);
@@ -510,37 +507,66 @@ cBrush::~cBrush() {
     delete[] m_szLayerName;
 }
 
-bool cBrush::Apply(WWD::Plane *phPlane, int piX, int piY) {
-    GV_BRUSH_bChanges = 0;
-    if (m_enStatus != BrushOK) return 0;
-    GV->jmp_val = setjmp(GV->jmp_env);
-    if (!GV->jmp_val) {
-        lua_getglobal(m_L, "cbBrushPlaced");
-
-        lua_pushlightuserdata(m_L, phPlane);
-        lua_pushnumber(m_L, piX);
-        lua_pushnumber(m_L, piY);
-
-        hGhostingBank = 0;
-        lua_call(m_L, 3, 0);
-    }
-    return GV_BRUSH_bChanges;
+void cBrush::StartStroke() {
+    mTilesBefore.clear();
 }
 
-void cBrush::ApplyGhosting(WWD::Plane *phPlane, int piX, int piY, std::vector<TileGhost> *vec) {
-    if (m_enStatus != BrushOK) return;
+void cBrush::Place(WWD::Plane *phPlane, const cBrushUse &use, bool remove) {
+    const auto call = [&](const cBrushUse &place) {
+        lua_getglobal(m_L, "cbBrushPlaced");
+        lua_pushlightuserdata(m_L, phPlane);
+        lua_pushnumber(m_L, place.x);
+        lua_pushnumber(m_L, place.y);
+        if (place.x2 < 0) {
+            lua_pushnil(m_L);
+            lua_pushnil(m_L);
+        } else {
+            lua_pushnumber(m_L, place.x2);
+            lua_pushnumber(m_L, place.y2);
+        }
+        lua_pushboolean(m_L, remove);
+        lua_call(m_L, 6, 0);
+    };
+    if (m_bTools) {
+        call(use);
+        return;
+    }
+    if (remove) return;
+    for (int y = use.y; y <= std::max(use.y, use.y2); y += m_iStepY)
+        for (int x = use.x; x <= std::max(use.x, use.x2); x += m_iStepX) {
+            const auto found = mTilesBefore.find({phPlane, x, y});
+            const int before = found != mTilesBefore.end() ? found->second : GetTileForScript(phPlane, x, y);
+            if (enPaintOn == BrushPaintEverywhere || (enPaintOn == BrushPaintOnEmpty) == (before == BRUSH_EMPTY))
+                call({x, y});
+        }
+}
+
+bool cBrush::Apply(WWD::Plane *phPlane, const std::vector<cBrushUse> &uses, bool remove, enBrushPaintOn paintOn,
+                   std::vector<TileGhost> *preview) {
+    GV_BRUSH_bChanges = 0;
+    if (m_enStatus != BrushOK) return 0;
+    enPaintOn = paintOn;
+    mPreviewTiles.clear();
+    hGhostingBank = preview;
     GV->jmp_val = setjmp(GV->jmp_env);
     if (!GV->jmp_val) {
-        lua_getglobal(m_L, "cbBrushPlaced");
-
-        lua_pushlightuserdata(m_L, phPlane);
-        lua_pushnumber(m_L, piX);
-        lua_pushnumber(m_L, piY);
-
-        hGhostingBank = vec;
-        lua_call(m_L, 3, 0);
-        hGhostingBank = 0;
+        for (size_t i = 0; i < uses.size(); ++i) Place(phPlane, uses[i], remove);
     }
+    hGhostingBank = 0;
+    if (preview) {
+        preview->clear();
+        for (const auto &[place, tile] : mPreviewTiles) {
+            const auto &[plane, x, y] = place;
+            if (GetTileForScript(plane, x, y) == tile) continue;
+            TileGhost ghost;
+            ghost.x = x;
+            ghost.y = y;
+            ghost.pl = plane;
+            ghost.id = tile == BRUSH_EMPTY ? EWW_TILE_ERASE : tile == BRUSH_FILLED ? EWW_TILE_FILL : tile;
+            preview->push_back(ghost);
+        }
+    }
+    return GV_BRUSH_bChanges;
 }
 
 void cBrush::AddSetting(cBrushSetting *n) {
