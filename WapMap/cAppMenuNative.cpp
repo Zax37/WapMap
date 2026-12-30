@@ -95,7 +95,7 @@ void cAppMenu::DrawNativeContext(SHR::Context* context,int plane,int depth) {
                 WapMapImGui::Sprite(parentDraw,*hge,icon,{p.x+4,iconY});
             }
         };
-        if(context==conPlanesVisibilityList) {
+        if(context==conPlanesVisibilityList && GV->editState->hParser && entry->GetID()<GV->editState->hParser->GetPlanesCount()) {
             const bool opened=beginSubmenu();
             drawIcon();
             if(opened) {

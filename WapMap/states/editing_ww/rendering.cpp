@@ -913,8 +913,9 @@ void State::EditingWW::AddLoopedObjects(const cRoomScene &scene, int planeID, st
 
 std::shared_ptr<cRoomScene> State::EditingWW::GetRoomScene() {
     auto *document = MDI ? MDI->GetActiveDoc() : nullptr;
-    if (!bShowScene || !hParser || !document || document->hParser != hParser) return nullptr;
+    if (!hParser || !document || document->hParser != hParser) return nullptr;
     if (!document->scene) document->scene = cRoomScene::Load(*hParser, GetGameScript());
+    if (document->versions) document->scene->SetVisibility(document->versions->sceneVisibility);
     return document->scene;
 }
 

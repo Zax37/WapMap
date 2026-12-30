@@ -205,12 +205,19 @@ std::shared_ptr<cRoomScene> cRoomScene::Load(WWD::Parser &map, Games::Game *game
     return result;
 }
 
+std::vector<int> cRoomScene::GetRooms() const {
+    std::vector<int> result;
+    if (!waysBack.empty()) result.push_back(info.front->room);
+    for (const auto &layer : layers) result.push_back(layer.info.room);
+    return result;
+}
+
 cRoomScene::Area cRoomScene::GetArea(State::EditingWW &state) const {
     auto *mainPlane = state.hParser->GetMainPlane();
     const double zoom = state.fZoom;
     Area area{state.fCamX, state.fCamY, state.fCamX + state.vPort->GetWidth() / zoom, state.fCamY + state.vPort->GetHeight() / zoom};
-    if (!info.loopX) area.x1 = std::max(area.x1, 0.), area.x2 = std::min<double>(area.x2, mainPlane->GetPlaneWidthPx());
-    if (!info.loopY) area.y1 = std::max(area.y1, 0.), area.y2 = std::min<double>(area.y2, mainPlane->GetPlaneHeightPx());
+    if (!LoopsX()) area.x1 = std::max(area.x1, 0.), area.x2 = std::min<double>(area.x2, mainPlane->GetPlaneWidthPx());
+    if (!LoopsY()) area.y1 = std::max(area.y1, 0.), area.y2 = std::min<double>(area.y2, mainPlane->GetPlaneHeightPx());
     area.left = static_cast<int>(std::floor((area.x1 - state.fCamX) * zoom));
     area.right = static_cast<int>(std::floor((area.x2 - state.fCamX) * zoom));
     area.top = static_cast<int>(std::floor((area.y1 - state.fCamY) * zoom));
@@ -222,8 +229,8 @@ std::pair<double, double> cRoomScene::GetCamera(State::EditingWW &state) const {
     auto *mainPlane = state.hParser->GetMainPlane();
     const double zoom = state.fZoom, width = mainPlane->GetPlaneWidthPx(), height = mainPlane->GetPlaneHeightPx();
     double x = state.fCamX + (state.vPort->GetWidth() / zoom - info.width) / 2, y = state.fCamY + (state.vPort->GetHeight() / zoom - info.height) / 2;
-    if (!info.loopX) x = std::clamp(x, 0., std::max(width - info.width, 0.));
-    if (!info.loopY) y = std::clamp(y, double(info.top), std::max(height - info.height, double(info.top)));
+    if (!LoopsX()) x = std::clamp(x, 0., std::max(width - info.width, 0.));
+    if (!LoopsY()) y = std::clamp(y, double(info.top), std::max(height - info.height, double(info.top)));
     return {x, y};
 }
 
@@ -288,7 +295,7 @@ const std::vector<DWORD> &cRoomScene::GetRowColors(const std::vector<std::pair<s
 }
 
 void cRoomScene::DrawBehind(State::EditingWW &state) const {
-    if (layers.empty()) return;
+    if (std::ranges::none_of(layers, [&](const Layer &layer) { return IsShown(layer.info.room); })) return;
     const double zoom = state.fZoom;
     const Area area = GetArea(state);
     if (area.IsEmpty()) return;
@@ -298,12 +305,15 @@ void cRoomScene::DrawBehind(State::EditingWW &state) const {
     hge->Gfx_SetClipping(left, top, right - left, bottom - top);
     hgeQuad quad{};
     quad.blend = BLEND_DEFAULT;
-    SHR::SetQuad(&quad, 0xFF000000, left, top, right, bottom);
-    hge->Gfx_RenderQuad(&quad);
+    if (IsShown(layers.back().info.room)) {
+        SHR::SetQuad(&quad, 0xFF000000, left, top, right, bottom);
+        hge->Gfx_RenderQuad(&quad);
+    }
 
     const auto [cameraX, cameraY] = GetCamera(state);
 
     for (auto layer = layers.rbegin(); layer != layers.rend(); ++layer) {
+        if (!IsShown(layer->info.room)) continue;
         auto *plane = layer->map->GetMainPlane();
         const double scale = layer->info.scale;
         const double layerX = cameraX * layer->info.paceX + layer->info.x, layerY = cameraY * layer->info.paceY + layer->info.y;
@@ -443,7 +453,7 @@ void cRoomScene::DrawBehind(State::EditingWW &state) const {
             });
         }
     }
-    if (const double scale = layers.front().info.scale; scale < 1) {
+    if (const double scale = layers.front().info.scale; scale < 1 && IsShown(layers.front().info.room)) {
         const Projection projection(state, cameraX + info.centerX, cameraY + info.centerY, scale, 0);
         auto *plane = state.hParser->GetMainPlane();
         for (int i = 0; i < plane->GetObjectsCount(); ++i) projection.Draw(*plane->GetObjectByIterator(i));
@@ -453,7 +463,7 @@ void cRoomScene::DrawBehind(State::EditingWW &state) const {
 
 void cRoomScene::DrawFront(State::EditingWW &state) const {
     const Area area = GetArea(state);
-    if (waysBack.empty() || area.IsEmpty()) return;
+    if (!ShowsWaysBack() || area.IsEmpty()) return;
     const auto [cameraX, cameraY] = GetCamera(state);
     const Projection projection(state, cameraX + info.centerX, cameraY + info.centerY, info.front->scale, 1);
     hge->Gfx_SetClipping(area.left, area.top, area.right - area.left, area.bottom - area.top);
@@ -463,7 +473,7 @@ void cRoomScene::DrawFront(State::EditingWW &state) const {
 
 std::optional<cRoomScene::Passage> cRoomScene::FindPassage(State::EditingWW &state, float x, float y) const {
     const Area area = GetArea(state);
-    if (waysBack.empty() || x < area.left || x >= area.right || y < area.top || y >= area.bottom) return {};
+    if (!ShowsWaysBack() || x < area.left || x >= area.right || y < area.top || y >= area.bottom) return {};
     const auto [cameraX, cameraY] = GetCamera(state);
     const Projection projection(state, cameraX + info.centerX, cameraY + info.centerY, info.front->scale, 1);
     for (auto object = waysBack.rbegin(); object != waysBack.rend(); ++object) {

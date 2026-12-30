@@ -1,6 +1,7 @@
 #ifndef H_C_ROOMSCENE
 #define H_C_ROOMSCENE
 
+#include "cUndoManager.h"
 #include "games/game.h"
 #include "../shared/cWWD.h"
 #include <map>
@@ -24,8 +25,16 @@ public:
     static std::shared_ptr<cRoomScene> Load(WWD::Parser &map, Games::Game *game);
 
     bool HasLayers() const { return !layers.empty(); }
-    bool LoopsX() const { return info.loopX; }
-    bool LoopsY() const { return info.loopY; }
+    bool CanLoop() const { return info.loopX || info.loopY; }
+    bool LoopsX() const { return info.loopX && visibility.loops; }
+    bool LoopsY() const { return info.loopY && visibility.loops; }
+
+    // Rooms of which something is drawn, the nearest first.
+    std::vector<int> GetRooms() const;
+    bool IsFront(int room) const { return info.front && info.front->room == room; }
+    bool IsShown(int room) const { return !visibility.hiddenRooms.contains(room); }
+    const cSceneVisibility &GetVisibility() const { return visibility; }
+    void SetVisibility(const cSceneVisibility &value) { visibility = value; }
 
     // Draws the rooms behind in the area of the edited one, as they look when the game's screen is in the middle of
     // the view.
@@ -62,7 +71,11 @@ private:
     // The left upper corner of the game's screen.
     std::pair<double, double> GetCamera(State::EditingWW &state) const;
 
+    // Whether what leads from the room in front is drawn.
+    bool ShowsWaysBack() const { return !waysBack.empty() && IsShown(info.front->room); }
+
     Games::Scene info;
+    cSceneVisibility visibility;
     std::shared_ptr<WWD::Parser> front;
     std::vector<WWD::Object *> waysBack; // objects of the room in front that lead here
 

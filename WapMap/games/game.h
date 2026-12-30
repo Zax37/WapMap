@@ -596,8 +596,6 @@ namespace Games {
         // Where the object leads to. Nothing when it doesn't lead anywhere.
         std::optional<Destination> GetDestination(const Object &object, const Context &context);
 
-        bool HasScene() const;
-
         // Nothing when the game draws nothing behind the room and the room doesn't loop.
         std::optional<Scene> GetScene(const MapInfo &map);
 
