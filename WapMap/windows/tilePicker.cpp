@@ -4,7 +4,6 @@
 #include "../../shared/commonFunc.h"
 #include "../states/imageImport.h"
 #include "../databanks/tiles.h"
-#include "../cBrush.h"
 
 #define TILE_PICKER_WIDTH 348
 
@@ -23,7 +22,6 @@ winTilePicker::winTilePicker() : cWindow(GETL2S("TilePicker", "WinCaption"), TIL
     butSpray    = MakeButton(x + offx * 4, y, Icon_Spray);
     butFlood    = MakeButton(x + offx * 5, y, Icon_Fill);
     butPipette  = MakeButton(x + offx * 6, y, Icon_Pipette);
-    butBrush    = MakeButton(x + offx * 7, y, Icon_Brush);
 
     x += 2;
     y = 55;
@@ -87,11 +85,6 @@ winTilePicker::winTilePicker() : cWindow(GETL2S("TilePicker", "WinCaption"), TIL
     sliSprayDensity->setValue(50);
     sliSprayDensity->setDimension(gcn::Rectangle(0, 0, 125, 14));
     myWin.add(sliSprayDensity, x + 135, y + 20);
-
-    butReloadBrush = MakeButton(x, 10, Icon_Reload);
-    labReloadBrush = new SHR::Lab(GETL2S("TilePicker", "ReloadBrushes"));
-    labReloadBrush->adjustSize();
-    myWin.add(labReloadBrush, x + 35, 10);
 
     cbShowTileID = new SHR::CBox(GV->hGfxInterface, GETL2S("TilePicker", "ShowTileID"));
     cbShowTileID->adjustSize();
@@ -165,9 +158,6 @@ void winTilePicker::action(const ActionEvent &actionEvent) {
     } else if (actionEvent.getSource() == butPipette) {
         if (es->iActiveTool != EWW_TOOL_PIPETTE)
             es->SetTool(EWW_TOOL_PIPETTE);
-    } else if (actionEvent.getSource() == butBrush) {
-        if (es->iActiveTool != EWW_TOOL_BRUSH)
-            es->SetTool(EWW_TOOL_BRUSH);
     } else if (actionEvent.getSource() == sliPointSize) {
         char tmp[128];
         sprintf(tmp, "%s: %d", GETL2S("TilePicker", "PointSize"), int(sliPointSize->getValue()));
@@ -188,12 +178,6 @@ void winTilePicker::action(const ActionEvent &actionEvent) {
         sprintf(tmp, "%s: %d%%", GETL2S("TilePicker", "SprayDensity"), int(sliSprayDensity->getValue()));
         labSprayDensity->setCaption(tmp);
         labSprayDensity->adjustSize();
-    } else if (actionEvent.getSource() == butReloadBrush) {
-        HandleBrushSwitch(es->MDI->GetActiveDoc()->iBrushPicked, EWW_TILE_NONE);
-        es->MDI->GetActiveDoc()->iBrushPicked = EWW_TILE_NONE;
-        es->hTileset->ReloadBrushes();
-        Rebuild();
-        es->gui->focusNone();
     }
 }
 
@@ -247,8 +231,6 @@ void winTilePicker::Draw(int piCode) {
             colBorder = TILE_HIGHLIGHT_COLOR;
             if (hge->Input_KeyDown(HGEK_LBUTTON)) {
                 ad->iTileSlot = i;
-                if (es->iActiveTool == EWW_TOOL_BRUSH)
-                    es->SetTool(EWW_TOOL_PENCIL);
             }
                 
         }
@@ -273,79 +255,43 @@ void winTilePicker::Draw(int piCode) {
         sliPicker->setValue(sliPicker->getValue() - 100 * hge->Input_GetMouseWheel());
     }
 
-    if (es->iActiveTool == EWW_TOOL_BRUSH && set->GetBrushesCount() == 0) {
-        GV->fntMyriad16->SetColor(0xFFe1e1e1);
-        GV->fntMyriad16->printf(itpx + (myWin.getWidth() - iInventorySeparator - 20) / 2, itpy + sliPicker->getHeight() / 2,
-                HGETEXT_CENTER, GETL(Lang_NoBrushes), 0);
-        return;
-    }
-
     int scroll = sliPicker->getValue();
-    if (es->iActiveTool == EWW_TOOL_BRUSH) {
-        int ioldsel = ad->iBrushPicked;
-        int loopst = scroll / (iTileDim + 3),
-            loopen = sliPicker->getHeight() / (iTileDim + 3) + 2;
-        for (int i = 0; i < set->GetBrushesCount() && i < (loopst + loopen); i++) {
-            int drx = itpx + 2 + 4,
-                dry = itpy + 4 + i * (iTileDim + 4) - scroll;
-            cBrush *brush = set->GetBrushByIterator(i);
-            DWORD colBorder = GV->colLineBright;
-            if (hasMouse && (mx > dx && my > dry - 1 && mx < dx + clipx && my < dry + iTileDim + 1)
-                    && my > itpy && my < itpy + sliPicker->getHeight()) {
-                colBorder = TILE_HIGHLIGHT_COLOR;
-                if (hge->Input_KeyDown(HGEK_LBUTTON))
-                    ad->iBrushPicked = i;
-            } else if (i == ad->iBrushPicked) {
-                colBorder = TILE_PICK_COLOR;
-            }
-            RenderSingleTile(brush->GetIcon(), drx, dry, iTileDim, colBorder, 0, 1);
-            GV->fntMyriad16->SetColor(colBorder == GV->colLineBright ? 0xFFe1e1e1 : colBorder);
-            GV->fntMyriad16->Render(drx + iTileDim + 8, dry + iTileDim/2 - 10, HGETEXT_LEFT, brush->GetName(), 0);
-        }
-        if (ioldsel != ad->iBrushPicked)
-            HandleBrushSwitch(ioldsel, ad->iBrushPicked);
-        
-        hge->Gfx_RenderLine(dx + iInventorySeparator, dy2 - 40, dx2, dy2 - 40, GV->colLineDark);
-        hge->Gfx_RenderLine(dx + iInventorySeparator, dy2 - 39, dx2, dy2 - 39, GV->colLineBright);
-    } 
-    else {
-        int tilesCount = set->GetTilesCount();
-        int loopst = scroll / (iTileDim + 4)  * 4,
-            loopen = sliPicker->getHeight() / (iTileDim + 4) * 4 + 8;
-        if (loopst < 0) loopst = 0;
-        for (int i = -2 + loopst; i < tilesCount && i < (-1 + loopst + loopen); i++) {
-            int idx = (i + 2) % 4,
-                idy = (i + 2) / 4;
-            int drx = itpx + 2 + idx * (iTileDim + 4),
-                dry = itpy + 2 + idy * (iTileDim + 4) - scroll;
-            int tileI = i;
-            if (i == -2)
-                tileI = EWW_TILE_ERASE;
-            else if (i == -1)
-                tileI = EWW_TILE_FILL;
+    int tilesCount = set->GetTilesCount();
+    int loopst = scroll / (iTileDim + 4)  * 4,
+        loopen = sliPicker->getHeight() / (iTileDim + 4) * 4 + 8;
+    if (loopst < 0) loopst = 0;
+    for (int i = -2 + loopst; i < tilesCount && i < (-1 + loopst + loopen); i++) {
+        int idx = (i + 2) % 4,
+            idy = (i + 2) / 4;
+        int drx = itpx + 2 + idx * (iTileDim + 4),
+            dry = itpy + 2 + idy * (iTileDim + 4) - scroll;
+        int tileI = i;
+        if (i == -2)
+            tileI = EWW_TILE_ERASE;
+        else if (i == -1)
+            tileI = EWW_TILE_FILL;
 
-            DWORD colBorder = GV->colLineBright;
-            if (es->iActiveTool == EWW_TOOL_PIPETTE && es->iPipetteTileHL != EWW_TILE_NONE) {
-                if (es->iPipetteTileHL == EWW_TILE_ERASE && tileI == EWW_TILE_ERASE)
-                    colBorder = TILE_HIGHLIGHT_COLOR;
-                else if (es->iPipetteTileHL == EWW_TILE_FILL && tileI == EWW_TILE_FILL)
-                    colBorder = TILE_HIGHLIGHT_COLOR;
-                else if (es->iPipetteTileHL == tileI)
-                    colBorder = TILE_HIGHLIGHT_COLOR;
-            }
-            if (mx > drx && my > dry && mx < drx + iTileDim && my < dry + iTileDim && hasMouse && my > itpy &&
-                my < itpy + sliPicker->getHeight()) {
+        DWORD colBorder = GV->colLineBright;
+        if (es->iActiveTool == EWW_TOOL_PIPETTE && es->iPipetteTileHL != EWW_TILE_NONE) {
+            if (es->iPipetteTileHL == EWW_TILE_ERASE && tileI == EWW_TILE_ERASE)
                 colBorder = TILE_HIGHLIGHT_COLOR;
-                if (hge->Input_KeyDown(HGEK_LBUTTON)) {
-                    ad->iTilePicked[ad->iTileSlot] = tileI; 
-                    if (tileI == EWW_TILE_FILL && es->CanSetFillColor())
-                        es->wintpFillColor->setVisible(1);
-                }
-            } else if (tileI == ad->iTilePicked[ad->iTileSlot]) {
-                colBorder = TILE_PICK_COLOR;
-            }
-            RenderSingleTile(tileI, drx, dry, iTileDim, colBorder, 1);
+            else if (es->iPipetteTileHL == EWW_TILE_FILL && tileI == EWW_TILE_FILL)
+                colBorder = TILE_HIGHLIGHT_COLOR;
+            else if (es->iPipetteTileHL == tileI)
+                colBorder = TILE_HIGHLIGHT_COLOR;
         }
+        if (mx > drx && my > dry && mx < drx + iTileDim && my < dry + iTileDim && hasMouse && my > itpy &&
+            my < itpy + sliPicker->getHeight()) {
+            colBorder = TILE_HIGHLIGHT_COLOR;
+            if (hge->Input_KeyDown(HGEK_LBUTTON)) {
+                ad->iTilePicked[ad->iTileSlot] = tileI; 
+                if (tileI == EWW_TILE_FILL && es->CanSetFillColor())
+                    es->wintpFillColor->setVisible(1);
+            }
+        } else if (tileI == ad->iTilePicked[ad->iTileSlot]) {
+            colBorder = TILE_PICK_COLOR;
+        }
+        RenderSingleTile(tileI, drx, dry, iTileDim, colBorder, 1);
     }
 }
 
@@ -411,31 +357,23 @@ void winTilePicker::Rebuild(bool forceSliderRefresh) {
     auto *es = GV->editState;
     int at = es->iActiveTool,
         tp = es->MDI->GetActiveDoc()->iTilePicked[es->MDI->GetActiveDoc()->iTileSlot],
-        bp = es->MDI->GetActiveDoc()->iBrushPicked,
         dm = es->iTileDrawMode;
-    bool isBrush = at == EWW_TOOL_BRUSH,
-        isFill = at == EWW_TOOL_FILL,
+    bool isFill = at == EWW_TOOL_FILL,
         isPencil = at == EWW_TOOL_PENCIL,
         isPipette = at == EWW_TOOL_PIPETTE;
 
     myWin.setY(es->vPort->GetY());
     myWin.setHeight(es->vPort->GetHeight());
-    butReloadBrush->setY(myWin.getHeight() - 50);
-    labReloadBrush->setY(myWin.getHeight() - 50 + 6);
     cbShowTileID->setY(myWin.getHeight() - 60);
     cbShowProperties->setY(myWin.getHeight() - 40);
     
-    butPoint->setHighlight(!isFill && !isBrush && !isPipette && dm == EWW_DRAW_POINT);
-    butPipette->setHighlight(!isFill && !isBrush && isPipette);
-    butLine->setHighlight(!isFill && !isBrush && !isPipette && dm == EWW_DRAW_LINE);
-    butRect->setHighlight(!isFill && !isBrush && !isPipette && dm == EWW_DRAW_RECT);
-    butEllipse->setHighlight(!isFill && !isBrush && !isPipette && dm == EWW_DRAW_ELLIPSE);
+    butPoint->setHighlight(!isFill && !isPipette && dm == EWW_DRAW_POINT);
+    butPipette->setHighlight(!isFill && isPipette);
+    butLine->setHighlight(!isFill && !isPipette && dm == EWW_DRAW_LINE);
+    butRect->setHighlight(!isFill && !isPipette && dm == EWW_DRAW_RECT);
+    butEllipse->setHighlight(!isFill && !isPipette && dm == EWW_DRAW_ELLIPSE);
     butFlood->setHighlight(isFill && !isPipette);
-    butSpray->setHighlight(!isFill && !isBrush && !isPipette && dm == EWW_DRAW_SPRAY);
-    butBrush->setHighlight(isBrush);
-
-    butReloadBrush->setVisible(isBrush);
-    labReloadBrush->setVisible(isBrush);
+    butSpray->setHighlight(!isFill && !isPipette && dm == EWW_DRAW_SPRAY);
 
     labPointSize->setVisible(isPencil && dm == EWW_DRAW_POINT);
     sliPointSize->setVisible(isPencil && dm == EWW_DRAW_POINT);
@@ -449,22 +387,10 @@ void winTilePicker::Rebuild(bool forceSliderRefresh) {
     sliSprayDensity->setVisible(isPencil && dm == EWW_DRAW_SPRAY);
 
     iTilePickerOffUp = 65;
-    iTilePickerOffDown = 60;
-    if (at == EWW_TOOL_BRUSH) {
-        auto *set = es->hTileset->GetSet(es->GetActivePlane()->GetImageSet(0));
-        if (set && bp < set->GetBrushesCount() && bp >= 0) {
-            cBrush *br = set->GetBrushByIterator(bp);
-            if (br && br->HasSettings())
-                iTilePickerOffDown += 10 + br->GetSettingsHeight();
-        }
-    } else {
-        if (at == EWW_TOOL_PENCIL)
-            iTilePickerOffUp += 45;
-        iTilePickerOffDown += 10;
-    }
+    iTilePickerOffDown = 70;
+    if (at == EWW_TOOL_PENCIL)
+        iTilePickerOffUp += 45;
 
-    cbShowTileID->setVisible(!isBrush);
-    cbShowProperties->setVisible(!isBrush);
     sliPicker->setY(iTilePickerOffUp);
     sliPicker->setHeight(myWin.getHeight() - iTilePickerOffUp - iTilePickerOffDown);
     RefreshSlider(forceSliderRefresh);
@@ -476,8 +402,6 @@ void winTilePicker::RefreshSlider(bool forceSliderRefresh) {
     int scale = 0;
     if (!set)
         scale = 0;
-    else if (es->iActiveTool == EWW_TOOL_BRUSH)
-        scale = set->GetBrushesCount() * (iTileDim + 4) - sliPicker->getHeight();
     else
         scale = int((set->GetTilesCount() + 2) / 4 + 1) * (iTileDim + 4) - sliPicker->getHeight() + 10;
 
@@ -489,51 +413,5 @@ void winTilePicker::RefreshSlider(bool forceSliderRefresh) {
 
     if (!myWin.isVisible() || forceSliderRefresh) {
         sliPicker->setValue(0);
-    }
-}
-
-void winTilePicker::HandleBrushSwitch(int itOld, int itNew) {
-    int off = 0;
-    auto *plane = GV->editState->hParser->GetPlane(GV->editState->MDI->GetActiveDoc()->iSelectedPlane);
-    if (!plane) return;
-    cTileImageSet *set = GV->editState->hTileset->GetSet(plane->GetImageSet(0));
-    if (!set) return;
-    if (itOld >= 0 && itOld < set->GetBrushesCount()) {
-        auto *br = set->GetBrushByIterator(itOld);
-        if (br && br->HasSettings()) {
-            off = br->GetSettingsHeight() + 10;
-            br->RemoveSettingsFromContainer(&myWin);
-            if (sliPicker->isEnabled())
-                sliPicker->setValue(sliPicker->getValue() + off);
-            Rebuild();
-        }
-    }
-    if (itNew >= 0 && itOld < set->GetBrushesCount()) {
-        auto *br = set->GetBrushByIterator(itNew);
-        if (br && br->HasSettings()) {
-            off = br->GetSettingsHeight() + 10;
-            br->AddSettingsToContainer(&myWin, 5 + iInventorySeparator, myWin.getHeight() - 60 - br->GetSettingsHeight());
-            if (sliPicker->isEnabled())
-                sliPicker->setValue(sliPicker->getValue() - off);
-            Rebuild();
-        }
-    }
-}
-
-void winTilePicker::CloseBrush() {
-    auto *es = GV->editState;
-    if (!es->MDI->GetActiveDoc())
-        return;
-    int brushPicked = es->MDI->GetActiveDoc()->iBrushPicked;
-    if (brushPicked >= 0) {
-        auto set = es->hTileset->GetSet(es->GetActivePlane()->GetImageSet(0));
-        if (!set || set->GetBrushesCount() == 0 || brushPicked >= set->GetBrushesCount()) {
-            es->MDI->GetActiveDoc()->iBrushPicked = EWW_TILE_NONE;
-            return;
-        }
-        auto *br = set->GetBrushByIterator(brushPicked);
-        if (br && br->HasSettings())
-            br->RemoveSettingsFromContainer(&myWin);
-        es->MDI->GetActiveDoc()->iBrushPicked = EWW_TILE_NONE;
     }
 }

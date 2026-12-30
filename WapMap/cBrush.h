@@ -56,7 +56,6 @@ struct cBrushSetting {
 
 class cBrush {
 private:
-    SHR::Container *hconSettings;
     std::vector<cBrushSetting *> vSettings;
     char *m_szErrorInfo;
     int m_iBaseLvl;
@@ -67,6 +66,7 @@ private:
     enBrushStatus m_enStatus;
     char *m_szLayerName;
     int m_iStepX = 1, m_iStepY = 1;
+    int m_iID;
 
     friend class cTileImageSet;
 
@@ -82,11 +82,10 @@ public:
 
     bool HasSettings() { return vSettings.size() != 0; };
 
-    void AddSettingsToContainer(SHR::Container *con, int sx, int sy);
+    const std::vector<cBrushSetting *> &GetSettings() const { return vSettings; }
 
-    void RemoveSettingsFromContainer(SHR::Container *con);
-
-    int GetSettingsHeight();
+    // Never repeats, also after the brush is deleted. Starts from 1.
+    int GetID() const { return m_iID; }
 
     // While the button is held, the brush is used again after moving at least this many tiles in one of the directions.
     int GetStepX() { return m_iStepX; };

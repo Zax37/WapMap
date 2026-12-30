@@ -47,6 +47,18 @@ return function(level)
     local stamps = level.tiles.stamps or {}
     local result = {}
 
+    -- Things painted on a rock or a wall don't make holes in it, and things in the air don't add any rock around them,
+    -- unless they are a part of a wall, like a window that uses only tiles of the wall.
+    local function stays(here, tile, use)
+        if here == wmEMPTY and materials.edges[tile] then
+            for other in pairs(use) do
+                if not materials.edges[other] then return true end
+            end
+            return false
+        end
+        return materials.class[here] and materials.class[tile] ~= materials.class[here]
+    end
+
     for _, brush in ipairs(level.brushes) do
         local entry = { name = brush.name, name_PL = brush.name_PL, icon = brush.icon, layer = level.layer or "ACTION" }
 
@@ -145,7 +157,7 @@ return function(level)
                     for key in pairs(fixed) do cells[key] = { key % 65536, math.floor(key / 65536) } end
                     apply(material.paint(materials, get, cells, materials.of[brush]))
                 else
-                    apply(autotile.solve(model, get, fixed, use, reach, n > 1, own))
+                    apply(autotile.solve(model, get, fixed, use, reach, n > 1, own, materials and stays))
                 end
                 for key, tile in pairs(cache) do
                     local tileX, tileY = key % 65536, math.floor(key / 65536)

@@ -265,7 +265,8 @@ end
 
 cBrush::cBrush(const char *pszName, cDataController *hDC, std::vector<std::string> vstrLayers, const char *ptr,
                const std::string &directory) {
-    hconSettings = NULL;
+    static int created = 0;
+    m_iID = ++created;
     m_enStatus = BrushOK;
     m_L = NULL;
     m_szName = NULL;
@@ -490,8 +491,6 @@ cBrush::cBrush(const char *pszName, cDataController *hDC, std::vector<std::strin
 }
 
 cBrush::~cBrush() {
-    if (hconSettings != NULL)
-        RemoveSettingsFromContainer(hconSettings);
     if (vSettings.size() != NULL) {
         for (int i = 0; i < vSettings.size(); i++) {
             delete vSettings[i]->labDesc;
@@ -546,24 +545,4 @@ void cBrush::ApplyGhosting(WWD::Plane *phPlane, int piX, int piY, std::vector<Ti
 
 void cBrush::AddSetting(cBrushSetting *n) {
     vSettings.push_back(n);
-}
-
-void cBrush::AddSettingsToContainer(SHR::Container *con, int sx, int sy) {
-    for (int i = 0; i < vSettings.size(); i++) {
-        con->add(vSettings[i]->labDesc, sx, sy + i * 25);
-        con->add(vSettings[i]->hWidg, sx + 125, sy + i * 25);
-    }
-    hconSettings = con;
-}
-
-void cBrush::RemoveSettingsFromContainer(SHR::Container *con) {
-    for (int i = 0; i < vSettings.size(); i++) {
-        con->remove(vSettings[i]->labDesc);
-        con->remove(vSettings[i]->hWidg);
-    }
-    hconSettings = NULL;
-}
-
-int cBrush::GetSettingsHeight() {
-    return vSettings.size() * 25;
 }

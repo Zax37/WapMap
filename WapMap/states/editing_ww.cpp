@@ -18,6 +18,7 @@
 #include "../windows/options.h"
 #include "../windows/about.h"
 #include "../windows/tilePicker.h"
+#include "../windows/brushPicker.h"
 #include "../databanks/logics.h"
 #include "../databanks/tiles.h"
 #include "../databanks/imageSets.h"
@@ -343,6 +344,8 @@ void State::EditingWW::Init() {
     hWindows.push_back(hwinGoToCoords);
     hWindows.push_back(hwinLocationsBrowser);
     hWindows.push_back(hwinTilePicker);
+    hwinBrushPicker = new winBrushPicker();
+    hWindows.push_back(hwinBrushPicker);
     hwinHistory = new winHistory();
     hWindows.push_back(hwinHistory);
 #ifdef WAPMAP_ENABLE_IMGUI
@@ -2199,8 +2202,8 @@ bool State::EditingWW::Think() {
         bMouseConsumed = ObjectThink(bMouseConsumed);
     } else if (iMode == EWW_MODE_TILE) {
         bMouseConsumed = TileThink(bMouseConsumed);
-        if (!hwinTilePicker->isOpened() && 
-                (iActiveTool == EWW_TOOL_BRUSH || iActiveTool == EWW_TOOL_PENCIL || iActiveTool == EWW_TOOL_FILL || iActiveTool == EWW_TOOL_PIPETTE)) {
+        if (iActiveTool == EWW_TOOL_BRUSH ? !hwinBrushPicker->isOpened() : !hwinTilePicker->isOpened() &&
+                (iActiveTool == EWW_TOOL_PENCIL || iActiveTool == EWW_TOOL_FILL || iActiveTool == EWW_TOOL_PIPETTE)) {
             SetTool(EWW_TOOL_NONE);
         }
     }
@@ -2509,9 +2512,8 @@ void State::EditingWW::OpenTool(int iNewTool) {
         hmbTile->butIconBrush->setHighlight(true);
         iActiveTool = iNewTool;
         iTileDrawMode = EWW_DRAW_POINT;
-        hwinTilePicker->Rebuild(1);
-        if (!hwinTilePicker->isOpened())
-            hwinTilePicker->Open();
+        if (!hwinBrushPicker->isOpened())
+            hwinBrushPicker->Open();
         iLastBrushPlacedX = iLastBrushPlacedY = -1;
     } else if (iNewTool == EWW_TOOL_BRUSHOBJECT) {
 #ifdef WAPMAP_ENABLE_IMGUI
@@ -2585,7 +2587,7 @@ void State::EditingWW::CloseTool(int iNewTool) {
     if (iActiveTool == EWW_TOOL_PENCIL || iActiveTool == EWW_TOOL_FILL || iActiveTool == EWW_TOOL_PIPETTE) {
         hmbTile->butIconPencil->setHighlight(false);
         hmbTile->butIconFill->setHighlight(false);
-        if (iNewTool != EWW_TOOL_BRUSH && iNewTool != EWW_TOOL_PENCIL && iNewTool != EWW_TOOL_FILL && iNewTool != EWW_TOOL_PIPETTE)
+        if (iNewTool != EWW_TOOL_PENCIL && iNewTool != EWW_TOOL_FILL && iNewTool != EWW_TOOL_PIPETTE)
             hwinTilePicker->Close();
         wintpFillColor->setVisible(0);
         vTileGhosting.clear();
@@ -2601,10 +2603,9 @@ void State::EditingWW::CloseTool(int iNewTool) {
         winSpacing->setVisible(false);
     } else if (iActiveTool == EWW_TOOL_BRUSH) {
         hmbTile->butIconBrush->setHighlight(false);
-        hwinTilePicker->CloseBrush();
         vTileGhosting.clear();
-        if (iNewTool != EWW_TOOL_PENCIL && iNewTool != EWW_TOOL_FILL && iNewTool != EWW_TOOL_PIPETTE)
-            hwinTilePicker->Close();
+        if (iNewTool != EWW_TOOL_BRUSH)
+            hwinBrushPicker->Close();
     } else if (iActiveTool == EWW_TOOL_DUPLICATE) {
 #ifdef WAPMAP_ENABLE_IMGUI
         hwinDuplicate->Close();
@@ -2752,12 +2753,8 @@ void State::EditingWW::SwitchPlane() {
         SetTool(EWW_TOOL_NONE);
         SetMode(EWW_MODE_TILE);
     }
-    if (hwinTilePicker->isOpened() || iActiveTool == EWW_TOOL_BRUSH ||
-    iActiveTool == EWW_TOOL_FILL || iActiveTool == EWW_TOOL_PENCIL || iActiveTool == EWW_TOOL_PIPETTE) {
-        hwinTilePicker->HandleBrushSwitch(MDI->GetActiveDoc()->iBrushPicked, EWW_TILE_NONE);
-        MDI->GetActiveDoc()->iBrushPicked = EWW_TILE_NONE;
+    if (hwinTilePicker->isOpened())
         hwinTilePicker->RefreshSlider();
-    }
     if (iActiveTool == EWW_TOOL_BRUSH)
         vTileGhosting.clear();
     hAppMenu->SyncPlaneSwitched();

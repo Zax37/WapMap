@@ -329,6 +329,7 @@ class winOptions;
 class winAbout;
 
 class winTilePicker;
+class winBrushPicker;
 
 namespace SHR {
     class ComboBut;
@@ -1180,6 +1181,7 @@ namespace State {
         winLocationsBrowser *hwinLocationsBrowser;
         winHistory *hwinHistory = nullptr;
         winTilePicker *hwinTilePicker;
+        winBrushPicker *hwinBrushPicker;
 
         void TextEditMoveToNextTile(bool saving = false);
 

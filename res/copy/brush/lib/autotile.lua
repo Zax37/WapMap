@@ -103,8 +103,9 @@ end
 -- around. `reach` is how far around that may be, in tiles: { left, up, right, down }. Tiles in `model.keep` don't disappear
 -- even when they are edges. Returns a list of { x, y, tile } that differ from the map read with `get`. With `loose` tiles
 -- of the same kind may be put in place of the fixed ones, for the sides of a large area. `own` is a set of tiles that were
--- drawn just like the fixed ones and should stay next to them.
-function autotile.solve(model, get, fixed, use, reach, loose, own)
+-- drawn just like the fixed ones and should stay next to them. `stays(here, tile, use)` returns true when a tile that isn't fixed
+-- can't be replaced with that other one.
+function autotile.solve(model, get, fixed, use, reach, loose, own, stays)
     local keep = model.keep or {}
     local costsOf = replacing
     local x1, y1, x2, y2
@@ -232,23 +233,25 @@ function autotile.solve(model, get, fixed, use, reach, loose, own)
                     local after, under = right[a], below[b]
                     if after and under then
                         for tile in pairs(after) do
-                            if tile ~= here and under[tile] and use[tile] then try(tile) end
+                            if tile ~= here and under[tile] and use[tile] and not (stays and stays(here, tile, use)) then try(tile) end
                         end
                     end
                     -- One side may not fit when the other does and nothing fits both.
                     if state.cost < beam[1].cost + 3 then
                         if after then
                             for tile in pairs(after) do
-                                if tile ~= here and not (under and under[tile]) and use[tile] then try(tile) end
+                                if tile ~= here and not (under and under[tile]) and use[tile]
+                                    and not (stays and stays(here, tile, use)) then try(tile) end
                             end
                         end
                         if under then
                             for tile in pairs(under) do
-                                if tile ~= here and not (after and after[tile]) and use[tile] then try(tile) end
+                                if tile ~= here and not (after and after[tile]) and use[tile]
+                                    and not (stays and stays(here, tile, use)) then try(tile) end
                             end
                         end
                     end
-                    if canGo then try(EMPTY) end
+                    if canGo and not (stays and stays(here, EMPTY, use)) then try(EMPTY) end
                 end
             end
             for _, list in pairs(found) do

@@ -10,7 +10,8 @@ extern HGE *hge;
 
 bool State::EditingWW::TileThink(bool pbConsumed) {
     int tilePicked = MDI->GetActiveDoc()->iTilePicked[MDI->GetActiveDoc()->iTileSlot];
-    int brushPicked = MDI->GetActiveDoc()->iBrushPicked;
+    cTileImageSet *brushSet = iActiveTool == EWW_TOOL_BRUSH ? hTileset->GetSet(GetActivePlane()->GetImageSet(0)) : NULL;
+    cBrush *brush = brushSet ? brushSet->GetPickedBrush() : NULL;
 
     if (bUndoStrokeActive && !hge->Input_GetKeyState(HGEK_LBUTTON)) UndoEnd();
 
@@ -113,11 +114,8 @@ bool State::EditingWW::TileThink(bool pbConsumed) {
                 }
             }
         } else if (iActiveTool == EWW_TOOL_BRUSH) {
-            if (brushOverMap && (hx != lastbrushx || hy != lastbrushy) && brushPicked >= 0) {
-                cBrush *brush = hTileset->GetSet(GetActivePlane()->GetImageSet(0))->GetBrushByIterator(
-                        brushPicked);
-                if (brush)
-                    brush->ApplyGhosting(GetActivePlane(), hx, hy, &vTileGhosting);
+            if (brushOverMap && (hx != lastbrushx || hy != lastbrushy) && brush) {
+                brush->ApplyGhosting(GetActivePlane(), hx, hy, &vTileGhosting);
             }
         }
 
@@ -144,14 +142,11 @@ bool State::EditingWW::TileThink(bool pbConsumed) {
                     FloodFill(hx, hy, tilePicked);
                 hPlaneData[GetActivePlaneID()]->bUpdateBuffer = 1;
                 vPort->MarkToRedraw();
-            } else if (iActiveTool == EWW_TOOL_BRUSH && brushPicked >= 0) {
+            } else if (iActiveTool == EWW_TOOL_BRUSH && brush) {
                 if (!brushOverMap) {
                     iLastBrushPlacedX = iLastBrushPlacedY = -1;
                 } else if (iLastBrushPlacedX != hx || iLastBrushPlacedY != hy) {
                     vTileGhosting.clear();
-                    cBrush *brush = hTileset->GetSet(GetActivePlane()->GetImageSet(0))->GetBrushByIterator(
-                            brushPicked);
-                    if (!brush) return 0;
                     // the brush says itself which planes it is going to change, see wmPlaceTile
                     UndoBeginStroke("Brush");
                     // A fast mouse skips tiles, so the brush goes through all of them, side by side.

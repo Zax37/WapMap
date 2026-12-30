@@ -600,6 +600,12 @@
     <ClCompile Include="windows\history.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="windows\guichanControls.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="windows\brushPicker.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="windows\objectToolOptions.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1146,6 +1152,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="windows\history.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="windows\guichanControls.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="windows\brushPicker.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="windows\objectToolOptions.h">

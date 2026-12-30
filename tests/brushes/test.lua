@@ -3,6 +3,7 @@ local root = assert(arg[1], "path of res/copy expected")
 
 wmEMPTY, wmFILLED, wmOUTOFBOUND, wmDropDown = -2, -1, -3, 3
 local WIDTH, HEIGHT = 24, 18
+local unpack = table.unpack or unpack
 local map, objects, known, size
 
 function wmGetTile(_, x, y) return map[y] and map[y][x] or wmOUTOFBOUND end
@@ -225,6 +226,33 @@ for level = 1, 14 do
         end
     end
 
+    -- Things painted inside of a rock or a wall don't make holes around them.
+    local material
+    for _, brush in ipairs(brushes) do
+        if brush.settings and brush.name ~= "Remove" then material = material or brush end
+    end
+    for _, brush in ipairs(brushes) do
+        if material and not brush.settings and not brush.step then
+            clear()
+            size = 5
+            for y = 2, WIDTH, 5 do
+                for x = 2, WIDTH, 5 do
+                    if map[y] and map[y][x] then material.placed(nil, x, y) end
+                end
+            end
+            size = 1
+            local before = {}
+            for y = 0, HEIGHT - 1 do before[y] = { [0] = map[y][0], unpack(map[y]) } end
+            for x = 8, 12 do brush.placed(nil, x, 9) end
+            for y = 0, HEIGHT - 1 do
+                for x = 0, WIDTH - 1 do
+                    assert(map[y][x] ~= wmEMPTY or before[y][x] == wmEMPTY or y >= 9 and x >= 8,
+                        ("level %d, %s: a hole at %d, %d"):format(level, brush.name, x, y))
+                end
+            end
+        end
+    end
+
     -- A block with a hole. Nothing inside may disappear, and the hole has to stay empty.
     clear()
     rectangle(brushes[1], 4, 4, 18, 13)
@@ -252,7 +280,7 @@ clear()
 local byName = {}
 for _, brush in ipairs(include("level2")) do byName[brush.name] = brush end
 rectangle(byName.Palisade, 3, 3, 16, 12)
-rectangle(byName["Floor on a palisade"], 4, 7, 15, 7)
+rectangle(byName.Floor, 4, 7, 15, 7)
 rectangle(byName["Tar pit"], 7, 7, 11, 7)
 rectangle(byName["Tar pit"], 7, 7, 11, 7)
 local surfaces = {}

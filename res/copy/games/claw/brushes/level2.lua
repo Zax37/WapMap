@@ -17,10 +17,8 @@ return include("brushes") {
     brushes = {
         { name = "Palisade", name_PL = "Palisada", icon = 48, paint = 48, use = { "palisade", 37, 312 }, sizes = true },
         { name = "Post", name_PL = "Pal", icon = 14, paint = { 14, 17 }, use = { "posts", 3, 9 }, reach = { 0, 2, 0, 2 } },
-        { name = "Floor", name_PL = "Podłoga", icon = 29, paint = { 28, 29, 35, 310 },
+        { name = "Floor", name_PL = "Podłoga", icon = 29, paint = { 28, 29, 32, 35, 46, 310 },
             use = { "floor", "palisade", 312 }, reach = { 2, 1, 2, 2 } },
-        { name = "Floor on a palisade", name_PL = "Podłoga na palisadzie", icon = 32, paint = { 3, 32, 46, 310 },
-            use = { "floor", "palisade", 1, 312 }, reach = { 2, 1, 2, 2 } },
         { name = "Tower", name_PL = "Baszta", icon = 105, paint = 105, use = { "tower" }, reach = { 2, 1, 2, 1 },
             sizes = true },
         { name = "Window in a tower", name_PL = "Okno w baszcie", icon = 85, paint = 85, reach = 0 },

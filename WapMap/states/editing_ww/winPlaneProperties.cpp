@@ -6,7 +6,6 @@
 #include "../../langID.h"
 #include "../../cObjectUserData.h"
 #include "../../databanks/tiles.h"
-#include "../../windows/tilePicker.h"
 #include "../../version.h"
 
 extern HGE *hge;
@@ -504,11 +503,6 @@ void State::EditingWW::DeletePlaneProperties() {
     UndoBegin("DeletePlane");
     UndoSnapshotPlanes();
     bool bActiveDeleted = is == GetActivePlaneID();
-    if (bActiveDeleted) {
-        // brush settings have to be closed while the plane and its tile set are still available
-        hwinTilePicker->HandleBrushSwitch(MDI->GetActiveDoc()->iBrushPicked, EWW_TILE_NONE);
-        MDI->GetActiveDoc()->iBrushPicked = EWW_TILE_NONE;
-    }
     if (is <= hmbTile->ddActivePlane->getSelected()) {
         if (hmbTile->ddActivePlane->getSelected() > 0)
             hmbTile->ddActivePlane->setSelected(hmbTile->ddActivePlane->getSelected() - 1);

@@ -13,7 +13,6 @@
 #include "../states/dialog.h"
 #include "../version.h"
 #include "../windows/tileBrowser.h"
-#include "../windows/tilePicker.h"
 
 extern structProgressInfo _ghProgressInfo;
 extern HGE *hge;
@@ -69,14 +68,7 @@ void cBankTile::BatchProcessEnd() {
             hDC->FixTileProperties(m_vhSet->m_iTileMaxID);
     }
     if (bReloadBrushes) {
-        if (GV->editState->hDataCtrl == hDC && GV->editState->iActiveTool == EWW_TOOL_BRUSH) {
-            GV->editState->hwinTilePicker->HandleBrushSwitch(GV->editState->MDI->GetActiveDoc()->iBrushPicked, EWW_TILE_NONE);
-            GV->editState->MDI->GetActiveDoc()->iBrushPicked = EWW_TILE_NONE;
-        }
         ReloadBrushes();
-        if (GV->editState->hDataCtrl == hDC && GV->editState->iActiveTool == EWW_TOOL_BRUSH) {
-            GV->editState->hwinTilePicker->Rebuild();
-        }
     }
 
     int toloadc = 0;
@@ -221,8 +213,15 @@ void cBankTile::ReloadBrushes() {
     if (m_vAssets.empty())
         return;
 
-    for (auto & m_vhSet : m_vAssets)
+    // The same brush stays chosen when it's still there.
+    std::vector<std::string> picked;
+    for (auto & m_vhSet : m_vAssets) {
+        cBrush *brush = m_vhSet->GetPickedBrush();
+        picked.emplace_back(brush ? brush->GetName() : "");
+        for (auto *old : m_vhSet->m_vBrushes) delete old;
         m_vhSet->m_vBrushes.clear();
+        m_vhSet->m_iPickedBrush = -1;
+    }
 
     const auto &game = Games::GetInfo(hDC->GetGame());
     const auto &prefix = game.brushPrefix;
@@ -355,6 +354,9 @@ void cBankTile::ReloadBrushes() {
             delete[] lext;
         }
     }
+    for (size_t set = 0; set < m_vAssets.size(); ++set)
+        for (int i = 0; i < m_vAssets[set]->GetBrushesCount(); ++i)
+            if (picked[set] == m_vAssets[set]->GetBrushByIterator(i)->GetName()) m_vAssets[set]->PickBrush(i);
     GV->Console->Printf("~g~Brushes reloaded for ~y~%d ~g~image sets.", int(m_vAssets.size()));
 }
 

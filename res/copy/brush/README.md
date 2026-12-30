@@ -6,7 +6,7 @@ A brush places tiles that fit what's already on the map. There are two places fo
 * `brush/*.lua` is for your own scripts, one brush in a file. The name has to begin with the letter of the game: `c` for
   Claw, `g` for Gruntz, `m` for Get Medieval.
 
-"Reload brushes" in the tile picker reads both again, so there's no need to restart the editor.
+"Reload brushes" in the brush window reads both again, so there's no need to restart the editor.
 
 ## Brushes of a level
 
@@ -32,7 +32,7 @@ Lists of tiles hold numbers, ranges `{ from, to }` and names from `groups`. An e
 
 | Field | Meaning |
 | --- | --- |
-| `name`, `name_PL` | Name in the tile picker, in English and in Polish. |
+| `name`, `name_PL` | Name in the brush window, in English and in Polish. |
 | `icon` | The tile shown next to the name. |
 | `paint` | The tile under the cursor, or a list to choose from. |
 | `shape` | Instead of `paint`, for more tiles at once: rows from top to bottom, each a list of what `paint` would hold. The cursor is on the first tile. |
