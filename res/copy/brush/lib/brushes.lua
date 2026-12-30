@@ -1162,6 +1162,7 @@ return function(level)
         local entry = {
             name = brush.name, name_PL = brush.name_PL, icon = brush.icon, layer = level.layer or "ACTION", eraser = brush.erase,
         }
+        entry.step = brush.step
         local isStamp, size = brush.stamp ~= nil, nil
         local stamps, mine = {}, {}
         if isStamp then

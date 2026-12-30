@@ -15,35 +15,16 @@ local BODY = "trd" -- what a tower consists of
 local SOFT = ".WPFTD|x" -- what gives way to a tower or a pit
 local CAP = 3 -- rows of the top of a tower
 local DEPTH = 3 -- rows of a pit under the surface of tar
-local kindOf = {} -- [tile] = letter
-for letter, tiles in pairs(letters) do
-    for _, tile in ipairs(tiles) do kindOf[tile] = letter end
-end
 local floor, min, max = math.floor, math.min, math.max
-local function has(list, letter) return list:find(letter, 1, true) ~= nil end
+local grid = include("grid")(letters)
+local has, kindOf, partOf, isWhole = grid.has, grid.kindOf, grid.partOf, grid.isWhole
 
--- Pictures in towers: tiles by rows, and which column of them belongs to the tower.
+-- Pictures in towers. `own` is the column of it that belongs to the tower.
 local CANNONS = {
-    left = { { 83, 84 }, { 88, 89 }, { 92, 93 }, own = 2 }, right = { { 86, 87 }, { 90, 91 }, { 94, 95 }, own = 1 },
+    left = grid.picture({ { 83, 84 }, { 88, 89 }, { 92, 93 }, own = 2 }),
+    right = grid.picture({ { 86, 87 }, { 90, 91 }, { 94, 95 }, own = 1 }),
 }
-local DOOR = { { 400 }, { 401 }, { 402 }, { 403 }, own = 1 }
-local partOf = {} -- [tile] = { picture, column, row }
-for _, picture in ipairs({ CANNONS.left, CANNONS.right, DOOR }) do
-    for j, row in ipairs(picture) do
-        for i, tile in ipairs(row) do partOf[tile] = { picture, i, j } end
-    end
-end
-
--- Are all parts of the picture still there?
-local function isWhole(tile)
-    local picture, column, line = (table.unpack or unpack)(partOf[tile(0, 0)])
-    for j, row in ipairs(picture) do
-        for i, one in ipairs(row) do
-            if tile(i - column, j - line) ~= one then return false end
-        end
-    end
-    return true
-end
+local DOOR = grid.picture({ { 400 }, { 401 }, { 402 }, { 403 }, own = 1 })
 
 -- Is it a post, and not one of its pointed ends?
 local function isPost(near, dx, dy)
@@ -173,61 +154,6 @@ function draw.r(near)
     return { 505, 501, 502, 503, 504, usual = 505 }
 end
 
--- The map by letters.
-local function view(tools, map)
-    if map.view then return map.view end
-    local m = { map = map, tools = tools }
-    map.view = m
-    function m.at(x, y) return tools.letter(map, x, y) end
-    function m.put(x, y, letter)
-        local now = m.at(x, y)
-        if now == letter then return end
-        if now == "x" then -- a picture goes away whole
-            for _, k in ipairs(tools.findStamp(map, x, y) or {}) do
-                local cellX, cellY = tools.split(k)
-                map.set(cellX, cellY, wmEMPTY)
-            end
-        end
-        map.set(x, y, letter == "." and wmEMPTY or letters[letter][1])
-    end
-    -- What a brush that removes has just taken away from this place, or "-".
-    function m.erased(x, y) return map.erasing and m.at(x, y) == "." and kindOf[map.original(x, y)] or "-" end
-    m.lost = {} -- what was erased by hand, not by what a brush does afterwards
-    function m.isLost(x, y) return m.lost[tools.key(x, y)] and m.at(x, y) == "." end
-    -- The first and the last place of a row or a column of the same letters.
-    function m.row(x, y, set)
-        local x1, x2 = x, x
-        while has(set, m.at(x1 - 1, y)) do x1 = x1 - 1 end
-        while has(set, m.at(x2 + 1, y)) do x2 = x2 + 1 end
-        return x1, x2
-    end
-    function m.column(x, y, set)
-        local y1, y2 = y, y
-        while has(set, m.at(x, y1 - 1)) do y1 = y1 - 1 end
-        while has(set, m.at(x, y2 + 1)) do y2 = y2 + 1 end
-        return y1, y2
-    end
-    function m.near(x, y) return function(dx, dy) return m.at(x + dx, y + dy) end end
-    function m.fill(x, y1, y2, letter) for y = y1, y2 do m.put(x, y, letter) end end
-    return m
-end
-
--- Makes a column longer, or removes it when there's no room or something was erased.
-local function grow(m, x, y1, y2, letter, shortest)
-    local first, last = y1, y2
-    while last - first + 1 < shortest and not m.map.erasing do
-        if m.at(x, last + 1) == "." then
-            last = last + 1
-        elseif m.at(x, first - 1) == "." then
-            first = first - 1
-        else
-            break
-        end
-    end
-    if last - first + 1 < shortest then letter, first, last = ".", y1, y2 end
-    m.fill(x, first, last, letter)
-end
-
 local complete = {}
 
 function complete.W(m, x, y)
@@ -241,7 +167,7 @@ function complete.W(m, x, y)
             m.put(x, y2 + 1, "W")
         end
     elseif not has("F?tT", above) then
-        grow(m, x, y1, y2, "W", 2)
+        m.grow(x, y1, y2, "W", 2)
     end
 end
 
@@ -293,7 +219,7 @@ function complete.P(m, x, y)
         return
     end
     local tips = has("?t", above) and 0 or above == "F" and 1 or 2
-    grow(m, x, y1, y2, "P", max(1, tips + (below == "?" and 0 or 2)))
+    m.grow(x, y1, y2, "P", max(1, tips + (below == "?" and 0 or 2)))
 end
 
 function complete.F(m, x, y)
@@ -699,84 +625,46 @@ end
 
 -- What was only an addition to a tower, such as a window, leaves its wall behind when it's erased alone.
 local function isAddition(tile) return tile == 85 or partOf[tile] ~= nil or kindOf[tile] == "r" or tile == 506 or tile == 508 end
-local function restore(m)
-    local list, isAlone = {}, true
-    for k in pairs(m.map.touched) do
-        local x, y = m.tools.split(k)
-        if m.at(x, y) == "." and m.map.original(x, y) ~= wmEMPTY then
-            m.lost[k] = true
-            isAlone = isAlone and isAddition(m.map.original(x, y))
-            list[#list + 1] = { x, y }
-        end
+local function restore(m, places)
+    for _, place in ipairs(places) do
+        if not isAddition(m.map.original(place[1], place[2])) then return end
     end
-    for _, place in ipairs(isAlone and list or {}) do
+    for _, place in ipairs(places) do
         if kindOf[m.map.original(place[1], place[2])] ~= "k" then m.put(place[1], place[2], "t") end
     end
 end
 
-local function finish(tools, map, x, y)
-    local m = view(tools, map)
-    if map.erasing and not map.isRestored then
-        map.isRestored = true
-        restore(m)
-    end
-    if m.erased(x, y) == "c" then
-        for row = y + 1, y + CAP do
-            for column = x - 1, x + 1 do
-                if has(BODY, m.at(column, row)) and not has(BODY, m.at(column, row - 1)) then finishTop(m, column, row) end
-            end
-        end
-    end
-    for row = y - 1, y + 1 do
+-- The top of a tower sticks out, so what was erased there can belong to a tower that is further away.
+local function finishTops(m, x, y)
+    if m.erased(x, y) ~= "c" then return end
+    for row = y + 1, y + CAP do
         for column = x - 1, x + 1 do
-            local own = complete[m.at(column, row)]
-            if own then own(m, column, row) end
+            if has(BODY, m.at(column, row)) and not has(BODY, m.at(column, row - 1)) then finishTop(m, column, row) end
         end
     end
-end
-
--- Brushes. Pictures such as clouds go away whole when something is put on them.
-local function clear(m, places)
-    local painted, isAny = {}, false
-    for _, place in ipairs(places) do
-        if m.at(place[1], place[2]) == "x" then painted[m.tools.key(place[1], place[2])], isAny = true, true end
-    end
-    if isAny then m.tools.change(m.map, {}, painted) end
 end
 
 -- A brush that puts one thing in each place. `choose` tells if it can be there, by what's there now.
 local function painter(own, choose)
     return function(tools, map, x1, y1, x2, y2, removing, isArea)
         if removing then return tools.remove(map, x1, y1, x2, y2, own) end
-        local m, list = view(tools, map), {}
+        local m, list = grid.open(tools, map), {}
         for y = y1, y2 do
             for x = x1, x2 do
                 if tools.isAllowed(map.plane, x, y) and choose(m.at(x, y), m, x, y, isArea) then list[#list + 1] = { x, y } end
             end
         end
-        clear(m, list)
+        m.clear(list)
         for _, place in ipairs(list) do m.put(place[1], place[2], own) end
         tools.finishLines(map)
     end
 end
 local palisade = painter("W", function(letter) return has(".x", letter) end)
 
--- What is drawn by hand goes on in the row or the column where it began: returns how far from this place it is, or nothing.
-local function findNear(m, x1, x2, y, set, reach)
-    for step = 0, reach do
-        for side = 1, step == 0 and 1 or 2 do
-            local dy = side == 1 and step or -step
-            for x = x1 - 1, x2 + 1 do
-                if has(set, m.at(x, y + dy)) then return dy end
-            end
-        end
-    end
-end
-
 -- A post takes the place of a whole column of a palisade.
 local function post(tools, map, x1, y1, x2, y2, removing, isArea)
     if removing then return tools.remove(map, x1, y1, x2, y2, "P") end
-    local m = view(tools, map)
+    local m = grid.open(tools, map)
     if not isArea then
         for _, x in ipairs({ x1, x1 - 1, x1 + 1 }) do
             if m.at(x, y1) == "P" or m.at(x, y1 - 1) == "P" or m.at(x, y1 + 1) == "P" then
@@ -805,14 +693,14 @@ local function post(tools, map, x1, y1, x2, y2, removing, isArea)
             end
         end
     end
-    clear(m, list)
+    m.clear(list)
     for _, place in ipairs(list) do m.put(place[1], place[2], "P") end
     tools.finishLines(map)
 end
 
 -- A floor in the air gets a palisade under it, and tips at both ends. They move when it gets longer.
 local function planks(tools, map, x1, y1, x2, y2, removing, isArea)
-    local m = view(tools, map)
+    local m = grid.open(tools, map)
     if removing then
         for y = y1, y2 do
             for x = x1, x2 do
@@ -822,7 +710,7 @@ local function planks(tools, map, x1, y1, x2, y2, removing, isArea)
         return tools.remove(map, x1, y1, x2, y2, "F")
     end
     local y = y1
-    if not isArea then y = y + (findNear(m, x1, x2, y, "F", 1) or 0) end
+    if not isArea then y = y + (m.findNear(x1, x2, y, "F", 1) or 0) end
     local list = {}
     for x = x1, x2 do
         if has(".Wx", m.at(x, y)) and has(".Wx|P?", m.at(x, y + 1)) and not has("FTD", m.at(x, y - 1)) and tools.isAllowed(map.plane, x, y)
@@ -831,7 +719,7 @@ local function planks(tools, map, x1, y1, x2, y2, removing, isArea)
         end
     end
     if #list == 0 then return end
-    clear(m, list)
+    m.clear(list)
     for _, side in ipairs({ -1, 1 }) do
         local next = side < 0 and x1 - 1 or x2 + 1
         if m.at(next, y) == "F" and m.at(next - side, y) == "." and m.at(next, y - 1) == "W" and m.at(next, y - 2) == "." then
@@ -863,7 +751,7 @@ end
 
 -- A tower goes down through the wood it's painted on, and then to the first thing below it. The cursor points at its floor.
 local function tower(tools, map, x1, y1, x2, y2, removing, isArea)
-    local m = view(tools, map)
+    local m = grid.open(tools, map)
     if removing then return tools.remove(map, x1, y1, x2, y2, "tckrd") end
     local top = y1 + CAP - 1
     if isArea then
@@ -931,7 +819,7 @@ local function tower(tools, map, x1, y1, x2, y2, removing, isArea)
     for x = x1, x2 do
         for row = top, stops[x] - 1 do list[#list + 1] = { x, row } end
     end
-    clear(m, list)
+    m.clear(list)
     for _, place in ipairs(list) do
         if not has(BODY, m.at(place[1], place[2])) then m.put(place[1], place[2], "t") end
     end
@@ -940,7 +828,7 @@ end
 
 -- Windows don't touch each other. An area gets them like towers in the game: every fourth tile, in turns.
 local function window(tools, map, x1, y1, x2, y2, removing, isArea)
-    local m = view(tools, map)
+    local m = grid.open(tools, map)
     for y = y1, y2 do
         for x = x1, x2 do
             local tile = map.get(x, y)
@@ -972,7 +860,7 @@ end
 
 local function cannon(picture, side)
     return function(tools, map, x1, y1, x2, y2, removing, isArea)
-        local m = view(tools, map)
+        local m = grid.open(tools, map)
         for y = y1, isArea and max(y1, y2 - 2) or y1, 4 do
             local first = isArea and y or y - 1
             if removing then break end
@@ -980,7 +868,7 @@ local function cannon(picture, side)
             if column and tools.isAllowed(map.plane, column, first) then
                 local places = {}
                 for row = first, first + 2 do places[#places + 1] = { column + side, row } end
-                clear(m, places)
+                m.clear(places)
                 for j, row in ipairs(picture) do
                     for i, tile in ipairs(row) do map.set(column + i - picture.own, first + j - 1, tile) end
                 end
@@ -1006,7 +894,7 @@ end
 
 -- A door in the right side of a tower, on a floor next to it. Without one it gets a small floor of its own.
 local function door(tools, map, x1, y1, x2, y2, removing)
-    local m = view(tools, map)
+    local m = grid.open(tools, map)
     if removing then
         for y = y1, y2 do
             for x = x1, x2 do
@@ -1035,7 +923,7 @@ local function door(tools, map, x1, y1, x2, y2, removing)
 end
 
 local function room(tools, map, x1, y1, x2, y2, removing)
-    local m = view(tools, map)
+    local m = grid.open(tools, map)
     if removing then
         for y = y1, y2 do
             for x = x1, x2 do if m.at(x, y) == "r" then m.put(x, y, "t") end end
@@ -1062,7 +950,7 @@ end
 
 -- Tar takes the place of a floor, or lies in a palisade.
 local function tar(tools, map, x1, y1, x2, y2, removing, isArea)
-    local m = view(tools, map)
+    local m = grid.open(tools, map)
     if removing then
         for y = y1, y2 do
             for x = x1, x2 do
@@ -1080,14 +968,14 @@ local function tar(tools, map, x1, y1, x2, y2, removing, isArea)
         return tools.finishLines(map)
     end
     local y = y1
-    if not isArea then y = y + (findNear(m, x1, x2, y, "T", 2) or findNear(m, x1, x2, y, "F", 1) or 0) end
+    if not isArea then y = y + (m.findNear(x1, x2, y, "T", 2) or m.findNear(x1, x2, y, "F", 1) or 0) end
     local list = {}
     for x = x1, x2 do
         if has(".WFx|", m.at(x, y)) and isDeep(m, x, y) and tools.isAllowed(map.plane, x, y) then
             list[#list + 1] = { x, y }
         end
     end
-    clear(m, list)
+    m.clear(list)
     for _, place in ipairs(list) do
         local x = place[1]
         -- A post that was a side of the pit gives way to what is under the rest of the tar.
@@ -1119,7 +1007,7 @@ end
 local GOO = { [313] = "LEVEL_GOOLEFT", [314] = "LEVEL_GOOCENTER", [315] = "LEVEL_GOORIGHT" }
 
 return include("brushes") {
-    things = { letters = letters, draw = draw, complete = finish },
+    things = { letters = letters, draw = draw, complete = grid.finish(complete, restore, finishTops) },
     objects = {
         { logic = "GooCoverup", x = 32, y = 153, z = 5010, imageSets = GOO }, -- the surface of tar in front of Claw
         { logic = "TowerCannonLeft", x = 28, y = 76, z = 0, imageSets = { [83] = "LEVEL_TOWERCANNONLEFT" } },

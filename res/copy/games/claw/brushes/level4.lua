@@ -1,31 +1,624 @@
 -- Brushes of level 4. brush/README.md describes the fields.
-return include("oldBrushes") {
-    tiles = include("level4tiles"),
-    groups = {
-        thin = { 101, 104, 134, 139, 141, 144, 600 },
-        thick = { 107, 108, 111, 112, 123, 128, 227 },
-        pit = { 175, 228, 229, 230 },
-        vines = { 181, 182, 183, 508 },
-    },
+--
+-- Everything here is built of whole tiles that join each other. Their letters:
+--   G the surface of the ground, S of a swamp, B thick ground under it, D the deadly place under a swamp, h what hangs under them,
+--   V vines, T a trunk, k a trunk with leaves, l other leaves, b a bridge, p a stand on a bridge that holds a platform,
+--   c a cave under thick ground.
+
+local letters = { -- the first tile of each is only what a brush puts before it's drawn
+    G = { 104, 101, 133, 134, 137, 138, 185, 600, 601 }, S = { 229, 228, 230 }, B = { 227, 108, 111 }, D = { 175 },
+    h = { 141, 107, 112, 123, 128, 129, 132, 139, 143, 144, 149, 152 }, V = { 182, 181, 183, 508 }, T = { 184 },
+    k = { 206, 199, 203, 210, 215, 219, 223 },
+    l = { 205, 197, 198, 200, 201, 202, 204, 207, 208, 209, 211, 212, 213, 214, 216, 217, 218, 220, 221, 222, 224, 225 },
+    b = { 159, 155, 156, 160 }, p = { 150, 151, 153, 154, 157, 158, 161, 162, 163, 164 },
+    c = { 114, 113, 115, 116, 117, 118, 119, 120, 121, 122, 124, 125, 126, 127 },
+}
+local SURFACE, BODY = "GS", "BD"
+local BANK = 3 -- tiles of the ground on each side of a swamp
+local min, max, floor = math.min, math.max, math.floor
+local grid = include("grid")(letters)
+local has, kindOf, partOf, isWhole = grid.has, grid.kindOf, grid.partOf, grid.isWhole
+
+-- `trunk` is the column of leaves that a trunk goes through.
+local LEAVES = grid.picture({ { 205, 206, 207, 208 }, { 209, 210, 211, 212 }, trunk = 2 })
+local MIRRORED = grid.picture({ { 197, 198, 199, 200 }, { 201, 202, 203, 204 }, trunk = 3 })
+local MANY = grid.picture({ { 213, 214, 215, 216, -9 }, { 217, 218, 219, 220, 221 }, { -9, 222, 223, 224, 225 }, trunk = 3 })
+local CAVE = grid.picture({ { 113, 114, 115, 116 }, { 118, 119, 120, 121 }, { 124, 125, 126, 127 } })
+local STAND = grid.picture({ { 150, 151 }, { 153, 154 }, { 157, 158 } })
+local ROOTS = { grid.picture({ { 161 }, { 163 } }), grid.picture({ { 162 }, { 164 } }) } -- a trunk can be in the place of one
+
+local draw = {}
+
+-- Ends of the ground have a stick with leaves (133, 138), which needs its own tile next to it, or they are plain (101, 600).
+function draw.G(near, tile)
+    if has("Tk", near(0, -1)) then return 185 end
+    local function goesOn(dx) return has("GS?", near(dx, 0)) end
+    for side = -1, 1, 2 do
+        if not goesOn(side) then
+            local plain, own = side < 0 and 101 or 600, side < 0 and 133 or 138
+            local isShort = not (goesOn(-side) and goesOn(-2 * side) and goesOn(-3 * side))
+            return isShort and plain or { plain, own, usual = has(BODY, near(-side, 1)) and plain or own }
+        end
+    end
+    if tile(-1, 0) == 133 then return 601 end
+    if tile(1, 0) == 138 then return 137 end
+    return { 104, 134, usual = 104 }
+end
+
+function draw.S(near)
+    return not has("S?", near(-1, 0)) and 228 or not has("S?", near(1, 0)) and 230 or 229
+end
+
+-- Thick ground is separate from the part with a cave.
+function draw.B(near, tile)
+    if near(0, -1) ~= "G" then return end
+    if not has("BD?", near(-1, 0)) or tile(0, 1) == 113 or tile(-1, 1) == 116 then return 108 end
+    if not has("BD?", near(1, 0)) or tile(0, 1) == 116 or tile(1, 1) == 113 then return 111 end
+    return 227
+end
+function draw.D(near) return has(SURFACE, near(0, -1)) and 175 or nil end
+
+local UNDER = { [108] = 123, [111] = 128, [117] = 123, [122] = 128, [124] = 129, [127] = 132 }
+function draw.h(near, tile)
+    local above, over = near(0, -1), tile(0, -1)
+    if UNDER[over] then return UNDER[over] end
+    if above == "B" or above == "D" or over == 125 or over == 126 then return { 141, 143, usual = 141 } end
+    if above ~= "G" then return end
+    for side = -1, 1, 2 do
+        if not has("GS?", near(side, -1)) then
+            local next = near(-side, 0)
+            if next == "p" then return side < 0 and 149 or 152 end
+            if side < 0 then return { 107, 139, usual = has(BODY, next) and 107 or 139 } end
+            return { 112, 144, usual = has(BODY, next) and 112 or 144 }
+        end
+    end
+    return { 141, 143, usual = 141 }
+end
+
+function draw.V(near)
+    local above, below = near(0, -1), near(0, 1)
+    if has(SURFACE .. BODY, above) then return 508 end
+    if above ~= "V" then return 181 end
+    return has("V?", below) and 182 or 183
+end
+
+function draw.T() return 184 end
+function draw.k(_, tile) return isWhole(tile) and tile(0, 0) or 184 end
+function draw.l(_, tile) return isWhole(tile) and tile(0, 0) or nil end
+
+function draw.b(near, tile)
+    if not has("bp?", near(-1, 0)) then return 155 end
+    if not has("bp?", near(1, 0)) then return 160 end
+    return tile(1, 0) == 157 and { 159, 156, usual = 159 } or 159
+end
+function draw.p(near, tile)
+    local now = tile(0, 0)
+    local picture, column, row = partOf[now][1], partOf[now][2], partOf[now][3]
+    if isWhole(tile) then
+        if picture == STAND and near(0, -row) == "G" then return now end
+        if picture ~= STAND and tile(0, -row) == (now % 2 == 1 and 157 or 158) then return now end
+    end
+    return picture == STAND and row == 3 and column and 159 or nil
+end
+function draw.c(near, tile)
+    local now = tile(0, 0)
+    if now == 117 then return tile(1, 0) == 118 and now or nil end
+    if now == 122 then return tile(-1, 0) == 121 and now or nil end
+    return isWhole(tile) and near(0, -partOf[now][3]) == "B" and now or nil
+end
+
+-- Can the ground go on in this place? `rows` tells how many rows under the surface it needs.
+local function fits(m, x, y, rows)
+    if not has(".VTx|GS", m.at(x, y)) or has(SURFACE .. BODY .. "cp", m.at(x, y - 1)) then return false end
+    if has(SURFACE, m.at(x, y)) then return true end
+    for row = y + 1, y + rows do
+        if not has(".hVTBDx|?", m.at(x, row)) then return false end
+    end
+    return m.tools.isAllowed(m.map.plane, x, y)
+end
+
+local complete = {}
+
+-- A whole platform at once: its ends, the thick part, swamps and what hangs under them.
+local function platform(m, x, y)
+    local map = m.map
+    local x1, x2 = m.row(x, y, SURFACE)
+    local isErasing, isCut = map.erasing, false
+    for column = x1, x2 do
+        local isBelow = has(SURFACE .. BODY .. "cp", m.at(column, y - 1)) -- under another platform
+        local isBroken = m.isLost(column, y + 1) and kindOf[map.original(column, y + 1)] ~= "V"
+        if isBelow or isBroken then
+            m.put(column, y, isBelow and m.at(column, y - 1) ~= "p" and "h" or ".")
+            isCut = true
+        end
+    end
+    if isCut then return end
+    local leftEnd, rightEnd = m.at(x1 - 1, y) ~= "?" and x1 or -1, m.at(x2 + 1, y) ~= "?" and x2 or -1
+    if x2 - x1 < (leftEnd >= 0 and 1 or 0) + (rightEnd >= 0 and 1 or 0) then
+        for _, column in ipairs({ x2 + 1, x1 - 1 }) do
+            if not isErasing and fits(m, column, y, 1) then return m.put(column, y, "G") end
+        end
+        for column = x1, x2 do m.put(column, y, ".") end
+        return
+    end
+
+    -- A trunk doesn't stand on the end.
+    for _, side in ipairs({ -1, 1 }) do
+        local column = side < 0 and leftEnd or rightEnd
+        if column >= 0 and has("Tk", m.at(column, y - 1)) then
+            if not isErasing and fits(m, column + side, y, 1) then return m.put(column + side, y, "G") end
+            m.fill(column, (m.column(column, y - 1, "Tk")), y - 1, ".")
+        end
+    end
+
+    -- A swamp lies on thick ground that begins two tiles before it.
+    local isThin, isSwamp, isThick = {}, {}, {}
+    for column = x1, x2 do
+        isThin[column] = column == leftEnd or column == rightEnd
+            or m.isLost(column, y + 2) and has(BODY, m.at(column, y + 1)) and kindOf[map.original(column, y + 2)] ~= "V"
+    end
+    for column = x1, x2 do
+        isSwamp[column] = m.at(column, y) == "S" and not has("Tk", m.at(column, y - 1))
+        for near = column - BANK + 1, column + BANK - 1 do
+            if isThin[near] or near < x1 and leftEnd >= 0 or near > x2 and rightEnd >= 0 then isSwamp[column] = false end
+        end
+    end
+    for column = x1, x2 do
+        if isSwamp[column] and not isSwamp[column - 1] and not isSwamp[column + 1]
+            and m.at(column - 1, y) ~= "?" and m.at(column + 1, y) ~= "?" then
+            isSwamp[column] = false
+        end
+    end
+    for column = x1, x2 do
+        local side = map.get(column, y + 3) -- a side of a cave needs some room
+        isThick[column] = not isThin[column] and has(BODY, m.at(column, y + 1)) and side ~= 117 and side ~= 122
+        for near = column - BANK + 1, column + BANK - 1 do isThick[column] = isThick[column] or isSwamp[near] or false end
+    end
+    -- Thick ground is at least three tiles wide, also next to a cave.
+    local function isCave(column) return has("c", m.at(column, y + 2)) and isThick[column] end
+    local a = x1
+    while a <= x2 do
+        local b = a
+        if isThick[a] and not isCave(a) then
+            while b < x2 and isThick[b + 1] and not isCave(b + 1) do b = b + 1 end
+            if b - a < 2 and m.at(a - 1, y) ~= "?" and m.at(b + 1, y) ~= "?" then
+                local function canGrow(column)
+                    return not isErasing and column > x1 and column < x2 and not isThin[column] and not isThick[column]
+                        and has(".hVT", m.at(column, y + 2)) and has(".hVT", m.at(column, y + 1))
+                end
+                for _ = b - a, 1 do
+                    if canGrow(b + 1) then b = b + 1 elseif canGrow(a - 1) then a = a - 1 end
+                end
+                for column = a, b do isThick[column] = b - a >= 2 end
+            end
+        end
+        a = b + 1
+    end
+
+    for column = x1, x2 do
+        m.put(column, y, isSwamp[column] and "S" or "G")
+        if y + 1 < map.height then
+            local isDeadly = isSwamp[column] or isSwamp[column - 1] or isSwamp[column + 1]
+            local isEnd, below = column == leftEnd or column == rightEnd, m.at(column, y + 1)
+            if isThick[column] then
+                m.put(column, y + 1, isDeadly and "D" or "B")
+                local under = m.at(column, y + 2)
+                if under ~= "V" and under ~= "?" and not (under == "c" and not isDeadly) then m.put(column, y + 2, "h") end
+            elseif isEnd or below ~= "V" and below ~= "p" then
+                m.put(column, y + 1, "h")
+            end
+        end
+    end
+end
+complete.G, complete.S = platform, platform
+
+local function underPlatform(m, x, y)
+    if has(SURFACE, m.at(x, y - 1)) then platform(m, x, y - 1) else m.put(x, y, ".") end
+end
+complete.B, complete.D = underPlatform, underPlatform
+
+function complete.h(m, x, y)
+    local above = m.at(x, y - 1)
+    if above == "S" then platform(m, x, y - 1) elseif not has("GBDc", above) then m.put(x, y, ".") end
+end
+
+-- A trunk stands on the ground or goes out of the map. When what was under it goes away, it falls.
+function complete.T(m, x, y)
+    local y1, y2 = m.column(x, y, "Tk")
+    local below = m.at(x, y2 + 1)
+    if has("G?", below) then return end
+    if below == "S" then return platform(m, x, y2 + 1) end
+    local before = m.map.original(x, y2 + 1)
+    if kindOf[m.map.original(x, y2)] == m.at(x, y2) and (kindOf[before] or before == wmEMPTY and ".") == below then return end
+    local row = y2 + 1
+    while not m.map.erasing and has(".x", m.at(x, row)) do row = row + 1 end
+    if not m.map.erasing and has("G?", m.at(x, row)) then return m.fill(x, y2 + 1, row - 1, "T") end
+    m.fill(x, y1, y2, ".")
+end
+complete.k = complete.T
+
+function complete.V(m, x, y)
+    local y1, y2 = m.column(x, y, "V")
+    if y2 - y1 >= 1 then return end
+    local isHanging = has("GBD", m.at(x, y1 - 1))
+    if not m.map.erasing and has(".x", m.at(x, y2 + 1)) then return m.put(x, y2 + 1, "V") end
+    m.put(x, y1, isHanging and "h" or ".")
+end
+
+function complete.b(m, x, y)
+    local x1, x2 = m.row(x, y, "bp")
+    if x2 - x1 >= 2 then return end
+    for _, column in ipairs({ x2 + 1, x1 - 1 }) do
+        if not m.map.erasing and has(".x", m.at(column, y)) then return m.put(column, y, "b") end
+    end
+    for column = x1, x2 do if m.at(column, y) == "b" then m.put(column, y, ".") end end
+end
+
+-- A stand goes through a bridge that reaches to both sides of it.
+function complete.p(m, x, y)
+    local tile = m.map.get(x, y)
+    local side = tile == 157 and -1 or tile == 158 and 1
+    if not side or has("b?", m.at(x + side, y)) then return end
+    if not m.map.erasing and has(".x", m.at(x + side, y)) then return m.put(x + side, y, "b") end
+    m.put(x, y - 1, ".") -- without one part the rest goes away, too
+end
+
+-- Something hangs also under a cave.
+function complete.c(m, x, y)
+    local tile = m.map.get(x, y)
+    if tile ~= 117 and tile ~= 122 and tile < 124 or m.at(x, y + 1) == "h" or m.at(x, y + 1) == "?" then return end
+    if not m.isLost(x, y + 1) and has(".xV", m.at(x, y + 1)) then return m.put(x, y + 1, "h") end
+    m.put(x, y, ".")
+end
+
+-- The row where something that was begun goes on: the surface of the ground that the cursor is on, or next to it.
+local function findSurface(m, x1, x2, y)
+    for x = x1, x2 do
+        local row = y
+        while row > y - 2 and has(BODY .. "hV", m.at(x, row)) do row = row - 1 end
+        if has(SURFACE, m.at(x, row)) then return row end
+    end
+    return y + (m.findNear(x1, x2, y, SURFACE, 1) or 0)
+end
+
+-- Puts the ground in columns x1..x2 where there's room for it; returns false if there isn't everywhere.
+local function putGround(m, x1, x2, y, rows)
+    local list, isAll = {}, true
+    for x = x1, x2 do
+        if fits(m, x, y, rows) then list[#list + 1] = { x, y } elseif m.at(x, y) ~= "?" then isAll = false end
+    end
+    m.clear(list)
+    for _, place in ipairs(list) do
+        if not has(SURFACE, m.at(place[1], y)) then m.put(place[1], y, "G") end
+    end
+    return isAll
+end
+
+local function ground(tools, map, x1, y1, x2, y2, removing, isArea)
+    if removing then return tools.remove(map, x1, y1, x2, y2, SURFACE) end
+    local m = grid.open(tools, map)
+    putGround(m, x1, x2, isArea and y1 or findSurface(m, x1, x2, y1), 1)
+    tools.finishLines(map)
+end
+
+local function thickGround(tools, map, x1, y1, x2, y2, removing, isArea)
+    local m = grid.open(tools, map)
+    local y = isArea and y1 or findSurface(m, x1, x2, y1)
+    if removing then
+        for row = isArea and y1 or y + 1, isArea and y2 or y + 1 do
+            for x = x1, x2 do if m.at(x, row) == "B" then m.put(x, row, "h") end end
+        end
+        return tools.finishLines(map)
+    end
+    if isArea and x2 - x1 >= 4 then
+        x1, x2 = x1 + 1, x2 - 1
+    else
+        while x2 - x1 < 2 do
+            x2 = x2 + 1
+            if x2 - x1 < 2 then x1 = x1 - 1 end
+        end
+    end
+    putGround(m, x1 - 1, x2 + 1, y, 2)
+    for x = x1, x2 do
+        if m.at(x, y) == "G" and has(".hVT", m.at(x, y + 1)) and has(".hVT", m.at(x, y + 2)) then m.put(x, y + 1, "B") end
+    end
+    tools.finishLines(map)
+end
+
+local function swamp(tools, map, x1, y1, x2, y2, removing, isArea)
+    local m = grid.open(tools, map)
+    if removing then
+        for y = y1, y2 do
+            for x = x1, x2 do if m.at(x, y) == "S" then m.put(x, y, "G") end end
+        end
+        return tools.finishLines(map)
+    end
+    local y = isArea and y1 or findSurface(m, x1, x2, y1)
+    if isArea and x2 - x1 >= 2 * BANK + 1 then x1, x2 = x1 + BANK, x2 - BANK end
+    if x1 == x2 and m.at(x1 - 1, y) ~= "S" and m.at(x1 + 1, y) ~= "S" then
+        if x2 + 1 < map.width then x2 = x2 + 1 else x1 = x1 - 1 end
+    end
+    -- All of it with its banks has to fit.
+    local list = {}
+    for x = x1, x2 do
+        local isFree = has(".VT|x" .. SURFACE, m.at(x, y)) and not has("Tk", m.at(x, y - 1))
+        for near = x - BANK, x + BANK do
+            isFree = isFree and (m.at(near, y) == "?" or fits(m, near, y, math.abs(near - x) < BANK and 2 or 1))
+        end
+        if isFree then list[#list + 1] = x end
+    end
+    for _, x in ipairs(list) do putGround(m, x - BANK, x + BANK, y, 2) end
+    for _, x in ipairs(list) do if m.at(x, y) == "G" then m.put(x, y, "S") end end
+    tools.finishLines(map)
+end
+
+-- A trunk goes down to the ground. When there's none nearby, it gets a small piece of it.
+local REACH = 12
+local function putTrunk(m, x, y1, y2)
+    local row = y1
+    while row - y2 < REACH and has(".x", m.at(x, row)) do row = row + 1 end
+    if m.at(x, row) == "G" then
+        for near = x - 1, x + 1 do
+            if not has("GS?", m.at(near, row)) and not fits(m, near, row, 1) then return false end
+        end
+        putGround(m, x - 1, x + 1, row, 1)
+    elseif not has("Tk?", m.at(x, row)) then
+        if row - y2 < REACH then return false end -- something is in the way
+        row = max(y2, y1 + 2) + 1
+        for column = x - 1, x + 1 do if not fits(m, column, row, 1) then return false end end
+        putGround(m, x - 1, x + 1, row, 1)
+    end
+    local list = {}
+    for i = y1, row - 1 do list[#list + 1] = { x, i } end
+    m.clear(list)
+    m.fill(x, y1, row - 1, "T")
+    return true
+end
+
+local function tree(tools, map, x1, y1, x2, y2, removing, isArea)
+    if removing then return tools.remove(map, x1, y1, x2, y2, "T") end
+    local m, x = grid.open(tools, map), floor((x1 + x2) / 2)
+    if has(".x", m.at(x, y1)) and tools.isAllowed(map.plane, x, y1) then putTrunk(m, x, y1, isArea and y2 or y1) end
+    tools.finishLines(map)
+end
+
+-- Puts leaves on a trunk, with their lowest row in this place. The trunk goes on above and below them.
+local function putLeaves(m, picture, x, y)
+    local rows, places = #picture, {}
+    for j, row in ipairs(picture) do
+        for i, tile in ipairs(row) do
+            local cellX, cellY = x + i - picture.trunk, y - rows + j
+            if tile ~= -9 then
+                if not has(i == picture.trunk and "T" or ".x", m.at(cellX, cellY)) or not m.tools.isAllowed(m.map.plane, cellX, cellY) then
+                    return false
+                end
+                places[#places + 1] = { cellX, cellY, tile }
+            end
+        end
+    end
+    if m.at(x, y + 1) ~= "T" or not has("T.x?", m.at(x, y - rows)) then return false end
+    m.clear(places)
+    for _, place in ipairs(places) do m.map.set(place[1], place[2], place[3]) end
+    if has(".x", m.at(x, y - rows)) then m.put(x, y - rows, "T") end
+    return true
+end
+
+local function leaves(pictures)
+    local rows = #pictures[1]
+    return function(tools, map, x1, y1, x2, y2, removing, isArea)
+        if removing then return tools.remove(map, x1, y1, x2, y2, "kl") end
+        local m = grid.open(tools, map)
+        local function put(x, y)
+            for _, picture in ipairs(pictures) do
+                if putLeaves(m, picture, x, y) then return true end
+            end
+        end
+        if isArea then
+            -- On each trunk in the area, one above another.
+            local isAny = false
+            for x = x1, x2 do
+                local y = y1 + rows
+                while y < y2 do
+                    if m.at(x, y) == "T" and put(x, y) then
+                        isAny, y = true, y + rows + 3
+                    else
+                        y = y + 1
+                    end
+                end
+            end
+            if isAny then return tools.finishLines(map) end
+            x1, y1 = floor((x1 + x2) / 2), min(y1 + rows, y2)
+        end
+        for _, dx in ipairs({ 0, -1, 1, -2, 2 }) do
+            if has("Tk", m.at(x1 + dx, y1)) then
+                for _, dy in ipairs({ 0, -1, 1 }) do
+                    if put(x1 + dx, y1 + dy) then return tools.finishLines(map) end
+                end
+                return
+            end
+        end
+        -- There's no trunk here yet.
+        if not has(".x", m.at(x1, y1)) then return end
+        local isFree = true
+        for x = x1 - 1, x1 + 2 do
+            for y = y1 - rows + 1, y1 do isFree = isFree and has(".x", m.at(x, y)) end
+        end
+        if isFree and has(".x", m.at(x1, y1 - rows)) and tools.isAllowed(map.plane, x1, y1) and putTrunk(m, x1, y1 - rows, y1 + 1) then
+            put(x1, y1)
+        end
+        tools.finishLines(map)
+    end
+end
+
+-- Vines hang from the ground, or begin with a ledge of their own.
+local function vines(tools, map, x1, y1, x2, y2, removing, isArea)
+    if removing then return tools.remove(map, x1, y1, x2, y2, "V") end
+    local m = grid.open(tools, map)
+    for x = x1, x2 do
+        local first, last = y1, y2
+        while first < last and has(SURFACE .. BODY, m.at(x, first)) do first = first + 1 end
+        if m.at(x, first) == "." and m.at(x, first - 1) == "h" then first = first - 1 end
+        local function isHook(row) -- a place under the ground, but not under its end
+            local above = m.at(x, row - 1)
+            return m.at(x, row) == "h" and (has(BODY, above) or above == "G" and has("GS?", m.at(x - 1, row - 1)) and has("GS?", m.at(x + 1, row - 1)))
+        end
+        local list = {}
+        for row = first, last do
+            if (has(".x", m.at(x, row)) or isHook(row)) and tools.isAllowed(map.plane, x, row) then list[#list + 1] = { x, row } end
+        end
+        m.clear(list)
+        for _, place in ipairs(list) do m.put(x, place[2], "V") end
+        -- They are at least three tiles long.
+        if #list > 0 then
+            local top, bottom = m.column(x, list[1][2], "V")
+            while bottom - top < 2 and has(".x", m.at(x, bottom + 1)) do
+                bottom = bottom + 1
+                m.put(x, bottom, "V")
+            end
+        end
+    end
+    tools.finishLines(map)
+end
+
+local function bridge(tools, map, x1, y1, x2, y2, removing, isArea)
+    if removing then return tools.remove(map, x1, y1, x2, y2, "b") end
+    local m, list = grid.open(tools, map), {}
+    local y = isArea and y1 or y1 + (m.findNear(x1, x2, y1, "b", 1) or 0)
+    for x = x1, x2 do
+        if has(".x", m.at(x, y)) and tools.isAllowed(map.plane, x, y) then list[#list + 1] = { x, y } end
+    end
+    m.clear(list)
+    for _, place in ipairs(list) do m.put(place[1], y, "b") end
+    tools.finishLines(map)
+end
+
+-- A small platform on a stand. Under the cursor is its surface, or the bridge that it stands on.
+local function stand(tools, map, x1, y1, x2, y2, removing, isArea)
+    if removing then return tools.remove(map, x1, y1, x2, y2, "p") end
+    local m = grid.open(tools, map)
+    local x, y = isArea and floor((x1 + x2) / 2) or x1, y1
+    for row = y1, y1 + 4 do
+        if has("b", m.at(x, row)) and has("b", m.at(x + 1, row)) then
+            y = row - 3
+            break
+        end
+    end
+    local places = {}
+    for column = x - 1, x + 2 do
+        for row = y, y + 5 do
+            local isPart = row == y or column == x or column == x + 1
+            local isFree = has(row == y + 3 and ".xb" or ".x", m.at(column, row)) and tools.isAllowed(map.plane, column, row)
+            if (isPart or row == y + 1) and not isFree then return end
+            if isPart then places[#places + 1] = { column, row } end
+        end
+        if not has(".xb?", m.at(column, y + 3)) or has(SURFACE .. BODY .. "cp", m.at(column, y - 1)) then return end
+    end
+    if has(SURFACE, m.at(x - 2, y)) or has(SURFACE, m.at(x + 3, y)) then return end
+    m.clear(places)
+    for column = x - 1, x + 2 do m.put(column, y, "G") end
+    for j, row in ipairs(STAND) do
+        for i, tile in ipairs(row) do map.set(x + i - 1, y + j, tile) end
+    end
+    for i, picture in ipairs(ROOTS) do
+        for j, row in ipairs(picture) do map.set(x + i - 1, y + 3 + j, row[1]) end
+    end
+    for _, column in ipairs({ x - 2, x - 1, x + 2, x + 3 }) do
+        if has(".x", m.at(column, y + 3)) then m.put(column, y + 3, "b") end
+    end
+    tools.finishLines(map)
+end
+
+-- A cave hangs under the ground: it gets some when there's none above the cursor.
+local function cave(tools, map, x1, y1, x2, y2, removing, isArea)
+    if removing then return tools.remove(map, x1, y1, x2, y2, "c") end
+    local m = grid.open(tools, map)
+    local x, y = isArea and floor((x1 + x2) / 2) or x1, isArea and y1 or y1 - 3
+    for row = y1, max(y1 - 5, 0), -1 do
+        if has(SURFACE, m.at(x, row)) then
+            y = row
+            break
+        end
+    end
+    y = max(y, 0)
+    local function isFree(left)
+        for column = left - 1, left + 4 do
+            local isSide = column < left or column > left + 3
+            if not fits(m, column, y, 1) or m.at(column, y) == "S" then return false end
+            for row = y + 1, y + 5 do
+                local letters = row <= y + 2 and ".hVBx" or ".xV"
+                if not (isSide and (row == y + 2 or row == y + 5)) and not has(letters, m.at(column, row)) then return false end
+                if not tools.isAllowed(map.plane, column, row) then return false end
+            end
+            for near = column - 2, column + 2 do if m.at(near, y) == "S" then return false end end
+        end
+        return true
+    end
+    for _, dx in ipairs({ -1, -2, 0, -3, 1, -4, 2 }) do
+        local left = x + dx
+        if isFree(left) then
+            local places = {}
+            for column = left - 1, left + 4 do
+                for row = y, y + 5 do places[#places + 1] = { column, row } end
+            end
+            m.clear(places)
+            putGround(m, left - 1, left + 4, y, 1)
+            for column = left, left + 3 do m.put(column, y + 1, "B") end
+            for j, row in ipairs(CAVE) do
+                for i, tile in ipairs(row) do map.set(left + i - 1, y + 1 + j, tile) end
+            end
+            map.set(left - 1, y + 3, 117)
+            map.set(left + 4, y + 3, 122)
+            for _, column in ipairs({ left - 1, left + 4 }) do
+                if m.at(column, y + 1) == "B" then m.put(column, y + 1, "h") end
+            end
+            return tools.finishLines(map)
+        end
+    end
+end
+
+-- Small platforms don't touch each other.
+local SMALL = 300
+local function smallPlatform(tools, map, x1, y1, x2, y2, removing, isArea)
+    local m = grid.open(tools, map)
+    if removing then
+        for y = y1, y2 do
+            for x = x1, x2 do if map.get(x, y) == SMALL then m.put(x, y, ".") end end
+        end
+        return tools.finishLines(map)
+    end
+    for y = isArea and y2 or y1, y1, -3 do
+        for x = x1, x2, 3 do
+            local isFree = m.at(x, y) == "." and tools.isAllowed(map.plane, x, y)
+            for i = x - 1, x + 1 do
+                for j = y - 1, y + 1 do isFree = isFree and map.get(i, j) ~= SMALL end
+            end
+            if isFree then map.set(x, y, SMALL) end
+        end
+    end
+    tools.finishLines(map)
+end
+
+-- What covers a swamp in front of Claw. It also hides the ends of the deadly place under the ground next to it.
+local function cover(get, x, y)
+    local tile = get(x, y)
+    if tile == 228 then return "LEVEL_GOOLEFT" elseif tile == 229 then return "LEVEL_GOOMIDDLE" elseif tile == 230 then return "LEVEL_GOORIGHT" end
+    if kindOf[tile] == "G" and get(x, y + 1) == 175 then return tile == 185 and "LEVEL_TREETRUNKCOVER" or "LEVEL_GOOCOVERUP" end
+end
+
+return include("brushes") {
+    things = { letters = letters, draw = draw, complete = grid.finish(complete) },
+    objects = { { logic = "GooCoverup", x = 32, y = 83, z = 8000, imageSets = cover } },
     brushes = {
-        { name = "Ground", name_PL = "Ziemia", icon = 104, paint = { 104, 134 }, use = { "thin" },
-            reach = { 2, 0, 2, 1 } },
-        { name = "Thick ground", name_PL = "Gruba ziemia", icon = 227, shape = { { { 104, 134 } }, { 227 } },
-            use = { "thin", "thick" }, reach = { 2, 0, 2, 1 } },
-        { name = "Swamp", name_PL = "Bagno", icon = 229, shape = { { { 228, 229, 230 } }, { 175 } },
-            use = { "thin", "thick", "pit" }, reach = { 3, 0, 3, 1 } },
-        { name = "Tree", name_PL = "Drzewo", icon = 184, paint = { 184, 185 }, use = { 184, 185 },
-            reach = { 0, 1, 0, 1 } },
-        { name = "Leaves", name_PL = "Liście", icon = 206, stamp = "leaves" },
-        { name = "Many leaves", name_PL = "Dużo liści", icon = 219, stamp = "manyLeaves" },
-        { name = "Bridge", name_PL = "Kładka", icon = 159, paint = { 155, 159, 160 }, use = { 155, 159, 160 },
-            reach = { 2, 0, 2, 0 } },
-        { name = "Vines", name_PL = "Pnącza", icon = 182, paint = { 181, 182, 183, 508 }, use = { "vines" },
-            reach = { 0, 2, 0, 2 } },
-        { name = "Small platform", name_PL = "Mała platforma", icon = 300, paint = 300, reach = 0 },
-        { name = "Podium", name_PL = "Podium", icon = 150, stamp = "podium", hangs = true },
-        { name = "Hollow tree", name_PL = "Dziupla", icon = 119, stamp = "hollow", hangs = true },
-        { name = "Remove", name_PL = "Usuwanie", icon = 600, paint = wmEMPTY, use = { "thin", "thick" },
-            reach = { 2, 0, 2, 2 } },
+        { name = "Ground", name_PL = "Ziemia", icon = 104, place = ground },
+        { name = "Thick ground", name_PL = "Gruba ziemia", icon = 227, place = thickGround },
+        { name = "Swamp", name_PL = "Bagno", icon = 229, place = swamp },
+        { name = "Tree", name_PL = "Drzewo", icon = 184, place = tree, step = { 4, 1 } },
+        { name = "Leaves", name_PL = "Liście", icon = 206, place = leaves({ LEAVES, MIRRORED }), step = { 4, 3 } },
+        { name = "Many leaves", name_PL = "Dużo liści", icon = 219, place = leaves({ MANY }), step = { 5, 4 } },
+        { name = "Vines", name_PL = "Pnącza", icon = 182, place = vines },
+        { name = "Bridge", name_PL = "Kładka", icon = 159, place = bridge },
+        { name = "Platform on a bridge", name_PL = "Podium", icon = 150, place = stand, step = { 5, 6 } },
+        { name = "Small platform", name_PL = "Mała platforma", icon = SMALL, place = smallPlatform, step = { 3, 3 } },
+        { name = "Hollow tree", name_PL = "Dziupla", icon = 119, place = cave, step = { 6, 6 } },
     },
 }
