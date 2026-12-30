@@ -21,7 +21,8 @@ local function look(obj, picture)
     return picture
 end
 
-local function sprite(obj, ctx) return look(obj, assets.picture(obj.logic, ctx)) end
+local lengths = include("lengths")
+local function sprite(obj, ctx) return lengths.sprite(obj, look(obj, assets.picture(obj.logic, ctx))) end
 
 local addPath = include("paths")(assets)
 local surfaces = include("bridges")(assets)
@@ -101,7 +102,10 @@ return {
         traits = { "warp" }, destination = overBridge
     },
     { id = "far", logics = parallax(), editor = "object", sprite = farSprite },
-    { id = "object", anyLogic = true, editor = "object", sprite = sprite, overlay = addPath },
+    {
+        id = "object", anyLogic = true, editor = "object", sprite = sprite, handles = lengths.handles,
+        overlay = addPath
+    },
 }
 
 end

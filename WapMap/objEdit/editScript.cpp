@@ -845,7 +845,43 @@ namespace ObjEdit {
         if (hge->Input_KeyDown(HGEK_LBUTTON)) StopPicking(true);
     }
 
+    // Handles that the object has also without the window. Only those with a field in the window can be used.
+    bool cEditObjScript::ThinkNumberHandles(bool mouseOnMap, int x, int y) {
+        if (!strNumberHandle.empty() && !hge->Input_GetKeyState(HGEK_LBUTTON)) {
+            strNumberHandle.clear();
+            hState->vPort->MarkToRedraw();
+            return true;
+        }
+        const bool pressed = strHandle.empty() && mouseOnMap && hge->Input_KeyDown(HGEK_LBUTTON);
+        if (strNumberHandle.empty() && !pressed) return false;
+        const auto handles = hState->GetScriptHandles(hTempObj);
+        if (strNumberHandle.empty()) {
+            float mx, my;
+            hge->Input_GetMousePos(&mx, &my);
+            const auto *handle = hState->FindScriptHandle(handles, mx, my);
+            if (!handle || std::ranges::find(hForm->GetFields(), handle->input, &Field::id) == hForm->GetFields().end()) return false;
+            const auto [handleX, handleY] = handle->GetPlace();
+            strNumberHandle = handle->field;
+            iHandleX = static_cast<int>(std::lround(handleX)) - x;
+            iHandleY = static_cast<int>(std::lround(handleY)) - y;
+            hPickBackup = handle->value;
+            hState->vPort->MarkToRedraw();
+            return true;
+        }
+        const auto handle = std::ranges::find(handles, strNumberHandle, &Games::Handle::field);
+        if (handle != handles.end() && mouseOnMap) SetNumberHandle(*handle, handle->GetValueAt(x + iHandleX, y + iHandleY));
+        return true;
+    }
+
+    void cEditObjScript::SetNumberHandle(const Games::Handle &handle, const Games::Value &value) {
+        if (Games::Value(handle.value) == value || !hForm->Set(handle.input, value)) return;
+        ApplyObject();
+        hState->vPort->MarkToRedraw();
+        Update();
+    }
+
     bool cEditObjScript::ThinkHandles(bool mouseOnMap, int x, int y) {
+        if (ThinkNumberHandles(mouseOnMap, x, y)) return true;
         // Setting a value replaces the fields, so they aren't kept.
         const auto set = [&](const Games::Value &value) {
             hForm->Set(strHandle, value);
@@ -1091,7 +1127,13 @@ namespace ObjEdit {
     }
 
     void cEditObjScript::HandleEscape() {
-        if (!strHandle.empty()) {
+        if (!strNumberHandle.empty()) {
+            const auto handles = hState->GetScriptHandles(hTempObj);
+            const auto handle = std::ranges::find(handles, strNumberHandle, &Games::Handle::field);
+            if (handle != handles.end()) SetNumberHandle(*handle, hPickBackup);
+            strNumberHandle.clear();
+            hState->vPort->MarkToRedraw();
+        } else if (!strHandle.empty()) {
             hForm->Set(strHandle, hPickBackup);
             strHandle.clear();
             ApplyObject();
@@ -1104,6 +1146,7 @@ namespace ObjEdit {
     void cEditObjScript::Suspend() {
         // Where a handle or a vector was dragged to is kept, picking is cancelled.
         strHandle.clear();
+        strNumberHandle.clear();
         bDraggingVector = false;
         if (!strPicked.empty()) StopPicking(false);
         if (hPlayer) hPlayer->SetAsset(nullptr, false);
@@ -1148,6 +1191,7 @@ namespace ObjEdit {
         hState->RenderScriptOverlay(hTempObj, hForm->GetLinkArrows());
         RenderLinks();
         hState->vPort->ClipScreen();
+        if (!IsMovingObject()) hState->RenderScriptHandles(hTempObj, strNumberHandle);
         auto *plane = hState->GetActivePlane();
         const float zoom = hState->fZoom;
         for (const auto &field : hForm->GetFields()) {

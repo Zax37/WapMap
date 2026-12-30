@@ -325,9 +325,7 @@ void cmmbObject::SetLayerListShown(bool shown) {
     if (shown == bLayerListShown) return;
     bLayerListShown = shown;
     if (bVisible) GV->editState->hmbTile->ddActivePlane->setVisible(shown);
-    Move(*this, vButtons, shown ? LayerListSpace : -LayerListSpace);
-    if (shown) vSeparators.insert(vSeparators.begin() + 1, vSeparators[0] + LayerListSpace);
-    else vSeparators.erase(vSeparators.begin() + 1);
+    DocumentSwitched(); // another number of buttons fits
 }
 
 void cmmbObject::_setVisible(bool bVis) {

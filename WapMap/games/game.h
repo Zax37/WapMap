@@ -307,7 +307,7 @@ namespace Games {
         std::vector<std::string> logics, imageSets, exceptImageSets;
         std::string logicContains;
         bool anyLogic = false;
-        int sprite = -1, contents = -1, overlay = -1, destination = -1; // registry references
+        int sprite = -1, contents = -1, overlay = -1, handles = -1, destination = -1; // registry references
     };
 
     struct ToolbarItem {
@@ -392,6 +392,19 @@ namespace Games {
         bool centered = false, large = false; // a text
         bool nextToImage = false; // a text to the right of the last image, whose center is at x1, y1
         int offsetX = 0, offsetY = 0; // of a text, in pixels regardless of zoom
+    };
+
+    // A point that changes a number of the object when it's dragged on the map.
+    struct Handle {
+        std::string field; // of the object
+        std::string input; // the field of the object's editor with the same number
+        int value = 0;
+        double x = 0, y = 0; // the place when the number is 0
+        double stepX = 0, stepY = 0; // how far it is to the next number; never both 0
+        int min = 0, max = 0;
+
+        std::pair<double, double> GetPlace() const;
+        int GetValueAt(double x, double y) const; // the closest one
     };
 
     using Value = std::variant<std::monostate, bool, int, std::string, std::vector<int>>;
@@ -566,6 +579,8 @@ namespace Games {
 
         bool HasEditor(const Object &object) const;
         std::unique_ptr<Form> OpenEditor(const Object &object, const Context &context); // the form must not outlive the game
+
+        std::vector<Handle> GetHandles(const Object &object, const Context &context);
 
         MovedArea GetMovedArea(const Object &object);
 

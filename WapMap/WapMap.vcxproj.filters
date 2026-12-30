@@ -204,6 +204,12 @@
     <ClCompile Include="states\editing_ww\rendering.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="states\editing_ww\objectHandles.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="states\editing_ww\handles.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="states\editing_ww\scriptDrawing.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

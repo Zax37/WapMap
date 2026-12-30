@@ -1302,6 +1302,13 @@ namespace {
         plank.params[ParamWidth] = 4;
         auto sprite = claw.GetSprite(plank);
         Check(sprite && sprite->copies == 4 && sprite->stepX == 64, "planks");
+        plank.params[ParamX] = 1000;
+        const auto plankHandles = claw.GetHandles(plank, {});
+        Check(plankHandles.size() == 1 && plankHandles[0].GetPlace() == std::pair(1224., 0.) &&
+              plankHandles[0].GetValueAt(1224 + 60, 50) == 5, "handle of planks");
+        if (auto form = claw.OpenEditor(plank, {}); form && plankHandles.size() == 1) {
+            Check(form->Set(plankHandles[0].input, 5) && form->GetObject().params[ParamWidth] == 5, "handle of planks in the window");
+        } else Check(false, "window of planks");
         Object crates;
         crates.logic = "FrontStackedCrates";
         crates.params[ParamPowerup] = 33;
@@ -1586,6 +1593,30 @@ namespace {
         Check(ends("Skylift", {-200, 100, 440}, 2) == Places{{-440, 220}}, "lomax: skylift");
         Check(ends("Flower", {96, 40}).contains({23, 3}), "lomax: flower at rest");
         Check(ends("Rotator", {64, 1000000, 3}).size() < 100, "lomax: wheel with too many platforms");
+        Object rope;
+        rope.logic = "Rope";
+        rope.params[ParamX] = 50;
+        rope.params[ParamY] = 100;
+        rope.userValues[0] = 4;
+        const auto ropeLook = game.GetSprite(rope, context);
+        Check(ropeLook && ropeLook->copies == 4 && ropeLook->stepY == 32 && ropeLook->front.size() == 1 && ropeLook->front[0].y == 96,
+              "lomax: length of a rope");
+        auto handles = game.GetHandles(rope, context);
+        Check(handles.size() == 1 && handles[0].value == 4 && handles[0].input == "parameter1", "lomax: handle of a rope");
+        if (handles.size() == 1) {
+            const auto &handle = handles[0];
+            Check(handle.GetPlace() == std::pair(50., 213.), "lomax: the handle is at the end of the rope");
+            Check(handle.GetValueAt(50, 213 + 40) == 5 && handle.GetValueAt(999, 213 + 20) == 5 && handle.GetValueAt(50, 213 + 10) == 4 &&
+                  handle.GetValueAt(50, -5000) == 1, "lomax: dragged rope");
+        }
+        rope.logic = "Skylift";
+        rope.userValues = {-200, 100, 440};
+        handles = game.GetHandles(rope, context);
+        Check(handles.size() == 1 && handles[0].GetPlace() == std::pair(-390., 320.) && handles[0].GetValueAt(-390, 320) == 440,
+              "lomax: handle on an aslant way");
+        rope.logic = "Thing";
+        Check(game.GetHandles(rope, context).empty(), "lomax: no handles");
+
         Object edited;
         edited.logic = "Mega platform";
         if (auto form = game.OpenEditor(edited, context)) {
