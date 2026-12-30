@@ -163,6 +163,9 @@ namespace Games {
         int centerX = 0, centerY = 0; // the place of the screen that layers with a scale get closer to
         bool loopX = false, loopY = false; // whoever leaves the room at one side comes back at the other
         std::vector<SceneLayer> layers; // the nearest one first
+        // The room that has this one as the first of its layers, at this scale. Only its objects with surfaces that lead
+        // here are shown, because whoever came can go back that way.
+        std::optional<SceneLayer> front;
     };
 
     // Where an object leads to.

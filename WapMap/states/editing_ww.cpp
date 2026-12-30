@@ -1907,14 +1907,14 @@ void State::EditingWW::SynchronizeWithParser() {
         SetMode(cbutActiveMode->getSelectedEntryID() ? EWW_MODE_OBJECT : EWW_MODE_TILE);
     hmbActive->SetEnabled(iActiveTool != EWW_TOOL_EDITOBJ);
 
-    if (FinishNavigation()) return;
-    if (const auto *document = MDI->GetActiveDoc(); document && document->bKeepView) {
-        hmbTile->ddActivePlane->setSelected(document->iSelectedPlane);
-        fCamX = document->fCamX;
-        fCamY = document->fCamY;
-        return;
+    if (!FinishNavigation()) {
+        if (const auto *document = MDI->GetActiveDoc(); document && document->bKeepView) {
+            hmbTile->ddActivePlane->setSelected(document->iSelectedPlane);
+            fCamX = document->fCamX;
+            fCamY = document->fCamY;
+        } else ShowStartLocation();
     }
-    NavigateToStartLocation();
+    FinishJourney();
 }
 
 void State::EditingWW::SwitchActiveModeMenuBar(cModeMenuBar *n) {
@@ -3370,7 +3370,7 @@ void State::EditingWW::DocumentSwitched() {
         fCamX = MDI->GetActiveDoc()->fCamX;
         fCamY = MDI->GetActiveDoc()->fCamY;
     } else {
-        NavigateToStartLocation();
+        ShowStartLocation();
     }
     vPort->MarkToRedraw();
 
@@ -3811,6 +3811,8 @@ void State::EditingWW::showObjectModeContextMenu(MouseEvent& mouseEvent) {
         }
         // There an object tells where the player starts.
         if (!Games::GetInfo(hParser->GetGame()).startLogic.empty()) objContext->HideElementOfModel(OBJMENU_SETSPAWNP);
+        if ((passagePicked = FindPassage(contextX, contextY)))
+            objContext->AddElement(static_cast<int>(OBJMENU::PASSAGE_GOTO), GetPassageLabel(*passagePicked).c_str(), Games::GetEditorIcon("back"));
     } else {
         int x = Scr2WrdX(GetActivePlane(), contextX),
                 y = Scr2WrdY(GetActivePlane(), contextY);

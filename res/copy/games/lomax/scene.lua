@@ -45,5 +45,8 @@ return function(map)
             scene.layers[#scene.layers + 1] = layer
         end
     end
+    -- The hero can go back to it.
+    local before = levels.behind(place, -1)
+    if before then scene.front = { room = before, scale = nextScale } end
     return scene
 end

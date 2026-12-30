@@ -2,6 +2,7 @@
 #define H_C_UNDO_MANAGER
 
 #include "../shared/cHistory.h"
+#include "../shared/locationHistory.h"
 #include <memory>
 
 struct DocumentData;
@@ -31,6 +32,8 @@ public:
 
     std::vector<Version> list; // the active one belongs to the document, which also deletes it
     size_t active = 0;
+
+    cLocationHistory places; // where the view was in all rooms
 
     cMapVersions() = default;
 

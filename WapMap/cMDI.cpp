@@ -1214,23 +1214,21 @@ void cMDI::ReloadActiveDoc() {
     GV->StateMgr->Push(new State::LoadMap(GetActiveDoc()->hParser->GetFilePath()));
 }
 
-void cMDI::OpenRoom(int room) {
+bool cMDI::OpenRoom(int room) {
     auto *document = GetActiveDoc();
     auto *format = document ? document->hParser->GetFormat() : nullptr;
-    if (!format || room == format->GetRoom() || room < 0 || room >= static_cast<int>(format->GetRooms().size())) return;
+    if (!format || room == format->GetRoom() || room < 0 || room >= static_cast<int>(format->GetRooms().size())) return false;
     GV->editState->SetTool(EWW_TOOL_NONE); // what is being edited goes back to the map
     // Going there and back without changing anything on the way isn't worth new steps.
     const auto &versions = *document->versions;
     const size_t active = versions.active, position = document->hUndoMgr->WWD::History::GetPosition();
     const auto shows = [&](size_t version) { return versions.list[version].parser->GetFormat()->GetRoom() == room; };
     if (!position && active && versions.list[active].isRoom && shows(active - 1)) {
-        GoToVersion(active - 1, versions.list[active - 1].history->WWD::History::GetStepsCount());
-        return;
+        return GoToVersion(active - 1, versions.list[active - 1].history->WWD::History::GetStepsCount());
     }
     if (position == document->hUndoMgr->WWD::History::GetStepsCount() && active + 1 < versions.list.size() &&
         versions.list[active + 1].isRoom && shows(active + 1)) {
-        GoToVersion(active + 1, 0);
-        return;
+        return GoToVersion(active + 1, 0);
     }
     cMapVersions::Version version;
     auto *game = GV->editState->GetGameScript();
@@ -1238,7 +1236,7 @@ void cMDI::OpenRoom(int room) {
     version.label = std::string(GETL2S("History", "OpenRoom")) + ": " +
         (game ? Games::GetText(game->GetRoomLabel(Games::ToScript(info, room, *document->hParser))) : info.name);
     version.isRoom = true;
-    Reopen([&](auto *serializer) { return format->OpenRoom(*document->hParser, room, serializer); }, false, &version);
+    return Reopen([&](auto *serializer) { return format->OpenRoom(*document->hParser, room, serializer); }, false, &version);
 }
 
 void cMDI::SetLevelAvailable(int level, bool available) {
@@ -1260,10 +1258,10 @@ void cMDI::SetLevelAvailable(int level, bool available) {
     Reopen([&](auto *serializer) { return format->OpenWithLevels(*document->hParser, levels, serializer); }, true, &version);
 }
 
-void cMDI::GoToVersion(size_t version, size_t position) {
+bool cMDI::GoToVersion(size_t version, size_t position) {
     auto *document = GetActiveDoc();
     auto &versions = *document->versions;
-    if (version == versions.active || version >= versions.list.size()) return;
+    if (version == versions.active || version >= versions.list.size()) return false;
     const bool back = version < versions.active;
     bool possible = true;
     for (size_t i = versions.active; possible && i != version; back ? --i : ++i) {
@@ -1275,12 +1273,12 @@ void cMDI::GoToVersion(size_t version, size_t position) {
         versions.KeepOnlyActive();
         document->hUndoMgr->MarkChanged();
         GV->editState->SyncSavedState();
-        return;
+        return false;
     }
     auto &target = versions.list[version];
     auto *format = target.parser->GetFormat();
     const bool sameRoom = format->GetRoom() == document->hParser->GetFormat()->GetRoom();
-    Reopen([&](auto *serializer) {
+    return Reopen([&](auto *serializer) {
         format->Resume(*target.parser, *document->hParser, serializer);
         return target.parser;
     }, sameRoom, &target);

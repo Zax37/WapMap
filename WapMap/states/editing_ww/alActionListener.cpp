@@ -528,7 +528,10 @@ namespace State {
                 }
                 m_hOwn->tilContext->setVisible(false);
             } else if (actionEvent.getSource() == m_hOwn->objContext) {
-                if (m_hOwn->objContext->GetSelectedID() == OBJMENU_PROPERTIES) {
+                if (m_hOwn->objContext->GetSelectedID() == static_cast<int>(OBJMENU::PASSAGE_GOTO)) {
+                    if (const auto passage = std::exchange(m_hOwn->passagePicked, {})) m_hOwn->NavigateTo(passage->destination);
+                    m_hOwn->objContext->setVisible(false);
+                } else if (m_hOwn->objContext->GetSelectedID() == OBJMENU_PROPERTIES) {
                     m_hOwn->OpenObjectWindow(m_hOwn->vObjectsPicked[0]);
                 } else if (m_hOwn->objContext->GetSelectedID() == OBJMENU_EDITLOGIC) {
                     GV->editState->hDataCtrl->OpenCodeEditor(m_hOwn->vObjectsPicked[0]->GetName());

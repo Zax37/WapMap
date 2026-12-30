@@ -67,12 +67,12 @@ void winRooms::Restore() {
 void winRooms::action(const gcn::ActionEvent &actionEvent) {
     if (actionEvent.getSource() != lbRooms) return;
     const int room = lbRooms->getSelected();
-    if (room >= 0 && room != current) GV->editState->MDI->OpenRoom(numbers[room]);
+    if (room >= 0 && room != current) GV->editState->NavigateToRoom(numbers[room]);
 }
 
 #ifdef WAPMAP_ENABLE_IMGUI
 void winRooms::Think() {
-    if (requested >= 0 && requested != current && GV->editState->_isOnTop()) GV->editState->MDI->OpenRoom(numbers[requested]);
+    if (requested >= 0 && requested != current && GV->editState->_isOnTop()) GV->editState->NavigateToRoom(numbers[requested]);
     requested = -1;
 }
 

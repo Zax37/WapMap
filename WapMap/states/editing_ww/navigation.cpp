@@ -4,6 +4,7 @@
 #include "../../version.h"
 #include "../dialog.h"
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <utility>
 
@@ -44,7 +45,90 @@ bool State::EditingWW::NavigateToOtherRoom(bool (Games::Game::*check)(const Game
     return false;
 }
 
+State::EditingWW::JourneyScope::JourneyScope(EditingWW &state, Journey::Way way) : state(state), begins(!state.journey || state.journey->opensRoom)
+{
+    if (!begins) return;
+    const auto *document = state.MDI ? state.MDI->GetActiveDoc() : nullptr;
+    state.journey = Journey{way, state.GetPlace(), document ? document->versions : nullptr};
+    state.journey->width = state.vPort->GetWidth();
+    state.journey->height = state.vPort->GetHeight();
+}
+
+State::EditingWW::JourneyScope::~JourneyScope()
+{
+    if (begins && !state.journey->opensRoom) state.FinishJourney();
+}
+
+void State::EditingWW::FinishJourney()
+{
+    const auto left = std::exchange(journey, {});
+    const auto *document = MDI ? MDI->GetActiveDoc() : nullptr;
+    if (left && document && document->versions && left->map.lock() == document->versions) {
+        KeepCameraOnMap();
+        auto &places = document->versions->places;
+        const auto now = GetPlace();
+        if (left->way == Journey::New) {
+            const bool same = now.room == left->from.room && std::abs(now.x - left->from.x) < 1 && std::abs(now.y - left->from.y) < 1;
+            if (!same) places.Leave(left->from);
+        } else {
+            const bool back = left->way == Journey::Back;
+            const auto *place = places.Get(back);
+            if (place && place->room == now.room) places.Go(back, left->from);
+        }
+    }
+    if (hAppMenu) hAppMenu->SyncLocationHistory();
+}
+
+std::pair<float, float> State::EditingWW::GetHalfOfView()
+{
+    if (journey && journey->opensRoom) return {journey->width / 2 / fZoom, journey->height / 2 / fZoom};
+    return {vPort->GetWidth() / 2 / fZoom, vPort->GetHeight() / 2 / fZoom};
+}
+
+cLocationHistory::Place State::EditingWW::GetPlace()
+{
+    const auto [width, height] = GetHalfOfView();
+    const auto *format = hParser ? hParser->GetFormat() : nullptr;
+    return {format ? format->GetRoom() : -1, fCamX + width, fCamY + height};
+}
+
+void State::EditingWW::ShowPlace(float x, float y)
+{
+    const auto [width, height] = GetHalfOfView();
+    fCamX = x - width;
+    fCamY = y - height;
+    vPort->MarkToRedraw();
+}
+
+bool State::EditingWW::CanNavigateInHistory(bool back)
+{
+    const auto *document = MDI ? MDI->GetActiveDoc() : nullptr;
+    return document && document->versions && document->versions->places.Get(back);
+}
+
+void State::EditingWW::NavigateInHistory(bool back)
+{
+    if (!CanNavigateInHistory(back)) return;
+    const auto place = *MDI->GetActiveDoc()->versions->places.Get(back);
+    const JourneyScope scope(*this, back ? Journey::Back : Journey::Forward);
+    if (const auto *format = hParser->GetFormat(); format && place.room != format->GetRoom())
+        journey->opensRoom = MDI->OpenRoom(place.room);
+    else ShowPlace(place.x, place.y);
+}
+
+void State::EditingWW::NavigateToRoom(int room)
+{
+    const JourneyScope scope(*this);
+    journey->opensRoom = MDI->OpenRoom(room);
+}
+
 void State::EditingWW::NavigateToStartLocation(bool anyRoom)
+{
+    const JourneyScope scope(*this);
+    ShowStartLocation(anyRoom);
+}
+
+void State::EditingWW::ShowStartLocation(bool anyRoom)
 {
     int x = hParser->GetStartX(), y = hParser->GetStartY();
     if (const auto &info = Games::GetInfo(hParser->GetGame()); !info.startLogic.empty()) {
@@ -54,28 +138,32 @@ void State::EditingWW::NavigateToStartLocation(bool anyRoom)
         } else if (anyRoom && NavigateToOtherRoom(&Games::Game::IsStart, true)) return;
         else if (anyRoom && info.startPlace) return NavigateTo(*info.startPlace);
     }
-    fCamX = x - (vPort->GetWidth() / 2 / fZoom);
-    fCamY = y - (vPort->GetHeight() / 2 / fZoom);
+    ShowPlace(x, y);
 }
 
 void State::EditingWW::NavigateToEndLocation()
 {
+    const JourneyScope scope(*this);
     if (auto *object = FindInRoom(*hParser, &Games::Game::IsEnd)) {
-        fCamX = object->GetX() - (vPort->GetWidth() / 2 / fZoom);
-        fCamY = object->GetY() - (vPort->GetHeight() / 2 / fZoom);
+        ShowPlace(object->GetX(), object->GetY());
     } else if (!NavigateToOtherRoom(&Games::Game::IsEnd, false))
         State::MessageBox(PRODUCT_NAME, GETL2S("Various", "NoFinish"), ST_DIALOG_ICON_INFO);
 }
 
 void State::EditingWW::NavigateToPoint(int x, int y)
 {
+    const JourneyScope scope(*this);
+    ShowPoint(x, y);
+}
+
+void State::EditingWW::ShowPoint(int x, int y)
+{
     auto* mainPlane = hParser->GetMainPlane();
     if (x > mainPlane->GetPlaneWidthPx())
         x = mainPlane->GetPlaneWidthPx();
     if (y > mainPlane->GetPlaneHeightPx())
         y = mainPlane->GetPlaneHeightPx();
-    fCamX = x - (vPort->GetWidth() / 2 / fZoom);
-    fCamY = y - (vPort->GetHeight() / 2 / fZoom);
+    ShowPlace(x, y);
 }
 
 std::optional<Games::Destination> State::EditingWW::GetWarpDestination(WWD::Object *warp)
@@ -93,31 +181,33 @@ void State::EditingWW::NavigateToWarpDestination(WWD::Object *warp)
 {
     const auto destination = GetWarpDestination(warp);
     if (!destination) return;
-    const int x = warp->GetX(), y = warp->GetY();
-    auto *format = hParser->GetFormat();
-    if (destination->room && format && *destination->room != format->GetRoom()) {
-        leftWarp = {format->GetRoom(), x, y};
-    } else {
-        auto *document = MDI->GetActiveDoc();
-        document->fPrevWarpX = x;
-        document->fPrevWarpY = y;
-        document->iPrevWarpRoom = -1;
-    }
     NavigateTo(*destination);
 }
 
-void State::EditingWW::NavigateToPreviousWarp()
+std::optional<cRoomScene::Passage> State::EditingWW::FindPassage(float x, float y)
 {
-    const auto *document = MDI->GetActiveDoc();
-    const int x = document->fPrevWarpX, y = document->fPrevWarpY;
-    if (x <= 0 || y <= 0) return;
-    Games::Destination destination{{}, x, y};
-    if (document->iPrevWarpRoom >= 0) destination.room = document->iPrevWarpRoom;
-    NavigateTo(destination);
+    if (iMode != EWW_MODE_OBJECT || iActiveTool != EWW_TOOL_NONE) return {};
+    const auto scene = GetRoomScene();
+    const float left = vPort->GetX(), top = vPort->GetY(); // the scene is drawn from the corner of the view
+    auto passage = scene ? scene->FindPassage(*this, x - left, y - top) : std::nullopt;
+    if (passage) {
+        passage->x1 += left, passage->x2 += left;
+        passage->y1 += top, passage->y2 += top;
+    }
+    return passage;
+}
+
+std::string State::EditingWW::GetPassageLabel(const cRoomScene::Passage &passage)
+{
+    const int room = passage.destination.room.value_or(0);
+    const auto info = hParser->GetFormat()->GetRooms()[room];
+    return std::string(GETL2S("EditObj_Warp", "Context_GoBack")) + ": " +
+        Games::GetText(GetGameScript()->GetRoomLabel(Games::ToScript(info, room, *hParser)));
 }
 
 void State::EditingWW::NavigateTo(const Games::Destination &destination)
 {
+    const JourneyScope scope(*this);
     nextPlace = destination;
     auto *format = hParser->GetFormat();
     if (const auto areas = format ? format->GetRoomAreas() : std::vector<WWD::MapFormat::RoomArea>(); destination.room && !areas.empty()) {
@@ -134,31 +224,31 @@ void State::EditingWW::NavigateTo(const Games::Destination &destination)
         }
     }
     if (!destination.room || !format || *destination.room == format->GetRoom()) FinishNavigation();
-    else MDI->OpenRoom(*destination.room);
+    else if (!(journey->opensRoom = MDI->OpenRoom(*destination.room))) nextPlace.reset();
 }
 
 bool State::EditingWW::FinishNavigation()
 {
     const auto place = std::exchange(nextPlace, {});
-    const auto left = std::exchange(leftWarp, {});
-    if (!place) return false;
     auto *format = hParser->GetFormat();
-    if (place->room && (!format || format->GetRoom() != *place->room)) return false; // it didn't open
-    if (left.room >= 0) {
-        auto *document = MDI->GetActiveDoc();
-        document->fPrevWarpX = left.x;
-        document->fPrevWarpY = left.y;
-        document->iPrevWarpRoom = left.room;
+    if (journey && journey->way != Journey::New) {
+        const auto *left = CanNavigateInHistory(journey->way == Journey::Back)
+            ? MDI->GetActiveDoc()->versions->places.Get(journey->way == Journey::Back) : nullptr;
+        if (!left || !format || format->GetRoom() != left->room) return false;
+        ShowPlace(left->x, left->y);
+        return true;
     }
-    if (place->x || place->y) NavigateToPoint(place->x.value_or(0), place->y.value_or(0));
+    if (!place) return false;
+    if (place->room && (!format || format->GetRoom() != *place->room)) return false; // it didn't open
+    if (place->x || place->y) ShowPoint(place->x.value_or(0), place->y.value_or(0));
     else {
         auto *plane = hParser->GetMainPlane();
         for (int i = 0; i < plane->GetObjectsCount(); ++i)
             if (auto *object = plane->GetObjectByIterator(i); place->logic == object->GetLogic()) {
-                NavigateToPoint(object->GetX(), object->GetY());
+                ShowPoint(object->GetX(), object->GetY());
                 return true;
             }
-        NavigateToStartLocation();
+        ShowStartLocation();
     }
     return true;
 }

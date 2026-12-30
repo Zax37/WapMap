@@ -872,6 +872,9 @@
     <ClInclude Include="..\shared\fileUtils.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\shared\locationHistory.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\shared\zipFile.h">
       <Filter>Header Files</Filter>
     </ClInclude>

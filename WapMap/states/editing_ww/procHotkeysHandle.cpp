@@ -237,6 +237,8 @@ void State::EditingWW::HandleHotkeys() {
         NavigateToStartLocation(true);
     } else if (bFocus && hParser && hge->Input_KeyDown(HGEK_END)) {
         NavigateToEndLocation();
+    } else if (bFocus && hParser && hge->Input_KeyDown(HGEK_BACKSPACE)) {
+        NavigateInHistory(!bShift);
     } else if (bCtrl && hge->Input_KeyDown(HGEK_M)) {
         cbutActiveMode->setSelectedEntryID(!cbutActiveMode->getSelectedEntryID(), 1);
     } else if (bFocus && bCtrl && hge->Input_KeyDown(HGEK_G)) {

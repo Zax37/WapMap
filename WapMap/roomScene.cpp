@@ -11,10 +11,6 @@
 extern HGE *hge;
 
 namespace {
-    struct Area {
-        double x1, y1, x2, y2;
-    };
-
     constexpr float WideFrom = 64; // pictures of the background, and not things in it
     constexpr float EmptyRows = 3; // that a picture can have at its edges
     constexpr float EdgeRows = 16; // how far from the edge of the screen a picture still belongs to it
@@ -24,6 +20,102 @@ namespace {
 
     double WholePart(double value, double every) { return std::floor(value / every); }
 }
+
+// How things between two rooms are seen from the edited one.
+class cRoomScene::Projection {
+public:
+    // The center is the place of the map that things get closer to with the distance. The scale is that of the further
+    // room, and the depth the one where the edited room is: 0 or 1.
+    Projection(State::EditingWW &state, double centerX, double centerY, double scale, double depth)
+        : state(state), centerX(centerX), centerY(centerY), further(1 / scale - 1), depth(depth) {}
+
+    void Draw(WWD::Object &object) const {
+        std::optional<Games::Sprite> look;
+        state.SprBank->GetObjectSprite(&object, &look);
+        if (!look) return;
+        for (const auto &surface : look->surfaces) {
+            auto *sprite = state.SprBank->GetSprite(surface.imageSet.c_str(), surface.frame);
+            if (!sprite) continue;
+            if (!surface.turned) {
+                const auto &corner = surface.corners[0];
+                const double scale = GetScale(corner.depth);
+                const auto place = ToView(object.GetX() + corner.x, object.GetY() + corner.y, scale);
+                sprite->SetColor(0xFFFFFFFF);
+                sprite->SetFlip(false, false, true);
+                sprite->RenderEx(static_cast<float>(place.x), static_cast<float>(place.y), 0, static_cast<float>(scale * state.fZoom));
+                continue;
+            }
+            const Point points[] = {GetPoint(object, surface, 0, 0), GetPoint(object, surface, 1, 0), GetPoint(object, surface, 1, 1), GetPoint(object, surface, 0, 1)};
+            double turn = 0;
+            for (int j = 0; j < 4; ++j) turn += points[j].x * points[(j + 1) % 4].y - points[(j + 1) % 4].x * points[j].y;
+            if (turn <= 0) continue; // seen from the other side
+            hgeQuad quad{};
+            quad.tex = sprite->GetTexture();
+            quad.blend = BLEND_DEFAULT;
+            float left, top, width, height;
+            sprite->GetTextureRect(&left, &top, &width, &height);
+            const float textureWidth = static_cast<float>(hge->Texture_GetWidth(quad.tex)), textureHeight = static_cast<float>(hge->Texture_GetHeight(quad.tex));
+            for (int y = 0; y < Pieces; ++y)
+                for (int x = 0; x < Pieces; ++x) {
+                    for (int j = 0; j < 4; ++j) {
+                        const double u = double(x + (j == 1 || j == 2)) / Pieces, v = double(y + (j >= 2)) / Pieces;
+                        const auto point = GetPoint(object, surface, u, v);
+                        auto &corner = quad.v[j];
+                        corner.x = static_cast<float>(point.x);
+                        corner.y = static_cast<float>(point.y);
+                        corner.z = 0.5f;
+                        corner.col = 0xFFFFFFFF;
+                        corner.tx = (left + static_cast<float>(u) * width) / textureWidth;
+                        corner.ty = (top + static_cast<float>(v) * height) / textureHeight;
+                    }
+                    hge->Gfx_RenderQuad(&quad);
+                }
+        }
+    }
+
+    // Around everything that Draw shows; only the place without the destination.
+    std::optional<Passage> GetBounds(WWD::Object &object) const {
+        std::optional<Games::Sprite> look;
+        state.SprBank->GetObjectSprite(&object, &look);
+        std::optional<Passage> result;
+        const auto add = [&](const Point &point) {
+            const auto x = static_cast<float>(point.x), y = static_cast<float>(point.y);
+            if (!result) result = Passage{{}, x, y, x, y};
+            result->x1 = std::min(result->x1, x), result->x2 = std::max(result->x2, x);
+            result->y1 = std::min(result->y1, y), result->y2 = std::max(result->y2, y);
+        };
+        for (const auto &surface : look ? look->surfaces : std::vector<Games::Sprite::Surface>())
+            if (surface.turned)
+                for (const auto &corner : surface.corners) add(ToView(object.GetX() + corner.x, object.GetY() + corner.y, GetScale(corner.depth)));
+        return result;
+    }
+
+private:
+    struct Point {
+        double x, y;
+    };
+
+    double GetScale(double at) const { return 1 / std::max(1 + (at - depth) * further, 0.01); }
+
+    Point ToView(double x, double y, double scale) const {
+        return {(centerX + (x - centerX) * scale - state.fCamX) * state.fZoom, (centerY + (y - centerY) * scale - state.fCamY) * state.fZoom};
+    }
+
+    // Where a place of the image is on the view, both are from 0 to 1.
+    Point GetPoint(WWD::Object &object, const Games::Sprite::Surface &surface, double u, double v) const {
+        using Corner = Games::Sprite::Surface::Corner;
+        const auto &corners = surface.corners;
+        const auto between = [&](auto member) {
+            const double upper = corners[0].*member * (1 - u) + corners[1].*member * u;
+            const double lower = corners[3].*member * (1 - u) + corners[2].*member * u;
+            return upper * (1 - v) + lower * v;
+        };
+        return ToView(object.GetX() + between(&Corner::x), object.GetY() + between(&Corner::y), GetScale(between(&Corner::depth)));
+    }
+
+    State::EditingWW &state;
+    double centerX, centerY, further, depth;
+};
 
 std::shared_ptr<cRoomScene> cRoomScene::Load(WWD::Parser &map, Games::Game *game) {
     auto result = std::make_shared<cRoomScene>();
@@ -54,6 +146,16 @@ std::shared_ptr<cRoomScene> cRoomScene::Load(WWD::Parser &map, Games::Game *game
             if (!room) continue;
             result->layers.push_back({layer, std::move(room)});
         }
+        if (scene->front) result->front = getRoom(scene->front->room);
+        if (auto *plane = result->front ? result->front->GetMainPlane() : nullptr) {
+            Games::Context context;
+            context.room = Games::ToScript(format->GetRooms()[scene->front->room], scene->front->room, map);
+            for (int i = 0; i < plane->GetObjectsCount(); ++i) {
+                auto *object = plane->GetObjectByIterator(i);
+                const auto destination = game->GetDestination(Games::ToScript(*object), context);
+                if (destination && destination->room == format->GetRoom()) result->waysBack.push_back(object);
+            }
+        }
         result->info = std::move(*scene);
     } catch (const std::exception &error) {
         GV->Console->Printf("~r~%s~w~", error.what());
@@ -61,32 +163,43 @@ std::shared_ptr<cRoomScene> cRoomScene::Load(WWD::Parser &map, Games::Game *game
     return result;
 }
 
+cRoomScene::Area cRoomScene::GetArea(State::EditingWW &state) const {
+    auto *mainPlane = state.hParser->GetMainPlane();
+    const double zoom = state.fZoom;
+    Area area{state.fCamX, state.fCamY, state.fCamX + state.vPort->GetWidth() / zoom, state.fCamY + state.vPort->GetHeight() / zoom};
+    if (!info.loopX) area.x1 = std::max(area.x1, 0.), area.x2 = std::min<double>(area.x2, mainPlane->GetPlaneWidthPx());
+    if (!info.loopY) area.y1 = std::max(area.y1, 0.), area.y2 = std::min<double>(area.y2, mainPlane->GetPlaneHeightPx());
+    area.left = static_cast<int>(std::floor((area.x1 - state.fCamX) * zoom));
+    area.right = static_cast<int>(std::floor((area.x2 - state.fCamX) * zoom));
+    area.top = static_cast<int>(std::floor((area.y1 - state.fCamY) * zoom));
+    area.bottom = static_cast<int>(std::floor((area.y2 - state.fCamY) * zoom));
+    return area;
+}
+
+std::pair<double, double> cRoomScene::GetCamera(State::EditingWW &state) const {
+    auto *mainPlane = state.hParser->GetMainPlane();
+    const double zoom = state.fZoom, width = mainPlane->GetPlaneWidthPx(), height = mainPlane->GetPlaneHeightPx();
+    double x = state.fCamX + (state.vPort->GetWidth() / zoom - info.width) / 2, y = state.fCamY + (state.vPort->GetHeight() / zoom - info.height) / 2;
+    if (!info.loopX) x = std::clamp(x, 0., std::max(width - info.width, 0.));
+    if (!info.loopY) y = std::clamp(y, double(info.top), std::max(height - info.height, double(info.top)));
+    return {x, y};
+}
+
 void cRoomScene::DrawBehind(State::EditingWW &state) const {
     if (layers.empty()) return;
     const double zoom = state.fZoom;
-    const int viewWidth = state.vPort->GetWidth(), viewHeight = state.vPort->GetHeight();
-    auto *mainPlane = state.hParser->GetMainPlane();
-    const double width = mainPlane->GetPlaneWidthPx(), height = mainPlane->GetPlaneHeightPx();
-
-    // Only the area of the room is covered, on the map and in pixels of the view.
-    Area area{state.fCamX, state.fCamY, state.fCamX + viewWidth / zoom, state.fCamY + viewHeight / zoom};
-    if (!info.loopX) area.x1 = std::max(area.x1, 0.), area.x2 = std::min(area.x2, width);
-    if (!info.loopY) area.y1 = std::max(area.y1, 0.), area.y2 = std::min(area.y2, height);
-    if (area.x1 >= area.x2 || area.y1 >= area.y2) return;
+    const Area area = GetArea(state);
+    if (area.IsEmpty()) return;
     const auto toViewX = [&](double x) { return static_cast<float>(std::floor((x - state.fCamX) * zoom)); };
     const auto toViewY = [&](double y) { return static_cast<float>(std::floor((y - state.fCamY) * zoom)); };
-    const int left = toViewX(area.x1), top = toViewY(area.y1), right = toViewX(area.x2), bottom = toViewY(area.y2);
-    if (right <= left || bottom <= top) return;
+    const int left = area.left, top = area.top, right = area.right, bottom = area.bottom;
     hge->Gfx_SetClipping(left, top, right - left, bottom - top);
     hgeQuad quad{};
     quad.blend = BLEND_DEFAULT;
     SHR::SetQuad(&quad, 0xFF000000, left, top, right, bottom);
     hge->Gfx_RenderQuad(&quad);
 
-    // The left upper corner of the game's screen.
-    double cameraX = state.fCamX + (viewWidth / zoom - info.width) / 2, cameraY = state.fCamY + (viewHeight / zoom - info.height) / 2;
-    if (!info.loopX) cameraX = std::clamp(cameraX, 0., std::max(width - info.width, 0.));
-    if (!info.loopY) cameraY = std::clamp(cameraY, double(info.top), std::max(height - info.height, double(info.top)));
+    const auto [cameraX, cameraY] = GetCamera(state);
 
     for (auto layer = layers.rbegin(); layer != layers.rend(); ++layer) {
         auto *plane = layer->map->GetMainPlane();
@@ -184,73 +297,34 @@ void cRoomScene::DrawBehind(State::EditingWW &state) const {
             });
         }
     }
-    DrawSurfaces(state, cameraX + info.centerX, cameraY + info.centerY);
+    if (const double scale = layers.front().info.scale; scale < 1) {
+        const Projection projection(state, cameraX + info.centerX, cameraY + info.centerY, scale, 0);
+        auto *plane = state.hParser->GetMainPlane();
+        for (int i = 0; i < plane->GetObjectsCount(); ++i) projection.Draw(*plane->GetObjectByIterator(i));
+    }
     hge->Gfx_SetClipping();
 }
 
-void cRoomScene::DrawSurfaces(State::EditingWW &state, double centerX, double centerY) const {
-    const double furthest = layers.front().info.scale;
-    if (furthest >= 1) return;
-    struct Point {
-        double x, y;
-    };
-    const auto getScale = [&](double depth) { return 1 / std::max(1 + depth * (1 / furthest - 1), 0.01); };
-    const auto toView = [&](double x, double y, double scale) {
-        return Point{(centerX + (x - centerX) * scale - state.fCamX) * state.fZoom, (centerY + (y - centerY) * scale - state.fCamY) * state.fZoom};
-    };
-    auto *plane = state.hParser->GetMainPlane();
-    for (int i = 0; i < plane->GetObjectsCount(); ++i) {
-        auto *object = plane->GetObjectByIterator(i);
-        std::optional<Games::Sprite> look;
-        state.SprBank->GetObjectSprite(object, &look);
-        if (!look) continue;
-        for (const auto &surface : look->surfaces) {
-            auto *sprite = state.SprBank->GetSprite(surface.imageSet.c_str(), surface.frame);
-            if (!sprite) continue;
-            const auto &corners = surface.corners;
-            if (!surface.turned) {
-                const double scale = getScale(corners[0].depth);
-                const auto place = toView(object->GetX() + corners[0].x, object->GetY() + corners[0].y, scale);
-                sprite->SetColor(0xFFFFFFFF);
-                sprite->SetFlip(false, false, true);
-                sprite->RenderEx(static_cast<float>(place.x), static_cast<float>(place.y), 0, static_cast<float>(scale * state.fZoom));
-                continue;
-            }
-            // Where a place of the image is on the view, both are from 0 to 1.
-            const auto getPoint = [&](double u, double v) {
-                const auto between = [&](auto member) {
-                    const double upper = corners[0].*member * (1 - u) + corners[1].*member * u;
-                    const double lower = corners[3].*member * (1 - u) + corners[2].*member * u;
-                    return upper * (1 - v) + lower * v;
-                };
-                using Corner = Games::Sprite::Surface::Corner;
-                return toView(object->GetX() + between(&Corner::x), object->GetY() + between(&Corner::y), getScale(between(&Corner::depth)));
-            };
-            const Point points[] = {getPoint(0, 0), getPoint(1, 0), getPoint(1, 1), getPoint(0, 1)};
-            double turn = 0;
-            for (int j = 0; j < 4; ++j) turn += points[j].x * points[(j + 1) % 4].y - points[(j + 1) % 4].x * points[j].y;
-            if (turn <= 0) continue; // seen from the other side
-            hgeQuad quad{};
-            quad.tex = sprite->GetTexture();
-            quad.blend = BLEND_DEFAULT;
-            float left, top, width, height;
-            sprite->GetTextureRect(&left, &top, &width, &height);
-            const float textureWidth = static_cast<float>(hge->Texture_GetWidth(quad.tex)), textureHeight = static_cast<float>(hge->Texture_GetHeight(quad.tex));
-            for (int y = 0; y < Pieces; ++y)
-                for (int x = 0; x < Pieces; ++x) {
-                    for (int j = 0; j < 4; ++j) {
-                        const double u = double(x + (j == 1 || j == 2)) / Pieces, v = double(y + (j >= 2)) / Pieces;
-                        const auto point = getPoint(u, v);
-                        auto &corner = quad.v[j];
-                        corner.x = static_cast<float>(point.x);
-                        corner.y = static_cast<float>(point.y);
-                        corner.z = 0.5f;
-                        corner.col = 0xFFFFFFFF;
-                        corner.tx = (left + static_cast<float>(u) * width) / textureWidth;
-                        corner.ty = (top + static_cast<float>(v) * height) / textureHeight;
-                    }
-                    hge->Gfx_RenderQuad(&quad);
-                }
-        }
+void cRoomScene::DrawFront(State::EditingWW &state) const {
+    const Area area = GetArea(state);
+    if (waysBack.empty() || area.IsEmpty()) return;
+    const auto [cameraX, cameraY] = GetCamera(state);
+    const Projection projection(state, cameraX + info.centerX, cameraY + info.centerY, info.front->scale, 1);
+    hge->Gfx_SetClipping(area.left, area.top, area.right - area.left, area.bottom - area.top);
+    for (auto *object : waysBack) projection.Draw(*object);
+    hge->Gfx_SetClipping();
+}
+
+std::optional<cRoomScene::Passage> cRoomScene::FindPassage(State::EditingWW &state, float x, float y) const {
+    const Area area = GetArea(state);
+    if (waysBack.empty() || x < area.left || x >= area.right || y < area.top || y >= area.bottom) return {};
+    const auto [cameraX, cameraY] = GetCamera(state);
+    const Projection projection(state, cameraX + info.centerX, cameraY + info.centerY, info.front->scale, 1);
+    for (auto object = waysBack.rbegin(); object != waysBack.rend(); ++object) {
+        auto passage = projection.GetBounds(**object);
+        if (!passage || x < passage->x1 || x >= passage->x2 || y < passage->y1 || y >= passage->y2) continue;
+        passage->destination = {info.front->room, (*object)->GetX(), (*object)->GetY()};
+        return passage;
     }
+    return {};
 }

@@ -133,7 +133,9 @@ the same as for `assets`, and `map.objects(number)` gives copies of the objects 
 - `loopX` and `loopY`, when whoever leaves the room at one side comes back at the other: the editor shows it repeated then;
 - `centerX` and `centerY`, the place of the screen that rooms with a `scale` get closer to, the middle by default;
 - `layers`, the rooms behind, the nearest one first. Each has `room` (its number), `scale`, and `paceX`, `paceY`, `x`, `y`: where the
-  camera in it is, as a part of the way of the camera in the edited room and pixels added to it.
+  camera in it is, as a part of the way of the camera in the edited room and pixels added to it;
+- `front`, the room that has the edited one right behind it, with `room` and `scale` (of the edited one when it's seen from there).
+  Its objects that lead here and have `surfaces` are shown as the way back.
 
 `roomLinks` is for games whose rooms make up one map: `{ left, right, up, down }` are the names of the properties of a room that
 tell the names of the rooms next to it. The editor then opens all rooms at once, as one more room with an empty `name`, and

@@ -1144,7 +1144,7 @@ namespace Games {
         if (!ok) return {};
         std::optional<Scene> result;
         if (lua_istable(L, -1)) {
-            h.CheckKeys("scene", {"width", "height", "top", "centerX", "centerY", "loopX", "loopY", "layers"});
+            h.CheckKeys("scene", {"width", "height", "top", "centerX", "centerY", "loopX", "loopY", "layers", "front"});
             Scene scene;
             scene.width = std::clamp(GetInt(L, -1, "width"), 0, 100000);
             scene.height = std::clamp(GetInt(L, -1, "height"), 0, 100000);
@@ -1162,6 +1162,12 @@ namespace Games {
                 if (layer.scale > 0.01 && layer.scale < 100) scene.layers.push_back(layer);
                 else h.Error("scene: wrong scale of a layer");
             });
+            if (GetRaw(L, 1, "front") == LUA_TTABLE) {
+                SceneLayer front{GetInt(L, -1, "room", -1), GetNumber(L, -1, "scale", 1)};
+                if (front.scale > 0.01 && front.scale < 100) scene.front = front;
+                else h.Error("scene: wrong scale of the room in front");
+            }
+            lua_pop(L, 1);
             result = std::move(scene);
         }
         lua_settop(L, 0);

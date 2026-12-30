@@ -5,6 +5,8 @@
 #include "../shared/cWWD.h"
 #include <map>
 #include <memory>
+#include <optional>
+#include <utility>
 #include <vector>
 
 namespace State {
@@ -26,16 +28,43 @@ public:
     // the view.
     void DrawBehind(State::EditingWW &state) const;
 
+    // Draws what leads from here to the room in front.
+    void DrawFront(State::EditingWW &state) const;
+
+    // Something drawn by DrawFront.
+    struct Passage {
+        Games::Destination destination;
+        float x1 = 0, y1 = 0, x2 = 0, y2 = 0; // on the view
+    };
+
+    // The one at a place of the view.
+    std::optional<Passage> FindPassage(State::EditingWW &state, float x, float y) const;
+
 private:
-    // Things between the edited room and the one behind it. The center is the place of the map that they get closer to.
-    void DrawSurfaces(State::EditingWW &state, double centerX, double centerY) const;
+    class Projection;
+
+    // What of the edited map is seen, without what is beyond its edges.
+    struct Area {
+        double x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+        int left = 0, top = 0, right = 0, bottom = 0; // in pixels of the view
+
+        bool IsEmpty() const { return right <= left || bottom <= top; }
+    };
+
+    Area GetArea(State::EditingWW &state) const;
+
+    // The left upper corner of the game's screen.
+    std::pair<double, double> GetCamera(State::EditingWW &state) const;
+
+    Games::Scene info;
+    std::shared_ptr<WWD::Parser> front;
+    std::vector<WWD::Object *> waysBack; // objects of the room in front that lead here
 
     struct Layer {
         Games::SceneLayer info;
         std::shared_ptr<WWD::Parser> map;
     };
 
-    Games::Scene info;
     std::vector<Layer> layers;
 };
 

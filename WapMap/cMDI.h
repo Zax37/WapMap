@@ -121,9 +121,6 @@ struct DocumentData {
     std::vector<State::PlaneData *> hPlaneData;
     WWD::Object *hStartingPosObj;
     float fCamX, fCamY;
-    float fPrevWarpX = 0.0f;
-    float fPrevWarpY = 0.0f;
-    int iPrevWarpRoom = -1; // when it's in another room
     int iSelectedPlane;
     bool bKeepView = false; // the camera, zoom and plane were set before the map was loaded
     bool bSaved;
@@ -313,11 +310,12 @@ public:
     void CloseAllDocs() { hContext->EmulateClickID(MDI_CONTEXT_CLOSEALL); };
 
     // Shows another room of the active document. Changes made in the current one stay.
-    void OpenRoom(int room);
+    // False when it isn't going to be opened.
+    bool OpenRoom(int room);
 
     // Goes to a state of the active document from before another room was opened or its levels changed, or after that.
     // "position" is one in the history of that version.
-    void GoToVersion(size_t version, size_t position);
+    bool GoToVersion(size_t version, size_t position);
 
     // Lets the active document use files of a level of the game other than its base one, or takes them away. Whatever
     // the map uses stays available.
