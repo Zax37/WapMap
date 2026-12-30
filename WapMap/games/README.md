@@ -180,6 +180,7 @@ The first entry that matches the object is used, so put special cases first.
 | `sprite(obj, ctx)` | What to draw instead of the object's own image, below. |
 | `contents(obj)` | Ids of the items inside. The table can also have `unusable` (ids that do nothing there), and `imageSet` drawn behind the first `count` items. |
 | `overlay(obj, ctx)` | List of things to draw on the map for the object. |
+| `handles(obj, ctx)` | List of points that change numbers of the object when they are dragged on the map, below. |
 | `destination(obj, ctx)` | Where an object with the trait `warp` leads to: `{ room, x, y }`, or `{ room, logic }` for the first object with this logic there. Without `room` it's the same one. Nothing when it doesn't lead anywhere. |
 
 Traits: `enemy`, `boss`, `treasure` (can drop items), `soundTrigger`, `checkpoint`, `levelEnd`, `warp` (leads to `speedX`,
@@ -214,6 +215,17 @@ An overlay is a list of tables with these fields:
 | `imageSet`, `frame`, `angle` | An image; the object itself when there is no `imageSet`. The angle is in degrees, clockwise. |
 | `centered`, `large`, `offsetX`, `offsetY` | Look of a text; the offsets are in pixels regardless of zoom. |
 | `nextToImage` | A text to the right of the last image, whose center is at `x1`, `y1`. |
+
+A handle is a small square on the map, for example at the end of a rope. It works on a selected object, also without its editor, and
+one drag is one step to undo:
+
+| Field | Meaning |
+| --- | --- |
+| `field` | The number of the object that it changes. |
+| `x`, `y` | Its place when the number is 0. |
+| `stepX`, `stepY` | How far it is to the place for the next number, also a fraction or negative. The handle only moves along this line. |
+| `min`, `max` | The lowest and highest number, 0 and no limit by default. |
+| `input` | The field of the object's editor that has this number, `field` by default. While the editor is open the handle changes it, and `changed` should copy it to the object. Without such a field the handle can't be dragged then. |
 
 ## Toolbar
 

@@ -1144,6 +1144,8 @@ namespace State {
                 m_hOwn->objContext->setVisible(false);
             }
 
+            if (m_hOwn->ReleaseHandle(false)) return;
+
             switch (m_hOwn->iActiveTool) {
                 case EWW_TOOL_DUPLICATE:
                 case EWW_TOOL_BRUSHOBJECT:
@@ -1469,6 +1471,9 @@ namespace State {
             fCamY -= ((mouseEvent.getY() - dragDropY) / fZoom);
             dragDropX = mouseEvent.getX();
             dragDropY = mouseEvent.getY();
+        } else if (IsOverHandle(mouseEvent.getX() + vPort->GetX(), mouseEvent.getY() + vPort->GetY()) &&
+                   !hge->Input_GetKeyState(HGEK_SPACE)) {
+            SetHandleCursor();
         } else if (hge->Input_GetKeyState(HGEK_SPACE)) {
             if (!tilContext->isVisible()) {
                 GV->SetCursor(HAND);
@@ -1585,6 +1590,8 @@ namespace State {
             fCamY -= ((dragEvent.getY() - dragDropY) / fZoom);
             dragDropX = dragEvent.getX();
             dragDropY = dragEvent.getY();
+        } else if (DragHandle(dragEvent.getX() + vPort->GetX(), dragEvent.getY() + vPort->GetY())) {
+            SetHandleCursor();
         } else if (iActiveTool == EWW_TOOL_ZOOM) {
             GV->SetCursor(ZOOM_IN);
             fDestZoom = fStartZoom + (dragEvent.getX() - dragDropX) * 2.5f / hge->System_GetState(HGE_SCREENWIDTH);
@@ -1671,6 +1678,9 @@ namespace State {
             dragDropX = mouseEvent.getX();
             dragDropY = mouseEvent.getY();
             GV->SetCursor(mouseEvent.isAltPressed() ? ZOOM_OUT : ZOOM_IN);
+        } else if (mouseEvent.getButton() == MouseEvent::LEFT && !mouseEvent.isAltPressed() && !mouseEvent.isShiftPressed() &&
+                   GrabHandle(mouseEvent.getX() + vPort->GetX(), mouseEvent.getY() + vPort->GetY())) {
+            return;
         } else if (iMode == EWW_MODE_OBJECT) {
             if (iActiveTool == EWW_TOOL_NONE) {
                 if (mouseEvent.getButton() == MouseEvent::LEFT) {
@@ -1746,6 +1756,7 @@ namespace State {
 
     void State::EditingWW::mouseReleased(MouseEvent &mouseEvent) {
         if (hParser == NULL) return;
+        if (mouseEvent.getButton() == MouseEvent::LEFT && ReleaseHandle(true)) return;
 
         if (bDragDropScroll) {
             if (mouseEvent.getButton() == (bDragDropScrollWithMiddle ? MouseEvent::MIDDLE : MouseEvent::LEFT)) {

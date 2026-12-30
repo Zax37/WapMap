@@ -7,6 +7,8 @@
 include("drawing")
 include("drawingElevators")
 
+local plankWidth = 64
+
 -- Every item above the first one adds a crate to the stack.
 local function crateStack(obj)
     local count = obj.powerup ~= 0 and 1 or 0
@@ -47,7 +49,10 @@ return {
     },
     {
         id = "breakPlank", logics = { "BreakPlank" }, editor = "breakPlank",
-        sprite = function(obj) return { copies = obj.width, stepX = 64 } end
+        sprite = function(obj) return { copies = obj.width, stepX = plankWidth } end,
+        handles = function(obj)
+            return { { field = "width", x = obj.x - plankWidth / 2, y = obj.y, stepX = plankWidth, min = 1, max = 1000 } }
+        end
     },
     {
         id = "crate", logics = { "FrontCrate", "BehindCrate" }, editor = "crate",

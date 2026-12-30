@@ -1229,6 +1229,7 @@ void State::EditingWW::DrawViewport() {
                 hge->Gfx_RenderQuad(&q);
                 SHR::SetQuad(&q, GV->colActive, x - 3, y - 2, x + 3, y + 2);
                 hge->Gfx_RenderQuad(&q);
+                if (iActiveTool == EWW_TOOL_NONE && vObjectsPicked.size() == 1) RenderScriptHandles(obj, hDraggedHandle.field);
             }
         }
         hge->Gfx_SetClipping();

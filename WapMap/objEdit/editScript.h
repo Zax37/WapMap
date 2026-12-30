@@ -35,6 +35,9 @@ namespace ObjEdit {
         bool bDraggingVector = false;
 
         std::string strHandle; // the field dragged on the map, empty for none
+        bool ThinkNumberHandles(bool mouseOnMap, int x, int y);
+        void SetNumberHandle(const Games::Handle &handle, const Games::Value &value);
+        std::string strNumberHandle; // the number of the object changed by dragging, empty for none
         int iHandleX = 0, iHandleY = 0; // from the mouse
         std::vector<Games::Object> vInitial; // the edited object and the others before any change
         std::vector<WWD::Object *> vOthers; // on the map, see Games::Form::GetOthers

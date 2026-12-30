@@ -1010,7 +1010,7 @@ namespace Games {
             type.id = GetString(L, -1, "id");
             h.CheckKeys("type '" + type.id + "'", {
                 "id", "logics", "logicContains", "anyLogic", "imageSets", "exceptImageSets", "editor", "traits", "sprite",
-                "contents", "overlay", "destination"
+                "contents", "overlay", "handles", "destination"
             });
             type.editor = GetString(L, -1, "editor");
             type.logics = GetStrings(L, -1, "logics");
@@ -1022,6 +1022,7 @@ namespace Games {
             type.sprite = GetFunction(L, -1, "sprite");
             type.contents = GetFunction(L, -1, "contents");
             type.overlay = GetFunction(L, -1, "overlay");
+            type.handles = GetFunction(L, -1, "handles");
             type.destination = GetFunction(L, -1, "destination");
             if (type.logics.empty() && type.logicContains.empty() && !type.anyLogic)
                 h.Error("type '" + type.id + "' matches no logic");
@@ -1399,6 +1400,49 @@ namespace Games {
         Object copy = object;
         if (!host->CallWithObject(type->overlay, copy, false, context, 1)) return {};
         return host->PopDrawing("type '" + type->id + "'");
+    }
+
+    std::pair<double, double> Handle::GetPlace() const {
+        const double shown = std::clamp(value, min, max);
+        return {x + shown * stepX, y + shown * stepY};
+    }
+
+    int Handle::GetValueAt(double atX, double atY) const {
+        const double steps = ((atX - x) * stepX + (atY - y) * stepY) / (stepX * stepX + stepY * stepY);
+        return static_cast<int>(std::clamp(std::round(steps), static_cast<double>(min), static_cast<double>(max)));
+    }
+
+    std::vector<Handle> Game::GetHandles(const Object &object, const Context &context) {
+        const ObjectType *type = GetType(object);
+        if (!type || type->handles < 0) return {};
+        Object copy = object;
+        if (!host->CallWithObject(type->handles, copy, false, context, 1)) return {};
+        lua_State *L = host->L;
+        std::vector<Handle> result;
+        ForEach(L, -1, [&] {
+            if (!lua_istable(L, -1)) return;
+            const std::string where = "type '" + type->id + "': handle";
+            host->CheckKeys(where, {"field", "input", "x", "y", "stepX", "stepY", "min", "max"});
+            Handle handle;
+            handle.field = GetString(L, -1, "field");
+            handle.input = GetString(L, -1, "input");
+            if (handle.input.empty()) handle.input = handle.field;
+            handle.x = GetNumber(L, -1, "x", 0);
+            handle.y = GetNumber(L, -1, "y", 0);
+            handle.stepX = GetNumber(L, -1, "stepX", 0);
+            handle.stepY = GetNumber(L, -1, "stepY", 0);
+            handle.min = GetInt(L, -1, "min", 0);
+            handle.max = std::max(handle.min, GetInt(L, -1, "max", INT_MAX));
+            const int *number = IntField(copy, handle.field.c_str());
+            if (!number || handle.stepX == 0 && handle.stepY == 0) {
+                host->Error(where + " needs a number of the object and a step");
+                return;
+            }
+            handle.value = *number;
+            result.push_back(std::move(handle));
+        });
+        lua_settop(L, 0);
+        return result;
     }
 
     MovedArea Game::GetMovedArea(const Object &object) {

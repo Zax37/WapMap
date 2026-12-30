@@ -502,6 +502,8 @@
     <ClCompile Include="states\editing_ww\nativeChrome.cpp" />
     <ClCompile Include="states\editing_ww\procHotkeysHandle.cpp" />
     <ClCompile Include="states\editing_ww\rendering.cpp" />
+    <ClCompile Include="states\editing_ww\handles.cpp" />
+    <ClCompile Include="states\editing_ww\objectHandles.cpp" />
     <ClCompile Include="states\editing_ww\scriptDrawing.cpp" />
     <ClCompile Include="states\editing_ww\vpCallback.cpp" />
     <ClCompile Include="states\editing_ww\vPort.cpp" />
