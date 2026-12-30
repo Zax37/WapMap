@@ -680,9 +680,9 @@ end
 
 local function linkMast(s, mast)
     if not mast.isWater then s.find(mast.x, mast.foot + 1) end
-    for row = mast.top, mast.foot do
+    for row = mast.top - 1, mast.foot do -- one can also begin right under a yard
         local kind = rules.kindOf(s.get(mast.x, row))
-        if kind == "sail" or kind == "platform" then s.find(mast.x, row) end
+        if kind and kind ~= "mast" and kind ~= "ship" then s.find(mast.x, row) end -- a pier can be in front of it
     end
 end
 

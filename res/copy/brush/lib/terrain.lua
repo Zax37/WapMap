@@ -649,7 +649,8 @@ end
 -- `wanted`: { [key of a corner] = letter }.
 -- `painted`: { [key of a tile] = true } for tiles that are drawn anew even if they fit, windows and all.
 -- `blocked(x, y)`: true for tiles that belong to something else and have to stay.
--- Returns { { x, y, tile }, ... } and a function that reads corners after the change.
+-- Returns { { x, y, tile }, ... }, a function that reads corners after the change, and those of `wanted` that weren't possible,
+-- because something stands in the way.
 function terrain.edit(model, get, wanted, painted, blocked, erasing)
     local before = terrain.reader(model, get)
     local right, bottom = model.right, model.bottom
@@ -691,9 +692,10 @@ function terrain.edit(model, get, wanted, painted, blocked, erasing)
     local function addCells(x, y)
         for i = 1, 4 do cells[#cells + 1] = key(x - AROUND[i][1], y - AROUND[i][2]) end
     end
+    local refused = {}
     for _, k in ipairs(corners) do
         local x, y = split(k)
-        if allows(k, wanted[k]) then set(x, y, wanted[k]) end
+        if allows(k, wanted[k]) then set(x, y, wanted[k]) else refused[k] = wanted[k] end
         addCells(x, y)
     end
     -- A cave that ends just before a rock reaches it.
@@ -753,9 +755,13 @@ function terrain.edit(model, get, wanted, painted, blocked, erasing)
         end
         table.sort(cells)
     end
+    local notes = {}
+    -- What the level knows about its shapes goes before a search for any that fit.
+    if #corners == 0 and model.complete then
+        completeShapes(model, now, set, changes, wanted, locked, material, 1, notes, before, erasing, allows)
+    end
     repair(model, now, set, locked, cells, erasing, material)
     if next(model.floors) or model.least or model.complete then
-        local notes = {}
         for round = 1, ROUNDS do
             local again = model.least and smooth(model, now, set, changes, wanted, locked, material, round)
             again = coverFloors(model, now, set, changes, wanted, locked) or again
@@ -815,7 +821,7 @@ function terrain.edit(model, get, wanted, painted, blocked, erasing)
             for dx = -2, 1 do draw(x + dx, y + dy) end
         end
     end
-    return result, now
+    return result, now, refused
 end
 
 return terrain

@@ -286,10 +286,16 @@ return function(level)
         return true
     end
 
-    -- The tile of the terrain that belongs in a place.
+    local change
+
+    -- The tile of the terrain that belongs in a place. When there's none, what is around it changes too.
     local function plain(map, x, y)
-        local choice = terrain.choose(model, terrain.reader(model, map.get), x, y)
-        map.set(x, y, choice and choice.tiles[terrain.chance(x, y, #choice.tiles)] or wmEMPTY)
+        local choice, corners = terrain.choose(model, terrain.reader(model, map.get), x, y)
+        if not choice or model.unfinished[model.toBase(corners)] then
+            change(map, {}, { [key(x, y)] = true }, map.erasing)
+        else
+            map.set(x, y, choice.tiles[terrain.chance(x, y, #choice.tiles)])
+        end
     end
 
     -- What stands in a place: a letter of a thing, "." for nothing, "?" outside of the map, "#" for the terrain, "|" for a line,
@@ -322,8 +328,6 @@ return function(level)
         end
         map.set(x, y, new)
     end
-
-    local change
 
     -- Is there a floor right under this place?
     local function isOnFloor(map, x, y)
@@ -610,10 +614,8 @@ return function(level)
             end
         end
         local blocked = isBlocked(map)
-        for k, letter in pairs(wanted) do
-            if not isFree(k, painted, blocked) then map.held[k] = letter end
-        end
-        local changes, now = terrain.edit(model, map.get, wanted, painted, blocked, erasing)
+        local changes, now, refused = terrain.edit(model, map.get, wanted, painted, blocked, erasing)
+        for k, letter in pairs(refused) do map.held[k] = letter end
         local kept = {}
         if keepLines then
             for k in pairs(painted) do

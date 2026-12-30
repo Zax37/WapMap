@@ -205,6 +205,12 @@ local function newMast(x, top, foot, isWater, isPost)
     return mast
 end
 
+-- Sails and platforms in the way of a mast, also those that it would only touch from below.
+local function findHanging(s, x, top, foot)
+    s.findAll(x, max(0, top - 1), x, foot, "sail")
+    s.findAll(x, max(0, top - 1), x, foot, "platform")
+end
+
 -- Puts a mast from the row `y` down to a deck or water. `change` can do something else with it.
 local function putMast(tools, map, x, y, last, isPost, change)
     for _, dx in ipairs({ 0, 1, -1, 2, -2, 3, -3 }) do
@@ -222,8 +228,7 @@ local function putMast(tools, map, x, y, last, isPost, change)
                 local top = foot - height
                 if top >= 0 then
                     s.isStrict = true
-                    s.findAll(x + dx, top, x + dx, foot, "sail")
-                    s.findAll(x + dx, top, x + dx, foot, "platform")
+                    findHanging(s, x + dx, top, foot)
                     local isDone = s.try(function()
                         local mast = s.add(newMast(x + dx, top, foot, isInWater, isPost))
                         if change then return change(mast, s) end
@@ -245,6 +250,7 @@ local function mast(tools, map, x1, y1, x2, y2, removing, isArea)
         local there = findMast(s, x + dx, row)
         if there then
             if y1 >= there.top then return end
+            findHanging(s, there.x, y1, there.top)
             s.isStrict = true
             s.try(function()
                 if there.nest then there.nest = there.nest - there.top + y1 end
@@ -310,6 +316,7 @@ local function nest(tools, map, x1, y1, x2, y2, removing)
         end)
     end
     if there.nest and y1 >= there.nest and y1 <= there.nest + 1 then return end
+    findHanging(s, there.x, min(there.top, max(0, y1 - 4)), there.foot)
     s.isStrict = true
     s.try(function()
         there.nest, there.isNew = y1, true
@@ -387,6 +394,7 @@ local function hanging(kind, rows, side, usual)
                         -- A mast that is too low gets higher.
                         local old = one.nest or one.top - 2
                         if one.nest then one.nest, one.top = y - 2, one.top - old + y - 2 else one.top = y - 1 end
+                        findHanging(s, one.x, one.top, one.top)
                     end
                 end
                 s.add({ kind = kind, id = "new", isNew = true, x1 = from, x2 = to, y = y, ropes = {} })

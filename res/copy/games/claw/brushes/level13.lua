@@ -399,6 +399,28 @@ local function plant(tools, map, x1, x2, y)
     if isFree(tools, map, at, last + 1, y) and tools.isGround(map, at, last + 1, y + 1) then tools.put(map, last + 1, y, "s") end
 end
 
+-- The edge of water is unfinished without bushes in front of it, so they are there from the beginning. When they are erased,
+-- the water below them goes too.
+local function finishWater(tools, map, x, row)
+    local tile, before = map.get(x, row), tools.letter({ get = map.original }, x, row - 1)
+    if tile ~= 34 and tile ~= 35 or isBush(tools.letter(map, x, row - 1)) then return end
+    if map.erasing and isBush(before) then
+        local at, wanted = tools.reader(map), {}
+        for column = x, x + 1 do
+            local y = row + 1
+            while y <= map.height and at(column, y) == "a" do
+                wanted[tools.key(column, y)] = "r"
+                y = y + 1
+            end
+        end
+        return tools.change(map, wanted, {}, true)
+    end
+    local first, last = x, x
+    while map.get(first - 1, row) == 34 or map.get(first - 1, row) == 35 do first = first - 1 end
+    while map.get(last + 1, row) == 34 or map.get(last + 1, row) == 35 do last = last + 1 end
+    plant(tools, map, first, last, row - 1)
+end
+
 local function bushes(tools, map, x1, y1, x2, y2, removing)
     if removing then return tools.remove(map, x1, y1, x2, y2, ALL) end
     local from, row
@@ -473,15 +495,7 @@ return include("brushes") {
         end)(),
         draw = draw,
         complete = function(tools, map, x, y)
-            for row = y, y + 1 do
-                local tile = map.get(x, row)
-                if (tile == 34 or tile == 35) and not isBush(tools.letter(map, x, row - 1)) then
-                    local first, last = x, x
-                    while map.get(first - 1, row) == 34 or map.get(first - 1, row) == 35 do first = first - 1 end
-                    while map.get(last + 1, row) == 34 or map.get(last + 1, row) == 35 do last = last + 1 end
-                    plant(tools, map, first, last, row - 1)
-                end
-            end
+            for row = y, y + 1 do finishWater(tools, map, x, row) end
         end,
     },
     objects = {

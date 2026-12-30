@@ -9,8 +9,9 @@ wmEMPTY, wmFILLED, wmOUTOFBOUND, wmDropDown, wmSlider = -2, -1, -3, 3, 5
 wmobjPosX, wmobjPosY = 1, 2
 local WIDTH, HEIGHT = 56, 40
 local WATER = 184 -- the surface on level 8
+local EVERYWHERE, ON_EMPTY, ON_TILES = 0, 1, 2 -- where a brush paints
 local floor, min, max = math.floor, math.min, math.max
-local map, objects, loaded, size, tools, level
+local map, before, objects, loaded, size, where, tools, level
 
 -- The same numbers in every version of Lua.
 local state
@@ -20,6 +21,8 @@ local function random(from, to)
 end
 
 function wmGetTile(_, x, y) return map[y] and map[y][x] or wmOUTOFBOUND end
+function wmGetTileBefore(_, x, y) return before[y] and before[y][x] or wmOUTOFBOUND end
+function wmGetPaintOn() return where end
 function wmPlaceTile(_, x, y, tile)
     assert(map[y] and map[y][x], "a tile outside the map")
     assert(type(tile) == "number" and tile >= wmEMPTY, "not a tile: " .. tostring(tile))
@@ -182,6 +185,7 @@ local function testLevel()
     assert(eraser and eraser.pick and eraser.reshape, "level " .. level .. ": no eraser")
 
     local function use(brush, x, y, x2, y2, removing)
+        before = copy()
         brush.placed(nil, x + 0.0, y + 0.0, x2 and x2 + 0.0, y2 and y2 + 0.0, removing or false) -- the editor passes floats
     end
     -- One click of a brush that changes something has to change it in the same way each time, or the preview would lie.
@@ -244,6 +248,28 @@ local function testLevel()
         return what
     end
 
+    -- On an empty map there's no difference between painting everywhere and only where it's empty, only on tiles there's nothing
+    -- to paint on, and nothing to remove.
+    for _, brush in ipairs(brushes) do
+        for _, x2 in ipairs({ false, 24 }) do
+            local label = "level " .. level .. ", " .. brush.name
+            clear()
+            local nothing = copy()
+            use(brush, 8, 10, x2 or nil, x2 and 22 or nil, true)
+            assert(not difference(nothing), label .. ": removing painted something")
+            use(brush, 8, 10, x2 or nil, x2 and 22 or nil)
+            local all = copy()
+            clear()
+            where = ON_TILES
+            use(brush, 8, 10, x2 or nil, x2 and 22 or nil)
+            assert(not difference(nothing), label .. ": painted in the air")
+            where = ON_EMPTY
+            use(brush, 8, 10, x2 or nil, x2 and 22 or nil)
+            assert(not difference(all), label .. ": only where it's empty isn't the same on an empty map")
+            where = EVERYWHERE
+        end
+    end
+
     for step = 0, STEPS - 1 do
         if step % 30 == 0 then
             clear()
@@ -279,7 +305,7 @@ end
 local count = 0
 for number = 1, 14 do
     if not ONLY or ONLY == number then
-        level, loaded, state = number, {}, SEED * 7919 + number
+        level, loaded, where, state = number, {}, EVERYWHERE, SEED * 7919 + number
         testLevel()
         count = count + 1
     end

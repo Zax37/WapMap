@@ -84,8 +84,8 @@ local function finishWater(shape, own, x, y)
             -- There's no room for a foot, so this side of the rock moves away.
             for column = i - 1, i + 1 do
                 local row = top - 1
-                while row > 0 and at(column, row) == "r" and (at(column - 1, row) ~= "r" or at(column + 1, row) ~= "r") do
-                    put(column, row, ".")
+                while row > 0 and at(column, row) == "r" and (at(column - 1, row) ~= "r" or at(column + 1, row) ~= "r")
+                    and put(column, row, ".") do
                     row = row - 1
                 end
             end
@@ -402,12 +402,14 @@ local function finish(tools, map, x, y)
 end
 
 -- Brushes.
-local function water(tools, map, _, y1, _, y2, removing, isArea)
+local function water(tools, map, x1, y1, _, y2, removing, isArea)
     local at, right, wanted, painted = tools.reader(map), map.width, {}, {}
     local function isWater(y) return at(0, y) == "a" or at(right, y) == "a" end
     local first, last = y1, max(y1 + 4, y2)
     if removing then
         first, last = y1, y2
+    elseif not tools.isAllowed(map.plane, x1, y1) then
+        return
     elseif isArea then
         first = min(first, map.height - 5)
         last = min(last, map.height - 1)

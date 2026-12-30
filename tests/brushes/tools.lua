@@ -1,5 +1,7 @@
--- What the editor asks of every brush besides painting under the cursor: filling an area, painting only where it's empty
--- or only where something is, and removing with the right button. Run: lua tests/brushes/tools.lua res/copy
+-- What the editor asks of every brush of Gruntz and Get Medieval besides painting under the cursor: filling an area, painting only
+-- where it's empty or only where something is, and removing with the right button. claw.lua does the same for Claw.
+--
+--     lua tests/brushes/tools.lua res/copy
 local root = assert(arg[1], "path of res/copy expected")
 
 wmEMPTY, wmFILLED, wmOUTOFBOUND, wmCheckbox, wmDropDown, wmSlider = -2, -1, -3, 1, 3, 4
@@ -26,7 +28,6 @@ function include(name)
     if loaded[name] == nil then
         local path = root .. "/games/" .. game .. "/brushes/" .. name .. ".lua"
         local file = io.open(path)
-        if not file and name:match("shapes$") then return end
         if file then file:close() else path = root .. "/brush/lib/" .. name .. ".lua" end
         loaded[name] = dofile(path)
     end
@@ -80,13 +81,10 @@ local function changes(old)
     return list
 end
 
--- Levels of Claw only as far as they are still drawn by oldBrushes.lua.
-local old = { [2] = true, [4] = true, [8] = true }
-
 local function each(id, levels, check)
     for level = 1, levels do
         game, loaded = id, {}
-        local brushes, names = id == "claw" and not old[level] and {} or include("level" .. level), {}
+        local brushes, names = include("level" .. level), {}
         for _, brush in ipairs(brushes) do
             if brush.settings then brush.settings() end
             names[brush.name] = brush
@@ -97,104 +95,6 @@ local function each(id, levels, check)
         end
     end
 end
-
--- These also paint what belongs to another brush: a wall, ground or a mast. It stays.
-local mixed = { ["Wall with a window"] = true, ["Rock with grass"] = true, Swamp = true, ["Mast with a ladder"] = true }
-
-each("claw", 14, function(brush, brushes, names, label, level)
-    if brush == names.Remove then return end
-
-    -- An empty map: "only where empty" is the same as everywhere, "only where something is" does nothing.
-    for _, paint in ipairs({ drag, fill }) do
-        clear(wmEMPTY)
-        paint(brush, 6, 8, 13, 12)
-        local all = text()
-        assert(all:find("[1-9]"), label .. ": nothing painted")
-        clear(wmEMPTY)
-        where = ON_EMPTY
-        paint(brush, 6, 8, 13, 12)
-        assert(all == text(), label .. ": only where empty isn't the same on an empty map")
-        clear(wmEMPTY)
-        where = ON_TILES
-        paint(brush, 6, 8, 13, 12)
-        assert(#changes(before) == 0, label .. ": painted in the air")
-        where = EVERYWHERE
-
-        -- The right button takes all of it away.
-        clear(wmEMPTY)
-        paint(brush, 6, 8, 13, 12)
-        fill(brush, 0, 0, WIDTH - 1, HEIGHT - 1, true)
-        for y = 0, HEIGHT - 1 do
-            for x = 0, WIDTH - 1 do
-                assert(map[y][x] == wmEMPTY or mixed[brush.name], ("%s: removing left %d at %d, %d"):format(label, map[y][x], x, y))
-            end
-        end
-    end
-
-    -- Removing where nothing is does nothing.
-    clear(wmEMPTY)
-    drag(brush, 5, 5, 9, 9, true)
-    assert(#changes(before) == 0, label .. ": removing nothing changed the map")
-
-    -- One click removes the whole of something that was painted with one click.
-    if brush.step then
-        clear(wmEMPTY)
-        brush.placed(nil, 12, 12)
-        local cells = {}
-        for _, change in ipairs(changes(before)) do cells[#cells + 1] = change end
-        local painted = copy()
-        for _, cell in ipairs(cells) do
-            map = painted
-            map = copy()
-            brush.placed(nil, cell[1], cell[2], nil, nil, true)
-            assert(#changes(before) == 0, ("%s: a click at %d, %d leaves a part"):format(label, cell[1], cell[2]))
-        end
-    end
-
-    if brush.settings and include("level" .. level .. "shapes") then
-        -- An area of rock is the same as rock painted tile by tile.
-        clear(wmEMPTY)
-        drag(brush, 6, 8, 13, 12)
-        local slow = text()
-        clear(wmEMPTY)
-        fill(brush, 6, 8, 13, 12)
-        assert(slow == text(), label .. ": an area looks different than painted by hand")
-    end
-end)
-
--- Taking things off a wall leaves the wall.
-each("claw", 14, function(brush, brushes, names, label)
-    if brush == names.Remove or brush.settings or not brushes[1].settings then return end
-    clear(wmEMPTY)
-    fill(brushes[1], 5, 5, 18, 16)
-    fill(brush, 0, 0, WIDTH - 1, HEIGHT - 1, true)
-    assert(#changes(before) == 0, label .. ": removing it changed a wall in " .. #changes(before) .. " places")
-end)
-
--- Things on a wall stay when the wall is painted only where it's empty, and removing them doesn't touch the wall.
-each("claw", 14, function(brush, brushes, names, label, level)
-    if not (brush.step and brushes[1].settings) then return end
-    clear(wmEMPTY)
-    brush.placed(nil, 12, 12)
-    local thing = copy()
-    where = ON_EMPTY
-    fill(brushes[1], 3, 3, 20, 18)
-    for y = 0, HEIGHT - 1 do
-        for x = 0, WIDTH - 1 do
-            local tile = thing[y][x]
-            -- edges of the wall itself follow it
-            if tile ~= wmEMPTY and map[y][x] ~= tile then
-                local ground = false
-                for _, name in ipairs({ "edge", "fringe" }) do
-                    for _, other in ipairs(include("level" .. level .. "tiles").kinds[name] or {}) do
-                        ground = ground or other == tile
-                    end
-                end
-                assert(ground, ("%s: %d was painted over with %d"):format(label, tile, map[y][x]))
-            end
-        end
-    end
-end)
 
 each("gruntz", 8, function(brush, brushes, names, label, level)
     local terrain = { Water = true, Pit = true, Hill = true, ["Second ground"] = true }

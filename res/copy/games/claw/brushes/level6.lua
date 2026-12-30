@@ -770,6 +770,7 @@ local function layStreet(tools, map, x1, x2, y, wanted)
             wanted[tools.key(x, row - 1)] = "k"
         end
     end
+    for k in pairs(wanted) do if not tools.isAllowed(map.plane, tools.split(k)) then wanted[k] = nil end end
 end
 
 local function pavement(tools, map, x1, y1, x2, y2, removing)
@@ -783,7 +784,6 @@ local function pavement(tools, map, x1, y1, x2, y2, removing)
         tools.change(map, wanted, {}, true)
     else
         layStreet(tools, map, x1, x2, y1, wanted)
-        for k in pairs(wanted) do if not tools.isAllowed(map.plane, tools.split(k)) then wanted[k] = nil end end
         tools.change(map, wanted, {}, false, true)
     end
     tools.finishLines(map)
