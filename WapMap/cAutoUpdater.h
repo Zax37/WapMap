@@ -12,9 +12,9 @@
 #include "../shared/gcnWidgets/wContext.h"
 #include "../shared/gcnWidgets/wProgressBar.h"
 #include "wViewport.h"
-#include <curl/curl.h>
-#include <curl/easy.h>
+#include "platform/download.h"
 #include <json.hpp>
+#include <memory>
 
 #define AU_NONE 0
 #define AU_SEARCHING_FOR_UPDATES 1
@@ -58,17 +58,12 @@ class cAutoUpdater {
     friend class cAUVP;
 
 public:
-    double dDelay = 0;
-    int iState, iThreadsRunning;
-    std::string response;
+    int iState;
     bool bKill = false;
 
     GitAPIReleaseAsset releaseAsset { "", 0 };
-    const char *hUpdatePackage = 0;
-    size_t downloadedBytes = 0;
-
-    CURL *curl_handle_single;
-    CURLM *curl_handle_multi;
+    std::unique_ptr<Platform::Download> download;
+    std::string updatePackage; // the downloaded archive
 
     cAutoUpdater();
 
@@ -81,7 +76,7 @@ public:
     SHR::Win *winActualize;
     SHR::Lab *labActualize;
     SHR::But *butYes, *butNo;
-    SHR::ProgressBar *pbProgress;
+    SHR::ProgressBar *pbProgress = nullptr;
     WIDG::Viewport *vpActualize;
 
     void PopupQuestion();
@@ -89,6 +84,9 @@ public:
     void TransformToDownload();
 
     void TransformToExit();
+
+private:
+    bool HandleReleaseInfo(const std::string &response);
 };
 
 #endif

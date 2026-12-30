@@ -5,7 +5,6 @@
 #include "../version.h"
 
 #include <SDL3/SDL_version.h>
-#include <curl/curl.h>
 #include <zlib.h>
 #include "../../incl/json.hpp"
 
@@ -31,11 +30,9 @@ static const char* const usedLibsCreditLines[] {
         "Guichan 0.8.3 - Copyright (c) 2004-2007 Olof Naessen and Per Larsson. All rights reserved.",
         "Parts of HGE 1.81 - Copyright (c) 2003-2008 Relish Games.",
         LUA_RELEASE " - Copyright (c) 1994-2023 Lua.org, PUC-Rio.",
-        "libcurl " LIBCURL_VERSION " - Copyright (c) " LIBCURL_COPYRIGHT,
         "zlib " ZLIB_VERSION " - Copyright (c) 1995-2024 Jean-loup Gailly and Mark Adler.",
         "JSON for Modern C++ " ABOUT_STR(NLOHMANN_JSON_VERSION_MAJOR) "." ABOUT_STR(NLOHMANN_JSON_VERSION_MINOR) "." ABOUT_STR(NLOHMANN_JSON_VERSION_PATCH)
                 " - Copyright (c) 2013-2025 Niels Lohmann <https://nlohmann.me>.",
-        "ziplib - Copyright (c) 2013 Petr Benes.",
         "hashlib++ 0.3.2 - Copyright (c) 2007-2011 Benjamin Grudelbach.",
         "stb_image and stb_image_write - Copyright (c) 2017 Sean Barrett.",
         "minimp3 by Lion (github.com/lieff).",

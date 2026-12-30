@@ -24,6 +24,7 @@ add_library(wapcore STATIC
     levelSets.cpp
     mapFile.cpp
     sheetFile.cpp
+    zipFile.cpp
 )
 target_compile_features(wapcore PUBLIC cxx_std_20)
 target_include_directories(wapcore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../incl")

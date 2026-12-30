@@ -1,23 +1,20 @@
 #include "cAutoUpdater.h"
-#include <curl/curl.h>
-#include <curl/easy.h>
-#include <sstream>
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
 #include "globals.h"
 #include "langID.h"
 #include "../shared/commonFunc.h"
 #include "states/editing_ww.h"
 #include "resources.h"
 #include "version.h"
-#include "../shared/ZipLib/ZipArchive.h"
-#include "../shared/ZipLib/utils/stream_utils.h"
-
+#include "../shared/zipFile.h"
 
 #define RELEASES_API "https://api.github.com/repos/Zax37/WapMap/releases/latest"
 
 extern HGE *hge;
 
 cAutoUpdater *_AU_GLOBAL_PTR;
-int DOWNLOAD_PROGRESS = 0;
 
 bool isDisplayingFirstRunMessage() {
     return GV->bFirstRun && GV->editState->FirstRun_data;
@@ -28,57 +25,40 @@ void from_json(const nlohmann::json &j, GitAPIReleaseAsset &releaseAsset) {
     j.at("size").get_to(releaseAsset.size);
 }
 
-size_t writeToString(void *ptr, size_t size, size_t nmemb, std::string *data) {
-    data->append((char *) ptr, size * nmemb);
-    return size * nmemb;
-}
-
-size_t writeToMemory(void *ptr, size_t size, size_t nmemb, const char *data) {
-    void *target = (void *) (data + _AU_GLOBAL_PTR->downloadedBytes);
-    size_t realsize = size * nmemb;
-    memcpy(target, ptr, realsize);
-    _AU_GLOBAL_PTR->downloadedBytes += realsize;
-    DOWNLOAD_PROGRESS = ((100.0 * _AU_GLOBAL_PTR->downloadedBytes) / _AU_GLOBAL_PTR->releaseAsset.size);
-    return realsize;
-}
-
 void cAUAL::action(const gcn::ActionEvent &actionEvent) {
     if (actionEvent.getSource() == m_hOwn->butYes) {
 #ifdef _WIN32
-        if (m_hOwn->hUpdatePackage) {
-            std::stringbuf sb(std::string(m_hOwn->hUpdatePackage, m_hOwn->downloadedBytes), std::ios_base::in);
-            std::istream is(&sb);
-            auto archive = ZipArchive::Create(is);
-            size_t entries_count = archive->GetEntriesCount();
+        if (!m_hOwn->updatePackage.empty()) {
+            std::vector<ZipEntry> entries;
+            if (!ReadZip(m_hOwn->updatePackage, entries)) {
+                GV->Console->Print("~r~The downloaded update is damaged!");
+                m_hOwn->bKill = true;
+                return;
+            }
 
             std::string prefix = ".wm_update";
 
             CreateDirectory(prefix.c_str(), NULL);
             SetFileAttributes(prefix.c_str(), FILE_ATTRIBUTE_HIDDEN);
 
-            prefix += '/';
-
-            std::ofstream fs;
-            for (size_t i = 0; i < entries_count; i++) {
-                auto entry = archive->GetEntry(i);
-                std::string filepath = prefix + entry->GetFullName();
-
-                if (filepath.back() == '/') {
-                    filepath.pop_back();
-                    CreateDirectory(filepath.c_str(), NULL);
+            for (const auto &entry : entries) {
+                const std::filesystem::path path(prefix + "/" + entry.name);
+                std::error_code error;
+                if (entry.name.back() == '/') {
+                    std::filesystem::create_directories(path, error);
                     continue;
                 }
-
-                auto dataStream = entry->GetDecompressionStream();
-                fs.open(filepath, std::fstream::binary | std::fstream::out);
-                utils::stream::copy(*dataStream, fs);
-                fs.flush();
-                fs.close();
-
-                entry->CloseDecompressionStream();
+                std::filesystem::create_directories(path.parent_path(), error);
+                std::ofstream file(path, std::ios::binary);
+                file.write(entry.data.data(), static_cast<std::streamsize>(entry.data.size()));
+                file.close();
+                if (!file) {
+                    GV->Console->Printf("~r~Couldn't write ~y~%s~r~! (no write access?)", entry.name.c_str());
+                    m_hOwn->bKill = true;
+                    return;
+                }
             }
 
-            prefix.pop_back();
             prefix += ".exe";
 
             HRSRC hResource = FindResource(nullptr, MAKEINTRESOURCEA(WM_UPDATER), "TEXT");
@@ -126,113 +106,86 @@ cAutoUpdater::cAutoUpdater() {
     labActualize = NULL;
     butYes = butNo = NULL;
 
-    curl_handle_single = curl_easy_init();
-    curl_handle_multi = curl_multi_init();
-    if (curl_handle_single && curl_handle_multi) {
-        GV->Console->Printf("Checking for updates on ~y~%s~w~...", RELEASES_API);
-        curl_easy_setopt(curl_handle_single, CURLOPT_URL, RELEASES_API);
-        curl_easy_setopt(curl_handle_single, CURLOPT_WRITEDATA, &response);
-        curl_easy_setopt(curl_handle_single, CURLOPT_WRITEFUNCTION, writeToString);
-        curl_easy_setopt(curl_handle_single, CURLOPT_USERAGENT, "curl/7.42.0");
-        curl_multi_add_handle(curl_handle_multi, curl_handle_single);
-        curl_multi_perform(curl_handle_multi, &iThreadsRunning);
-
-        iState = AU_SEARCHING_FOR_UPDATES;
-    } else {
-        GV->Console->Print("~r~Failed to check for updates!");
-    }
+    GV->Console->Printf("Checking for updates on ~y~%s~w~...", RELEASES_API);
+    download = std::make_unique<Platform::Download>(RELEASES_API);
+    iState = AU_SEARCHING_FOR_UPDATES;
 }
 
+// Returns true when there's nothing more to do.
 bool cAutoUpdater::Think() {
-    if (dDelay > 0) {
-        dDelay -= hge->Timer_GetDelta();
-        return false;
-    }
-
-    if (hUpdatePackage) {
-        pbProgress->setProgress(DOWNLOAD_PROGRESS / 10);
-    }
-
-    if (iThreadsRunning > 0) {
-        long tm;
-        int dontTakeTooLong = 0;
-        while (iThreadsRunning > 0) {
-            curl_multi_perform(curl_handle_multi, &iThreadsRunning);
-            curl_multi_timeout(curl_handle_multi, &tm);
-
-            if (tm > 0) {
-                dDelay = tm * 0.00000001;
-                return false;
-            }
-
-            dDelay = 0;
-            if (++dontTakeTooLong > 3) {
-                dDelay = 0.001;
-                return false;
-            }
-        }
-    }
-
     switch (iState) {
-        case AU_SEARCHING_FOR_UPDATES:
-            curl_easy_cleanup(curl_handle_single);
-            curl_multi_cleanup(curl_handle_multi);
-
-            if (response.empty()) {
-                GV->Console->Print("~r~Failed to check for updates!");
-                return true;
-            } else try {
-                auto parsed = nlohmann::json::parse(response);
-                auto tag_name = parsed["tag_name"].get<std::string>();
-                int majorVersion, minorVersion, patchVersion;
-
-                if (sscanf(tag_name.c_str(), "v%d.%d.%d", &majorVersion, &minorVersion, &patchVersion) != 3) {
-                    GV->Console->Print("~r~Received unexpected response from Git API when checking for updates!");
-                    GV->Console->Print(response.c_str());
-                    return true;
-                }
-
-                if (majorVersion > MAJOR_VERSION ||
-                    (majorVersion == MAJOR_VERSION && (minorVersion > MINOR_VERSION ||
-                                                       (minorVersion == MINOR_VERSION && patchVersion > PATCH_VERSION)
-                    ))
-                        ) {
-                    GV->Console->Printf("New version available to download: %s", tag_name.c_str());
-
-                    auto assets = parsed["assets"].get<std::vector<GitAPIReleaseAsset>>();
-                    for (auto asset : assets) {
-                        if (!asset.browser_download_url.empty()) {
-                            releaseAsset = asset;
-                            PopupQuestion();
-                            return false;
-                        }
-                    }
-
-                    GV->Console->Printf("~r~Just kidding. Nothing to download there.");
-                    return true;
-                }
-                GV->Console->Printf("All up to date!");
-                return true;
-            } catch (...) {
-                GV->Console->Print("~r~Failed to check for updates!");
+        case AU_SEARCHING_FOR_UPDATES: {
+            if (!download->IsFinished()) return false;
+            const auto finished = std::move(download);
+            if (!finished->IsSuccessful()) {
+                GV->Console->Printf("~r~Failed to check for updates: %s!", finished->GetError().c_str());
                 return true;
             }
-            break;
+            return HandleReleaseInfo(finished->GetData());
+        }
         case AU_ASKING_TO_UPDATE:
             return bKill;
-            break;
-        case AU_DOWNLOADING_UPDATE:
-            curl_easy_cleanup(curl_handle_single);
-            curl_multi_cleanup(curl_handle_multi);
+        case AU_DOWNLOADING_UPDATE: {
+            if (bKill) return true;
+            const double size = std::max<uint32_t>(releaseAsset.size, 1);
+            pbProgress->setProgress(static_cast<int>(std::min(10.0, 10.0 * download->GetReceivedBytes() / size)));
+            if (!download->IsFinished()) return false;
+            const auto finished = std::move(download);
+            if (!finished->IsSuccessful() || finished->GetData().size() != releaseAsset.size) {
+                GV->Console->Printf("~r~Couldn't download the update: %s!",
+                                    finished->IsSuccessful() ? "wrong size" : finished->GetError().c_str());
+                return true;
+            }
+            updatePackage = std::move(finished->GetData());
             TransformToExit();
-            break;
+            return false;
+        }
         default:
             return true;
     }
-    return false;
+}
+
+bool cAutoUpdater::HandleReleaseInfo(const std::string &response) {
+    try {
+        auto parsed = nlohmann::json::parse(response);
+        auto tag_name = parsed["tag_name"].get<std::string>();
+        int majorVersion, minorVersion, patchVersion;
+
+        if (sscanf(tag_name.c_str(), "v%d.%d.%d", &majorVersion, &minorVersion, &patchVersion) != 3) {
+            GV->Console->Print("~r~Received unexpected response from Git API when checking for updates!");
+            GV->Console->Print(response.c_str());
+            return true;
+        }
+
+        if (majorVersion > MAJOR_VERSION ||
+            (majorVersion == MAJOR_VERSION && (minorVersion > MINOR_VERSION ||
+                                               (minorVersion == MINOR_VERSION && patchVersion > PATCH_VERSION)
+            ))
+                ) {
+            GV->Console->Printf("New version available to download: %s", tag_name.c_str());
+
+            auto assets = parsed["assets"].get<std::vector<GitAPIReleaseAsset>>();
+            for (auto asset : assets) {
+                if (!asset.browser_download_url.empty()) {
+                    releaseAsset = asset;
+                    PopupQuestion();
+                    return false;
+                }
+            }
+
+            GV->Console->Printf("~r~Just kidding. Nothing to download there.");
+            return true;
+        }
+        GV->Console->Printf("All up to date!");
+        return true;
+    } catch (...) {
+        GV->Console->Print("~r~Failed to check for updates!");
+        return true;
+    }
 }
 
 cAutoUpdater::~cAutoUpdater() {
+    _AU_GLOBAL_PTR = nullptr; // the first run window asks it for an update
     if (winActualize != NULL) {
         delete butYes, butNo;
         delete labActualize;
@@ -309,47 +262,6 @@ void cAutoUpdater::TransformToDownload() {
     vpActualize = new WIDG::Viewport(hVP, 0);
     winActualize->add(vpActualize, 5, 5);*/
 
-    curl_handle_single = curl_easy_init();
-    curl_easy_setopt(curl_handle_single, CURLOPT_URL, releaseAsset.browser_download_url.c_str());
-    curl_easy_setopt(curl_handle_single, CURLOPT_USERAGENT, "curl/7.42.0");
-    auto res = curl_easy_perform(curl_handle_single);
-
-    std::string location;
-    if (res == CURLE_OK) {
-        int response_code;
-        res = curl_easy_getinfo(curl_handle_single, CURLINFO_RESPONSE_CODE, &response_code);
-
-        if (res == CURLE_OK && (response_code / 100) == 3) {
-            const char *tmp;
-            res = curl_easy_getinfo(curl_handle_single, CURLINFO_REDIRECT_URL, &tmp);
-            if (res == CURLE_OK) {
-                location = tmp;
-            }
-        }
-    }
-    if (res != CURLE_OK) {
-        GV->Console->Print("~r~ Couldn't download the patch file.");
-        iState = AU_NONE;
-        return;
-    }
-    curl_easy_cleanup(curl_handle_single);
-
-    hUpdatePackage = new char[releaseAsset.size];
-    downloadedBytes = 0;
-
-    curl_handle_single = curl_easy_init();
-    curl_handle_multi = curl_multi_init();
-
-    if (curl_handle_single && curl_handle_multi) {
-        curl_easy_setopt(curl_handle_single, CURLOPT_URL, location.c_str());
-        curl_easy_setopt(curl_handle_single, CURLOPT_WRITEDATA, hUpdatePackage);
-        curl_easy_setopt(curl_handle_single, CURLOPT_WRITEFUNCTION, writeToMemory);
-        curl_easy_setopt(curl_handle_single, CURLOPT_USERAGENT, "curl/7.42.0");
-        curl_multi_add_handle(curl_handle_multi, curl_handle_single);
-        curl_multi_perform(curl_handle_multi, &iThreadsRunning);
-        iState = AU_DOWNLOADING_UPDATE;
-    } else {
-        GV->Console->Print("~r~ Couldn't download the patch file.");
-        iState = AU_NONE;
-    }
+    download = std::make_unique<Platform::Download>(releaseAsset.browser_download_url);
+    iState = AU_DOWNLOADING_UPDATE;
 }

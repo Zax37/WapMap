@@ -5,8 +5,8 @@ project(WapMap C CXX)
 ## The editor builds on Windows and Linux. The code that reads and writes the game's files (shared/) builds
 ## on any system, on its own: cmake -S . -B build -DWAPMAP_BUILD_APP=OFF
 ##
-## On Linux the editor needs the development packages of Lua 5.4, curl, OpenGL and X11, for example on Ubuntu:
-## liblua5.4-dev libcurl4-openssl-dev libgl-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev
+## On Linux the editor needs the development packages of Lua 5.4, OpenGL and X11, for example on Ubuntu:
+## liblua5.4-dev libgl-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev
 ## libxi-dev libxss-dev libxtst-dev, and libasound2-dev or libpulse-dev for the sound.
 ##----------------------------------------
 
@@ -57,25 +57,19 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${WAPMAP_OUTPUT_DIR}")
 SET(LUA_DIR "${PROJECT_SOURCE_DIR}/../lua" CACHE PATH "Lua source and build directory")
 SET(LUA_LIBRARY_DIR "${LUA_DIR}" CACHE PATH "Lua library build directory")
 SET(HGE_COMPAT_DIR "${PROJECT_SOURCE_DIR}/WapMap/hgecompat")
-SET(CURL_DIR "${PROJECT_SOURCE_DIR}/../curl" CACHE PATH "curl source and build directory")
-SET(CURL_BUILD_DIR "${CURL_DIR}/build" CACHE PATH "curl build directory")
 option(WAPMAP_ENABLE_IMGUI "Enable migrated detachable ImGui panels" OFF)
 
 include("${PROJECT_SOURCE_DIR}/cmake/Dependencies.cmake")
 
 if(WIN32)
 SET(LUA_LIB lua.lib)
-SET(CURL_LIB optimized libcurl.lib debug libcurl-d.lib)
 SET(OTHER_LIBS
-	Version.lib Winmm.lib Ws2_32.lib Dwmapi.lib Crypt32.lib Secur32.lib
-	Wldap32.lib Iphlpapi.lib Bcrypt.lib Ole32.lib Shell32.lib opengl32.lib
+	Version.lib Winmm.lib Winhttp.lib Dwmapi.lib Ole32.lib Shell32.lib opengl32.lib
 )
 else()
     find_package(Lua 5.4 REQUIRED)
-    find_package(CURL REQUIRED)
     find_package(Threads REQUIRED)
     set(LUA_LIB ${LUA_LIBRARIES})
-    set(CURL_LIB CURL::libcurl)
     set(OTHER_LIBS OpenGL::GL Threads::Threads)
 endif()
 
@@ -94,7 +88,7 @@ endif()
 
 add_compile_definitions(WAP_MAP WAP_TOOLS $<$<CONFIG:Debug>:BUILD_DEBUG>)
 if(WIN32)
-    add_compile_definitions(NOMINMAX CURL_STATICLIB $<$<CONFIG:Debug>:SHOWMEMUSAGE>)
+    add_compile_definitions(NOMINMAX $<$<CONFIG:Debug>:SHOWMEMUSAGE>)
 endif()
 
 include_directories(
@@ -103,7 +97,7 @@ include_directories(
     "${PROJECT_SOURCE_DIR}/shared"
 )
 if(WIN32)
-    include_directories("${LUA_DIR}" "${CURL_DIR}/include" "${CURL_BUILD_DIR}/include")
+    include_directories("${LUA_DIR}")
 else()
     include_directories(${LUA_INCLUDE_DIR})
 endif()
@@ -137,15 +131,10 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/shared/levelSets.cpp
 	${PROJECT_SOURCE_DIR}/shared/mapFile.cpp
 	${PROJECT_SOURCE_DIR}/shared/fileUtils.cpp
+	${PROJECT_SOURCE_DIR}/shared/zipFile.cpp
 	${PROJECT_SOURCE_DIR}/shared/imageFile.cpp
 	${PROJECT_SOURCE_DIR}/shared/assetBundles.cpp
 	${PROJECT_SOURCE_DIR}/shared/sheetFile.cpp
-	${PROJECT_SOURCE_DIR}/shared/ZipLib/detail/EndOfCentralDirectoryBlock.cpp
-	${PROJECT_SOURCE_DIR}/shared/ZipLib/detail/ZipCentralDirectoryFileHeader.cpp
-	${PROJECT_SOURCE_DIR}/shared/ZipLib/detail/ZipGenericExtraField.cpp
-	${PROJECT_SOURCE_DIR}/shared/ZipLib/detail/ZipLocalFileHeader.cpp
-	${PROJECT_SOURCE_DIR}/shared/ZipLib/ZipArchive.cpp
-	${PROJECT_SOURCE_DIR}/shared/ZipLib/ZipArchiveEntry.cpp
 	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/cTooltip.cpp
 	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wButton.cpp
 	${PROJECT_SOURCE_DIR}/shared/gcnWidgets/wCheckbox.cpp
@@ -218,13 +207,6 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/shared/guichan/widgets/window.cpp
 	${PROJECT_SOURCE_DIR}/shared/HashLib/hl_md5.cpp
 	${PROJECT_SOURCE_DIR}/shared/HashLib/hl_md5wrapper.cpp
-	${PROJECT_SOURCE_DIR}/shared/HashLib/hl_sha1.cpp
-	${PROJECT_SOURCE_DIR}/shared/HashLib/hl_sha1wrapper.cpp
-	${PROJECT_SOURCE_DIR}/shared/HashLib/hl_sha256.cpp
-	${PROJECT_SOURCE_DIR}/shared/HashLib/hl_sha256wrapper.cpp
-	${PROJECT_SOURCE_DIR}/shared/HashLib/hl_sha2ext.cpp
-	${PROJECT_SOURCE_DIR}/shared/HashLib/hl_sha384wrapper.cpp
-	${PROJECT_SOURCE_DIR}/shared/HashLib/hl_sha512wrapper.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/bodyQuadTree.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cAppMenu.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cAppMenuNative.cpp
@@ -263,11 +245,11 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/WapMap/globlua.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/io/cWWDx.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/main.cpp
-	${PROJECT_SOURCE_DIR}/WapMap/newsReader.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/objEdit/editScript.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/objEdit/imagePicker.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/objEdit/winInventoryPickbox.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/objQuadTree.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/platform/download.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/platform/platform.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/rendering/cRenderableItem.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/editing_ww.cpp
@@ -348,7 +330,6 @@ set_target_properties(WapMap PROPERTIES WIN32_EXECUTABLE $<NOT:$<CONFIG:Debug>>)
 target_link_libraries(WapMap
     ${LUA_LIB}
     SDL3::SDL3-static
-    ${CURL_LIB}
     wapmap_zlib
     ${OTHER_LIBS}
 )
@@ -358,7 +339,6 @@ endif()
 
 if(WIN32)
     target_link_directories(WapMap PRIVATE
-        "${CURL_BUILD_DIR}/lib/$<CONFIG>"
         "${LUA_LIBRARY_DIR}/$<CONFIG>"
     )
 endif()
