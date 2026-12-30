@@ -19,6 +19,9 @@ namespace {
     constexpr float EmptyRows = 3; // that a picture can have at its edges
     constexpr float EdgeRows = 16; // how far from the edge of the screen a picture still belongs to it
 
+    // Pieces that a surface is drawn in, because its image gets smaller with the distance and not evenly.
+    constexpr int Pieces = 6;
+
     double WholePart(double value, double every) { return std::floor(value / every); }
 }
 
@@ -181,5 +184,73 @@ void cRoomScene::DrawBehind(State::EditingWW &state) const {
             });
         }
     }
+    DrawSurfaces(state, cameraX + info.centerX, cameraY + info.centerY);
     hge->Gfx_SetClipping();
+}
+
+void cRoomScene::DrawSurfaces(State::EditingWW &state, double centerX, double centerY) const {
+    const double furthest = layers.front().info.scale;
+    if (furthest >= 1) return;
+    struct Point {
+        double x, y;
+    };
+    const auto getScale = [&](double depth) { return 1 / std::max(1 + depth * (1 / furthest - 1), 0.01); };
+    const auto toView = [&](double x, double y, double scale) {
+        return Point{(centerX + (x - centerX) * scale - state.fCamX) * state.fZoom, (centerY + (y - centerY) * scale - state.fCamY) * state.fZoom};
+    };
+    auto *plane = state.hParser->GetMainPlane();
+    for (int i = 0; i < plane->GetObjectsCount(); ++i) {
+        auto *object = plane->GetObjectByIterator(i);
+        std::optional<Games::Sprite> look;
+        state.SprBank->GetObjectSprite(object, &look);
+        if (!look) continue;
+        for (const auto &surface : look->surfaces) {
+            auto *sprite = state.SprBank->GetSprite(surface.imageSet.c_str(), surface.frame);
+            if (!sprite) continue;
+            const auto &corners = surface.corners;
+            if (!surface.turned) {
+                const double scale = getScale(corners[0].depth);
+                const auto place = toView(object->GetX() + corners[0].x, object->GetY() + corners[0].y, scale);
+                sprite->SetColor(0xFFFFFFFF);
+                sprite->SetFlip(false, false, true);
+                sprite->RenderEx(static_cast<float>(place.x), static_cast<float>(place.y), 0, static_cast<float>(scale * state.fZoom));
+                continue;
+            }
+            // Where a place of the image is on the view, both are from 0 to 1.
+            const auto getPoint = [&](double u, double v) {
+                const auto between = [&](auto member) {
+                    const double upper = corners[0].*member * (1 - u) + corners[1].*member * u;
+                    const double lower = corners[3].*member * (1 - u) + corners[2].*member * u;
+                    return upper * (1 - v) + lower * v;
+                };
+                using Corner = Games::Sprite::Surface::Corner;
+                return toView(object->GetX() + between(&Corner::x), object->GetY() + between(&Corner::y), getScale(between(&Corner::depth)));
+            };
+            const Point points[] = {getPoint(0, 0), getPoint(1, 0), getPoint(1, 1), getPoint(0, 1)};
+            double turn = 0;
+            for (int j = 0; j < 4; ++j) turn += points[j].x * points[(j + 1) % 4].y - points[(j + 1) % 4].x * points[j].y;
+            if (turn <= 0) continue; // seen from the other side
+            hgeQuad quad{};
+            quad.tex = sprite->GetTexture();
+            quad.blend = BLEND_DEFAULT;
+            float left, top, width, height;
+            sprite->GetTextureRect(&left, &top, &width, &height);
+            const float textureWidth = static_cast<float>(hge->Texture_GetWidth(quad.tex)), textureHeight = static_cast<float>(hge->Texture_GetHeight(quad.tex));
+            for (int y = 0; y < Pieces; ++y)
+                for (int x = 0; x < Pieces; ++x) {
+                    for (int j = 0; j < 4; ++j) {
+                        const double u = double(x + (j == 1 || j == 2)) / Pieces, v = double(y + (j >= 2)) / Pieces;
+                        const auto point = getPoint(u, v);
+                        auto &corner = quad.v[j];
+                        corner.x = static_cast<float>(point.x);
+                        corner.y = static_cast<float>(point.y);
+                        corner.z = 0.5f;
+                        corner.col = 0xFFFFFFFF;
+                        corner.tx = (left + static_cast<float>(u) * width) / textureWidth;
+                        corner.ty = (top + static_cast<float>(v) * height) / textureHeight;
+                    }
+                    hge->Gfx_RenderQuad(&quad);
+                }
+        }
+    }
 }

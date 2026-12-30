@@ -2,6 +2,7 @@
 #define H_C_GAME
 
 #include "gameObject.h"
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -269,11 +270,27 @@ namespace Games {
             int x = 0, y = 0; // from the object
         };
 
+        // Something between the edited room and the first one of Scene::layers.
+        struct Surface {
+            struct Corner {
+                double x = 0, y = 0; // from the object
+                double depth = 0; // 0 in the edited room, 1 in the other one
+            };
+
+            std::string imageSet;
+            int frame = -1; // id of the image in the set, -1 for the first one
+            // Of the image, from the left upper one and clockwise. It's seen only from this side. An image that isn't
+            // turned has only its place, in the first one.
+            std::array<Corner, 4> corners;
+            bool turned = false;
+        };
+
         std::string imageSet;
         int frame = 0;
         int copies = 1, stepX = 0, stepY = 0; // the sprite repeated in a row
         int x = 0, y = 0; // moves the sprite
         std::vector<Part> behind; // drawn before the sprite
+        std::vector<Surface> surfaces; // the furthest one first
         Rect margin; // how much further than the sprite the drawing reaches, x1 and y1 are negative then
         int alpha = 255;
 

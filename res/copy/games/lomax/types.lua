@@ -22,6 +22,15 @@ end
 
 local function sprite(obj, ctx) return look(obj, assets.picture(obj.logic, ctx)) end
 
+local surfaces = include("bridges")(assets)
+local function bridgeSprite(obj, ctx)
+    local result = sprite(obj, ctx)
+    result.surfaces = surfaces(obj, ctx)
+    -- The game shows only the board that leads to the other room, and not this picture of it.
+    if result.surfaces and obj.logic == "Bret" then result.marker, result.alpha = true, 96 end
+    return result
+end
+
 local function potSprite(obj, ctx)
     local set = assets.imageSet("Krug")
     if ctx.hasImageSet(set) then return look(obj, { imageSet = set, frame = 1 }) end
@@ -96,7 +105,7 @@ return {
         traits = { "warp" }, destination = overPad
     },
     {
-        id = "bridge", logics = { "Bridge", "Bret", "Hangover" }, editor = "object", sprite = sprite, overlay = linkOverlay,
+        id = "bridge", logics = { "Bridge", "Bret", "Hangover" }, editor = "object", sprite = bridgeSprite, overlay = linkOverlay,
         traits = { "warp" }, destination = overBridge
     },
     { id = "far", logics = parallax(), editor = "object", sprite = farSprite, overlay = linkOverlay },

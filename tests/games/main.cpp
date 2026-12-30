@@ -1199,6 +1199,25 @@ namespace {
         scene = game.GetScene(map);
         Check(scene && scene->loopX && !scene->loopY && scene->layers.size() == 2, "lomax: loop");
 
+        Object bridge;
+        for (const char *logic : {"Bridge", "Bret", "Hangover"}) {
+            bridge.logic = logic;
+            Context shown;
+            shown.hasImageSet = [](const std::string &) { return true; };
+            auto look = game.GetSprite(bridge, shown);
+            Check(look && look->surfaces.size() > 5, "lomax: bridge to the room behind");
+            if (!look || look->surfaces.empty()) continue;
+            Check(look->surfaces[0].turned == (bridge.logic == "Bret"), "lomax: end of the bridge");
+            Check(std::ranges::all_of(look->surfaces, [](const auto &surface) {
+                return !surface.imageSet.empty() && surface.frame > 0 && std::ranges::all_of(surface.corners, [](const auto &corner) {
+                    return corner.depth >= 0 && corner.depth <= 1;
+                });
+            }), "lomax: parts of the bridge");
+            shown.hasImageSet = [](const std::string &) { return false; };
+            look = game.GetSprite(bridge, shown);
+            Check(look && look->surfaces.empty(), "lomax: bridge without images");
+        }
+
         context.room.map = "VILLAGE";
         const auto leadsTo = [&](const char *logic, int room, int flags = 0) {
             context.room.number = room;

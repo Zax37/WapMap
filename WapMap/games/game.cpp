@@ -1281,6 +1281,27 @@ namespace Games {
                 if (lua_istable(L, -1))
                     s.behind.push_back({GetString(L, -1, "imageSet"), GetInt(L, -1, "frame", -1), GetInt(L, -1, "x"), GetInt(L, -1, "y")});
             });
+            GetRaw(L, table, "surfaces");
+            ForEach(L, -1, [&] {
+                if (!lua_istable(L, -1)) return;
+                const int item = lua_gettop(L);
+                const auto getCorner = [&] {
+                    return Sprite::Surface::Corner{GetNumber(L, -1, "x", 0), GetNumber(L, -1, "y", 0), GetNumber(L, -1, "depth", 0)};
+                };
+                Sprite::Surface surface;
+                surface.imageSet = GetString(L, item, "imageSet");
+                surface.frame = GetInt(L, item, "frame", -1);
+                surface.corners[0] = getCorner();
+                std::size_t count = 0;
+                surface.turned = GetRaw(L, item, "corners") == LUA_TTABLE;
+                ForEach(L, -1, [&] {
+                    if (lua_istable(L, -1) && count < surface.corners.size()) surface.corners[count] = getCorner();
+                    ++count;
+                });
+                lua_settop(L, item);
+                if (!surface.turned || count == surface.corners.size()) s.surfaces.push_back(std::move(surface));
+                else host->Error("sprite: a surface has four corners");
+            });
             if (GetRaw(L, table, "margin") == LUA_TTABLE) s.margin = GetRect(L, -1);
             s.alpha = std::clamp(GetInt(L, table, "alpha", 255), 0, 255);
             s.marker = GetBool(L, table, "marker", false);

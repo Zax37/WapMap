@@ -46,9 +46,19 @@ local function eachKind(world, f)
     end
 end
 
-local function addImages(images, name, kind, world, prefix, firstRow)
+-- Pictures of the sides of things that the game shows in perspective, one in each frame.
+local function surfacesName(kind) return kind .. " surfaces" end
+function assets.surfaces(kind) return assets.imageSet(surfacesName(kind)) end
+
+local function getMotion(kind, name)
+    for _, motion in ipairs(kind.motions or {}) do
+        if motion.name == name then return motion end
+    end
+end
+
+local function addImages(images, name, kind, world, prefix, firstRow, motion)
     local frames, parts = {}, {}
-    local motion = kind.motions and kind.motions[1]
+    motion = motion or kind.motions and kind.motions[1]
     for _, entry in ipairs(motion and motion.parts or {}) do
         local animation, frame, x, y, look = entry[1], entry[2], entry[3], entry[4], entry[5]
         local picture = world.pictures and world.pictures[tostring(animation)]
@@ -92,6 +102,8 @@ function assets.list(map)
             result.logics[#result.logics + 1] = name
             assets.counts[name] = kind.params
             addImages(result.images, name, kind, world, prefix, firstRow)
+            local surfaces = getMotion(kind, "SURF")
+            if surfaces then addImages(result.images, surfacesName(name), kind, world, prefix, firstRow, surfaces) end
         end)
     end
 
