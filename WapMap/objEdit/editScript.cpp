@@ -849,36 +849,43 @@ namespace ObjEdit {
 
     // Handles that the object has also without the window. Only those with a field in the window can be used.
     bool cEditObjScript::ThinkNumberHandles(bool mouseOnMap, int x, int y) {
-        if (!strNumberHandle.empty() && !hge->Input_GetKeyState(HGEK_LBUTTON)) {
-            strNumberHandle.clear();
+        if (hNumberHandle && !hge->Input_GetKeyState(HGEK_LBUTTON)) {
+            hNumberHandle.reset();
             hState->vPort->MarkToRedraw();
             return true;
         }
-        if (strNumberHandle.empty() && (!strHandle.empty() || !mouseOnMap)) return false;
-        const auto handles = hState->GetScriptHandles(hTempObj);
-        if (strNumberHandle.empty()) {
+        if (!hNumberHandle && (!strHandle.empty() || !mouseOnMap)) return false;
+        if (!hNumberHandle) {
+            const auto handles = hState->GetScriptHandles(hTempObj);
             float mx, my;
             hge->Input_GetMousePos(&mx, &my);
             const auto *handle = hState->FindScriptHandle(handles, mx, my);
-            if (!handle || std::ranges::find(hForm->GetFields(), handle->input, &Field::id) == hForm->GetFields().end()) return false;
+            if (!handle || !std::ranges::all_of(handle->inputs, [&](const auto &input) {
+                    return std::ranges::find(hForm->GetFields(), input, &Field::id) != hForm->GetFields().end();
+                })) return false;
             hState->SetHandleCursor(handle->stepX, handle->stepY);
             if (!hge->Input_KeyDown(HGEK_LBUTTON)) return false;
             const auto [handleX, handleY] = handle->GetPlace();
-            strNumberHandle = handle->field;
+            hNumberHandle = *handle;
+            hNumberHandleObject = Games::ToScriptAsDrawn(*hTempObj);
             iHandleX = static_cast<int>(std::lround(handleX)) - x;
             iHandleY = static_cast<int>(std::lround(handleY)) - y;
-            hPickBackup = handle->value;
             hState->vPort->MarkToRedraw();
             return true;
         }
-        const auto handle = std::ranges::find(handles, strNumberHandle, &Games::Handle::field);
-        if (handle != handles.end()) hState->SetHandleCursor(handle->stepX, handle->stepY);
-        if (handle != handles.end() && mouseOnMap) SetNumberHandle(*handle, handle->GetValueAt(x + iHandleX, y + iHandleY));
+        hState->SetHandleCursor(hNumberHandle->stepX, hNumberHandle->stepY);
+        if (mouseOnMap) SetNumberHandle(x + iHandleX, y + iHandleY);
         return true;
     }
 
-    void cEditObjScript::SetNumberHandle(const Games::Handle &handle, const Games::Value &value) {
-        if (Games::Value(handle.value) == value || !hForm->Set(handle.input, value)) return;
+    void cEditObjScript::SetNumberHandle(double x, double y) {
+        const auto numbers = hState->DragScriptHandle(hNumberHandleObject, *hNumberHandle, x, y);
+        auto current = Games::ToScriptAsDrawn(*hTempObj);
+        bool changed = false;
+        for (size_t i = 0; i < numbers.size(); ++i)
+            if (*Games::FindNumberField(current, hNumberHandle->fields[i]) != numbers[i] && hForm->Set(hNumberHandle->inputs[i], numbers[i]))
+                changed = true;
+        if (!changed) return;
         ApplyObject();
         hState->vPort->MarkToRedraw();
         Update();
@@ -1131,11 +1138,10 @@ namespace ObjEdit {
     }
 
     void cEditObjScript::HandleEscape() {
-        if (!strNumberHandle.empty()) {
-            const auto handles = hState->GetScriptHandles(hTempObj);
-            const auto handle = std::ranges::find(handles, strNumberHandle, &Games::Handle::field);
-            if (handle != handles.end()) SetNumberHandle(*handle, hPickBackup);
-            strNumberHandle.clear();
+        if (hNumberHandle) {
+            const auto [x, y] = hNumberHandle->GetPlace();
+            SetNumberHandle(x, y);
+            hNumberHandle.reset();
             hState->vPort->MarkToRedraw();
         } else if (!strHandle.empty()) {
             hForm->Set(strHandle, hPickBackup);
@@ -1150,7 +1156,7 @@ namespace ObjEdit {
     void cEditObjScript::Suspend() {
         // Where a handle or a vector was dragged to is kept, picking is cancelled.
         strHandle.clear();
-        strNumberHandle.clear();
+        hNumberHandle.reset();
         bDraggingVector = false;
         if (!strPicked.empty()) StopPicking(false);
         if (hPlayer) hPlayer->SetAsset(nullptr, false);
@@ -1195,7 +1201,7 @@ namespace ObjEdit {
         hState->RenderScriptOverlay(hTempObj, hForm->GetLinkArrows());
         RenderLinks();
         hState->vPort->ClipScreen();
-        if (!IsMovingObject()) hState->RenderScriptHandles(hTempObj, strNumberHandle);
+        if (!IsMovingObject()) hState->RenderScriptHandles(hTempObj, hNumberHandle ? hNumberHandle->id : "");
         auto *plane = hState->GetActivePlane();
         const float zoom = hState->fZoom;
         for (const auto &field : hForm->GetFields()) {

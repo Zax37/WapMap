@@ -2,6 +2,7 @@
 #include "../editing_ww.h"
 #include "../../cObjectUserData.h"
 #include "../../games/editor.h"
+#include <utility>
 
 extern HGE *hge;
 
@@ -10,6 +11,10 @@ std::vector<Games::Handle> State::EditingWW::GetScriptHandles(WWD::Object *obj) 
     if (!game || obj == hStartingPosObj) return {};
     const auto object = Games::ToScriptAsDrawn(*obj);
     return game->GetHandles(object, GetScriptContext(object.params[Games::ParamX], object.params[Games::ParamY]));
+}
+
+std::vector<int> State::EditingWW::DragScriptHandle(const Games::Object &object, const Games::Handle &handle, double x, double y) {
+    return GetGameScript()->DragHandle(object, handle, x, y, GetScriptContext(object.params[Games::ParamX], object.params[Games::ParamY]));
 }
 
 const Games::Handle *State::EditingWW::FindScriptHandle(const std::vector<Games::Handle> &handles, float screenX, float screenY) {
@@ -23,10 +28,12 @@ void State::EditingWW::RenderScriptHandles(WWD::Object *obj, const std::string &
     for (const auto &handle : GetScriptHandles(obj)) {
         const auto place = handle.GetPlace();
         RenderHandle(place);
-        if (handle.field != dragged) continue;
+        if (handle.id != dragged) continue;
         const int x = Wrd2ScrX(GetActivePlane(), place.first), y = Wrd2ScrY(GetActivePlane(), place.second);
-        GV->fntMyriad16->printf(x + 13, y - 7, HGETEXT_LEFT, "~l~%d", 0, handle.value);
-        GV->fntMyriad16->printf(x + 12, y - 8, HGETEXT_LEFT, "~y~%d", 0, handle.value);
+        std::string numbers;
+        for (const int number : handle.shown) numbers += (numbers.empty() ? "" : ", ") + std::to_string(number);
+        GV->fntMyriad16->printf(x + 13, y - 7, HGETEXT_LEFT, "~l~%s", 0, numbers.c_str());
+        GV->fntMyriad16->printf(x + 12, y - 8, HGETEXT_LEFT, "~y~%s", 0, numbers.c_str());
     }
 }
 
@@ -45,7 +52,7 @@ bool State::EditingWW::GrabHandle(float screenX, float screenY) {
     const auto *handle = FindScriptHandle(handles, screenX, screenY);
     if (!handle) return false;
     const auto [x, y] = handle->GetPlace();
-    hDraggedHandle = {object, handle->field, x - Scr2WrdX(GetActivePlane(), screenX), y - Scr2WrdY(GetActivePlane(), screenY)};
+    hDraggedHandle = {object, Games::ToScriptAsDrawn(*object), *handle, x - Scr2WrdX(GetActivePlane(), screenX), y - Scr2WrdY(GetActivePlane(), screenY)};
     UndoBegin("EditObject");
     UndoSnapshotObjects(GetActivePlane());
     vPort->MarkToRedraw();
@@ -59,23 +66,21 @@ bool State::EditingWW::DragHandle(float screenX, float screenY) {
         ReleaseHandle(true);
         return true;
     }
-    for (const auto &handle : GetScriptHandles(dragged.object)) {
-        if (handle.field != dragged.field) continue;
-        SetHandleCursor(handle.stepX, handle.stepY);
-        const int value = handle.GetValueAt(Scr2WrdX(GetActivePlane(), screenX) + dragged.offsetX,
-                                            Scr2WrdY(GetActivePlane(), screenY) + dragged.offsetY);
-        if (value == handle.value) break;
-        auto object = Games::ToScript(*dragged.object);
-        int *number = Games::FindNumberField(object, handle.field);
-        if (!number) break;
-        *number = value;
-        Games::FromScript(object, *dragged.object);
-        GetUserDataFromObj(dragged.object)->SyncToObj();
-        hPlaneData[GetActivePlaneID()]->ObjectData.hQuadTree->UpdateObject(dragged.object);
-        dragged.changed = true;
-        vPort->MarkToRedraw();
-        break;
+    SetHandleCursor(dragged.handle.stepX, dragged.handle.stepY);
+    const auto numbers = DragScriptHandle(dragged.original, dragged.handle, Scr2WrdX(GetActivePlane(), screenX) + dragged.offsetX,
+                                          Scr2WrdY(GetActivePlane(), screenY) + dragged.offsetY);
+    auto object = Games::ToScript(*dragged.object);
+    bool changed = false;
+    for (size_t i = 0; i < numbers.size(); ++i) {
+        int *number = Games::FindNumberField(object, dragged.handle.fields[i]);
+        changed = std::exchange(*number, numbers[i]) != numbers[i] || changed;
     }
+    if (!changed) return true;
+    Games::FromScript(object, *dragged.object);
+    GetUserDataFromObj(dragged.object)->SyncToObj();
+    hPlaneData[GetActivePlaneID()]->ObjectData.hQuadTree->UpdateObject(dragged.object);
+    dragged.changed = true;
+    vPort->MarkToRedraw();
     return true;
 }
 

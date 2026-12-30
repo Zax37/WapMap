@@ -1321,7 +1321,7 @@ namespace {
         Check(plankHandles.size() == 1 && plankHandles[0].GetPlace() == std::pair(1224., 0.) &&
               plankHandles[0].GetValueAt(1224 + 60, 50) == 5, "handle of planks");
         if (auto form = claw.OpenEditor(plank, {}); form && plankHandles.size() == 1) {
-            Check(form->Set(plankHandles[0].input, 5) && form->GetObject().params[ParamWidth] == 5, "handle of planks in the window");
+            Check(form->Set(plankHandles[0].inputs[0], 5) && form->GetObject().params[ParamWidth] == 5, "handle of planks in the window");
         } else Check(false, "window of planks");
         Object crates;
         crates.logic = "FrontStackedCrates";
@@ -1616,7 +1616,7 @@ namespace {
         Check(ropeLook && ropeLook->copies == 4 && ropeLook->stepY == 32 && ropeLook->front.size() == 1 && ropeLook->front[0].y == 96,
               "lomax: length of a rope");
         auto handles = game.GetHandles(rope, context);
-        Check(handles.size() == 1 && handles[0].value == 4 && handles[0].input == "parameter1", "lomax: handle of a rope");
+        Check(handles.size() == 1 && handles[0].shown == std::vector{4} && handles[0].inputs[0] == "parameter1", "lomax: handle of a rope");
         if (handles.size() == 1) {
             const auto &handle = handles[0];
             Check(handle.GetPlace() == std::pair(50., 213.), "lomax: the handle is at the end of the rope");
@@ -1626,8 +1626,23 @@ namespace {
         rope.logic = "Skylift";
         rope.userValues = {-200, 100, 440};
         handles = game.GetHandles(rope, context);
-        Check(handles.size() == 1 && handles[0].GetPlace() == std::pair(-390., 320.) && handles[0].GetValueAt(-390, 320) == 440,
-              "lomax: handle on an aslant way");
+        Check(handles.size() == 1 && handles[0].GetPlace() == std::pair(-390., 320.), "lomax: handle on an aslant way");
+        const auto drag = [&](std::array<int, 4> numbers, double x, double y) { // from the object's place
+            for (int i = 0; i < 4; ++i) rope.userValues[i] = numbers[i];
+            const auto found = game.GetHandles(rope, context);
+            return found.size() == 1 ? game.DragHandle(rope, found[0], 50 + x, 100 + y, context) : std::vector<int>{};
+        };
+        using Numbers = std::vector<int>;
+        Check(drag({-200, 100, 440, 0}, -440, 220) == Numbers{-200, 100, 440, 0}, "lomax: skylift dragged to its own place");
+        Check(drag({200, 0, 300, 0}, -300, -300) == Numbers{-141, -141, 300, 0}, "lomax: skylift dragged aslant");
+        Check(drag({200, 0, 300, 0}, 0, 400) == Numbers{49, 194, 100, 0}, "lomax: skylift dragged straight down");
+        rope.logic = "Mega platform";
+        Check(drag({96, 0, 3, 0}, 48, 0) == Numbers{96, 0, 3, 0}, "lomax: platform dragged nowhere");
+        Check(drag({96, 0, 3, 0}, 60, 4) == Numbers{120, 0, 3, 0}, "lomax: platform dragged along");
+        Check(drag({96, 0, 3, 0}, 60, -40) == Numbers{120, 80, 3, -3}, "lomax: platform dragged aslant");
+        Check(drag({96, 0, 3, 0}, 0, 40) == Numbers{0, 80, 3, 3}, "lomax: platform dragged down");
+        Check(drag({200, 120, 6, -3}, -50, -60) == Numbers{100, 120, -6, -3}, "lomax: platform with a curved way dragged");
+        Check(drag({96, 0, 0, 0}, 60, 0).empty(), "lomax: platform that stays has no handle");
         rope.logic = "Thing";
         Check(game.GetHandles(rope, context).empty(), "lomax: no handles");
 
