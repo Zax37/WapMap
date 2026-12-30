@@ -7,6 +7,9 @@
 #include "../wViewport.h"
 #include "../../shared/gcnWidgets/wWin.h"
 #include "../../shared/gcnWidgets/wSlider.h"
+#ifdef WAPMAP_ENABLE_IMGUI
+#include <imgui.h>
+#endif
 
 namespace ObjEdit {
     class cInvPickbox : public WIDG::VpCallback, public gcn::ActionListener {
@@ -35,7 +38,7 @@ namespace ObjEdit {
         void SetPosition(int x, int y);
 #ifdef WAPMAP_ENABLE_IMGUI
         void UseNative();
-        void DrawImGui(int& selection);
+        void DrawImGui(int& selection, ImVec2 formPosition, ImVec2 formSize);
 #endif
 
         int GetWidth();

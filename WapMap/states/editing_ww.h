@@ -39,9 +39,7 @@
 #include "../cModeMenuBar.h"
 #include "hgesprite.h"
 #include "../cControllerIPC.h"
-#ifdef WITH_MAPSHOT // temporarily disabled, requires SFML and mapshot.cpp added back to the project
 #include "../states/mapshot.h"
-#endif
 #include "../cRulers.h"
 #include "../cAppMenu.h"
 #include "../windows/newMap.h"
@@ -532,9 +530,7 @@ namespace State {
 
         void ClipScreen();
 
-#ifdef WITH_MAPSHOT
         friend class State::MapShot;
-#endif
     };
 
     struct win_FirstRun {
@@ -1028,6 +1024,18 @@ namespace State {
 
         void DrawPlaneProperties();
 
+        struct {
+            int width = 220, height = 300;
+            std::vector<int> dividers;
+        } planeLayout;
+
+        // Whether there's a choice of planes: the game can have more than one, or the map has them anyway.
+        bool HasPlaneList();
+
+        void LayoutPlaneProperties();
+
+        void HidePlaneFields();
+
         bool SavePlaneProperties();
 
         void DeletePlaneProperties();
@@ -1067,6 +1075,16 @@ namespace State {
 
         //world options
         void SyncWorldOptionsWithParser();
+
+        // Of the window with properties of the map, without what its game doesn't use. A negative place is of what is hidden.
+        struct WorldLayout {
+            std::array<int, 7> rows{};
+            int compression = -1, useZ = -1, checkboxes = 0; // places in a row, and its height
+            int buttons = 0, height = 0;
+            std::vector<int> separators;
+        };
+
+        WorldLayout GetWorldLayout();
 
         bool SaveWorldOptions();
 
@@ -1108,11 +1126,13 @@ namespace State {
         // Handles that change a number of the selected object when dragged. The functions for the mouse tell whether they used it.
         struct DraggedHandle {
             WWD::Object *object = nullptr; // null when nothing is dragged
-            std::string field;
+            Games::Object original; // as drawn
+            Games::Handle handle; // of the original
             double offsetX = 0, offsetY = 0; // from the mouse
             bool changed = false;
         } hDraggedHandle;
         std::vector<Games::Handle> GetScriptHandles(WWD::Object *obj);
+        std::vector<int> DragScriptHandle(const Games::Object &object, const Games::Handle &handle, double x, double y);
         const Games::Handle *FindScriptHandle(const std::vector<Games::Handle> &handles, float screenX, float screenY);
         void RenderScriptHandles(WWD::Object *obj, const std::string &dragged);
         bool ShowHandleCursor(float screenX, float screenY);
@@ -1278,7 +1298,6 @@ namespace State {
 
         int iManipulatedGuide;
         bool bShowGuideLines;
-        bool bShowScene = true; // what the game shows behind a room and beyond its edges
 
         // The list on the toolbar: layers of the map, then other rooms that are layers in the game. The active one of the
         // first ones is what the list has selected, also while it's hidden.
@@ -1293,7 +1312,9 @@ namespace State {
         void SyncLayerList();
         void OpenRoomLayer(int room);
 
-        // Null when it isn't shown.
+        std::string GetRoomLayerLabel(int room);
+
+        // What the game shows behind the open room and beyond its edges. Can be null.
         std::shared_ptr<cRoomScene> GetRoomScene();
         void AddLoopedObjects(const cRoomScene &scene, int planeID, std::vector<cRenderableItem *> &items);
 

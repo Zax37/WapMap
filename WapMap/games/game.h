@@ -46,12 +46,14 @@ namespace Games {
         int movedX = 0, movedY = 0; // how far the object has just been dragged
         Rect bounds; // of the drawn object, on the map
         double hotX = 0, hotY = 0; // the hot spot of the object's own image, from the center of the image
+        bool isNew = false; // whether the object is just being made, so the form can give it the usual values
         bool editing = false; // whether the object's editor is open; it may show the same things as the overlay
         std::string firstSound; // of the loaded ones, for objects that must have some
         std::function<bool(const std::string &)> hasImageSet, hasSound;
         std::function<std::vector<std::string>()> imageSets; // names of all that are loaded
         std::function<std::vector<int>(const std::string &)> images; // ids of the images in a set
         std::function<int(const std::string &, int)> imageWidth;
+        std::function<bool(const std::string &, const std::string &)> sameLook; // whether two image sets look the same
         std::function<std::string(const std::string &)> text; // from the language file
         std::function<std::optional<Object>(int)> object; // of the map, by its id
         std::function<std::vector<Object>(const std::string &)> objects; // of the map, by their logic
@@ -287,6 +289,8 @@ namespace Games {
         bool mapBundles = false; // maps in the common format have their own files in shared/assetBundle.h's bundles
         std::vector<std::string> bundlesWithoutImages; // whose pictures the game doesn't take from a map
         bool describesAssets = false; // the script lists the graphics of each map
+        // What the windows with properties of the map and of its planes show, everything when not set. See HasMapField.
+        std::optional<std::vector<std::string>> mapFields, planeFields;
 
         const Collision *GetCollision(int value) const;
         const LinkKind *GetLinkKind(const std::string &id) const;
@@ -394,17 +398,19 @@ namespace Games {
         int offsetX = 0, offsetY = 0; // of a text, in pixels regardless of zoom
     };
 
-    // A point that changes a number of the object when it's dragged on the map.
+    // A point that changes numbers of the object when it's dragged on the map.
     struct Handle {
-        std::string field; // of the object
-        std::string input; // the field of the object's editor with the same number
-        int value = 0;
-        double x = 0, y = 0; // the place when the number is 0
-        double stepX = 0, stepY = 0; // how far it is to the next number; never both 0
+        std::string id;
+        std::vector<std::string> fields; // numbers of the object that it changes
+        std::vector<std::string> inputs; // the fields of the object's editor with the same numbers
+        std::vector<int> shown; // while it's dragged
+        double x = 0, y = 0; // the place when the number is 0, or the only one for a free handle
+        double stepX = 0, stepY = 0; // how far it is to the next number; both 0 when it moves freely
         int min = 0, max = 0;
 
+        bool IsFree() const { return stepX == 0 && stepY == 0; }
         std::pair<double, double> GetPlace() const;
-        int GetValueAt(double x, double y) const; // the closest one
+        int GetValueAt(double x, double y) const; // the closest one, of a handle that isn't free
     };
 
     using Value = std::variant<std::monostate, bool, int, std::string, std::vector<int>>;
@@ -473,7 +479,7 @@ namespace Games {
 
         const std::string &GetTitle() const { return title; }
         const std::vector<Field> &GetFields() const { return fields; }
-        const Object &GetObject() const { return object; }
+        const Object &GetObject() const { return GetShown(); }
 
         // More objects the window makes, besides the edited one. They are on the map right away and stay if it's saved.
         const std::vector<Object> &GetOthers() const { return others; }
@@ -532,13 +538,17 @@ namespace Games {
         bool SetLinks(const Field &field, const std::vector<int> &ids);
 
         Game &game;
+        const Object &GetShown() const { return changedByUser ? object : original; }
+
         Object object;
+        Object original; // what it was before the form was opened, only its place is kept up to date
+        bool changedByUser = false; // a form that was only opened leaves the object as it was; always set for new ones
         Context context;
         std::string title, question;
         std::vector<Field> fields;
         std::vector<Object> others;
         LinkMap incoming, savedIncoming; // objects that keep the id of this one
-        int values = -1, open = -1, layout = -1, changed = -1, save = -1, next = -1, moved = -1, overlay = -1,
+        int values = -1, titleOf = -1, open = -1, layout = -1, changed = -1, save = -1, next = -1, moved = -1, overlay = -1,
             makeOthers = -1; // registry references
         bool single = false;
     };
@@ -586,6 +596,9 @@ namespace Games {
         std::unique_ptr<Form> OpenEditor(const Object &object, const Context &context); // the form must not outlive the game
 
         std::vector<Handle> GetHandles(const Object &object, const Context &context);
+        // The numbers in the handle's fields after it's moved from its place to another. The object is the one that the handle
+        // was made for.
+        std::vector<int> DragHandle(const Object &object, const Handle &handle, double x, double y, const Context &context);
 
         MovedArea GetMovedArea(const Object &object);
 
@@ -595,8 +608,6 @@ namespace Games {
 
         // Where the object leads to. Nothing when it doesn't lead anywhere.
         std::optional<Destination> GetDestination(const Object &object, const Context &context);
-
-        bool HasScene() const;
 
         // Nothing when the game draws nothing behind the room and the room doesn't loop.
         std::optional<Scene> GetScene(const MapInfo &map);

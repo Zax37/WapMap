@@ -207,6 +207,9 @@ bool State::EditingWW::ObjectThink(bool pbConsumed) {
 
         int winX, winY;
         hEditObj->GetWindowPosition(winX, winY);
+#ifdef WAPMAP_ENABLE_IMGUI
+        const auto winSize = hEditObj->GetNativeSize();
+#endif
 
         SetTool(EWW_TOOL_NONE);
         vObjectsPicked.insert(vObjectsPicked.end(), vOthers.begin(), vOthers.end());
@@ -227,6 +230,9 @@ bool State::EditingWW::ObjectThink(bool pbConsumed) {
             hEditObj->ApplyDataFromPrevObject(specialPtr);
             bEditObjDelete = true;
             hEditObj->SetWindowPosition(winX, winY);
+#ifdef WAPMAP_ENABLE_IMGUI
+            hEditObj->SetNativeSize(winSize);
+#endif
         } else if (bEditObjDelete) {
             std::vector<WWD::Object*> tmp = vObjectsPicked;
             for (auto& object : tmp) {
@@ -401,6 +407,7 @@ Games::Context State::EditingWW::GetScriptContext(int x, int y) {
         auto *sprite = SprBank->GetSprite(name.c_str(), id);
         return sprite ? static_cast<int>(sprite->GetWidth()) : 0;
     };
+    context.sameLook = [this](const std::string &first, const std::string &second) { return SprBank->HaveSameLook(first, second); };
     context.text = Games::GetText;
     context.logics = [this] { return hDataCtrl->GetLogics(); };
     context.object = [this](int id) -> std::optional<Games::Object> {

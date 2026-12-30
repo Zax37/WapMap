@@ -67,20 +67,15 @@ namespace SHR {
 
         if (mItem.second != -1) {
             cSprBankAsset *asset = GV->editState->SprBank->GetAssetByID(mItem.first.c_str());
-            hgeSprite* spr = GV->sprSmiley;
-            if (asset) {
-                int iframe = GV->editState->hInvCtrl->GetAnimFrame() % asset->GetSpritesCount();
-                spr = asset->GetIMGByIterator(iframe)->GetSprite();
-            }
+            cSprBankAssetIMG *image = asset ? asset->GetIMGByIterator(GV->editState->hInvCtrl->GetAnimFrame() % asset->GetSpritesCount())
+                                            : nullptr;
+            hgeSprite *spr = image && image->GetSprite() ? image->GetSprite() : GV->sprSmiley;
             if (isEnabled())
                 spr->SetColor(IsUnusable(mItem.second) ? 0xFFFF5555 : 0xFFFFFFFF);
             else
                 spr->SetColor(0x77FFFFFF);
-            int grdim = spr->GetWidth();
-            if (spr->GetHeight() > grdim) grdim = spr->GetHeight();
-            float fScale = 1.0f;
-            if (grdim > (getWidth() - 4)) fScale = float(getWidth() - 4) / float(grdim);
-            spr->RenderEx(x + getWidth() / 2, y + getHeight() / 2, 0, fScale);
+            if (spr == GV->sprSmiley) spr->RenderEx(x + getWidth() / 2, y + getHeight() / 2, 0);
+            else image->RenderFitted(x + getWidth() / 2, y + getHeight() / 2, getWidth() - 4, true);
         }
     }
 

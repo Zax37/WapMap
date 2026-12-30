@@ -16,6 +16,12 @@
 #include <cstring>
 
 winMapShotOptions::winMapShotOptions() : cWindow(GETL(Lang_MapShot)) {}
+// The list is shared by all maps, so it would keep the layer chosen for another one.
+static void SelectActivePlane() {
+    auto& e = *GV->editState;
+    e.ddmsPlane->setSelected(e.GetActivePlaneID(), false);
+    e.mainListener->action(gcn::ActionEvent(e.ddmsPlane, ""));
+}
 void winMapShotOptions::Open() {
     auto& e = *GV->editState;
     if (!e.hParser) return;
@@ -25,6 +31,7 @@ void winMapShotOptions::Open() {
     const std::string text = e.tfmsSaveAs->getText();
     std::snprintf(path.data(), path.size(), "%s", text.c_str());
     e.winMapShot->setVisible(false);
+    SelectActivePlane();
 }
 void winMapShotOptions::Close() {
     open = browseRequested = saveRequested = false;
@@ -40,6 +47,7 @@ void winMapShotOptions::OnDocumentChange() {
     }
     document = GV->editState->hParser;
     std::snprintf(path.data(), path.size(), "%s", GV->editState->tfmsSaveAs->getText().c_str());
+    if (document) SelectActivePlane();
 }
 void winMapShotOptions::Think() {
     if (!open || busy) return;

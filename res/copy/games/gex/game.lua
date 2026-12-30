@@ -9,6 +9,8 @@ return {
     offered = false, -- maps are recognized by the game named in them, and there's nothing to install
     transparent = { index = 0 },
     startLogic = objects.markType,
+    mapFields = { "name", "author" },
+    planeFields = { "size" }, -- one layer with the tiles of the level
     icons = { "../../icon/ICON.ico", "../icon/ICON.ico", "ICON.ico" },
     isStart = objects.isStart,
     isEnd = objects.isEnd,

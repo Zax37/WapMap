@@ -15,6 +15,7 @@
 #include "../../shared/gcnWidgets/wTextDropDown.h"
 #include "../../shared/gcnWidgets/wInventory.h"
 #include <imgui_internal.h>
+#include <cfloat>
 #include <cstdio>
 #endif
 
@@ -356,6 +357,47 @@ namespace ObjEdit {
 		m_hOwn->Draw();
 	}
 #ifdef WAPMAP_ENABLE_IMGUI
+    // Sets the size only when the window opens and until it has all its fields. Moving it, another content and random
+    // treasures don't change it, so that nothing jumps.
+    void cObjEdit::PlaceNativeWindow() {
+        const auto *viewport = ImGui::GetMainViewport();
+        const float content = static_cast<float>(win->getHeight()), scrollbar = ImGui::GetStyle().ScrollbarSize;
+        const float top = NativeInventoryUi::MapOrigin().y, bottom = viewport->WorkPos.y + viewport->WorkSize.y;
+        const auto place = nativeOnScreen ? viewport->Pos : NativeInventoryUi::MapOrigin();
+        ImVec2 position{place.x + win->getX(), place.y + win->getY()};
+        if (!nativePosition) position = {viewport->Pos.x + win->getX(), viewport->Pos.y + win->getY()};
+
+        const float height = nativeSize.height > 0 ? nativeSize.height : std::min(content, std::max(180.f, bottom - top));
+        nativeScrollbar |= height < content; // and stays, because a narrower window would move the buttons
+        const float width = win->getWidth() + (nativeScrollbar ? scrollbar : 0);
+        if (nativePosition || (!nativeDocked && !nativeResizing && (width != nativeWidth || height != nativeHeight))) {
+            // Forms grow upwards, so that the buttons stay where they are.
+            if (!nativePosition) position.y = std::max(std::min(position.y, top), position.y + nativeHeight - height);
+            if (height > nativeHeight && position.y < bottom) position.y = std::min(position.y, std::max(top, bottom - height));
+            ImGui::SetNextWindowPos(position, ImGuiCond_Always);
+            ImGui::SetNextWindowSize({width, height}, ImGuiCond_Always);
+            nativeWidth = width;
+            nativeHeight = height;
+            nativePosition = false;
+        }
+        // The title, a few fields and the buttons always fit.
+        const float least = std::min(content, ImGui::GetFrameHeight() + 100.f + _butSave->getHeight());
+        ImGui::SetNextWindowSizeConstraints({nativeLeastWidth + (nativeScrollbar ? scrollbar : 0), least}, {FLT_MAX, FLT_MAX});
+    }
+
+    void cObjEdit::ReadNativeSize() {
+        const auto size = ImGui::GetWindowSize();
+        nativeDocked = ImGui::IsWindowDocked();
+        const bool changed = size.x != nativeWidth || size.y != nativeHeight;
+        if (!nativeDocked && changed && ImGui::IsMouseDown(ImGuiMouseButton_Left)) nativeResizing = true;
+        if (nativeResizing) nativeSize.height = size.y;
+        if (nativeResizing || nativeDocked)
+            nativeSize.width = std::max(nativeLeastWidth, static_cast<int>(size.x - (nativeScrollbar ? ImGui::GetStyle().ScrollbarSize : 0)));
+        nativeWidth = size.x;
+        nativeHeight = size.y;
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) nativeResizing = false;
+    }
+
     bool cObjEdit::BeginNativeWindow() {
         if (!nativeWindow || bKill || nativeBusy) return false;
         // Some old forms sized the body without accounting for the title bar.
@@ -370,24 +412,20 @@ namespace ObjEdit {
             if (nativePosition && !nativeOnScreen && win->getY() > 0) win->setY(win->getY() - (requiredHeight - win->getHeight()));
             win->setHeight(requiredHeight);
         }
-        const std::string caption = cMDI::GetWindowCaption(win->getCaption().c_str(), win->getWidth());
+        const std::string caption = cMDI::GetWindowCaption(win->getCaption().c_str(),
+            nativeWidth > 0 ? static_cast<int>(nativeWidth) : win->getWidth());
         const auto title = caption +
             "###ObjectEditor" + std::to_string(reinterpret_cast<std::uintptr_t>(this));
-        if (nativePosition) {
-            const auto origin = nativeOnScreen ? ImGui::GetMainViewport()->Pos : NativeInventoryUi::MapOrigin();
-            ImGui::SetNextWindowPos({origin.x + win->getX(), origin.y + win->getY()}, ImGuiCond_Always);
-            nativePosition = false;
-        }
-        const bool bounded = nativeHeightLimit > 0 && nativeHeightLimit < win->getHeight();
-        ImGui::SetNextWindowSize({win->getWidth() + (bounded ? ImGui::GetStyle().ScrollbarSize : 0.f), bounded ? nativeHeightLimit : static_cast<float>(win->getHeight())}, ImGuiCond_Always);
+        PlaceNativeWindow();
         nativeFooterY = -1;
         bool open = true;
         const bool shown = WapMapImGui::BeginFixedWindow(title.c_str(), &open,
-            ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
+            ImGuiWindowFlags_NoCollapse |
             (std::exchange(nativeReturning, false) ? ImGuiWindowFlags_NoFocusOnAppearing : 0));
         if (!open) nativeAction = win;
         nativeInputFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
         if (!shown) { ImGui::End(); return false; }
+        ReadNativeSize();
         const auto p = ImGui::GetWindowPos(), main = ImGui::GetMainViewport()->Pos;
         win->setPosition(static_cast<int>(p.x - main.x), static_cast<int>(p.y - main.y));
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, caption.c_str());
@@ -551,7 +589,8 @@ namespace ObjEdit {
                 const bool hovered = ImGui::IsItemHovered() || WapMapImGui::IsKeyboardFocused();
                 auto* draw = ImGui::GetWindowDrawList();
                 draw->AddRectFilled(p, {p.x + size.x, p.y + size.y}, IM_COL32(30, 30, 30, 255));
-                draw->AddRect(p, {p.x + size.x, p.y + size.y}, hovered ? IM_COL32(23, 150, 255, 255) : IM_COL32(75, 75, 75, 255));
+                draw->AddRect(p, {p.x + size.x, p.y + size.y}, hovered ? IM_COL32(23, 150, 255, 255)
+                    : slot->isLocallyEnabled() ? IM_COL32(75, 75, 75, 255) : IM_COL32(45, 45, 45, 255));
                 const float imageSize = std::min(size.x, size.y) - 4;
                 if (!slot->GetBackground().empty()) NativeInventoryUi::Image({slot->GetBackground(), -1}, {p.x + 2, p.y + 2}, imageSize, false, false);
                 NativeInventoryUi::Image(item, {p.x + 2, p.y + 2}, imageSize, slot->IsUnusable(item.second));
@@ -592,8 +631,14 @@ namespace ObjEdit {
     }
 
     void cObjEdit::EndNativeWindow() {
+        const int width = static_cast<int>(ImGui::GetWindowWidth()), missing = std::max(0, win->getWidth() - width);
+        // Also in a window narrower than the content both buttons are seen, one above the other when it's needed.
+        const bool stacked = nativeFooterY >= 0 && _butAddNext->getX() < missing;
         for (auto* button : {_butAddNext, _butSave}) {
-            const gcn::Rectangle area(0, static_cast<int>(nativeFooterY >= 0 ? nativeFooterY - button->getY() : ImGui::GetFrameHeight()), win->getWidth(), win->getHeight());
+            int x = nativeFooterY >= 0 ? -missing : 0, y = static_cast<int>(nativeFooterY >= 0 ? nativeFooterY - button->getY() : ImGui::GetFrameHeight());
+            if (stacked && button == _butAddNext) x += _butSave->getX() - _butAddNext->getX();
+            if (stacked && button == _butSave) y += button->getHeight() + 5;
+            const gcn::Rectangle area(x, y, win->getWidth(), win->getHeight());
             if (button->getParent() == win && AssetBrowserUi::Button(*hge, *GV->fntMyriad16, *GV->hGfxInterface, area, button, !nativeAction && nativeValid)) nativeAction = button;
         }
         if (nativeInputFocused && ImGui::IsKeyPressed(ImGuiKey_Escape)) {

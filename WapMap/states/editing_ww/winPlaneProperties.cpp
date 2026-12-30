@@ -15,10 +15,8 @@ void State::EditingWW::DrawPlaneProperties() {
     winpmMain->getAbsolutePosition(dx, dy);
 
     if (lbpmPlanes->getSelected() != -1) {
-        //hge->Gfx_RenderLine(dx + 254 - 30, dy + 122, dx + winpmMain->getWidth() - 10, dy + 122, GV->colLineBright);
-
-        hge->Gfx_RenderLine(dx + 255 - 35, dy + 32, dx + 255 - 35, dy + winpmMain->getHeight() - 8, GV->colLineBright);
-        hge->Gfx_RenderLine(dx + 254 + 277 - 40, dy + 32, dx + 254 + 277 - 40, dy + winpmMain->getHeight() - 8, GV->colLineBright);
+        for (const int divider : planeLayout.dividers)
+            hge->Gfx_RenderLine(dx + divider, dy + 32, dx + divider, dy + winpmMain->getHeight() - 8, GV->colLineBright);
 
         if (atoi(tfpmPlaneSizeX->getText().c_str()) != ipmSizeX ||
             atoi(tfpmPlaneSizeY->getText().c_str()) != ipmSizeY) {
@@ -30,12 +28,135 @@ void State::EditingWW::DrawPlaneProperties() {
 
 }
 
-void State::EditingWW::SyncPlaneProperties() {
-    if (hParser != NULL && lbpmPlanes->getSelected() == hParser->GetPlanesCount()) {
-        if (winpmMain->getWidth() != 735) {
-            winpmMain->setX(winpmMain->getX() - (735 - 220) / 2);
+bool State::EditingWW::HasPlaneList() {
+    return Games::HasPlaneField(*hParser, "planes") || hParser->GetPlanesCount() > 1;
+}
+
+// Leaves no gaps after what the game doesn't use: the list, name and tiles with the size, and the rest, side by side.
+void State::EditingWW::LayoutPlaneProperties() {
+    planeLayout = {};
+    if (!hParser) return;
+    const auto has = [&](const char *field) { return Games::HasPlaneField(*hParser, field); };
+    const auto place = [](gcn::Widget *widget, int x, int y) { widget->setPosition(x, y); };
+    int x = HasPlaneList() ? 220 : 0, bottom = 0;
+    const auto startColumn = [&] { if (x) planeLayout.dividers.push_back(x); };
+
+    if (has("name") || has("tileSet") || has("size")) {
+        startColumn();
+        const int labels = std::max(labpmName->getWidth(), labpmTileSet->getWidth()) + 20;
+        int y = 16;
+        if (has("name")) {
+            place(labpmName, x + 10, y);
+            place(tfpmName, x + labels, y - 1);
+            y += 30;
         }
-        winpmMain->setWidth(735);
+        if (has("tileSet")) {
+            place(labpmTileSet, x + 10, y);
+            place(ddpmTileSet, x + labels, y - 2);
+            y += 30;
+        }
+        if (has("size")) {
+            if (y > 16) y += 34;
+            const int fields = std::max(labpmWidth->getWidth(), labpmHeight->getWidth()) + 20;
+            place(labpmPlaneSize, x + 10, y);
+            place(labpmAnchor, x + 161, y);
+            place(labpmWidth, x + 10, y + 31);
+            place(tfpmPlaneSizeX, x + fields, y + 30);
+            place(labpmHeight, x + 10, y + 66);
+            place(tfpmPlaneSizeY, x + fields, y + 65);
+            SHR::But *anchors[] = {butpmResUL, butpmResU, butpmResUR, butpmResL, butpmResC, butpmResR, butpmResDL, butpmResD, butpmResDR};
+            for (int i = 0; i < 9; ++i) place(anchors[i], x + 161 + i % 3 * 19, y + 30 + i / 3 * 19);
+            y += 90;
+        }
+        bottom = y;
+        x += 271;
+    }
+
+    const bool flags = has("planes") || has("noDraw") || has("wrap") || has("autoTileSize");
+    if (has("tileSize") || has("movement") || has("z") || flags) {
+        startColumn();
+        int y = 17;
+        if (has("tileSize")) {
+            place(labpmTileSize, x + 9, y);
+            place(tfpmTileSizeX, x + 145, y - 2);
+            place(labpmTileSize_x, x + 185, y);
+            place(tfpmTileSizeY, x + 198, y - 2);
+            y += 30;
+        }
+        if (has("movement")) {
+            place(labpmMovement, x + 9, y);
+            place(labpmMovX, x + 130, y);
+            place(tfpmMovX, x + 145, y - 2);
+            place(labpmMovY, x + 183, y);
+            place(tfpmMovY, x + 198, y - 2);
+            y += 30;
+        }
+        if (has("z")) {
+            place(labpmZCoord, x + 9, y);
+            place(tfpmZCoord, x + 145, y - 2);
+            y += 30;
+        }
+        if (flags) {
+            if (y > 17) y += 3;
+            place(labpmFlags, x + 9, y);
+            y += 25;
+            const auto flag = [&](SHR::CBox *box, const char *field) {
+                if (!has(field)) return;
+                place(box, x + 9, y);
+                y += 20;
+            };
+            flag(cbpmFlagMainPlane, "planes");
+            flag(cbpmFlagNoDraw, "noDraw");
+            flag(cbpmFlagWrapX, "wrap");
+            flag(cbpmFlagWrapY, "wrap");
+            flag(cbpmAutoTileSize, "autoTileSize");
+        }
+        bottom = std::max(bottom, y);
+        x += 244;
+    }
+
+    // Under the last column, and with the list always at the bottom of the window.
+    const int buttons = HasPlaneList() ? 245 : bottom + 10;
+    place(butpmDelete, x - 125, buttons);
+    place(butpmSave, has("planes") ? x - 235 : x - 110, buttons);
+    planeLayout.width = x;
+    planeLayout.height = buttons + 55;
+
+    // Without the list there's nothing to select.
+    if (!HasPlaneList() && lbpmPlanes->getSelected() != 0) lbpmPlanes->setSelected(0, false);
+}
+
+// The fields that the game uses, after all of them were made visible.
+void State::EditingWW::HidePlaneFields() {
+    const auto show = [&](const char *field, std::initializer_list<gcn::Widget *> widgets) {
+        if (!Games::HasPlaneField(*hParser, field)) for (auto *widget : widgets) widget->setVisible(false);
+    };
+    show("planes", {cbpmFlagMainPlane, butpmDelete});
+    show("name", {labpmName, tfpmName});
+    show("tileSet", {labpmTileSet, ddpmTileSet});
+    show("size", {labpmPlaneSize, labpmAnchor, labpmWidth, labpmHeight, tfpmPlaneSizeX, tfpmPlaneSizeY, butpmResUL, butpmResU,
+                  butpmResUR, butpmResL, butpmResC, butpmResR, butpmResDL, butpmResD, butpmResDR});
+    show("tileSize", {labpmTileSize, labpmTileSize_x, tfpmTileSizeX, tfpmTileSizeY});
+    show("movement", {labpmMovement, labpmMovX, labpmMovY, tfpmMovX, tfpmMovY});
+    show("z", {labpmZCoord, tfpmZCoord});
+    show("noDraw", {cbpmFlagNoDraw});
+    show("wrap", {cbpmFlagWrapX, cbpmFlagWrapY});
+    show("autoTileSize", {cbpmAutoTileSize});
+    if (!cbpmFlagMainPlane->isVisible() && !cbpmFlagNoDraw->isVisible() && !cbpmFlagWrapX->isVisible() && !cbpmAutoTileSize->isVisible())
+        labpmFlags->setVisible(false);
+}
+
+void State::EditingWW::SyncPlaneProperties() {
+    LayoutPlaneProperties();
+    const int width = planeLayout.width;
+    if (hParser) {
+        sapmPlanes->setVisible(HasPlaneList());
+        labpmPlanes->setVisible(HasPlaneList());
+        winpmMain->setHeight(planeLayout.height);
+    }
+    if (hParser != NULL && lbpmPlanes->getSelected() == hParser->GetPlanesCount()) {
+        winpmMain->setX(winpmMain->getX() - (width - winpmMain->getWidth()) / 2);
+        winpmMain->setWidth(width);
         labpmName->setVisible(1);
         tfpmName->setVisible(1);
         tfpmName->setText("");
@@ -104,12 +225,11 @@ void State::EditingWW::SyncPlaneProperties() {
         butpmSave->setVisible(1);
         butpmDelete->setVisible(1);
         butpmDelete->setEnabled(0);
+        HidePlaneFields();
     } else if (hParser != NULL && lbpmPlanes->getSelected() < hParser->GetPlanesCount() &&
                lbpmPlanes->getSelected() >= 0) {
-        if (winpmMain->getWidth() != 735) {
-            winpmMain->setX(winpmMain->getX() - (735 - 225) / 2);
-        }
-        winpmMain->setWidth(735);
+        winpmMain->setX(winpmMain->getX() - (width - winpmMain->getWidth()) / 2);
+        winpmMain->setWidth(width);
         WWD::Plane *pl = hParser->GetPlane(lbpmPlanes->getSelected());
         labpmName->setVisible(1);
         tfpmName->setVisible(1);
@@ -200,10 +320,9 @@ void State::EditingWW::SyncPlaneProperties() {
         butpmSave->setVisible(1);
         butpmDelete->setVisible(1);
         butpmDelete->setEnabled(1);
+        HidePlaneFields();
     } else {
-        if (winpmMain->getWidth() != 220) {
-            winpmMain->setX(winpmMain->getX() + (735 - 220) / 2);
-        }
+        winpmMain->setX(winpmMain->getX() + (winpmMain->getWidth() - 220) / 2);
         winpmMain->setWidth(220);
         labpmName->setVisible(0);
         tfpmName->setVisible(0);
@@ -260,13 +379,15 @@ static bool WholeMapIsOpen(WWD::Parser &parser) {
 bool State::EditingWW::SavePlaneProperties() {
     if (!hParser || lbpmPlanes->getSelected() < 0 || lbpmPlanes->getSelected() > hParser->GetPlanesCount()) return false;
     if (WholeMapIsOpen(*hParser)) return false;
+    // What isn't in the window stays as it is, even when the game wouldn't accept it.
+    const auto has = [&](const char *field) { return Games::HasPlaneField(*hParser, field); };
     const int tileset = ddpmTileSet->getSelected();
-    if (!ddpmTileSet->getListModel() || tileset < 0 || tileset >= ddpmTileSet->getListModel()->getNumberOfElements()) return false;
+    if (has("tileSet") && (!ddpmTileSet->getListModel() || tileset < 0 || tileset >= ddpmTileSet->getListModel()->getNumberOfElements())) return false;
     WWD::Plane *pl = NULL;
     bool bAddingNew = (lbpmPlanes->getSelected() == hParser->GetPlanesCount());
     if (!bAddingNew)
         pl = hParser->GetPlane(lbpmPlanes->getSelected());
-    for (int i = 0; i < hParser->GetPlanesCount(); i++) {
+    for (int i = 0; has("name") && i < hParser->GetPlanesCount(); i++) {
         if (!strcmp(tfpmName->getText().c_str(), hParser->GetPlane(i)->GetName()) && lbpmPlanes->getSelected() != i) {
             GV->StateMgr->Push(
                     new State::Dialog(PRODUCT_NAME, GETL2S("PlaneProperties", "NameTaken"), ST_DIALOG_ICON_ERROR));
@@ -278,22 +399,22 @@ bool State::EditingWW::SavePlaneProperties() {
                 new State::Dialog(PRODUCT_NAME, GETL2S("PlaneProperties", "MainPlaneUncheck"), ST_DIALOG_ICON_ERROR));
         return false;
     }
-    if (tfpmName->getText().length() == 0) {
+    if (has("name") && tfpmName->getText().length() == 0) {
         GV->StateMgr->Push(
                 new State::Dialog(PRODUCT_NAME, GETL2S("PlaneProperties", "NoPlaneName"), ST_DIALOG_ICON_ERROR));
         return false;
     }
-    if (atoi(tfpmPlaneSizeX->getText().c_str()) <= 0 || atoi(tfpmPlaneSizeY->getText().c_str()) <= 0) {
+    if (has("size") && (atoi(tfpmPlaneSizeX->getText().c_str()) <= 0 || atoi(tfpmPlaneSizeY->getText().c_str()) <= 0)) {
         GV->StateMgr->Push(
                 new State::Dialog(PRODUCT_NAME, GETL2S("PlaneProperties", "InvalidPlaneSize"), ST_DIALOG_ICON_ERROR));
         return false;
     }
-    if (atoi(tfpmMovX->getText().c_str()) < 0 || atoi(tfpmMovY->getText().c_str()) < 0) {
+    if (has("movement") && (atoi(tfpmMovX->getText().c_str()) < 0 || atoi(tfpmMovY->getText().c_str()) < 0)) {
         GV->StateMgr->Push(
                 new State::Dialog(PRODUCT_NAME, GETL2S("PlaneProperties", "InvalidMoveMod"), ST_DIALOG_ICON_ERROR));
         return false;
     }
-    if (atoi(tfpmTileSizeX->getText().c_str()) <= 0 || atoi(tfpmTileSizeY->getText().c_str()) <= 0) {
+    if (has("tileSize") && (atoi(tfpmTileSizeX->getText().c_str()) <= 0 || atoi(tfpmTileSizeY->getText().c_str()) <= 0)) {
         GV->StateMgr->Push(
                 new State::Dialog(PRODUCT_NAME, GETL2S("PlaneProperties", "InvalidTileSize"), ST_DIALOG_ICON_ERROR));
         return false;
@@ -336,13 +457,13 @@ bool State::EditingWW::SavePlaneProperties() {
         MDI->GetActiveDoc()->hPlaneData.push_back(pd);
         hAppMenu->SyncPlanes();
     } else {
-        if (strcmp(tfpmName->getText().c_str(), pl->GetName()) != 0) {
+        if (has("name") && strcmp(tfpmName->getText().c_str(), pl->GetName()) != 0) {
             bChange = 1;
             pl->SetName(tfpmName->getText().c_str());
         }
 
-        if (atoi(tfpmPlaneSizeX->getText().c_str()) != pl->GetPlaneWidth() ||
-            atoi(tfpmPlaneSizeY->getText().c_str()) != pl->GetPlaneHeight()) {
+        if (has("size") && (atoi(tfpmPlaneSizeX->getText().c_str()) != pl->GetPlaneWidth() ||
+            atoi(tfpmPlaneSizeY->getText().c_str()) != pl->GetPlaneHeight())) {
             bChange = 1;
             bDimChange = 1;
             pl->ResizeAnchor(atoi(tfpmPlaneSizeX->getText().c_str()), atoi(tfpmPlaneSizeY->getText().c_str()),
@@ -350,18 +471,18 @@ bool State::EditingWW::SavePlaneProperties() {
         }
 
         bool bischange = 0;
-        if (strcmp(ddpmTileSet->getListModel()->getElementAt(ddpmTileSet->getSelected()).c_str(), pl->GetImageSet(0)) !=
+        if (has("tileSet") && strcmp(ddpmTileSet->getListModel()->getElementAt(ddpmTileSet->getSelected()).c_str(), pl->GetImageSet(0)) !=
             0) {
             pl->ClearImageSets();
             pl->AddImageSet(ddpmTileSet->getListModel()->getElementAt(ddpmTileSet->getSelected()).c_str());
             bChange = 1;
         }
 
-        if (atoi(tfpmMovX->getText().c_str()) != pl->GetMoveModX()) {
+        if (has("movement") && atoi(tfpmMovX->getText().c_str()) != pl->GetMoveModX()) {
             bChange = 1;
             pl->SetMoveModX(atoi(tfpmMovX->getText().c_str()));
         }
-        if (atoi(tfpmMovY->getText().c_str()) != pl->GetMoveModY()) {
+        if (has("movement") && atoi(tfpmMovY->getText().c_str()) != pl->GetMoveModY()) {
             bChange = 1;
             pl->SetMoveModY(atoi(tfpmMovY->getText().c_str()));
         }
@@ -373,32 +494,32 @@ bool State::EditingWW::SavePlaneProperties() {
             bChange = 1;
             pl->SetOffsetY(atoi(tfpmOffY->getText().c_str()));
         }
-        if (atoi(tfpmTileSizeX->getText().c_str()) != pl->GetTileWidth()) {
+        if (has("tileSize") && atoi(tfpmTileSizeX->getText().c_str()) != pl->GetTileWidth()) {
             bChange = 1;
             pl->SetTileWidth(atoi(tfpmTileSizeX->getText().c_str()));
         }
-        if (atoi(tfpmTileSizeY->getText().c_str()) != pl->GetTileHeight()) {
+        if (has("tileSize") && atoi(tfpmTileSizeY->getText().c_str()) != pl->GetTileHeight()) {
             bChange = 1;
             pl->SetTileHeight(atoi(tfpmTileSizeY->getText().c_str()));
         }
-        if (atoi(tfpmZCoord->getText().c_str()) != pl->GetZCoord()) {
+        if (has("z") && atoi(tfpmZCoord->getText().c_str()) != pl->GetZCoord()) {
             bChange = 1;
             bZCoordchange = 1;
             pl->SetZCoord(atoi(tfpmZCoord->getText().c_str()));
         }
-        if (cbpmFlagNoDraw->isSelected() != pl->GetFlag(WWD::Flag_p_NoDraw)) {
+        if (has("noDraw") && cbpmFlagNoDraw->isSelected() != pl->GetFlag(WWD::Flag_p_NoDraw)) {
             bChange = 1;
             pl->SetFlag(WWD::Flag_p_NoDraw, cbpmFlagNoDraw->isSelected());
         }
-        if (cbpmFlagWrapX->isSelected() != pl->GetFlag(WWD::Flag_p_XWrapping)) {
+        if (has("wrap") && cbpmFlagWrapX->isSelected() != pl->GetFlag(WWD::Flag_p_XWrapping)) {
             bChange = 1;
             pl->SetFlag(WWD::Flag_p_XWrapping, cbpmFlagWrapX->isSelected());
         }
-        if (cbpmFlagWrapY->isSelected() != pl->GetFlag(WWD::Flag_p_YWrapping)) {
+        if (has("wrap") && cbpmFlagWrapY->isSelected() != pl->GetFlag(WWD::Flag_p_YWrapping)) {
             bChange = 1;
             pl->SetFlag(WWD::Flag_p_YWrapping, cbpmFlagWrapY->isSelected());
         }
-        if (cbpmAutoTileSize->isSelected() != pl->GetFlag(WWD::Flag_p_AutoTileSize)) {
+        if (has("autoTileSize") && cbpmAutoTileSize->isSelected() != pl->GetFlag(WWD::Flag_p_AutoTileSize)) {
             bChange = 1;
             pl->SetFlag(WWD::Flag_p_AutoTileSize, cbpmAutoTileSize->isSelected());
         }
@@ -421,7 +542,7 @@ bool State::EditingWW::SavePlaneProperties() {
         }
     }*/
 
-    if (cbpmFlagMainPlane->isSelected() != pl->GetFlag(WWD::Flag_p_MainPlane)) {
+    if (has("planes") && cbpmFlagMainPlane->isSelected() != pl->GetFlag(WWD::Flag_p_MainPlane)) {
         bool bDo = true;
         for (int i = 0; i < hParser->GetPlanesCount(); i++) {
             if (hParser->GetPlane(i)->GetFlag(WWD::Flag_p_MainPlane)) {

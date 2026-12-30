@@ -114,18 +114,13 @@ namespace ObjEdit {
                 int id = y * 4 + x;
                 if (id < itemsCount) {
                     cSprBankAsset *asset = GV->editState->SprBank->GetAssetByID(items[id].imageSet.c_str());
-                    hgeSprite* spr = GV->sprSmiley;
-                    if (asset) {
-                        int iframe = GV->editState->hInvCtrl->GetAnimFrame() % asset->GetSpritesCount();
-                        spr = asset->GetIMGByIterator(iframe)->GetSprite();
-                    }
+                    cSprBankAssetIMG *image = asset ? asset->GetIMGByIterator(GV->editState->hInvCtrl->GetAnimFrame() % asset->GetSpritesCount())
+                                                    : nullptr;
+                    hgeSprite *spr = image && image->GetSprite() ? image->GetSprite() : GV->sprSmiley;
                     spr->SetColor(IsUnusable(items[id].id) ? 0xFFFF5555 : 0xFFFFFFFF);
-                    spr->SetFlip(0, 0, 1);
-                    int grdim = spr->GetWidth();
-                    if (spr->GetHeight() > grdim) grdim = spr->GetHeight();
-                    float fScale = 1.0f;
-                    if (grdim > 48) fScale = 48.0f / float(grdim);
-                    spr->RenderEx(dx + 4 + x * 60 + 30, dy + 28 + y * 60 + 30 - off, 0, fScale);
+                    const float left = dx + 4 + x * 60 + 30, top = dy + 28 + y * 60 + 30 - off;
+                    if (spr == GV->sprSmiley) spr->RenderEx(left, top, 0);
+                    else image->RenderFitted(left, top, 48, true);
                 }
             }
         hge->Gfx_SetClipping();
@@ -191,16 +186,21 @@ namespace ObjEdit {
         win->setHeight(376);
     }
 
-    void cInvPickbox::DrawImGui(int& selection) {
+    void cInvPickbox::DrawImGui(int& selection, ImVec2 formPosition, ImVec2 formSize) {
         if (!native || !nativeVisible) return;
         const auto title = std::string(win->getCaption()) +
             "###InventoryPicker" + std::to_string(reinterpret_cast<std::uintptr_t>(this));
+        const ImVec2 size{254, 376};
         if (nativePosition) {
-            const auto origin = NativeInventoryUi::MapOrigin();
-            ImGui::SetNextWindowPos({origin.x + win->getX(), origin.y + win->getY()}, ImGuiCond_Always);
+            // Next to the form as it's drawn, so that its corner for resizing isn't covered.
+            const auto* viewport = ImGui::GetMainViewport();
+            float x = formPosition.x + formSize.x;
+            if (x + size.x > viewport->WorkPos.x + viewport->WorkSize.x && formPosition.x - size.x >= viewport->WorkPos.x)
+                x = formPosition.x - size.x;
+            ImGui::SetNextWindowPos({x, std::max(viewport->WorkPos.y, formPosition.y + formSize.y - size.y)}, ImGuiCond_Always);
             nativePosition = false;
         }
-        ImGui::SetNextWindowSize({254, 376}, ImGuiCond_Always);
+        ImGui::SetNextWindowSize(size, ImGuiCond_Always);
         if (WapMapImGui::BeginFixedWindow(title.c_str(), nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoFocusOnAppearing)) {
             WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, nullptr, win->getCaption().c_str());
             int preview = selection;

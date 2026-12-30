@@ -11,6 +11,8 @@
 
 namespace SHR { class TextDropDown; }
 
+class cSprBankAssetIMG;
+
 namespace ObjEdit {
     class cInvPickbox;
 
@@ -37,15 +39,17 @@ namespace ObjEdit {
 
         std::string strHandle; // the field dragged on the map, empty for none
         bool ThinkNumberHandles(bool mouseOnMap, int x, int y);
-        void SetNumberHandle(const Games::Handle &handle, const Games::Value &value);
-        std::string strNumberHandle; // the number of the object changed by dragging, empty for none
+        void SetNumberHandle(double x, double y);
+        std::optional<Games::Handle> hNumberHandle; // the one being dragged, as it was when it was grabbed
+        Games::Object hNumberHandleObject; // from the same time
         int iHandleX = 0, iHandleY = 0; // from the mouse
         std::vector<Games::Object> vInitial; // the edited object and the others before any change
         std::vector<WWD::Object *> vOthers; // on the map, see Games::Form::GetOthers
         SHR::cTooltip hTooltip;
         const gcn::Widget *hHinted = nullptr;
 #ifdef WAPMAP_ENABLE_IMGUI
-        bool nativeMoved = false;
+        int nativeBuiltWidth = 0; // for which the fields were laid out
+        bool nativeComplete = false; // the type of a new object is chosen, so the window has all its fields
 #endif
 
         Control *GetPicked();
@@ -96,7 +100,7 @@ namespace ObjEdit {
 
         std::string GetHint(const Control &control, int option) const;
 
-        hgeSprite *GetOptionSprite(const Games::Field::Option &option) const;
+        cSprBankAssetIMG *GetOptionImage(const Games::Field::Option &option) const; // null when there is none
 
     protected:
         void _Think(bool bMouseConsumed) override;

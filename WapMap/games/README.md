@@ -43,6 +43,8 @@ windows. The file returns a table:
 | `launch` | Parameters for testing a map, below. |
 | `startLogic` | Logic of the object where the player starts, for games that don't use the place from the map's header. The menu has no item for that place then. |
 | `startPlace` | `{ room, x, y }`: where the player starts when no object with `startLogic` is in the map. |
+| `mapFields` | What the map properties window shows, everything by default: `name`, `author`, `date`, `rezPath`, `tilesPath`, `palettePath`, `exePath`, `compression`, `useZ`. What is left out stays in maps as it was. Windows of `*.map.json` never show what this format has no place for. |
+| `planeFields` | The same for plane properties: `planes` (adding, deleting and choosing the main one), `name`, `tileSet`, `size`, `tileSize`, `movement`, `z`, `noDraw`, `wrap`, `autoTileSize`. An empty list turns the window off. |
 | `isEnd` | `function(obj)`: whether the player finishes there, for objects with the trait `levelEnd`. All of them by default. |
 | `icons` | Paths of the game's `*.ico` files, as seen from the map. The first one that is there is shown on the tab of the map in place of `icon.png`. |
 | `scene` | `function(map)`: what the game shows behind a room, below. |
@@ -178,6 +180,9 @@ one. `obj` can only be used during the call, and only changed where noted.
 - `room`, the one that is open, as in `roomName`;
 - `level`, `planeWidth` and `planeHeight`; `x` and `y`, where a new object is placed;
 - `bounds` of the drawn object, `hotX` and `hotY`: the hot spot of its image, from the center of the image;
+- `isNew`, whether the object is just being made. Only then can `open` choose an image or a sound for it: any other object keeps what
+  it has, also what the window doesn't know, until the user chooses something else. When nothing was changed in the window, saving
+  leaves the object exactly as it was, whatever `open` and `save` do;
 - `movedX` and `movedY`, how far the object has just been dragged;
 - `editing`, whether the window of the object is open;
 - `firstSound`, one of the loaded sounds for objects that must have some;
@@ -188,6 +193,8 @@ one. `obj` can only be used during the call, and only changed where noted.
 - `logics()`, a list of what objects of the map can be;
 - `imageSets()`, a list of the names of all image sets loaded for the map, its own and those of other levels included. What a level
   offers can depend on them instead of the number of the level;
+- `sameLook(set, set)`, whether two image sets look the same: they have the same ids, and their first images only differ by small
+  changes of colors, as between the palettes of two levels. Lists can leave out such repetitions;
 - `tile(x, y)`, what tile is at this place in pixels: `{ id, attribute }`, or `nil` when it isn't known, for example outside of the
   editor.
 
@@ -253,6 +260,16 @@ one drag is one step to undo:
 | `min`, `max` | The lowest and highest number, 0 and no limit by default. |
 | `input` | The field of the object's editor that has this number, `field` by default. While the editor is open the handle changes it, and `changed` should copy it to the object. Without such a field the handle can't be dragged then. |
 
+A handle that can be dragged in every direction has these instead of `field`, `input`, a step and limits:
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Its name, to find it again while it's dragged. |
+| `x`, `y` | Its place. |
+| `drag(obj, x, y, ctx)` | Changes the numbers for a new place. The object is always the one from before the drag. |
+| `fields`, `inputs` | Lists of the numbers that `drag` changes, and of the same ones in the object's editor, in the same order. |
+| `shown` | Numbers shown next to it while it's dragged. |
+
 ## Links
 
 Many objects keep the ids of others: a trigger those of the switches that work it, a pot the one of what comes out of it. `links`
@@ -300,7 +317,8 @@ copies of whole objects, saved in the map; scripts have nothing to do with them 
 
 ## Editors
 
-An editor has a `title` and these functions, of which `layout` and `save` are required. All but `layout` can change `obj`; `v` holds
+An editor has a `title`, a text or a function `title(obj, v, ctx)` when the same window serves more kinds of objects: the title says
+what the object is, so don't repeat it in a label. It also has these functions, of which `layout` and `save` are required. All but `layout` can change `obj`; `v` holds
 the values of the fields.
 
 - `open(obj, v, ctx)` prepares the object and fills `v`.

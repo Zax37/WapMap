@@ -406,6 +406,14 @@ namespace Games {
             return 1;
         }
 
+        static int LuaSameLook(lua_State *L) {
+            Host *host = From(L);
+            const char *first = luaL_checkstring(L, 1), *second = luaL_checkstring(L, 2);
+            if (!host->context) return luaL_error(L, "sameLook can only be used during the call it was passed to");
+            lua_pushboolean(L, !strcmp(first, second) || (host->context->sameLook && host->context->sameLook(first, second)));
+            return 1;
+        }
+
         static int LuaText(lua_State *L) {
             Host *host = From(L);
             const char *key = luaL_checkstring(L, 1);
@@ -761,6 +769,8 @@ namespace Games {
             lua_setfield(L, -2, "hotY");
             lua_pushboolean(L, c.editing);
             lua_setfield(L, -2, "editing");
+            lua_pushboolean(L, c.isNew);
+            lua_setfield(L, -2, "isNew");
             PushRect(L, c.bounds);
             lua_setfield(L, -2, "bounds");
             PushRoom(c.room);
@@ -772,7 +782,8 @@ namespace Games {
             lua_pushcclosure(L, LuaHasSound, 1);
             lua_setfield(L, -2, "hasSound");
             const std::pair<const char *, lua_CFunction> functions[] = {
-                {"imageSets", LuaImageSets}, {"images", LuaImages}, {"imageWidth", LuaImageWidth}, {"text", LuaText},
+                {"imageSets", LuaImageSets}, {"images", LuaImages}, {"imageWidth", LuaImageWidth}, {"sameLook", LuaSameLook},
+                {"text", LuaText},
                 {"object", LuaObject}, {"objects", LuaObjects}, {"logics", LuaLogics}, {"tile", LuaTile}
             };
             for (const auto &[name, function] : functions) {
@@ -786,7 +797,7 @@ namespace Games {
 
         // function(object, context), or function(object, values, context) with a reference to values.
         bool CallWithObject(int function, Object &object, bool writable, const Context &c, int results, int values = -1,
-                            const char *extra = nullptr) {
+                            const char *extra = nullptr, std::initializer_list<double> numbers = {}) {
             lua_rawgeti(L, LUA_REGISTRYINDEX, function);
             ObjectRef *ref = PushObject(object, writable);
             // keeps the userdata alive until it's invalidated below
@@ -797,6 +808,8 @@ namespace Games {
                 lua_rawgeti(L, LUA_REGISTRYINDEX, values);
                 ++arguments;
             }
+            for (double number : numbers) lua_pushinteger(L, static_cast<lua_Integer>(number));
+            arguments += static_cast<int>(numbers.size());
             PushContext(c);
             if (extra) {
                 lua_pushstring(L, extra);
@@ -926,7 +939,7 @@ namespace Games {
             "transparent", "teamColors", "startMarker", "logics", "types", "toolbar", "toolbarItems", "items", "launch", "editors",
             "offered", "levelName", "newMap", "brushPrefix", "brushConstant", "folders", "defaultDirection", "treasures",
             "installKeys", "movedArea", "properties", "collisions", "assets", "roomName", "objectName", "roomLinks", "startLogic", "startPlace", "icons", "isStart", "isEnd", "scene",
-            "mapBundles", "links", "roomLayers"
+            "mapBundles", "links", "roomLayers", "mapFields", "planeFields"
         });
 
         Info &info = game->info;
@@ -967,6 +980,18 @@ namespace Games {
 
         info.startLogic = GetString(L, -1, "startLogic");
         info.icons = GetStrings(L, -1, "icons");
+        const auto readShown = [&](const char *key, std::initializer_list<const char *> known) {
+            std::optional<std::vector<std::string>> shown;
+            const bool given = GetRaw(L, -1, key) == LUA_TTABLE;
+            lua_pop(L, 1);
+            if (!given) return shown;
+            shown = GetStrings(L, -1, key);
+            for (const auto &field : *shown)
+                if (std::find(known.begin(), known.end(), field) == known.end()) h.Error(std::string(key) + ": unknown field '" + field + "'");
+            return shown;
+        };
+        info.mapFields = readShown("mapFields", {"name", "author", "date", "rezPath", "tilesPath", "palettePath", "exePath", "compression", "useZ"});
+        info.planeFields = readShown("planeFields", {"planes", "name", "tileSet", "size", "tileSize", "movement", "z", "noDraw", "wrap", "autoTileSize"});
         if (GetRaw(L, -1, "startPlace") == LUA_TTABLE)
             info.startPlace = Destination{GetInt(L, -1, "room"), GetInt(L, -1, "x"), GetInt(L, -1, "y"), {}};
         lua_pop(L, 1);
@@ -1356,8 +1381,6 @@ namespace Games {
         return result;
     }
 
-    bool Game::HasScene() const { return host->scene >= 0; }
-
     std::optional<Scene> Game::GetScene(const MapInfo &map) {
         Host &h = *host;
         lua_State *L = h.L;
@@ -1680,8 +1703,9 @@ namespace Games {
     }
 
     std::pair<double, double> Handle::GetPlace() const {
-        const double shown = std::clamp(value, min, max);
-        return {x + shown * stepX, y + shown * stepY};
+        if (IsFree()) return {x, y};
+        const double value = std::clamp(shown.empty() ? 0 : shown[0], min, max);
+        return {x + value * stepX, y + value * stepY};
     }
 
     int Handle::GetValueAt(double atX, double atY) const {
@@ -1699,26 +1723,63 @@ namespace Games {
         ForEach(L, -1, [&] {
             if (!lua_istable(L, -1)) return;
             const std::string where = "type '" + type->id + "': handle";
-            host->CheckKeys(where, {"field", "input", "x", "y", "stepX", "stepY", "min", "max"});
             Handle handle;
-            handle.field = GetString(L, -1, "field");
-            handle.input = GetString(L, -1, "input");
-            if (handle.input.empty()) handle.input = handle.field;
             handle.x = GetNumber(L, -1, "x", 0);
             handle.y = GetNumber(L, -1, "y", 0);
-            handle.stepX = GetNumber(L, -1, "stepX", 0);
-            handle.stepY = GetNumber(L, -1, "stepY", 0);
-            handle.min = GetInt(L, -1, "min", 0);
-            handle.max = std::max(handle.min, GetInt(L, -1, "max", INT_MAX));
-            const int *number = IntField(copy, handle.field.c_str());
-            if (!number || handle.stepX == 0 && handle.stepY == 0) {
-                host->Error(where + " needs a number of the object and a step");
+            const bool isFree = GetRaw(L, -1, "drag") == LUA_TFUNCTION;
+            lua_pop(L, 1);
+            if (isFree) {
+                host->CheckKeys(where, {"id", "fields", "inputs", "shown", "x", "y", "drag"});
+                handle.id = GetString(L, -1, "id");
+                handle.fields = GetStrings(L, -1, "fields");
+                handle.inputs = GetStrings(L, -1, "inputs");
+                handle.shown = GetInts(L, -1, "shown");
+            } else {
+                host->CheckKeys(where, {"field", "input", "x", "y", "stepX", "stepY", "min", "max"});
+                handle.id = GetString(L, -1, "field");
+                handle.fields = {handle.id};
+                handle.inputs = {GetString(L, -1, "input")};
+                if (handle.inputs[0].empty()) handle.inputs = handle.fields;
+                handle.stepX = GetNumber(L, -1, "stepX", 0);
+                handle.stepY = GetNumber(L, -1, "stepY", 0);
+                handle.min = GetInt(L, -1, "min", 0);
+                handle.max = std::max(handle.min, GetInt(L, -1, "max", INT_MAX));
+                if (const int *number = IntField(copy, handle.id.c_str())) handle.shown = {*number};
+            }
+            if (handle.inputs.empty()) handle.inputs = handle.fields;
+            const bool numbers = std::ranges::all_of(handle.fields, [&](const auto &field) { return IntField(copy, field.c_str()); });
+            if (handle.id.empty() || handle.fields.empty() || !numbers || handle.inputs.size() != handle.fields.size() ||
+                handle.IsFree() != isFree) {
+                host->Error(where + " needs numbers of the object, and a step or an id and \"drag\"");
                 return;
             }
-            handle.value = *number;
             result.push_back(std::move(handle));
         });
         lua_settop(L, 0);
+        return result;
+    }
+
+    std::vector<int> Game::DragHandle(const Object &object, const Handle &handle, double x, double y, const Context &context) {
+        Object copy = object;
+        const auto [placeX, placeY] = handle.GetPlace();
+        if (!handle.IsFree()) *IntField(copy, handle.fields[0].c_str()) = handle.GetValueAt(x, y);
+        else if (std::abs(x - placeX) >= 1 || std::abs(y - placeY) >= 1) {
+            // The script makes the handle again, with the function that belongs to it.
+            const ObjectType *type = GetType(object);
+            lua_State *L = host->L;
+            if (type && type->handles >= 0 && host->CallWithObject(type->handles, copy, false, context, 1)) {
+                int drag = -1;
+                ForEach(L, -1, [&] {
+                    if (drag < 0 && lua_istable(L, -1) && GetString(L, -1, "id") == handle.id) drag = host->GetReference("drag");
+                });
+                if (drag >= 0 && !host->CallWithObject(drag, copy, true, context, 0, -1, nullptr, {std::round(x), std::round(y)}))
+                    copy = object;
+                host->Unref(drag);
+            }
+            lua_settop(L, 0);
+        }
+        std::vector<int> result;
+        for (const auto &field : handle.fields) result.push_back(*IntField(copy, field.c_str()));
         return result;
     }
 
@@ -1790,10 +1851,12 @@ namespace Games {
     }
 
     Form::Form(Game &game, Object object, Context context)
-        : game(game), object(std::move(object)), context(std::move(context)) {}
+        : game(game), object(std::move(object)), original(this->object), context(std::move(context)) {
+        this->context.isNew = changedByUser = this->context.isNew || GetMapId() <= 0; // only new ones have no id yet
+    }
 
     Form::~Form() {
-        for (int *reference : {&values, &open, &layout, &changed, &save, &next, &moved, &overlay, &makeOthers}) game.host->Unref(*reference);
+        for (int *reference : {&values, &titleOf, &open, &layout, &changed, &save, &next, &moved, &overlay, &makeOthers}) game.host->Unref(*reference);
     }
 
     bool Form::Open(const std::string &editor) {
@@ -1805,7 +1868,8 @@ namespace Games {
             return false;
         }
         h.CheckKeys("editor '" + editor + "'", {"title", "open", "layout", "changed", "save", "next", "moved", "overlay", "others", "single"});
-        title = GetString(L, -1, "title");
+        titleOf = GetFunction(L, -1, "title");
+        if (titleOf < 0) title = GetString(L, -1, "title");
         open = GetFunction(L, -1, "open");
         layout = GetFunction(L, -1, "layout");
         changed = GetFunction(L, -1, "changed");
@@ -1927,6 +1991,10 @@ namespace Games {
         });
         lua_settop(L, 0);
         fields = std::move(result);
+        if (titleOf >= 0) {
+            if (h.CallWithObject(titleOf, object, false, context, 1, values)) title = ToString(L, -1);
+            lua_settop(L, 0);
+        }
         return makeOthers < 0 || MakeOthers();
     }
 
@@ -2015,6 +2083,8 @@ namespace Games {
     bool Form::Set(const std::string &id, const Value &value) {
         const auto field = std::find_if(fields.begin(), fields.end(), [&](const Field &f) { return !f.id.empty() && f.id == id; });
         if (field == fields.end() || !field->enabled) return false;
+        // Links from other objects aren't kept in this one.
+        const bool changes = (field->kind == Field::Button || field->value != value) && !(field->kind == Field::Links && field->incoming);
         switch (field->kind) {
             case Field::Checkbox:
                 if (!std::holds_alternative<bool>(value)) return false;
@@ -2057,6 +2127,7 @@ namespace Games {
             default:
                 return false;
         }
+        changedByUser |= changes;
         auto &h = *game.host;
         lua_State *L = h.L;
         lua_rawgeti(L, LUA_REGISTRYINDEX, values);
@@ -2068,11 +2139,11 @@ namespace Games {
     }
 
     bool Form::CanSave() const {
-        return std::none_of(fields.begin(), fields.end(), [](const Field &f) { return f.invalid && f.enabled; });
+        return !changedByUser || std::none_of(fields.begin(), fields.end(), [](const Field &f) { return f.invalid && f.enabled; });
     }
 
     bool Form::Save() {
-        return CanSave() && game.host->CallWithObject(save, object, true, context, 0, values);
+        return !changedByUser || (CanSave() && game.host->CallWithObject(save, object, true, context, 0, values));
     }
 
     bool Form::Move(int x, int y) {
@@ -2081,6 +2152,7 @@ namespace Games {
         movedContext.movedY = y - object.params[ParamY];
         Place(object.params[ParamID], x, y);
         if (moved < 0) return Layout();
+        changedByUser = true; // the script moves what belongs to the object
         movedContext.x = x;
         movedContext.y = y;
         return game.host->CallWithObject(moved, object, true, movedContext, 0, values) && Layout();
@@ -2090,11 +2162,13 @@ namespace Games {
         object.params[ParamID] = objectId;
         object.params[ParamX] = context.x = x;
         object.params[ParamY] = context.y = y;
+        for (const int param : {ParamID, ParamX, ParamY}) original.params[param] = object.params[param];
     }
 
     bool Form::PrepareNext() {
         incoming.clear();
         savedIncoming.clear();
+        changedByUser = true;
         return next >= 0 && game.host->CallWithObject(next, object, true, context, 0, values) && Layout();
     }
 

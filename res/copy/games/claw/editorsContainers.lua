@@ -94,25 +94,28 @@ local crate = {
         end
         local slots = isStackable(obj, ctx) and math.min(used + 1, 9) or 1
         return {
-            imageSetField(availableWith(ctx, "crates", obj.imageSet), 0),
+            imageSetField(ctx, availableWith(ctx, "crates", obj.imageSet), 0),
             durabilityField(not isStacked(obj, v, ctx)),
             alignmentField(),
             customZField(v),
-            { kind = "separator" },
-            hasItem(v.items, warpItem) and
-                { kind = "point", id = "destination", label = "EditObj_Container.WarpDest" },
-            {
-                kind = "items", id = "items", label = "EditObj_Container.Treasures", max = slots,
-                columns = 1, upwards = true, -- a stack
-                imageSet = isStackable(obj, ctx) and obj.imageSet or nil, count = slots
-            },
             { kind = "separator" },
             { kind = "checkbox", id = "special", label = "EditObj_Container.IncludeSpecials" },
             {
                 kind = "checkbox", id = "randomCount", label = "EditObj_Container.RandomItemCount",
                 enabled = isStackable(obj, ctx)
             },
-            { kind = "button", id = "randomize", label = "EditObj_Container.Randomize" },
+            { kind = "button", id = "randomize", label = "EditObj_Container.Randomize", sameRow = true },
+            { kind = "separator" },
+            -- Always there, with all slots, so that random items don't move anything.
+            {
+                kind = "point", id = "destination", label = "EditObj_Container.WarpDest",
+                enabled = hasItem(v.items, warpItem)
+            },
+            {
+                kind = "items", id = "items", label = "EditObj_Container.Treasures", max = isStackable(obj, ctx) and 9 or 1,
+                columns = 1, upwards = true, -- a stack
+                imageSet = isStackable(obj, ctx) and obj.imageSet or nil, count = slots
+            },
         }
     end,
     changed = function(obj, v, ctx, field)
@@ -157,6 +160,7 @@ local crate = {
 local statue = {
     title = "EditObj_Statue.WinCaption",
     open = function(obj, v)
+        v.imageSet = obj.imageSet
         v.durability = readDurability(obj)
         local front = obj.logic:sub(1, 1) == "F"
         defaultZ(obj, front and 5000 or 1100)
@@ -167,8 +171,9 @@ local statue = {
         v.special = false
         v.items = readItems(obj)
     end,
-    layout = function(obj, v)
+    layout = function(obj, v, ctx)
         return {
+            imageSetField(ctx, availableWith(ctx, "statues", v.imageSet), 0),
             durabilityField(true),
             alignmentField(),
             customZField(v),
@@ -193,6 +198,8 @@ local statue = {
                 obj.z = v.alignment == "behind" and 1010 or 5000
             end
             obj.logic = containerLogics.statue[side(obj, v)]
+        elseif field == "imageSet" then
+            obj.imageSet = v.imageSet
         elseif field == "randomize" then
             for i = 1, 9 do
                 local fill = (v.items[i] or 0) ~= 0

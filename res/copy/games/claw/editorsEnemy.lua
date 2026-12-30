@@ -34,8 +34,10 @@ local function hasDestination(obj, v)
     return bosses[obj.logic] or (obj.logic ~= "HermitCrab" and hasItem(visibleItems(obj, v), warpItem))
 end
 
+local function usualZ(obj) return depths[obj.logic] or 4010 end
+
 local function update(obj, v)
-    obj.z = depths[obj.logic] or 4010
+    if v.usualZ then obj.z = usualZ(obj) end
     if fixedPatrol[obj.logic] ~= nil then v.patrol = fixedPatrol[obj.logic] end
     writeItems(obj, visibleItems(obj, v))
     setMinMax(obj, v.patrol and v.area or { 0, 0, 0, 0 })
@@ -53,6 +55,7 @@ end
 -- What the object can be, and which of it it is now. An enemy that looks different than all of them is added at the end.
 local function enemiesFor(obj, ctx)
     local enemies, current, sameLook = available(ctx, "enemies"), nil, false
+    if obj.imageSet ~= "" then useOwnLook(ctx, enemies, obj.imageSet) end
     for i, enemy in ipairs(enemies) do
         if enemy[1] == obj.logic and isVariant(baseName(enemy[2])) == hasVariant(obj) then
             -- A variant can also have the image set of the usual kind, but from the same level.
@@ -70,16 +73,19 @@ local function enemiesFor(obj, ctx)
     return enemies, current
 end
 
-local function enemyOptions(enemies)
-    local options, used = {}, {}
+local function enemyOptions(enemies, ctx)
+    local options, count = {}, {}
+    local function nameOf(enemy)
+        return "EditObj_Enemy.Logic_" .. enemy[1] .. (isVariant(baseName(enemy[2])) and "2" or "")
+    end
+    for _, enemy in ipairs(enemies) do count[nameOf(enemy)] = (count[nameOf(enemy)] or 0) + 1 end
     for i, enemy in ipairs(enemies) do
-        local name = "EditObj_Enemy.Logic_" .. enemy[1] .. (isVariant(baseName(enemy[2])) and "2" or "")
-        -- The same enemy can come from more than one place.
+        local name = nameOf(enemy)
+        -- The same enemy can look different in other levels.
         options[i] = {
             value = i, imageSet = enemy[2], index = 0,
-            hint = used[name] and string.format("{%s} (%s)", name, enemy[2]) or name,
+            hint = count[name] > 1 and string.format("{%s} (%s)", name, originText(ctx, enemy[2]) or enemy[2]) or name,
         }
-        used[name] = true
     end
     return options
 end
@@ -101,11 +107,14 @@ return {
             for i = #behaviours, 1, -1 do
                 if hasFlag(obj.dynamicFlags, flags.dynamic[behaviours[i]]) then v.behaviour = behaviours[i] end
             end
+            v.shownBehaviour = v.behaviour
+            v.usualZ = obj.z == 0 or obj.z == usualZ(obj)
             v.patrol = obj.user1 == 0
             v.area = getMinMax(obj)
             v.items = compactItems(readItems(obj))
             v.damage = obj.damage
             v.destination = { obj.speedX, obj.speedY }
+            v.hadDestination = hasDestination(obj, v)
             update(obj, v)
         end,
         layout = function(obj, v, ctx)
@@ -114,7 +123,7 @@ return {
             local x, y = v.destination[1], v.destination[2]
             return {
                 -- The name of the chosen one, or of the one under the cursor, is below them.
-                { kind = "imageChoice", id = "type", options = enemyOptions(v.enemies), columns = 6 },
+                { kind = "imageChoice", id = "type", options = enemyOptions(v.enemies, ctx), columns = 6 },
                 { kind = "separator" },
                 { kind = "choice", id = "behaviour", label = "EditObj_Enemy.Behaviour", options = behaviourOptions },
                 { kind = "separator" },
@@ -127,10 +136,17 @@ return {
                     invalid = isInvalidArea(v.area, true, true)
                 },
                 { kind = "button", id = "clear", label = "EditObj_Enemy.Clear", enabled = v.patrol },
-                slots > 0 and { kind = "items", id = "items", label = "EditObj_Enemy.Treasures", max = slots, columns = 3 },
-                defaultDamage[obj.logic] and { kind = "number", id = "damage", label = "EditObj_Enemy.Damage" },
-                hasDestination(obj, v) and {
-                    kind = "point", id = "destination",
+                -- These are always there, so that the window doesn't change with every enemy and treasure.
+                {
+                    kind = "items", id = "items", label = "EditObj_Enemy.Treasures", max = slots > 0 and slots or 9,
+                    columns = 3, enabled = slots > 0
+                },
+                {
+                    kind = "number", id = "damage", label = "EditObj_Enemy.Damage",
+                    enabled = defaultDamage[obj.logic] and true or false
+                },
+                {
+                    kind = "point", id = "destination", enabled = hasDestination(obj, v) and true or false,
                     label = boss and "EditObj_Enemy.GemDest" or "EditObj_Enemy.WarpDest",
                     invalid = x <= 0 or y <= 0 or x >= ctx.planeWidth or y >= ctx.planeHeight,
                     imageSet = boss and (endsWithMapPiece(ctx.level) and "GAME_MAPPIECE" or "LEVEL_GEM") or "CLAW",
@@ -140,6 +156,8 @@ return {
         end,
         changed = function(obj, v, ctx, field)
             if field == "type" then
+                v.otherType = true
+                v.usualZ = true
                 local hadDamage = defaultDamage[obj.logic]
                 local notPatrolling = obj.user1
                 setEnemy(obj, v.enemies[v.type])
@@ -153,12 +171,15 @@ return {
         end,
         save = function(obj, v)
             local dynamic = flags.dynamic
-            obj.dynamicFlags = (hasFlag(obj.dynamicFlags, dynamic.alwaysActive) and dynamic.alwaysActive or 0) +
-                (dynamic[v.behaviour] or 0)
+            -- Combinations that the window doesn't have stay when another one isn't chosen.
+            if v.behaviour ~= v.shownBehaviour then
+                obj.dynamicFlags = (hasFlag(obj.dynamicFlags, dynamic.alwaysActive) and dynamic.alwaysActive or 0) +
+                    (dynamic[v.behaviour] or 0)
+            end
             if obj.logic == "Seagull" or obj.logic == "Fish" then
                 obj.user1 = 0
             elseif obj.logic ~= "HermitCrab" then
-                obj.user1 = v.patrol and 0 or 1
+                obj.user1 = v.patrol and 0 or obj.user1 ~= 0 and obj.user1 or 1
             end
             -- The warp only works in the first slot.
             for i = 2, slotsCount(obj.logic) do
@@ -167,9 +188,12 @@ return {
                 end
             end
             update(obj, v)
-            obj.damage = defaultDamage[obj.logic] and v.damage or 0
-            local destination = hasDestination(obj, v) and v.destination or { 0, 0 }
-            obj.speedX, obj.speedY = destination[1], destination[2]
+            if defaultDamage[obj.logic] then obj.damage = v.damage elseif v.otherType then obj.damage = 0 end
+            if hasDestination(obj, v) then
+                obj.speedX, obj.speedY = v.destination[1], v.destination[2]
+            elseif v.otherType or v.hadDestination then
+                obj.speedX, obj.speedY = 0, 0
+            end
         end,
     },
 }

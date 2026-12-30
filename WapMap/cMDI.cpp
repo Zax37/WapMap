@@ -950,6 +950,7 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
         }
         doc->bImGuiDocked = ImGui::IsWindowDocked();
         doc->bImGuiOpen = open;
+        doc->bShown = visible && !(ImGui::GetWindowViewport()->Flags & ImGuiViewportFlags_IsMinimized);
         if (ImGui::IsWindowDocked() &&
             ImGui::GetWindowViewport()->ID == mainViewportId)
             ++m_iMainViewportDockedDocCount;
@@ -1044,6 +1045,7 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
         // Without a position it would be drawn in the main window, also above a detached map.
         ImGui::SetNextWindowPos(ImGui::GetMousePos(), ImGuiCond_Appearing);
     }
+    const WapMapImGui::MenuStyle menuStyle;
     if(ImGui::BeginPopup("###DocumentContext")) {
         if(std::find(m_vhDoc.begin(),m_vhDoc.end(),m_pContextDoc)==m_vhDoc.end() || !interactive || bBlock) {
             ImGui::CloseCurrentPopup();
@@ -1573,7 +1575,8 @@ WWD::Parser *cMDI::GetActiveParser() {
 std::string cMDI::GetWindowCaption(const char *caption, int windowWidth) {
     auto *mdi = GV->editState->MDI;
     const auto *document = mdi ? mdi->GetActiveDoc() : nullptr;
-    if (!document || mdi->GetDocsCount() < 2) return caption;
+    // A window hides and returns with its map, so the name says something only next to another map.
+    if (!document || std::ranges::count_if(mdi->m_vhDoc, &DocumentData::bShown) < 2) return caption;
     const std::string start = std::string(caption) + ": ";
     const int closeButton = 24; // the text is centred, so the space is taken on both sides
     return start + ShortenFileName(document->szFileName,

@@ -158,7 +158,10 @@ local function kindField(obj, ctx)
     return { kind = "imageChoice", id = "kind", options = options }
 end
 
-local object = editor(text("Object"), function(obj, v)
+local object = editor(function(obj, v)
+    local category = kinds.categoryOf(obj.logic)
+    return text((v.kind == "" or category == "other") and "Object" or "Category_" .. category)
+end, function(obj, v)
     v.kind = obj.logic
     countParameters(obj, v)
     openFlags(obj, v)
@@ -167,7 +170,6 @@ end, function(obj, v, ctx)
     fields[1].invalid = v.kind == ""
     if v.kind == "" then return fields end
     local kind = kinds.get(obj.logic)
-    fields[#fields + 1] = { kind = "label", label = text("Category_" .. kind[1]) }
     for i, choice in ipairs(kind.choices or {}) do
         local options = {}
         for at, option in ipairs(choice[3]) do options[at] = { value = option[1], label = text(option[2]) } end

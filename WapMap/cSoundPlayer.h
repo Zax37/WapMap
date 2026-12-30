@@ -58,7 +58,7 @@ public:
 
     void Play();
 #ifdef WAPMAP_ENABLE_IMGUI
-    void DrawImGui();
+    void DrawImGui(float top); // where the content of its window starts
 #endif
 };
 

@@ -14,8 +14,8 @@ return {
         title = "EditObj_Dialog.WinCaption",
         open = function(obj, v, ctx)
             local voices = voicesOf(ctx.level)
-            v.other = obj.anim
-            if obj.anim == "" then
+            v.other, v.hadSound = obj.anim, not ctx.isNew and obj.anim or nil
+            if obj.anim == "" and ctx.isNew then
                 obj.anim = voices[1]
                 v.useOther = false
             else
@@ -45,7 +45,7 @@ return {
                     }
                 },
                 { kind = "choice", id = "voice", options = voices, enabled = not v.useOther },
-                { kind = "sound", id = "other", enabled = v.useOther, invalid = not ctx.hasSound(v.other) },
+                { kind = "sound", id = "other", enabled = v.useOther, invalid = v.other ~= v.hadSound and not ctx.hasSound(v.other) },
                 { kind = "separator" },
                 { kind = "checkbox", id = "dialog", label = "EditObj_Dialog.ShowExclamation" },
                 {
@@ -68,7 +68,7 @@ return {
             if field == "useOther" or field == "voice" or field == "other" then
                 if not v.useOther then
                     obj.anim = v.voice
-                elseif ctx.hasSound(v.other) then
+                elseif v.other == v.hadSound or ctx.hasSound(v.other) then
                     obj.anim = v.other
                 end
             elseif field == "size" or field == "dialog" then
@@ -85,8 +85,8 @@ return {
         title = "EditObj_Ambient.WinCaption",
         open = function(obj, v, ctx)
             v.volume = obj.damage == 0 and 100 or obj.damage
-            if obj.anim == "" then obj.anim = ctx.firstSound end
-            v.sound = obj.anim
+            if obj.anim == "" and ctx.isNew then obj.anim = ctx.firstSound end
+            v.sound, v.hadSound = obj.anim, not ctx.isNew and obj.anim or nil
             v.area1, v.area2 = getMinMax(obj), toList(obj.attackRect)
             v.useArea1, v.useArea2 = isComplete(v.area1), isComplete(v.area2)
             v.global = (obj.logic == "GlobalAmbientSound" or obj.logic == "AmbientSound") and
@@ -104,7 +104,7 @@ return {
                 }
             end
             return {
-                { kind = "sound", id = "sound", invalid = not ctx.hasSound(v.sound) },
+                { kind = "sound", id = "sound", invalid = v.sound ~= v.hadSound and not ctx.hasSound(v.sound) },
                 { kind = "number", id = "volume", label = "EditObj_Ambient.Volume" },
                 { kind = "separator" },
                 {
@@ -145,7 +145,7 @@ return {
         end,
         changed = function(obj, v, ctx, field)
             if field == "sound" then
-                if ctx.hasSound(v.sound) then obj.anim = v.sound end
+                if v.sound == v.hadSound or ctx.hasSound(v.sound) then obj.anim = v.sound end
             elseif field == "volume" then
                 obj.damage = v.volume
             elseif field == "interval" then

@@ -299,6 +299,7 @@ Games::Context Document::GetContext(int x, int y) {
         const auto *image = assets.GetImage(name, id);
         return image ? image->width : 0;
     };
+    context.sameLook = [&assets](const std::string &first, const std::string &second) { return assets.HaveSameLook(first, second); };
     context.text = [this](const std::string &text) { return workspace.GetText(text); };
     const auto find = [plane](const std::function<bool(WWD::Object &)> &accepts) {
         std::vector<Games::Object> result;

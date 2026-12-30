@@ -19,6 +19,12 @@ namespace Games {
     // An empty description for games without a script.
     const Info &GetInfo(WWD::GAME game);
 
+    // Whether windows with properties of the map and of its planes show a field: the game has to use it, and the file has to
+    // have a place for it. Names are those of "mapFields" and "planeFields" in game.lua.
+    bool HasMapField(WWD::Parser &map, const std::string &field);
+    bool HasPlaneField(WWD::Parser &map, const std::string &field);
+    bool HasPlaneFields(WWD::Parser &map); // any of them
+
     // Makes maps recognized by the scripts, and finds where the games are installed.
     void Attach(const Registry &registry);
     void FindInstallations();

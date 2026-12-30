@@ -217,7 +217,9 @@ end
 
 local function editor(title)
     return {
-        title = text(title),
+        title = function(obj, v)
+            return text(title == "Enemy" and not v.new and kinds[obj.logic] and obj.logic or title)
+        end,
         open = function(obj, v)
             v.new, v.kind = obj.logic == "", obj.logic
             read(obj, v)
@@ -225,7 +227,6 @@ local function editor(title)
         layout = function(obj, v)
             local fields = v.new and { kindField(v) } or {}
             if not kinds[obj.logic] then return fields end
-            if title == "Enemy" and not v.new then fields[#fields + 1] = { kind = "label", label = text(obj.logic) } end
             for _, field in ipairs(layoutOf(obj, v)) do fields[#fields + 1] = field end
             return fields
         end,

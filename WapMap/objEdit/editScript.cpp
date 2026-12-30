@@ -129,6 +129,7 @@ namespace ObjEdit {
         const auto object = Games::ToScript(*hTempObj);
         auto context = st->GetScriptContext(object.params[Games::ParamX], object.params[Games::ParamY]);
         context.id = hOrigObj->GetParam(WWD::Param_ID); // the copy gets it when it's saved
+        context.isNew = GV->tempObjBeingCreated != nullptr;
         hForm = game.OpenEditor(object, context);
 
         win = new SHR::Win(&GV->gcnParts, hForm ? Games::GetText(hForm->GetTitle()) : "");
@@ -207,7 +208,9 @@ namespace ObjEdit {
     void cEditObjScript::Build() {
         Clear();
         bRebuild = false;
+#ifndef WAPMAP_ENABLE_IMGUI
         const gcn::Rectangle before = win->getDimension(); // adding widgets can stretch the window
+#endif
         const auto &fields = hForm->GetFields();
         const auto isKind = [](Field::Kind kind) { return [kind](const Field &field) { return field.kind == kind; }; };
         const bool hasSound = std::ranges::any_of(fields, isKind(Field::Sound));
@@ -216,8 +219,15 @@ namespace ObjEdit {
         const bool hasManyImages = std::ranges::any_of(fields, [](const auto &field) {
             return field.kind == Field::ImageChoice && field.options.size() > 20 && !field.columns;
         });
-        const int width = hasSound ? 361 : hasImages ? cImagePicker::WIDTH + 2 * MARGIN : hasManyImages ? 10 * (IMAGE_SIZE + 6) + 2 * MARGIN
-            : 330, end = width - MARGIN;
+        int width = hasSound ? 361 : hasImages ? cImagePicker::WIDTH + 2 * MARGIN : hasManyImages ? 10 * (IMAGE_SIZE + 6) + 2 * MARGIN
+            : 330;
+#ifdef WAPMAP_ENABLE_IMGUI
+        nativeLeastWidth = width = std::max(width, nativeLeastWidth);
+        nativeBuiltWidth = nativeSize.width;
+        nativeComplete = hForm->CanSave();
+        width = std::max(width, nativeBuiltWidth);
+#endif
+        const int end = width - MARGIN;
 
         // Fields with short inputs are aligned in a column.
         int column = 0;
@@ -561,11 +571,12 @@ namespace ObjEdit {
         const int titleHeight = win->getChildrenArea().y;
 #endif
         const int height = titleHeight + y + _butSave->getHeight() + MARGIN;
+#ifdef WAPMAP_ENABLE_IMGUI
+        win->setSize(width, height); // see PlaceNativeWindow
+#else
         const int bottom = before.y + before.height;
         const bool resized = before.height && (before.height != height || before.width != width);
         win->setDimension(gcn::Rectangle(win->getX(), resized ? std::max(0, bottom - height) : win->getY(), width, height));
-#ifdef WAPMAP_ENABLE_IMGUI
-        nativeMoved |= resized;
 #endif
 
         const auto items = std::ranges::find_if(fields, isKind(Field::Items));
@@ -593,6 +604,7 @@ namespace ObjEdit {
 
     // Brings the widgets up to date with the script. The text being typed is left alone.
     void cEditObjScript::Refresh(const Control *edited) {
+        if (const auto title = Games::GetText(hForm->GetTitle()); title != win->getCaption()) win->setCaption(title);
         const auto fields = GetOrderedFields();
         const auto *picked = GetPicked();
         for (auto &pointer : vControls) {
@@ -849,36 +861,43 @@ namespace ObjEdit {
 
     // Handles that the object has also without the window. Only those with a field in the window can be used.
     bool cEditObjScript::ThinkNumberHandles(bool mouseOnMap, int x, int y) {
-        if (!strNumberHandle.empty() && !hge->Input_GetKeyState(HGEK_LBUTTON)) {
-            strNumberHandle.clear();
+        if (hNumberHandle && !hge->Input_GetKeyState(HGEK_LBUTTON)) {
+            hNumberHandle.reset();
             hState->vPort->MarkToRedraw();
             return true;
         }
-        if (strNumberHandle.empty() && (!strHandle.empty() || !mouseOnMap)) return false;
-        const auto handles = hState->GetScriptHandles(hTempObj);
-        if (strNumberHandle.empty()) {
+        if (!hNumberHandle && (!strHandle.empty() || !mouseOnMap)) return false;
+        if (!hNumberHandle) {
+            const auto handles = hState->GetScriptHandles(hTempObj);
             float mx, my;
             hge->Input_GetMousePos(&mx, &my);
             const auto *handle = hState->FindScriptHandle(handles, mx, my);
-            if (!handle || std::ranges::find(hForm->GetFields(), handle->input, &Field::id) == hForm->GetFields().end()) return false;
+            if (!handle || !std::ranges::all_of(handle->inputs, [&](const auto &input) {
+                    return std::ranges::find(hForm->GetFields(), input, &Field::id) != hForm->GetFields().end();
+                })) return false;
             hState->SetHandleCursor(handle->stepX, handle->stepY);
             if (!hge->Input_KeyDown(HGEK_LBUTTON)) return false;
             const auto [handleX, handleY] = handle->GetPlace();
-            strNumberHandle = handle->field;
+            hNumberHandle = *handle;
+            hNumberHandleObject = Games::ToScriptAsDrawn(*hTempObj);
             iHandleX = static_cast<int>(std::lround(handleX)) - x;
             iHandleY = static_cast<int>(std::lround(handleY)) - y;
-            hPickBackup = handle->value;
             hState->vPort->MarkToRedraw();
             return true;
         }
-        const auto handle = std::ranges::find(handles, strNumberHandle, &Games::Handle::field);
-        if (handle != handles.end()) hState->SetHandleCursor(handle->stepX, handle->stepY);
-        if (handle != handles.end() && mouseOnMap) SetNumberHandle(*handle, handle->GetValueAt(x + iHandleX, y + iHandleY));
+        hState->SetHandleCursor(hNumberHandle->stepX, hNumberHandle->stepY);
+        if (mouseOnMap) SetNumberHandle(x + iHandleX, y + iHandleY);
         return true;
     }
 
-    void cEditObjScript::SetNumberHandle(const Games::Handle &handle, const Games::Value &value) {
-        if (Games::Value(handle.value) == value || !hForm->Set(handle.input, value)) return;
+    void cEditObjScript::SetNumberHandle(double x, double y) {
+        const auto numbers = hState->DragScriptHandle(hNumberHandleObject, *hNumberHandle, x, y);
+        auto current = Games::ToScriptAsDrawn(*hTempObj);
+        bool changed = false;
+        for (size_t i = 0; i < numbers.size(); ++i)
+            if (*Games::FindNumberField(current, hNumberHandle->fields[i]) != numbers[i] && hForm->Set(hNumberHandle->inputs[i], numbers[i]))
+                changed = true;
+        if (!changed) return;
         ApplyObject();
         hState->vPort->MarkToRedraw();
         Update();
@@ -1035,7 +1054,12 @@ namespace ObjEdit {
                 if (selected >= 0 && selected < static_cast<int>(field.options.size())) SetValue(control, field.options[selected].value);
             } else if (!control.slots.empty()) {
                 Numbers items;
-                for (auto *slot : control.slots) items.push_back(std::max(0, slot->GetItem().second));
+                for (auto *slot : control.slots) {
+                    const int item = slot->GetItem().second, before = GetNumber(field.value, items.size());
+                    // An item the editor doesn't know looks like an empty slot, but stays until something else is put there.
+                    const bool unknown = item <= 0 && before > 0 && hState->hInvCtrl->GetItemByID(before).second <= 0;
+                    items.push_back(unknown ? before : std::max(0, item));
+                }
                 SetValue(control, items);
             } else if (!control.texts.empty()) {
                 if (field.kind == Field::Text) {
@@ -1131,11 +1155,10 @@ namespace ObjEdit {
     }
 
     void cEditObjScript::HandleEscape() {
-        if (!strNumberHandle.empty()) {
-            const auto handles = hState->GetScriptHandles(hTempObj);
-            const auto handle = std::ranges::find(handles, strNumberHandle, &Games::Handle::field);
-            if (handle != handles.end()) SetNumberHandle(*handle, hPickBackup);
-            strNumberHandle.clear();
+        if (hNumberHandle) {
+            const auto [x, y] = hNumberHandle->GetPlace();
+            SetNumberHandle(x, y);
+            hNumberHandle.reset();
             hState->vPort->MarkToRedraw();
         } else if (!strHandle.empty()) {
             hForm->Set(strHandle, hPickBackup);
@@ -1150,7 +1173,7 @@ namespace ObjEdit {
     void cEditObjScript::Suspend() {
         // Where a handle or a vector was dragged to is kept, picking is cancelled.
         strHandle.clear();
-        strNumberHandle.clear();
+        hNumberHandle.reset();
         bDraggingVector = false;
         if (!strPicked.empty()) StopPicking(false);
         if (hPlayer) hPlayer->SetAsset(nullptr, false);
@@ -1195,7 +1218,7 @@ namespace ObjEdit {
         hState->RenderScriptOverlay(hTempObj, hForm->GetLinkArrows());
         RenderLinks();
         hState->vPort->ClipScreen();
-        if (!IsMovingObject()) hState->RenderScriptHandles(hTempObj, strNumberHandle);
+        if (!IsMovingObject()) hState->RenderScriptHandles(hTempObj, hNumberHandle ? hNumberHandle->id : "");
         auto *plane = hState->GetActivePlane();
         const float zoom = hState->fZoom;
         for (const auto &field : hForm->GetFields()) {
@@ -1224,12 +1247,11 @@ namespace ObjEdit {
         }
     }
 
-    hgeSprite *cEditObjScript::GetOptionSprite(const Field::Option &option) const {
-        if (option.imageSet.empty()) return nullptr; // an empty place, for "nothing"
+    cSprBankAssetIMG *cEditObjScript::GetOptionImage(const Field::Option &option) const {
         auto *asset = hState->SprBank->GetAssetByID(option.imageSet.c_str());
-        if (!asset || asset->GetSpritesCount() <= 0) return GV->sprSmiley;
+        if (!asset || asset->GetSpritesCount() <= 0) return nullptr;
         auto *image = asset->GetIMGByIterator((option.index < 0 ? hState->hInvCtrl->GetAnimFrame() : option.index) % asset->GetSpritesCount());
-        return image && image->GetSprite() ? image->GetSprite() : GV->sprSmiley;
+        return image && image->GetSprite() ? image : nullptr;
     }
 
     int cEditObjScript::GetHoveredOption(const Control &control, float mx, float my) const {
@@ -1283,11 +1305,12 @@ namespace ObjEdit {
                 hge->Gfx_RenderLine(x + half, y - half, x + half, y + half, color);
                 hge->Gfx_RenderLine(x + half, y + half, x - half, y + half, color);
                 hge->Gfx_RenderLine(x - half, y + half, x - half, y - half, color);
-                if (auto *sprite = GetOptionSprite(field.options[i])) {
+                if (const auto &option = field.options[i]; !option.imageSet.empty()) { // otherwise an empty place, for "nothing"
+                    auto *image = GetOptionImage(option);
+                    auto *sprite = image ? image->GetSprite() : GV->sprSmiley;
                     sprite->SetColor(field.enabled ? 0xFFFFFFFF : 0x77FFFFFF);
-                    sprite->SetFlip(false, false, true);
-                    const float size = std::max(sprite->GetWidth(), sprite->GetHeight());
-                    sprite->RenderEx(x, y, 0, size > IMAGE_SIZE ? IMAGE_SIZE / size : 1.f);
+                    if (image) image->RenderFitted(x, y, IMAGE_SIZE, option.index < 0);
+                    else sprite->RenderEx(x, y, 0);
                 }
                 GV->fntMyriad16->SetColor(0xFFe1e1e1);
                 if (!control.captions[i].empty())
@@ -1301,28 +1324,25 @@ namespace ObjEdit {
 #ifdef WAPMAP_ENABLE_IMGUI
     void cEditObjScript::DrawImGui() {
         if (!hForm || bRebuild || nativeBusy) return;
-        const auto main = ImGui::GetMainViewport()->Pos;
-        if (nativeMoved && !nativePosition)
-            ImGui::SetNextWindowPos({main.x + win->getX(), main.y + win->getY()}, ImGuiCond_Always);
-        nativeMoved = false;
         nativeTextFields = true;
-        // Before the first frame the position is relative to the map.
-        const auto *viewport = ImGui::GetMainViewport();
-        const float top = nativePosition && !nativeOnScreen ? NativeInventoryUi::MapOrigin().y + win->getY() : main.y + win->getY();
-        nativeHeightLimit = std::max(180.f, viewport->WorkPos.y + viewport->WorkSize.y - top);
         if (!BeginNativeWindow()) return;
 
         const float title = ImGui::GetFrameHeight();
-        nativeFooterY = ImGui::GetWindowHeight() - _butSave->getHeight() - MARGIN;
-        const bool scroll = ImGui::GetWindowHeight() < win->getHeight();
+        // A docked window can be narrower than the content and even than both buttons, which are then one above the other.
+        const bool stacked = win->getWidth() - static_cast<int>(ImGui::GetWindowWidth()) > _butAddNext->getX();
+        nativeFooterY = ImGui::GetWindowHeight() - (_butSave->getHeight() + MARGIN) * (stacked ? 2 : 1);
+        const bool high = nativeFooterY - title < win->getHeight() - title - _butSave->getHeight() - MARGIN;
+        const bool wide = ImGui::GetWindowWidth() < win->getWidth() + (high ? ImGui::GetStyle().ScrollbarSize : 0);
+        const bool scroll = high || wide;
         ImGui::SetCursorPos({0, title});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
         if (!scroll) ImGui::SetNextWindowScroll({0, 0});
-        ImGui::BeginChild("form", {0, nativeFooterY - title - 2}, ImGuiChildFlags_NavFlattened,
-                          scroll ? ImGuiWindowFlags_None : ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        ImGui::BeginChild("form", {0, std::max(1.f, nativeFooterY - title - 2)}, ImGuiChildFlags_NavFlattened,
+                          wide ? ImGuiWindowFlags_HorizontalScrollbar : scroll ? ImGuiWindowFlags_None : ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
         ImGui::PopStyleVar();
         auto *draw = ImGui::GetWindowDrawList();
-        const auto position = ImGui::GetWindowPos();
+        auto position = ImGui::GetWindowPos();
+        position.x -= ImGui::GetScrollX();
         const float formTop = position.y - ImGui::GetScrollY();
         const auto line = [&](float y) {
             draw->AddLine({position.x, y}, {position.x + win->getWidth(), y}, ToImGui(GV->colLineDark));
@@ -1374,8 +1394,12 @@ namespace ObjEdit {
                 const bool hover = ImGui::IsItemHovered() || WapMapImGui::IsKeyboardFocused();
                 if (hover) hovered = i;
                 const float center = position.x + x + control.cellWidth / 2;
-                AssetBrowserUi::Preview(*hge, GetOptionSprite(field.options[i]), {center - IMAGE_SIZE / 2, formTop + y + 2}, IMAGE_SIZE,
-                                        false, false, selected == i, hover);
+                const auto &option = field.options[i];
+                auto *image = GetOptionImage(option);
+                const auto place = image ? image->Fit(IMAGE_SIZE, option.index < 0) : cImagePlace();
+                auto *sprite = image ? image->GetSprite() : option.imageSet.empty() ? nullptr : GV->sprSmiley; // nothing in an empty place
+                AssetBrowserUi::Preview(*hge, sprite, {center - IMAGE_SIZE / 2, formTop + y + 2}, IMAGE_SIZE, false, false, selected == i,
+                                        hover, {1, 1}, image ? &place : nullptr);
                 const auto &caption = control.captions[i];
                 if (!caption.empty())
                     WapMapImGui::BitmapText(draw, *hge, *GV->fntMyriad16,
@@ -1391,13 +1415,16 @@ namespace ObjEdit {
             if (clicked >= 0) SetValue(control, field.options[clicked].value);
             if (bRebuild) break;
         }
+        if (hPlayer) hPlayer->DrawImGui(0);
         ImGui::EndChild();
-        if (hPlayer) hPlayer->DrawImGui();
+        const auto formPosition = ImGui::GetWindowPos(), formSize = ImGui::GetWindowSize();
         EndNativeWindow();
         if (hInventory) {
-            hInventory->DrawImGui(nativeInventorySelection);
+            hInventory->DrawImGui(nativeInventorySelection, formPosition, formSize);
             NativeInventoryUi::PreviewPayload();
         }
+        if (nativeComplete && nativeSize.height <= 0) nativeSize.height = nativeHeight;
+        if (nativeSize.width != nativeBuiltWidth) bRebuild = true;
     }
 #endif
 }

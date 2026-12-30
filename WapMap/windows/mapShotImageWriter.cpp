@@ -52,6 +52,7 @@ bool MapShotImageWriter::Save(const RgbaImage& image, const std::filesystem::pat
             destination.bytes.insert(destination.bytes.end(), begin, begin + length);
         } catch (...) { destination.failed = true; }
     };
+    if (extension != ".png" && std::max(image.width, image.height) > 65535) return false; // the limit of JPEG
     int encoded;
     if (extension == ".png") {
         stbi_write_png_compression_level = std::clamp(option, -1, 9);

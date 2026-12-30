@@ -120,19 +120,21 @@ void State::EditingWW::RenderContents(WWD::Object *obj, float left, float top) {
     if (!game) return;
     constexpr int columns = 3, cells = 12, cellWidth = 52, cellHeight = 54, imageSize = 48;
     const auto contents = game->GetContents(Games::ToScript(*obj));
-    const auto render = [&](hgeSprite *sprite, int cell, DWORD color) {
-        if (!sprite) sprite = GV->sprSmiley;
+    const auto render = [&](cSprBankAssetIMG *image, int cell, DWORD color, bool animated) {
+        if (image && !image->GetSprite()) image = nullptr;
+        const float x = left + cell % columns * cellWidth + imageSize / 2, y = top + cell / columns * cellHeight + imageSize / 2;
+        auto *sprite = image ? image->GetSprite() : GV->sprSmiley;
         sprite->SetColor(color);
-        sprite->SetFlip(false, false, true);
-        const float size = std::max(sprite->GetWidth(), sprite->GetHeight());
-        sprite->RenderEx(left + cell % columns * cellWidth + imageSize / 2, top + cell / columns * cellHeight + imageSize / 2, 0,
-                         size > imageSize ? imageSize / size : 1.f);
+        if (image) image->RenderFitted(x, y, imageSize, animated);
+        else sprite->RenderEx(x, y, 0);
     };
-    for (int i = 0; i < std::min(contents.count, cells); ++i) render(SprBank->GetSprite(contents.imageSet.c_str(), -1), i, 0xBBFFFFFF);
+    auto *container = SprBank->GetAssetByID(contents.imageSet.c_str());
+    for (int i = 0; i < std::min(contents.count, cells); ++i)
+        render(container && container->GetSpritesCount() > 0 ? container->GetIMGByIterator(0) : nullptr, i, 0xBBFFFFFF, false);
     for (int i = 0; i < std::min<int>(contents.items.size(), cells); ++i) {
         auto *set = SprBank->GetAssetByID(GetInventoryItemImageSet(hInvCtrl->GetItemByID(contents.items[i])));
         const int count = set ? set->GetSpritesCount() : 0;
         const bool unusable = std::ranges::find(contents.unusable, contents.items[i]) != contents.unusable.end();
-        render(count > 0 ? set->GetIMGByIterator(hInvCtrl->GetAnimFrame() % count)->GetSprite() : nullptr, i, unusable ? 0xBBFF5555 : 0xBBFFFFFF);
+        render(count > 0 ? set->GetIMGByIterator(hInvCtrl->GetAnimFrame() % count) : nullptr, i, unusable ? 0xBBFF5555 : 0xBBFFFFFF, true);
     }
 }

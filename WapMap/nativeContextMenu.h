@@ -5,6 +5,30 @@
 #include <cmath>
 
 namespace WapMapImGui {
+// Of all menus. Rows are as high as in SHR::Context.
+constexpr float MenuRowHeight=24.f;
+constexpr ImVec2 MenuPopupPadding{14.f,6.f};
+constexpr ImU32 MenuBackground=IM_COL32(0x0f,0x0f,0x0f,0xff);
+constexpr ImU32 MenuHighlight=IM_COL32(0x17,0x8c,0xe1,0xff);
+
+// Has to last from opening the popup until its end.
+struct MenuStyle {
+    MenuStyle() {
+        ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize,0.f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,MenuPopupPadding);
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{ImGui::GetStyle().ItemSpacing.x,MenuRowHeight-ImGui::GetFontSize()});
+        ImGui::PushStyleColor(ImGuiCol_PopupBg,MenuBackground);
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered,MenuHighlight);
+        ImGui::PushStyleColor(ImGuiCol_HeaderActive,MenuHighlight);
+    }
+    ~MenuStyle() {
+        ImGui::PopStyleColor(3);
+        ImGui::PopStyleVar(3);
+    }
+    MenuStyle(const MenuStyle&)=delete;
+    MenuStyle& operator=(const MenuStyle&)=delete;
+};
+
 template<class QueueAction>
 void ContextMenu(SHR::Context* context, HGE& renderer, const QueueAction& queue, int depth=0) {
     if(!context || depth>16) return;

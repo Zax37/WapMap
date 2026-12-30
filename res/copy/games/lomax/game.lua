@@ -16,6 +16,8 @@ return {
     offered = false, -- maps are recognized by the game named in them, and there's nothing to install
     transparent = { index = 0 },
     startLogic = "Start",
+    mapFields = { "author" }, -- levels are recognized by the name of the map
+    planeFields = { "size" }, -- one layer with tiles of the world, and rooms that repeat do it by themselves
     icons = { "../../icon/ICON.ico", "../icon/ICON.ico", "ICON.ico" },
 
     properties = {

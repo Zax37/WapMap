@@ -183,7 +183,7 @@ void cSoundPlayer::SetAsset(cSndBankAsset *as, bool bUpdateTitle) {
     butStop->setEnabled(as != NULL);
 }
 #ifdef WAPMAP_ENABLE_IMGUI
-void cSoundPlayer::DrawImGui() {
+void cSoundPlayer::DrawImGui(float top) {
     auto* bank = GV->editState->hSndBank;
     auto* asset = bank && !nativeAssetName.empty() ? bank->GetAssetByID(nativeAssetName.c_str()) : nullptr;
     const auto effect = asset && asset->IsLoaded() ? asset->GetSound() : nullptr;
@@ -194,8 +194,9 @@ void cSoundPlayer::DrawImGui() {
     }
     Update();
     ImGui::PushID(this);
-    const float x = static_cast<float>(winPlayer->getX()), y = ImGui::GetFrameHeight() + winPlayer->getY();
-    const auto origin = ImGui::GetWindowPos();
+    const float x = static_cast<float>(winPlayer->getX()), y = top + winPlayer->getY();
+    const auto window = ImGui::GetWindowPos();
+    const ImVec2 origin{window.x - ImGui::GetScrollX(), window.y - ImGui::GetScrollY()};
     auto* draw = ImGui::GetWindowDrawList();
     draw->AddRect({origin.x + x, origin.y + y}, {origin.x + x + 350, origin.y + y + 73}, IM_COL32(75, 75, 75, 255));
     WapMapImGui::BitmapText(draw, *hge, *GV->fntMyriad16, {origin.x + x + 5, origin.y + y + 2}, winPlayer->getCaption().c_str());

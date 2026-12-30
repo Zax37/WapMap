@@ -234,6 +234,15 @@ namespace {
         Equal(claw.GetLevelName(12), std::string("NewMap.Claw_12"), "names of Claw's levels");
         Equal(medieval.GetLevelName(3), std::string("{NewMap.Area} 3"), "names of Get Medieval's levels");
         Check(claw.newMap.extraPlanes && gruntz.newMap.file.empty(), "templates of new maps");
+        const auto shows = [](const std::optional<std::vector<std::string>> &fields, const std::string &field) {
+            return !fields || std::find(fields->begin(), fields->end(), field) != fields->end();
+        };
+        Check(shows(claw.mapFields, "useZ") && !shows(claw.mapFields, "rezPath") && !claw.planeFields, "properties of Claw's maps");
+        Check(shows(claw2.mapFields, "useZ") && !shows(claw2.mapFields, "rezPath"), "properties of Claw 2's maps");
+        Check(shows(gruntz.planeFields, "movement") && !shows(gruntz.planeFields, "tileSize"), "properties of Gruntz's planes");
+        const Info &lomax = games.Find("lomax")->GetInfo(), &microman = games.Find("microman")->GetInfo();
+        Check(shows(lomax.planeFields, "size") && !shows(lomax.planeFields, "wrap") && !shows(lomax.mapFields, "name"), "properties of Lomax's maps");
+        Check(microman.planeFields && microman.planeFields->empty() && shows(microman.mapFields, "name"), "no properties of MicroMan's planes");
         for (int level = 1; level <= claw.levelsCount; ++level)
             Check(std::filesystem::is_regular_file(claw.directory / InsertNumber(claw.newMap.file, level)),
                   "template of level " + std::to_string(level));
@@ -746,7 +755,7 @@ namespace {
         Check(form != nullptr, "rope editor opens");
         if (!form) return;
         Equal(form->GetTitle(), std::string("EditObj_Rope.WinCaption"), "title");
-        Equal(Fields(*form), std::string("animated speed delay "), "fields of an animated rope");
+        Equal(Fields(*form), std::string("imageSet animated speed delay "), "fields of an animated rope");
         Equal(form->GetObject().params[ParamZ], 3990, "default Z");
         Check(Get(*form, "speed") == Value(3000), "default speed");
         Check(!form->Set("speed", Value(-1)) && !form->Set("speed", Value(true)) && !form->Set("nothing", Value(1)), "wrong values");
@@ -754,7 +763,7 @@ namespace {
         Check(form->GetObject().params[ParamSpeedX] == 1234 && form->GetObject().params[ParamSpeed] == 50, "saved values");
         Check(form->Set("animated", Value(false)), "stop the rope");
         Equal(form->GetObject().logic, std::string("DoNothing"), "a still rope is a decoration right away");
-        Equal(Fields(*form), std::string("animated "), "fields of a still rope");
+        Equal(Fields(*form), std::string("imageSet animated "), "fields of a still rope");
         Check(!form->Set("speed", Value(5)), "hidden fields can't be set");
         Check(form->Save() && form->GetObject().params[ParamSpeedX] == 0, "a still rope has no speed");
 
@@ -821,8 +830,10 @@ namespace {
         Check(form->Set("item", 1) && form->GetObject().imageSet == "GAME_TREASURE_GOLDBARS" && Get(*form, "glitter") == Value(true) &&
               form->GetObject().logic == "TreasurePowerup" && form->GetObject().params[ParamZ] == 1000, "gold bars glitter");
         Check(form->Set("item", 33) && form->GetObject().logic == "GlitterlessPowerup", "coins don't");
-        o.imageSet = "UNKNOWN";
-        form = claw.OpenEditor(o, OnLevel(1));
+        o.imageSet = "";
+        auto withoutAny = OnLevel(1);
+        withoutAny.hasImageSet = [](const std::string &) { return false; };
+        form = claw.OpenEditor(o, withoutAny);
         Check(form->GetObject().imageSet == "GAME_TREASURE_COINS" && form->GetObject().logic == "TreasurePowerup", "unknown treasure");
 
         o.logic = "HealthPowerup";
@@ -859,7 +870,16 @@ namespace {
         Check(form->Set("items", Numbers{33, 1}) && object().logic == "BackStackedCrates" && object().params[ParamZ] == 1000 &&
               object().userRects[0] == Rect{1, 0, 0, 0} && !form->Set("durability", 1), "two crates");
         Check(form->Set("items", Numbers{33, 0, 5}) && object().userRects[0] == Rect{5, 0, 0, 0}, "no gaps in a stack");
-        Check(!form->Set("items", Numbers{1, 1, 1, 1, 1}), "too many items");
+        Check(!form->Set("items", Numbers{1, 1, 1, 1, 1, 1, 1, 1, 1, 1}), "too many items");
+        const auto fields = [&] {
+            std::vector<std::pair<std::string, int>> all;
+            for (const auto &field : form->GetFields()) all.emplace_back(field.id, field.max);
+            return all;
+        };
+        const auto before = fields();
+        Check(form->Set("special", true), "special items");
+        for (int i = 0; i < 20; ++i)
+            Check(form->Set("randomize", true) && fields() == before, "random items don't move other fields");
         Check(form->Save() && object().params[ParamHealth] == 0, "a stack has no durability");
         Check(form->Set("items", Numbers{33}) && object().logic == "BehindCrate" && object().params[ParamZ] == 1100, "one crate again");
         Check(!form->Set("destination", Numbers{5, 6}) && form->Set("items", Numbers{32}) && object().logic == "BackStackedCrates" &&
@@ -1019,6 +1039,134 @@ namespace {
               object().logic == "FloorSpike", "a saw changed into spikes");
     }
 
+    // The same graphics under the names of two levels are in a list once.
+    void Repetitions(Game &claw) {
+        auto context = OnLevel(5);
+        const std::vector<std::string> names = {"LEVEL_SEAGULL", "LEVEL9_SEAGULL", "LEVEL_TOWNGUARD1", "LEVEL_TOWNGUARD2", "LEVEL_CRATES",
+                                                "LEVEL9_CRATES", "LEVEL1_RAT", "LEVEL3_RAT"};
+        context.imageSets = [names] { return names; };
+        context.hasImageSet = [names](const std::string &name) { return std::ranges::find(names, name) != names.end(); };
+        context.sameLook = [](const std::string &a, const std::string &b) { return a.ends_with("SEAGULL") && b.ends_with("SEAGULL"); };
+        const auto options = [](const Form &form, const std::string &id) {
+            std::string result;
+            for (const auto &field : form.GetFields())
+                if (field.id == id) for (const auto &option : field.options) result += option.imageSet + '|' + option.hint + ' ';
+            return result;
+        };
+        const std::string rest = "LEVEL_TOWNGUARD1|EditObj_Enemy.Logic_TownGuard1 LEVEL_TOWNGUARD2|EditObj_Enemy.Logic_TownGuard2 "
+                                 "LEVEL1_RAT|{EditObj_Enemy.Logic_Rat} ({EditObj_Various.LookOfLevel} 1) "
+                                 "LEVEL3_RAT|{EditObj_Enemy.Logic_Rat} ({EditObj_Various.LookOfLevel} 3) ";
+        Object o;
+        o.logic = "Seagull";
+        o.imageSet = "LEVEL_SEAGULL";
+        o.params[ParamID] = 7;
+        Equal(options(*claw.OpenEditor(o, context), "type"), "LEVEL_SEAGULL|EditObj_Enemy.Logic_Seagull " + rest, "one seagull");
+        o.imageSet = "LEVEL9_SEAGULL";
+        auto form = claw.OpenEditor(o, context);
+        Equal(options(*form, "type"), "LEVEL9_SEAGULL|EditObj_Enemy.Logic_Seagull " + rest, "the seagull that the object is");
+        Check(Get(*form, "type") == Value(1) && form->Set("type", 2) && form->Set("type", 1) &&
+              form->GetObject().imageSet == "LEVEL9_SEAGULL", "it stays");
+        o.logic = "FrontCrate";
+        o.imageSet = "LEVEL_CRATES";
+        Equal(options(*claw.OpenEditor(o, context), "imageSet"), std::string("LEVEL_CRATES|{EditObj_Various.LookOfLevel} 5 "
+              "LEVEL9_CRATES|{EditObj_Various.LookOfLevel} 9 "), "crates that look different");
+
+        // Ordinary elevators have the same choice as those with a path.
+        context.imageSets = [] {
+            return std::vector<std::string>{"LEVEL_ELEVATOR", "LEVEL4_STEPPINGSTONE", "CUSTOM_AIRCART", "LEVEL_ROPE", "LEVEL9_ROPE",
+                                            "LEVEL_STATUE", "LEVEL14_STATUE", "CUSTOM_STATUE"};
+        };
+        o.imageSet = "LEVEL_ELEVATOR";
+        for (const char *logic : {"Elevator", "PathElevator", "OneWayTriggerElevator"}) {
+            o.logic = logic;
+            form = claw.OpenEditor(o, context);
+            Equal(options(*form, "imageSet"), std::string("LEVEL_ELEVATOR| CUSTOM_AIRCART| LEVEL4_STEPPINGSTONE| "), "looks of elevators");
+            Check(form->Set("imageSet", std::string("CUSTOM_AIRCART")) && form->GetObject().imageSet == "CUSTOM_AIRCART" &&
+                  form->GetObject().logic == logic, "look of an elevator");
+        }
+        o.logic = "AniRope";
+        o.imageSet = "LEVEL9_ROPE";
+        form = claw.OpenEditor(o, context);
+        Check(form->Set("imageSet", std::string("LEVEL_ROPE")) && form->GetObject().imageSet == "LEVEL_ROPE", "look of a rope");
+        for (const char *logic : {"BreakPlank", "AniRope", "CrumblingPeg", "SpringBoard"}) {
+            o.logic = logic;
+            Check(!options(*claw.OpenEditor(o, context), "imageSet").empty(), "the look is shown also when there is one");
+        }
+        auto withFood = context;
+        withFood.imageSets = [] { return std::vector<std::string>{"LEVEL_HEALTH", "LEVEL9_HEALTH"}; };
+        o.logic = "HealthPowerup";
+        o.imageSet = "LEVEL_HEALTH";
+        form = claw.OpenEditor(o, withFood);
+        Check(form->Set("item", std::string("LEVEL9_HEALTH")) && form->GetObject().imageSet == "LEVEL9_HEALTH" &&
+              form->GetObject().logic == "HealthPowerup" && form->Set("item", 24) && form->GetObject().imageSet == "LEVEL_HEALTH", "food");
+        o.logic = "FrontStatue";
+        o.imageSet = "LEVEL_STATUE";
+        Equal(options(*claw.OpenEditor(o, context), "imageSet"), std::string("LEVEL_STATUE|{EditObj_Various.LookOfLevel} 5 "
+              "CUSTOM_STATUE|{EditObj_Various.LookOfMap} "), "statues without crates");
+    }
+
+    // An object of the map stays what it is when its window is only opened and saved, whatever it has.
+    void Untouched(Game &claw) {
+        const char *logics[] = {
+            "SpecialPowerup", "TreasurePowerup", "GlitterlessPowerup", "HealthPowerup", "AmmoPowerup", "MagicPowerup", "CursePowerup",
+            "Elevator", "OneWayElevator", "TriggerElevator", "PathElevator", "TogglePeg", "TogglePeg2", "SlidingElevator", "CrumblingPeg",
+            "FloorSpike", "SawBlade", "SpringBoard", "GroundBlower", "Officer", "Seagull", "Rat", "HermitCrab", "Raux", "TigerGuard",
+            "TowerCannonLeft", "TowerCannonRight", "SkullCannon", "TProjectile", "BreakPlank", "Rope", "Laser", "LavaHand", "Stalactite",
+            "Shake", "CrabNest", "FrontCrate", "BehindCrate", "FrontStackedCrates", "Statue", "PowderKeg", "Checkpoint", "SoundTrigger",
+            "ClawDialogSoundTrigger", "GlobalAmbientSound", "AmbientSound", "SpotAmbientSound", "DoNothing", "DoNothingNormal", "AniCycle",
+            "AniCycleNormal", "SimpleAnimation", "BehindCandy", "FrontAniCandy", "BossWarp", "Sign", "AniRope"
+        };
+        int opened = 0;
+        for (const char *logic : logics)
+            for (const char *imageSet : {"LEVEL_GEM", "GAME_MAPPIECE", "LEVEL9_SEAGULL", "NO_SUCH_THING", ""})
+                for (int value : {0, 77})
+                    for (bool loaded : {true, false}) {
+                        Object o;
+                        o.logic = logic;
+                        o.imageSet = imageSet;
+                        o.anim = value ? "MISSING" : "";
+                        o.params.fill(value);
+                        o.userValues.fill(value);
+                        o.params[ParamID] = 7455;
+                        o.userRects[0] = {value, value, value, value};
+                        auto context = OnLevel(14);
+                        if (!loaded) context.hasImageSet = [](const std::string &) { return false; };
+                        auto form = claw.OpenEditor(o, context);
+                        if (!form) continue;
+                        ++opened;
+                        const std::string name = std::string(logic) + ' ' + imageSet;
+                        Check(form->GetObject() == o, "opened " + name);
+                        Check(form->CanSave() && form->Save() && form->GetObject() == o, "saved without changes " + name);
+                    }
+        Check(opened > 500, "windows that were opened");
+
+        // The gem at the end of a level.
+        Object gem;
+        gem.logic = "SpecialPowerup";
+        gem.imageSet = "LEVEL_GEM";
+        gem.params[ParamID] = 7455;
+        gem.params[ParamZ] = 3000;
+        auto form = claw.OpenEditor(gem, OnLevel(14));
+        const Value own = Get(*form, "item");
+        const auto options = form->GetFields()[0].options;
+        Check(options.back().value == own && options.back().imageSet == "LEVEL_GEM", "the gem is chosen in its window");
+        Check(form->Set("item", options.front().value) && form->GetObject().imageSet != "LEVEL_GEM" && form->Set("item", own) &&
+              form->Save() && form->GetObject() == gem, "it can be chosen again");
+
+        // What the window doesn't know stays also when something else is changed.
+        Object enemy;
+        enemy.logic = "Officer";
+        enemy.imageSet = "LEVEL_OFFICER";
+        enemy.params[ParamID] = 8;
+        enemy.params[ParamZ] = 1234;
+        enemy.params[ParamDamage] = 3;
+        enemy.params[ParamPowerup] = 999;
+        form = claw.OpenEditor(enemy, OnLevel(1));
+        Check(form->Set("behaviour", std::string("safe")) && form->Save(), "behaviour");
+        const auto &now = form->GetObject();
+        Check(now.params[ParamZ] == 1234 && now.params[ParamDamage] == 3 && now.params[ParamPowerup] == 999, "only what was changed");
+    }
+
     void Hazards(Game &claw) {
         Object o;
         o.logic = "TProjectile";
@@ -1042,7 +1190,7 @@ namespace {
         o.params[ParamSpeedX] = 300;
         o.params[ParamSpeedY] = 400;
         form = claw.OpenEditor(o, OnLevel(5));
-        Check(Get(*form, "linearSpeed") == Value(500) && Get(*form, "angle") == Value(53) && form->GetFields()[1].mirrored, "cannon");
+        Check(Get(*form, "linearSpeed") == Value(500) && Get(*form, "angle") == Value(53) && form->GetFields()[2].mirrored, "cannon");
         Check(form->Set("right", true) && object().params[ParamX] == 149 && object().logic == "TowerCannonRight" &&
               form->Set("right", true) && object().params[ParamX] == 149, "cannon turned around");
         Check(form->Set("angle", -90) && Get(*form, "angle") == Value(270) && Get(*form, "speed") == Value(Numbers{0, -500}) &&
@@ -1075,7 +1223,7 @@ namespace {
         o.logic = "CrumblingPeg";
         form = claw.OpenEditor(o, OnLevel(3));
         Check(object().imageSet == "LEVEL_CRUMBLINPEG2" && form->Set("noRespawn", true) && object().logic == "CrumblingPegNoRespawn", "peg");
-        Equal(Fields(*claw.OpenEditor(o, OnLevel(1))), std::string("noRespawn "), "pegs of other levels");
+        Equal(Fields(*claw.OpenEditor(o, OnLevel(1))), std::string("imageSet noRespawn "), "pegs of other levels");
         o.logic = "Checkpoint";
         form = claw.OpenEditor(o, OnLevel(3));
         Check(form->Set("kind", std::string("BossStager")) && object().drawFlags == 1 && object().imageSet == "GAME_SOUNDICON" &&
@@ -1321,7 +1469,7 @@ namespace {
         Check(plankHandles.size() == 1 && plankHandles[0].GetPlace() == std::pair(1224., 0.) &&
               plankHandles[0].GetValueAt(1224 + 60, 50) == 5, "handle of planks");
         if (auto form = claw.OpenEditor(plank, {}); form && plankHandles.size() == 1) {
-            Check(form->Set(plankHandles[0].input, 5) && form->GetObject().params[ParamWidth] == 5, "handle of planks in the window");
+            Check(form->Set(plankHandles[0].inputs[0], 5) && form->GetObject().params[ParamWidth] == 5, "handle of planks in the window");
         } else Check(false, "window of planks");
         Object crates;
         crates.logic = "FrontStackedCrates";
@@ -1584,6 +1732,13 @@ namespace {
         chooses("Magic", 6, 4, 4);
         chooses("Magic", 1, 0, 0);
         chooses("Mega", 24 + 2, 6, 24 + 6);
+        Object music;
+        music.logic = "Music";
+        if (auto form = game.OpenEditor(music, context)) {
+            const auto repeated = [&](const Field &field) { return field.kind == Field::Label && field.label == form->GetTitle(); };
+            Equal(form->GetTitle(), std::string("EditObj_Lomax.Category_control"), "lomax: title");
+            Check(std::ranges::none_of(form->GetFields(), repeated), "lomax: the title isn't repeated");
+        } else Check(false, "lomax: window of music");
 
         // Paths of platforms. The places were found by running the formulas of the game.
         const auto ends = [&](const char *logic, const std::vector<int> &numbers, int smarts = 0) {
@@ -1616,7 +1771,7 @@ namespace {
         Check(ropeLook && ropeLook->copies == 4 && ropeLook->stepY == 32 && ropeLook->front.size() == 1 && ropeLook->front[0].y == 96,
               "lomax: length of a rope");
         auto handles = game.GetHandles(rope, context);
-        Check(handles.size() == 1 && handles[0].value == 4 && handles[0].input == "parameter1", "lomax: handle of a rope");
+        Check(handles.size() == 1 && handles[0].shown == std::vector{4} && handles[0].inputs[0] == "parameter1", "lomax: handle of a rope");
         if (handles.size() == 1) {
             const auto &handle = handles[0];
             Check(handle.GetPlace() == std::pair(50., 213.), "lomax: the handle is at the end of the rope");
@@ -1626,8 +1781,23 @@ namespace {
         rope.logic = "Skylift";
         rope.userValues = {-200, 100, 440};
         handles = game.GetHandles(rope, context);
-        Check(handles.size() == 1 && handles[0].GetPlace() == std::pair(-390., 320.) && handles[0].GetValueAt(-390, 320) == 440,
-              "lomax: handle on an aslant way");
+        Check(handles.size() == 1 && handles[0].GetPlace() == std::pair(-390., 320.), "lomax: handle on an aslant way");
+        const auto drag = [&](std::array<int, 4> numbers, double x, double y) { // from the object's place
+            for (int i = 0; i < 4; ++i) rope.userValues[i] = numbers[i];
+            const auto found = game.GetHandles(rope, context);
+            return found.size() == 1 ? game.DragHandle(rope, found[0], 50 + x, 100 + y, context) : std::vector<int>{};
+        };
+        using Numbers = std::vector<int>;
+        Check(drag({-200, 100, 440, 0}, -440, 220) == Numbers{-200, 100, 440, 0}, "lomax: skylift dragged to its own place");
+        Check(drag({200, 0, 300, 0}, -300, -300) == Numbers{-141, -141, 300, 0}, "lomax: skylift dragged aslant");
+        Check(drag({200, 0, 300, 0}, 0, 400) == Numbers{49, 194, 100, 0}, "lomax: skylift dragged straight down");
+        rope.logic = "Mega platform";
+        Check(drag({96, 0, 3, 0}, 48, 0) == Numbers{96, 0, 3, 0}, "lomax: platform dragged nowhere");
+        Check(drag({96, 0, 3, 0}, 60, 4) == Numbers{120, 0, 3, 0}, "lomax: platform dragged along");
+        Check(drag({96, 0, 3, 0}, 60, -40) == Numbers{120, 80, 3, -3}, "lomax: platform dragged aslant");
+        Check(drag({96, 0, 3, 0}, 0, 40) == Numbers{0, 80, 3, 3}, "lomax: platform dragged down");
+        Check(drag({200, 120, 6, -3}, -50, -60) == Numbers{100, 120, -6, -3}, "lomax: platform with a curved way dragged");
+        Check(drag({96, 0, 0, 0}, 60, 0).empty(), "lomax: platform that stays has no handle");
         rope.logic = "Thing";
         Check(game.GetHandles(rope, context).empty(), "lomax: no handles");
 
@@ -1837,6 +2007,9 @@ namespace {
             if (item.id == "enemy") {
                 Check(form && !form->CanSave() && form->Set("kind", Value("Tank")) && form->Save(), "microman: the kind is chosen");
                 Check(form && form->GetObject().logic == "Tank" && form->GetObject().imageSet == "GAME_SET25", "microman: enemy");
+                Check(form && form->GetTitle() == "EditObj_MicroMan.Enemy", "microman: title of a new enemy");
+                if (form) form = game.OpenEditor(form->GetObject(), context);
+                Check(form && form->GetTitle() == "EditObj_MicroMan.Tank", "microman: title of an enemy");
                 continue;
             }
             Check(form && form->Save(), "microman: window of " + item.id);
@@ -1967,6 +2140,7 @@ namespace {
         if (auto form = window(0x73)) {
             const auto *level = FindField(*form, "register6");
             Check(level && level->options.size() == 3 && form->Set("register6", 1) && form->Save(), "gex: levels by name");
+            Equal(form->GetTitle(), std::string("EditObj_Gex.Door"), "gex: title");
         } else Check(false, "gex: window of a door");
 
         for (const auto &item : game.GetToolbar(AtLevel(1))) {
@@ -1981,8 +2155,14 @@ namespace {
             }
             if (made->object.logic.empty()) {
                 Check(form && !form->CanSave() && form->Set("kind", Value("2")) && form->Save(), "gex: the type is chosen for " + item.id);
+                if (form && item.id == "fly") Equal(form->GetTitle(), std::string("EditObj_Gex.Fly"), "gex: title after the type is chosen");
                 if (form && item.id == "fly") Check(form->GetObject().params[ParamSmarts] % 16384 == 0x137, "gex: the value of the button stays");
-                if (form && item.id == "other") Check(form->GetObject().params[ParamSmarts] == 16697, "gex: the value of the level");
+                if (form && item.id == "other") {
+                    Check(form->GetObject().params[ParamSmarts] == 16697, "gex: the value of the level");
+                    form = game.OpenEditor(made->object, context);
+                    Check(form->Set("kind", Value("1")) && form->Set("kind", Value("2")) && form->Save() &&
+                              form->GetObject().params[ParamSmarts] == 16697, "gex: another type changes the value");
+                }
                 continue;
             }
             Check(form && form->Save(), "gex: window of " + item.id);
@@ -2016,7 +2196,7 @@ int main(int argc, char **argv) {
         Check(logics.size() > 50, game->GetInfo().id + " has its own list of logics");
         Equal(std::set<std::string>(logics.begin(), logics.end()).size(), logics.size(), game->GetInfo().id + " has no logic twice");
     }
-    for (auto test : {Pickups, Containers, Enemies, Hazards, Resources, Sounds, Elevators, Decorations, EveryEditor, Overlays}) test(*games.Find("claw"));
+    for (auto test : {Pickups, Containers, Enemies, Hazards, Resources, Repetitions, Untouched, Sounds, Elevators, Decorations, EveryEditor, Overlays}) test(*games.Find("claw"));
     for (const auto &m : messages) std::cerr << m << '\n';
     Check(messages.empty(), "scripts run without errors");
     Mistakes();

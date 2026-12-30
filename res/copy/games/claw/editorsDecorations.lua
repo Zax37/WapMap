@@ -7,12 +7,23 @@ local behindZ, frontZ, customZ = 990, 5100, 1000
 local separate = {}
 for _, imageSet in ipairs(images.separate) do separate[imageSet] = true end
 
+-- What the logic says about the object, as far as the window shows it.
+local function describeLogic(obj, highDetail, animated)
+    return (highDetail and (obj.z < 4000 and "Behind" or "Front") or "") .. (animated and "Ani" or "")
+end
+
 local function setDecorationLogic(obj, v)
+    local description = describeLogic(obj, v.highDetail, v.animated)
+    if description == v.description then return end -- it can be one of those the window doesn't have
+    v.description = description
     if v.highDetail then
         obj.logic = (obj.z < 4000 and "Behind" or "Front") .. (v.animated and "Ani" or "") .. "Candy"
     else
         obj.logic = v.animated and "AniCycle" or "DoNothing"
     end
+end
+
+local function setAnimation(obj, v)
     obj.anim = v.animated and v.animation ~= usualAnimation and v.animation or ""
 end
 
@@ -30,6 +41,7 @@ local decoration = {
         if z == 0 and v.highDetail then z = obj.logic:find("Behind", 1, true) and behindZ or frontZ end
         v.place = z == behindZ and "behind" or z == frontZ and "front" or "custom"
         v.z = v.place == "custom" and z or customZ
+        if not ctx.isNew then v.description = describeLogic({ z = z }, v.highDetail, v.animated) end
     end,
     layout = function(obj, v)
         local list = {}
@@ -73,6 +85,7 @@ local decoration = {
             v.image = obj.imageSet .. (v.animated and "" or ":" .. obj.i)
         end
         setDecorationLogic(obj, v)
+        if field == "image" or field == "animated" or field == "animation" then setAnimation(obj, v) end
     end,
     save = function() end,
     next = function() end,
