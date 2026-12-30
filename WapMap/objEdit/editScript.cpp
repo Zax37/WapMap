@@ -1417,9 +1417,10 @@ namespace ObjEdit {
         }
         if (hPlayer) hPlayer->DrawImGui(0);
         ImGui::EndChild();
+        const auto formPosition = ImGui::GetWindowPos(), formSize = ImGui::GetWindowSize();
         EndNativeWindow();
         if (hInventory) {
-            hInventory->DrawImGui(nativeInventorySelection);
+            hInventory->DrawImGui(nativeInventorySelection, formPosition, formSize);
             NativeInventoryUi::PreviewPayload();
         }
         if (nativeComplete && nativeSize.height <= 0) nativeSize.height = nativeHeight;
