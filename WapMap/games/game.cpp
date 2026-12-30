@@ -1816,7 +1816,7 @@ namespace Games {
         if (!field.incoming) return game.CanBeHeld(*kind, other.logic, other.imageSet);
         if (!game.CanHold(*kind, other.logic, other.imageSet)) return false;
         Object copy = other; // to see if there's a place left
-        return Link(*kind, copy, GetMapId());
+        return Link(*kind, copy, GetMapId() > 0 ? GetMapId() : INT_MAX); // a new object has no id yet
     }
 
     bool Form::SetLinks(const Field &field, const std::vector<int> &ids) {

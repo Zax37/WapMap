@@ -987,7 +987,8 @@ WWD::Object::Object(Object *src) {
 
 void WWD::Plane::AddObjectAndCalcID(Object *n) {
     int freeID = n->GetParam(Param_ID);
-    if (freeID == 0) freeID = m_iFirstFreeID;
+    const int firstFreeID = std::max(m_iFirstFreeID, 1); // 0 is no object where others keep an ID
+    if (freeID == 0) freeID = firstFreeID;
     bool initial = 1;
     bool bChange = 1;
     while (bChange) {
@@ -995,7 +996,7 @@ void WWD::Plane::AddObjectAndCalcID(Object *n) {
         for (size_t i = 0; i < m_vObjects.size(); i++) {
             if (m_vObjects[i]->GetParam(Param_ID) == freeID) {
                 if (initial) {
-                    freeID = m_iFirstFreeID;
+                    freeID = firstFreeID;
                     initial = 0;
                 } else
                     freeID++;

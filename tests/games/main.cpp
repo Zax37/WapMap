@@ -439,6 +439,10 @@ namespace {
         Check(changes.size() == 2 && changes[0].holder == 20 && !changes[0].linked && changes[1].holder == 22 && changes[1].linked &&
               changes[0].kind->id == "switches", "triggers to change");
 
+        form = gruntz.OpenEditor(make("TileTriggerSwitch", 0), context);
+        Check(form && form->CanLink(*FindField(*form, "switchesBy"), trigger) && !form->CanLink(*FindField(*form, "switchesBy"), full),
+              "a new switch, without an id yet");
+
         const LinkKind &kind = *gruntz.GetInfo().GetLinkKind("switches");
         Check(kind.GetPlaces() == 24 && GetLinks(kind, full).size() == 24 && !Link(kind, full, 7) && Link(kind, full, 124), "all places are used");
         Check(Unlink(kind, full, 101) && !Unlink(kind, full, 101) && full.moveRect == Rect{102, 103, 104, 109} && Link(kind, full, 7) &&

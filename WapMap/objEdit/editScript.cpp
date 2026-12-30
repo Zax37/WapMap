@@ -45,14 +45,14 @@ namespace {
     // Keeps its height when there are fewer rows than fit.
     class FixedListBox : public SHR::ListBox {
     public:
-        FixedListBox(gcn::ListModel *model, int rows) : SHR::ListBox(model), rows(rows) {}
+        FixedListBox(gcn::ListModel *model, int rows, int padding = 0) : SHR::ListBox(model), rows(rows), padding(padding) {}
 
         void logic() override { setHeight(GetFullHeight()); }
         void SetRows(int count) { rows = count; }
-        int GetFullHeight() const { return rows * (static_cast<int>(getRowHeight()) + 3); }
+        int GetFullHeight() const { return rows * (static_cast<int>(getRowHeight()) + 3) + padding; }
 
     private:
-        int rows;
+        int rows, padding;
     };
 
     int GetNumber(const Games::Value &value) {
@@ -418,7 +418,7 @@ namespace ObjEdit {
                         y += 22;
                     }
                     const int rows = field.rows ? field.rows : field.max == 1 ? 1 : 4;
-                    auto *list = new FixedListBox(&control.model, rows);
+                    auto *list = new FixedListBox(&control.model, rows, 12);
                     const int height = list->GetFullHeight();
 #ifdef WAPMAP_ENABLE_IMGUI
                     add(control, list, MARGIN, y); // it scrolls by itself

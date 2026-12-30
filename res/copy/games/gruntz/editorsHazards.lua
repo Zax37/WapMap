@@ -53,7 +53,7 @@ local function moving(title, params, layout)
 end
 
 local function common()
-    return { fields.time("speed", "StepTime", "TimeHint"), fields.time("damage", "PathPause") }
+    return { fields.time("speed", "MoveTime", "TimeHint"), fields.time("damage", "PathPause") }
 end
 local pathHazard = moving("PathHazard", { "speed", "damage" }, common)
 local ufo = moving("Ufo", { "speed", "damage", "faceDir" }, function()
@@ -71,12 +71,12 @@ local slime = window("Slime", { "imageSet", "direction", "speed" }, function(obj
         fields.choice("direction", "Turns", {
             { value = 0, label = clockwise }, { value = 1, label = counterClockwise }
         }, v.original.direction),
-        fields.time("speed", "StepTime", "TimeHint"),
+        fields.time("speed", "MoveTime", "TimeHint"),
     }
 end, { places = { corner = { "speedX", "speedY" } } })
 
 local dropper = window("Dropper", { "imageSet", "speed" }, function()
-    return { fields.direction("LEVEL_OBJECTDROPPER"), fields.time("speed", "StepTime", "TimeHint") }
+    return { fields.direction("LEVEL_OBJECTDROPPER"), fields.time("speed", "MoveTime", "TimeHint") }
 end)
 
 local spotLight = window("SpotLight", { "smarts", "damage", "direction", "points" }, function(obj, v)
