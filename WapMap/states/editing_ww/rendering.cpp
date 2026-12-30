@@ -1068,6 +1068,7 @@ void State::EditingWW::DrawViewport() {
                 const auto *type = GetObjectType(obj);
                 bool bDrawObjProperties = !type || !type->Is("noDescription");
                 if (!editing || !hEditObj->HasOverlay()) RenderScriptOverlay(obj, GetScriptOverlay(obj));
+                if (!editing) RenderScriptOverlay(obj, GetLinkArrows(obj));
                 if (editing && (hEditObj->IsMovingObject() || hEditObj->HasOverlay()) || iActiveTool == EWW_TOOL_MOVEOBJECT)
                     bDrawObjProperties = false;
 
@@ -1234,6 +1235,8 @@ void State::EditingWW::DrawViewport() {
 
             if (iActiveTool == EWW_TOOL_EDITOBJ) {
                 hEditObj->RenderObjectOverlay();
+            } else if (iActiveTool == EWW_TOOL_LINKOBJ) {
+                RenderLinkableObjects([&](auto *other) { return GetLinkState(obj, other); }, hLinkHovered);
             } else {
                 int x = Wrd2ScrX(GetActivePlane(), obj->GetX()), y = Wrd2ScrY(GetActivePlane(), obj->GetY());
                 SHR::SetQuad(&q, GV->colActive, x - 2, y - 3, x + 2, y + 3);
@@ -1454,7 +1457,13 @@ void State::EditingWW::DrawViewport() {
 
     ViewportOverlay();
 
-    if (iActiveTool == EWW_TOOL_ALIGNOBJ) {
+    if (iActiveTool == EWW_TOOL_LINKOBJ) {
+        for (const auto &[shift, color] : {std::pair{0, "~l~"}, {1, "~w~"}}) {
+            const int x = vPort->GetX() + 14 + shift, y = vPort->GetY() + vPort->GetHeight() - 46 + shift;
+            GV->fntMyriad16->printf(x, y, HGETEXT_LEFT, "%s%s", 0, color, GETL2S("Various", "LinkObj_Info1"));
+            GV->fntMyriad16->printf(x, y + 15, HGETEXT_LEFT, "%s%s", 0, color, GETL2S("Various", "LinkObj_Info2"));
+        }
+    } else if (iActiveTool == EWW_TOOL_ALIGNOBJ) {
         GV->fntMyriad16->printf(vPort->GetX() + 14, vPort->GetY() + vPort->GetHeight() - 31, HGETEXT_LEFT,
                                 "~l~%s", 0, GETL2S("Various", "AlignObj_Info"));
         GV->fntMyriad16->printf(vPort->GetX() + 15, vPort->GetY() + vPort->GetHeight() - 30, HGETEXT_LEFT,

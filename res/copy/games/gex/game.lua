@@ -21,6 +21,13 @@ return {
         { name = "with", fields = { "user1", "user2", "user3", "user4", "user5", "user6", "user7", "user8" }, reference = true },
         { name = "text", field = "name", text = true },
     },
+    -- Objects that come together with this one.
+    links = {
+        {
+            id = "with", label = "EditObj_Gex.With", color = 0xFFFFC000, keepPlaces = true,
+            fields = { "user1", "user2", "user3", "user4", "user5", "user6", "user7", "user8" },
+        },
+    },
     collisions = include("collisions"),
     assets = assets.list,
 
