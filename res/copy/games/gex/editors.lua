@@ -136,6 +136,7 @@ return { object = {
     end,
     open = function(obj, v)
         v.new, v.kind, v.details = obj.logic == "", obj.logic, false
+        v.button = obj.smarts -- of the toolbar, for a new object without a type
         read(obj, v)
     end,
     layout = function(obj, v, ctx)
@@ -182,9 +183,8 @@ return { object = {
     changed = function(obj, v, ctx, field)
         if field == "kind" then
             obj.logic = v.kind
-            local value = obj.smarts
             objects.prepare(obj, assets.usual[v.kind])
-            if value ~= 0 then obj.smarts = value end -- it was chosen with the button
+            if v.button ~= 0 then obj.smarts = v.button end
             v.others = {}
             return read(obj, v)
         elseif field == "power" then

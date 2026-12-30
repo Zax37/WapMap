@@ -109,6 +109,7 @@ struct DocumentData {
     int iViewportHeight = 0;
     // place of the map on the desktop
     bool bInMainWindow = true; // or in a window of its own, dragged out of it
+    bool bShown = false; // not behind another tab or minimized
     float fViewportX = 0.0f;
     float fViewportY = 0.0f;
     int iTilesOnScreen = 0;
@@ -349,7 +350,7 @@ public:
 
     static WWD::Parser *GetActiveParser();
 
-    // Caption of a tool window that shows the active map; names the map when more than one is open.
+    // Caption of a tool window that shows the active map; names the map when others are seen next to it.
     static std::string GetWindowCaption(const char *caption, int windowWidth);
 
     void UnlockMapReload() { bReloadingMap = 0; };

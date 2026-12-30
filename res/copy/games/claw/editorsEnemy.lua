@@ -136,10 +136,17 @@ return {
                     invalid = isInvalidArea(v.area, true, true)
                 },
                 { kind = "button", id = "clear", label = "EditObj_Enemy.Clear", enabled = v.patrol },
-                slots > 0 and { kind = "items", id = "items", label = "EditObj_Enemy.Treasures", max = slots, columns = 3 },
-                defaultDamage[obj.logic] and { kind = "number", id = "damage", label = "EditObj_Enemy.Damage" },
-                hasDestination(obj, v) and {
-                    kind = "point", id = "destination",
+                -- These are always there, so that the window doesn't change with every enemy and treasure.
+                {
+                    kind = "items", id = "items", label = "EditObj_Enemy.Treasures", max = slots > 0 and slots or 9,
+                    columns = 3, enabled = slots > 0
+                },
+                {
+                    kind = "number", id = "damage", label = "EditObj_Enemy.Damage",
+                    enabled = defaultDamage[obj.logic] and true or false
+                },
+                {
+                    kind = "point", id = "destination", enabled = hasDestination(obj, v) and true or false,
                     label = boss and "EditObj_Enemy.GemDest" or "EditObj_Enemy.WarpDest",
                     invalid = x <= 0 or y <= 0 or x >= ctx.planeWidth or y >= ctx.planeHeight,
                     imageSet = boss and (endsWithMapPiece(ctx.level) and "GAME_MAPPIECE" or "LEVEL_GEM") or "CLAW",
