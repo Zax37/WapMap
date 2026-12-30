@@ -218,6 +218,41 @@ end
 -- It happens where a slope is squeezed between other things, but only there.
 assert(openSlopes <= 12, openSlopes .. " of 1200 strokes leave a slope with an open end")
 
+-- Variants of edges have to fit together: shapes painted at random have few visible seams.
+for area = 1, 8 do
+    local brushes = load("gruntz", area, {})
+    local tiles, seed = include("area" .. area .. "tiles"), area
+    local function random(n)
+        seed = (seed * 1103 + 12345) % 65521
+        return seed % n
+    end
+    local seams = { {}, {} }
+    for i, from in ipairs({ tiles.seamsRight, tiles.seamsBelow }) do
+        for tile, list in pairs(from) do
+            for n = 1, #list, 2 do seams[i][tile .. " " .. list[n]] = list[n + 1] end
+        end
+    end
+    local names, total = { "Water", "Pit", "Hill", area ~= 6 and "Second ground" or nil }, 0
+    for shape = 1, 20 do
+        clear(1)
+        for _ = 1, 40 do
+            local name = random(5) == 0 and "Ground" or names[shape % #names + 1]
+            chosen = random(3)
+            brushes[name].placed(nil, 3 + random(WIDTH - 6), 3 + random(HEIGHT - 6))
+        end
+        for y = 0, HEIGHT - 2 do
+            for x = 0, WIDTH - 2 do
+                total = total + (seams[1][map[y][x] .. " " .. map[y][x + 1]] or 0)
+                    + (seams[2][map[y][x] .. " " .. map[y + 1][x]] or 0)
+            end
+        end
+    end
+    -- area 6 has only one variant of some shores
+    assert(total / 20 < (area == 6 and 60 or 30), "gruntz " .. area .. ": edges don't fit together, " .. total / 20)
+    if os.getenv("VERBOSE") then print("gruntz " .. area .. ": seams " .. total / 20) end
+end
+chosen = 0
+
 local directory = arg[0]:match("^(.*)[/\\]") or "."
 for _, area in ipairs({ 1, 4, 8 }) do
     game, loaded = "gruntz", {}

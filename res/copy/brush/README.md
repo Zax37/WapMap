@@ -66,7 +66,7 @@ A level file may also return the brushes themselves, for games whose tiles follo
 
 `terrain.lua` keeps the ground as corners of tiles: each one is ground, second ground, water or a pit, and is low or up a
 hill. `corners.lua` says which corners each tile has, and `area<N>tiles.lua` (made by `tools/brushes/gruntz.py`) which
-variants lie next to each other in the original maps. All areas have the same brushes.
+variants lie next to each other in the original maps and which don't fit together, such as slanted and square corners. All areas have the same brushes.
 
 * Where two kinds of edges would meet on one tile, the one that was painted stays and the other steps back, at most by
   three tiles. In a very crowded place an edge may be left open.

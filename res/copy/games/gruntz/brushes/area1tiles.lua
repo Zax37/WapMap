@@ -1,5 +1,6 @@
 -- Made from the original maps by tools/brushes/gruntz.py: how often tiles of the terrain are used, and
--- which of them lie next to each other. -2 is an empty tile.
+-- which of them lie next to each other. Seams are pairs that look wrong together, 9 is the worst.
+-- -2 is an empty tile.
 return {
     count = {
         [1] = 2977, [9] = 307, [17] = 9, [18] = 82, [20] = 15, [21] = 1, [22] = 34, [23] = 41, [24] = 2, [25] = 58,
@@ -177,5 +178,16 @@ return {
         [177] = { 1, 37, 64, 4, 71, 4, 41, 3, 67, 3, 30, 2, 40, 1 },
         [178] = { 1, 16, 31, 1, 34, 1 },
         [179] = { 1, 7, 31, 1, 64, 1, 67, 1 },
+    },
+    seamsRight = {
+        [105] = { 106, 1, 107, 1, 113, 1 },
+        [106] = { 109, 1 },
+    },
+    seamsBelow = {
+        [25] = { 27, 1 },
+        [27] = { 27, 1 },
+        [28] = { 28, 1 },
+        [30] = { 27, 1 },
+        [31] = { 28, 1 },
     },
 }
