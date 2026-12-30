@@ -29,8 +29,7 @@ namespace {
         return hge->Texture_Load(Platform::NarrowPath(path).c_str());
     }
 
-    std::unique_ptr<hgeSprite> LoadIconFile(const std::filesystem::path &path) {
-        constexpr int size = 16;
+    std::unique_ptr<hgeSprite> LoadIconFile(const std::filesystem::path &path, const int size = 16) {
         std::ifstream file(path, std::ios::binary);
         if (!file) return nullptr;
         try {
@@ -62,6 +61,38 @@ namespace {
             for (int x = 0; x + 16 <= hge->Texture_GetWidth(texture, true); x += 16)
                 icons.levels.push_back(std::make_unique<hgeSprite>(texture, static_cast<float>(x), 0.f, 16.f, 16.f));
         return icons;
+    }
+
+    // Icons that come with the maps of a game are kept for its maps that are somewhere else.
+    std::filesystem::path KeptIconPath(const Games::Info &info) {
+        return Platform::UserFile("gameIcons/" + info.id + ".ico");
+    }
+
+    std::string ReadFile(const std::filesystem::path &path) {
+        std::ifstream file(path, std::ios::binary);
+        return {std::istreambuf_iterator<char>(file), {}};
+    }
+
+    std::map<WWD::GAME, Icons> keptIcons;
+
+    void KeepIcon(const WWD::GAME game, const std::filesystem::path &file) {
+        const auto path = KeptIconPath(Games::GetInfo(game));
+        const auto content = ReadFile(file);
+        if (content.empty() || content == ReadFile(path)) return;
+        std::error_code error;
+        std::filesystem::create_directories(path.parent_path(), error);
+        std::ofstream(path, std::ios::binary) << content;
+        // One that is already shown may be used by windows, so it's replaced at the next start.
+        if (const auto found = keptIcons.find(game); found != keptIcons.end() && !found->second.normal) keptIcons.erase(found);
+    }
+
+    const Icons &GetKeptIcons(const WWD::GAME game) {
+        const auto [found, added] = keptIcons.try_emplace(game);
+        if (const auto &info = Games::GetInfo(game); added && !info.icons.empty()) {
+            found->second.normal = LoadIconFile(KeptIconPath(info));
+            found->second.big = LoadIconFile(KeptIconPath(info), 32);
+        }
+        return found->second;
     }
 
 #ifdef _WIN32
@@ -217,6 +248,7 @@ namespace Games {
     hgeSprite *GetGameIcon(WWD::GAME game, int level) {
         const auto &icons = GetIcons(game);
         if (level > 0 && level <= static_cast<int>(icons.levels.size())) return icons.levels[level - 1].get();
+        if (const auto &kept = GetKeptIcons(game); kept.normal) return kept.normal.get();
         return icons.normal ? icons.normal.get() : GV->sprUnknownGame;
     }
 
@@ -228,11 +260,15 @@ namespace Games {
         const auto [found, added] = all.try_emplace({game, Platform::NarrowPath(directory)});
         if (added)
             for (const auto &file : files)
-                if ((found->second = LoadIconFile(directory / file))) break;
+                if ((found->second = LoadIconFile(directory / file))) {
+                    KeepIcon(game, directory / file);
+                    break;
+                }
         return found->second ? found->second.get() : GetGameIcon(game, level);
     }
 
     hgeSprite *GetBigGameIcon(WWD::GAME game) {
+        if (const auto &kept = GetKeptIcons(game); kept.big) return kept.big.get();
         const auto &icons = GetIcons(game);
         return icons.big ? icons.big.get() : GV->sprUnknownGameBig;
     }
