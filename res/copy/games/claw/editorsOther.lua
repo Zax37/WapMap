@@ -8,9 +8,9 @@ local checkpoints = {
 return {
     warp = {
         title = "EditObj_Warp.WinCaption",
-        open = function(obj, v)
+        open = function(obj, v, ctx)
             local known = { GAME_WARP = true, GAME_VERTWARP = true, GAME_BOSSWARP = true }
-            if not known[obj.imageSet] then obj.imageSet = "GAME_WARP" end
+            if ctx.isNew and not known[obj.imageSet] and (obj.imageSet == "" or not ctx.hasImageSet(obj.imageSet)) then obj.imageSet = "GAME_WARP" end
             if obj.z == 0 then obj.z = 1000 end
             v.imageSet = obj.imageSet
             v.destination = { obj.speedX, obj.speedY }
@@ -72,13 +72,15 @@ return {
     crabNest = {
         title = "EditObj_CrabNest.WinCaption",
         open = function(obj, v)
+            v.imageSet = obj.imageSet
             v.count = obj.user1 == 0 and 3 or math.max(0, math.min(obj.user1, 9))
             v.area = getMinMax(obj)
             v.items = compactItems(readItems(obj))
             defaultZ(obj, 1)
         end,
-        layout = function(obj, v)
+        layout = function(obj, v, ctx)
             return {
+                otherImageSetField(ctx, "crabNests", v.imageSet),
                 { kind = "number", id = "count", label = "EditObj_CrabNest.CrabNum", min = 0, max = 9 },
                 {
                     kind = "area", id = "area", label = "EditObj_CrabNest.ActivationArea",
@@ -88,6 +90,7 @@ return {
             }
         end,
         changed = function(obj, v, ctx, field)
+            applyImageSet(obj, v, ctx, field)
             if field == "area" then setMinMax(obj, v.area) end
         end,
         save = function(obj, v)

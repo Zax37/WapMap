@@ -114,18 +114,13 @@ namespace ObjEdit {
                 int id = y * 4 + x;
                 if (id < itemsCount) {
                     cSprBankAsset *asset = GV->editState->SprBank->GetAssetByID(items[id].imageSet.c_str());
-                    hgeSprite* spr = GV->sprSmiley;
-                    if (asset) {
-                        int iframe = GV->editState->hInvCtrl->GetAnimFrame() % asset->GetSpritesCount();
-                        spr = asset->GetIMGByIterator(iframe)->GetSprite();
-                    }
+                    cSprBankAssetIMG *image = asset ? asset->GetIMGByIterator(GV->editState->hInvCtrl->GetAnimFrame() % asset->GetSpritesCount())
+                                                    : nullptr;
+                    hgeSprite *spr = image && image->GetSprite() ? image->GetSprite() : GV->sprSmiley;
                     spr->SetColor(IsUnusable(items[id].id) ? 0xFFFF5555 : 0xFFFFFFFF);
-                    spr->SetFlip(0, 0, 1);
-                    int grdim = spr->GetWidth();
-                    if (spr->GetHeight() > grdim) grdim = spr->GetHeight();
-                    float fScale = 1.0f;
-                    if (grdim > 48) fScale = 48.0f / float(grdim);
-                    spr->RenderEx(dx + 4 + x * 60 + 30, dy + 28 + y * 60 + 30 - off, 0, fScale);
+                    const float left = dx + 4 + x * 60 + 30, top = dy + 28 + y * 60 + 30 - off;
+                    if (spr == GV->sprSmiley) spr->RenderEx(left, top, 0);
+                    else image->RenderFitted(left, top, 48, true);
                 }
             }
         hge->Gfx_SetClipping();

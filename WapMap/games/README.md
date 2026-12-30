@@ -180,6 +180,9 @@ one. `obj` can only be used during the call, and only changed where noted.
 - `room`, the one that is open, as in `roomName`;
 - `level`, `planeWidth` and `planeHeight`; `x` and `y`, where a new object is placed;
 - `bounds` of the drawn object, `hotX` and `hotY`: the hot spot of its image, from the center of the image;
+- `isNew`, whether the object is just being made. Only then can `open` choose an image or a sound for it: any other object keeps what
+  it has, also what the window doesn't know, until the user chooses something else. When nothing was changed in the window, saving
+  leaves the object exactly as it was, whatever `open` and `save` do;
 - `movedX` and `movedY`, how far the object has just been dragged;
 - `editing`, whether the window of the object is open;
 - `firstSound`, one of the loaded sounds for objects that must have some;
@@ -190,6 +193,8 @@ one. `obj` can only be used during the call, and only changed where noted.
 - `logics()`, a list of what objects of the map can be;
 - `imageSets()`, a list of the names of all image sets loaded for the map, its own and those of other levels included. What a level
   offers can depend on them instead of the number of the level;
+- `sameLook(set, set)`, whether two image sets look the same: they have the same ids, and their first images only differ by small
+  changes of colors, as between the palettes of two levels. Lists can leave out such repetitions;
 - `tile(x, y)`, what tile is at this place in pixels: `{ id, attribute }`, or `nil` when it isn't known, for example outside of the
   editor.
 

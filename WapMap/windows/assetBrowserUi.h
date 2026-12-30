@@ -2,6 +2,7 @@
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "../imguiTheme.h"
 #include "../cInterfaceSheet.h"
+#include "../databanks/imageSets.h"
 #include "../databanks/tiles.h"
 #include "../states/editing_ww.h"
 #include "../../shared/gcnWidgets/wButton.h"
@@ -34,17 +35,18 @@ inline unsigned int FileSize(cAsset* asset) {
     const auto& file = asset->GetFile();
     return file.hFeed ? file.hFeed->GetFileSize(file.strPath.c_str()) : 0;
 }
-inline void Preview(HGE& renderer, hgeSprite* sprite, ImVec2 p, float size, bool stretch, bool checker, bool selected = false, bool hovered = false, ImVec2 stretchScale = {1, 1}) {
+inline void Preview(HGE& renderer, hgeSprite* sprite, ImVec2 p, float size, bool stretch, bool checker, bool selected = false, bool hovered = false, ImVec2 stretchScale = {1, 1},
+                    const cImagePlace* place = nullptr) {
     auto* draw = ImGui::GetWindowDrawList();
     draw->AddRect({p.x - 2, p.y - 2}, {p.x + size + 2, p.y + size + 2}, IM_COL32(19, 19, 19, 255));
     draw->AddRect({p.x - 1, p.y - 1}, {p.x + size + 1, p.y + size + 1}, selected ? IM_COL32(23, 150, 255, 255) : hovered ? IM_COL32(225, 225, 225, 255) : IM_COL32(86, 86, 86, 255));
     draw->PushClipRect(p, {p.x + size, p.y + size}, true);
     if (checker) WapMapImGui::Sprite(draw, renderer, GV->sprCheckboard, p);
     if (sprite && sprite->GetWidth() > 0 && sprite->GetHeight() > 0) {
-        const float scale = stretch ? 1.f : std::min(1.f, std::min(size / sprite->GetWidth(), size / sprite->GetHeight()));
+        const float scale = stretch ? 1.f : place ? place->scale : std::min(1.f, std::min(size / sprite->GetWidth(), size / sprite->GetHeight()));
         const float width = stretch ? size * stretchScale.x : sprite->GetWidth() * scale;
         const float height = stretch ? size * stretchScale.y : sprite->GetHeight() * scale;
-        const ImVec2 start = stretch ? p : ImVec2{p.x + (size - width) / 2, p.y + (size - height) / 2};
+        const ImVec2 start = stretch ? p : place ? ImVec2{p.x + place->left, p.y + place->top} : ImVec2{p.x + (size - width) / 2, p.y + (size - height) / 2};
         WapMapImGui::StretchSprite(draw, renderer, sprite, start, {start.x + width, start.y + height}, IM_COL32_WHITE);
     }
     draw->PopClipRect();

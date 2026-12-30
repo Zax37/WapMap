@@ -313,6 +313,9 @@ public:
 
     bool RenderImage(cFile hFile, HTEXTURE texDest, int iRx, int iRy, int iRowSpan, const std::string &colors = {});
 
+    // As it's drawn. Empty when it can't be read.
+    ImageFile::Pixels GetPixels(const cFile &hFile);
+
     // Whether the game has palettes of this team, to give to RenderImage.
     bool HasTeamColors(const std::string &colors) { return !_GetTeamColors(colors).empty(); }
 

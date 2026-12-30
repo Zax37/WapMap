@@ -45,7 +45,18 @@ std::vector<std::string> cBankImageSet::GetNames() const {
     return names;
 }
 
+bool cBankImageSet::HaveSameLook(const std::string &first, const std::string &second) {
+    const auto key = std::minmax(first, second);
+    if (const auto found = mapSameLook.find(key); found != mapSameLook.end()) return found->second;
+    auto *a = GetAssetByID(first.c_str()), *b = GetAssetByID(second.c_str());
+    bool same = a && b && a->GetSpritesCount() > 0 && a->GetSpritesCount() == b->GetSpritesCount();
+    for (int i = 0; same && i < a->GetSpritesCount(); ++i) same = a->GetIMGByIterator(i)->GetID() == b->GetIMGByIterator(i)->GetID();
+    same = same && ImageFile::LookAlike(hDC->GetPixels(a->GetIMGByIterator(0)->GetFile()), hDC->GetPixels(b->GetIMGByIterator(0)->GetFile()));
+    return mapSameLook[key] = same;
+}
+
 bool cSprBankAssetIMG::CreateSprite() {
+    ((cBankImageSet *) _hBank)->mapSameLook.clear();
     size_t lp = GetFile().strPath.find_last_of('/');
     _strName = GetFile().strPath.substr((lp == std::string::npos ? 0 : lp + 1));
 
@@ -148,6 +159,36 @@ hgeSprite *cSprBankAssetIMG::GetSprite(const std::string &colors) {
     team.sprite = std::make_unique<hgeSprite>(team.texture, 0, 0, imgInfo.iWidth, imgInfo.iHeight);
     team.sprite->SetHotSpot(x, y);
     return team.sprite.get();
+}
+
+cImagePlace cSprBankAssetIMG::Fit(float size, bool animated) {
+    const auto left = [](const cImageInfo &info) { return info.iOffsetX - info.iWidth / 2; }; // from the hot spot
+    const auto top = [](const cImageInfo &info) { return info.iOffsetY - info.iHeight / 2; };
+    int x1 = left(imgInfo), y1 = top(imgInfo), x2 = x1 + imgInfo.iWidth, y2 = y1 + imgInfo.iHeight;
+    if (animated && hIS)
+        for (const auto *image : hIS->m_vSprites) {
+            if (!image->imgSprite) continue;
+            const auto &info = image->imgInfo;
+            x1 = std::min(x1, left(info));
+            y1 = std::min(y1, top(info));
+            x2 = std::max(x2, left(info) + info.iWidth);
+            y2 = std::max(y2, top(info) + info.iHeight);
+        }
+    cImagePlace place;
+    const float width = x2 - x1, height = y2 - y1;
+    if (width > 0 && height > 0) place.scale = std::min({1.f, size / width, size / height});
+    place.left = (size - width * place.scale) / 2 + (left(imgInfo) - x1) * place.scale;
+    place.top = (size - height * place.scale) / 2 + (top(imgInfo) - y1) * place.scale;
+    return place;
+}
+
+void cSprBankAssetIMG::RenderFitted(float x, float y, float size, bool animated) {
+    if (!imgSprite) return;
+    const auto place = Fit(size, animated);
+    float hotX, hotY;
+    imgSprite->SetFlip(false, false, true);
+    imgSprite->GetHotSpot(&hotX, &hotY);
+    imgSprite->RenderEx(x - size / 2 + place.left + hotX * place.scale, y - size / 2 + place.top + hotY * place.scale, 0, place.scale);
 }
 
 std::string cSprBankAssetIMG::GetMountPoint() {
@@ -456,6 +497,7 @@ cSprBankAsset *cBankImageSet::AllocateAssetForMountPoint(cDC_MountEntry mountEnt
         m_vAssets.push_back(as);
         mapAssets[strID] = as;
         ++iRevision;
+        mapSameLook.clear();
     }
     cSprBankAssetIMG *img = new cSprBankAssetIMG(mountEntry.vFiles[0], as->m_vSprites.size(), this, as, iFrame);
     as->AddIMG(img);
@@ -478,6 +520,7 @@ void cBankImageSet::DeleteAsset(cSprBankAsset *hAsset) {
     if (set->GetSpritesCount() == 0) {
         mapAssets.erase(strSet);
         ++iRevision;
+        mapSameLook.clear();
         for (size_t i = 0; i < m_vAssets.size(); i++)
             if (m_vAssets[i] == set) {
                 delete m_vAssets[i];

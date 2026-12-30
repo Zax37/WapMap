@@ -406,6 +406,14 @@ namespace Games {
             return 1;
         }
 
+        static int LuaSameLook(lua_State *L) {
+            Host *host = From(L);
+            const char *first = luaL_checkstring(L, 1), *second = luaL_checkstring(L, 2);
+            if (!host->context) return luaL_error(L, "sameLook can only be used during the call it was passed to");
+            lua_pushboolean(L, !strcmp(first, second) || (host->context->sameLook && host->context->sameLook(first, second)));
+            return 1;
+        }
+
         static int LuaText(lua_State *L) {
             Host *host = From(L);
             const char *key = luaL_checkstring(L, 1);
@@ -761,6 +769,8 @@ namespace Games {
             lua_setfield(L, -2, "hotY");
             lua_pushboolean(L, c.editing);
             lua_setfield(L, -2, "editing");
+            lua_pushboolean(L, c.isNew);
+            lua_setfield(L, -2, "isNew");
             PushRect(L, c.bounds);
             lua_setfield(L, -2, "bounds");
             PushRoom(c.room);
@@ -772,7 +782,8 @@ namespace Games {
             lua_pushcclosure(L, LuaHasSound, 1);
             lua_setfield(L, -2, "hasSound");
             const std::pair<const char *, lua_CFunction> functions[] = {
-                {"imageSets", LuaImageSets}, {"images", LuaImages}, {"imageWidth", LuaImageWidth}, {"text", LuaText},
+                {"imageSets", LuaImageSets}, {"images", LuaImages}, {"imageWidth", LuaImageWidth}, {"sameLook", LuaSameLook},
+                {"text", LuaText},
                 {"object", LuaObject}, {"objects", LuaObjects}, {"logics", LuaLogics}, {"tile", LuaTile}
             };
             for (const auto &[name, function] : functions) {
@@ -1840,7 +1851,9 @@ namespace Games {
     }
 
     Form::Form(Game &game, Object object, Context context)
-        : game(game), object(std::move(object)), context(std::move(context)) {}
+        : game(game), object(std::move(object)), original(this->object), context(std::move(context)) {
+        this->context.isNew = changedByUser = this->context.isNew || GetMapId() <= 0; // only new ones have no id yet
+    }
 
     Form::~Form() {
         for (int *reference : {&values, &titleOf, &open, &layout, &changed, &save, &next, &moved, &overlay, &makeOthers}) game.host->Unref(*reference);
@@ -2070,6 +2083,8 @@ namespace Games {
     bool Form::Set(const std::string &id, const Value &value) {
         const auto field = std::find_if(fields.begin(), fields.end(), [&](const Field &f) { return !f.id.empty() && f.id == id; });
         if (field == fields.end() || !field->enabled) return false;
+        // Links from other objects aren't kept in this one.
+        const bool changes = (field->kind == Field::Button || field->value != value) && !(field->kind == Field::Links && field->incoming);
         switch (field->kind) {
             case Field::Checkbox:
                 if (!std::holds_alternative<bool>(value)) return false;
@@ -2112,6 +2127,7 @@ namespace Games {
             default:
                 return false;
         }
+        changedByUser |= changes;
         auto &h = *game.host;
         lua_State *L = h.L;
         lua_rawgeti(L, LUA_REGISTRYINDEX, values);
@@ -2123,11 +2139,11 @@ namespace Games {
     }
 
     bool Form::CanSave() const {
-        return std::none_of(fields.begin(), fields.end(), [](const Field &f) { return f.invalid && f.enabled; });
+        return !changedByUser || std::none_of(fields.begin(), fields.end(), [](const Field &f) { return f.invalid && f.enabled; });
     }
 
     bool Form::Save() {
-        return CanSave() && game.host->CallWithObject(save, object, true, context, 0, values);
+        return !changedByUser || (CanSave() && game.host->CallWithObject(save, object, true, context, 0, values));
     }
 
     bool Form::Move(int x, int y) {
@@ -2136,6 +2152,7 @@ namespace Games {
         movedContext.movedY = y - object.params[ParamY];
         Place(object.params[ParamID], x, y);
         if (moved < 0) return Layout();
+        changedByUser = true; // the script moves what belongs to the object
         movedContext.x = x;
         movedContext.y = y;
         return game.host->CallWithObject(moved, object, true, movedContext, 0, values) && Layout();
@@ -2145,11 +2162,13 @@ namespace Games {
         object.params[ParamID] = objectId;
         object.params[ParamX] = context.x = x;
         object.params[ParamY] = context.y = y;
+        for (const int param : {ParamID, ParamX, ParamY}) original.params[param] = object.params[param];
     }
 
     bool Form::PrepareNext() {
         incoming.clear();
         savedIncoming.clear();
+        changedByUser = true;
         return next >= 0 && game.host->CallWithObject(next, object, true, context, 0, values) && Layout();
     }
 

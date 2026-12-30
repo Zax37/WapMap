@@ -94,7 +94,7 @@ local crate = {
         end
         local slots = isStackable(obj, ctx) and math.min(used + 1, 9) or 1
         return {
-            imageSetField(availableWith(ctx, "crates", obj.imageSet), 0),
+            imageSetField(ctx, availableWith(ctx, "crates", obj.imageSet), 0),
             durabilityField(not isStacked(obj, v, ctx)),
             alignmentField(),
             customZField(v),
@@ -157,6 +157,7 @@ local crate = {
 local statue = {
     title = "EditObj_Statue.WinCaption",
     open = function(obj, v)
+        v.imageSet = obj.imageSet
         v.durability = readDurability(obj)
         local front = obj.logic:sub(1, 1) == "F"
         defaultZ(obj, front and 5000 or 1100)
@@ -167,8 +168,9 @@ local statue = {
         v.special = false
         v.items = readItems(obj)
     end,
-    layout = function(obj, v)
+    layout = function(obj, v, ctx)
         return {
+            imageSetField(ctx, availableWith(ctx, "statues", v.imageSet), 0),
             durabilityField(true),
             alignmentField(),
             customZField(v),
@@ -193,6 +195,8 @@ local statue = {
                 obj.z = v.alignment == "behind" and 1010 or 5000
             end
             obj.logic = containerLogics.statue[side(obj, v)]
+        elseif field == "imageSet" then
+            obj.imageSet = v.imageSet
         elseif field == "randomize" then
             for i = 1, 9 do
                 local fill = (v.items[i] or 0) ~= 0

@@ -8,6 +8,10 @@ add_executable(icon_file_tests iconFile.cpp)
 target_link_libraries(icon_file_tests PRIVATE wapcore)
 add_test(NAME icon_file_tests COMMAND icon_file_tests)
 
+add_executable(image_look_tests imageLook.cpp)
+target_link_libraries(image_look_tests PRIVATE wapcore)
+add_test(NAME image_look_tests COMMAND image_look_tests)
+
 add_executable(map_file_tests mapFile.cpp)
 target_link_libraries(map_file_tests PRIVATE wapcore)
 add_test(NAME map_file_tests COMMAND map_file_tests)

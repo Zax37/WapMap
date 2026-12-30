@@ -20,14 +20,15 @@ inline void Image(const cInventoryItem& item, ImVec2 p, float size, bool warn = 
     auto* bank = GV->editState->SprBank;
     auto* asset = bank ? bank->GetAssetByID(item.first.c_str()) : nullptr;
     auto* sprite = GV->sprSmiley;
+    cImagePlace place{std::max(0.f, (size - sprite->GetWidth()) / 2), std::max(0.f, (size - sprite->GetHeight()) / 2),
+        std::min(1.f, size / std::max(sprite->GetWidth(), sprite->GetHeight()))};
     if (asset && asset->GetSpritesCount() > 0) {
         auto* image = asset->GetIMGByIterator(animated ? GV->editState->hInvCtrl->GetAnimFrame() % asset->GetSpritesCount() : 0);
-        if (image && image->GetSprite()) sprite = image->GetSprite();
+        if (image && image->GetSprite()) sprite = image->GetSprite(), place = image->Fit(size, animated);
     }
     if (!sprite || sprite->GetWidth() <= 0 || sprite->GetHeight() <= 0) return;
-    const float scale = std::min(1.f, std::min(size / sprite->GetWidth(), size / sprite->GetHeight()));
-    const float width = sprite->GetWidth() * scale, height = sprite->GetHeight() * scale;
-    const ImVec2 start{p.x + (size - width) / 2, p.y + (size - height) / 2};
+    const float width = sprite->GetWidth() * place.scale, height = sprite->GetHeight() * place.scale;
+    const ImVec2 start{p.x + place.left, p.y + place.top};
     WapMapImGui::StretchSprite(ImGui::GetWindowDrawList(), *hge, sprite, start,
         {start.x + width, start.y + height}, IM_COL32(255, warn ? 85 : 255, warn ? 85 : 255, static_cast<int>(255 * ImGui::GetStyle().Alpha)));
 }

@@ -11,6 +11,8 @@
 
 namespace SHR { class TextDropDown; }
 
+class cSprBankAssetIMG;
+
 namespace ObjEdit {
     class cInvPickbox;
 
@@ -97,7 +99,7 @@ namespace ObjEdit {
 
         std::string GetHint(const Control &control, int option) const;
 
-        hgeSprite *GetOptionSprite(const Games::Field::Option &option) const;
+        cSprBankAssetIMG *GetOptionImage(const Games::Field::Option &option) const; // null when there is none
 
     protected:
         void _Think(bool bMouseConsumed) override;
