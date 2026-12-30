@@ -56,9 +56,8 @@ namespace ObjEdit {
                 auto *image = picker.GetImage(cells[i]);
                 auto *sprite = image && image->GetSprite() ? image->GetSprite() : GV->sprSmiley;
                 sprite->SetColor(0xFFFFFFFF);
-                sprite->SetFlip(false, false, true);
-                const float size = std::max(sprite->GetWidth(), sprite->GetHeight());
-                sprite->RenderEx(x + CELL / 2, y + CELL / 2, 0, size > CELL - 4 ? (CELL - 4) / size : 1.f);
+                if (image && image->GetSprite()) image->RenderFitted(x + CELL / 2, y + CELL / 2, CELL - 4, !cells[i].image);
+                else sprite->RenderEx(x + CELL / 2, y + CELL / 2, 0);
             }
             const std::string name = hovered < 0 ? "" : cells[hovered].GetName();
             if (name != hoveredName) {
@@ -218,8 +217,10 @@ namespace ObjEdit {
                     }
                     const bool hovered = ImGui::IsItemHovered() || WapMapImGui::IsKeyboardFocused();
                     auto *image = GetImage(cell);
-                    AssetBrowserUi::Preview(*hge, image && image->GetSprite() ? image->GetSprite() : GV->sprSmiley, {p.x + 2, p.y + 2},
-                                            CELL - 4, false, true, value == picked, hovered);
+                    const bool known = image && image->GetSprite();
+                    const auto place = known ? image->Fit(CELL - 4, !cell.image) : cImagePlace();
+                    AssetBrowserUi::Preview(*hge, known ? image->GetSprite() : GV->sprSmiley, {p.x + 2, p.y + 2}, CELL - 4, false, true,
+                                            value == picked, hovered, {1, 1}, known ? &place : nullptr);
                     if (hovered) ImGui::SetTooltip("%s", std::string(cell.GetName()).c_str());
                     ImGui::PopID();
                 }

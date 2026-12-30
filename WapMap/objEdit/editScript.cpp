@@ -1228,12 +1228,11 @@ namespace ObjEdit {
         }
     }
 
-    hgeSprite *cEditObjScript::GetOptionSprite(const Field::Option &option) const {
-        if (option.imageSet.empty()) return nullptr; // an empty place, for "nothing"
+    cSprBankAssetIMG *cEditObjScript::GetOptionImage(const Field::Option &option) const {
         auto *asset = hState->SprBank->GetAssetByID(option.imageSet.c_str());
-        if (!asset || asset->GetSpritesCount() <= 0) return GV->sprSmiley;
+        if (!asset || asset->GetSpritesCount() <= 0) return nullptr;
         auto *image = asset->GetIMGByIterator((option.index < 0 ? hState->hInvCtrl->GetAnimFrame() : option.index) % asset->GetSpritesCount());
-        return image && image->GetSprite() ? image->GetSprite() : GV->sprSmiley;
+        return image && image->GetSprite() ? image : nullptr;
     }
 
     int cEditObjScript::GetHoveredOption(const Control &control, float mx, float my) const {
@@ -1287,11 +1286,12 @@ namespace ObjEdit {
                 hge->Gfx_RenderLine(x + half, y - half, x + half, y + half, color);
                 hge->Gfx_RenderLine(x + half, y + half, x - half, y + half, color);
                 hge->Gfx_RenderLine(x - half, y + half, x - half, y - half, color);
-                if (auto *sprite = GetOptionSprite(field.options[i])) {
+                if (const auto &option = field.options[i]; !option.imageSet.empty()) { // otherwise an empty place, for "nothing"
+                    auto *image = GetOptionImage(option);
+                    auto *sprite = image ? image->GetSprite() : GV->sprSmiley;
                     sprite->SetColor(field.enabled ? 0xFFFFFFFF : 0x77FFFFFF);
-                    sprite->SetFlip(false, false, true);
-                    const float size = std::max(sprite->GetWidth(), sprite->GetHeight());
-                    sprite->RenderEx(x, y, 0, size > IMAGE_SIZE ? IMAGE_SIZE / size : 1.f);
+                    if (image) image->RenderFitted(x, y, IMAGE_SIZE, option.index < 0);
+                    else sprite->RenderEx(x, y, 0);
                 }
                 GV->fntMyriad16->SetColor(0xFFe1e1e1);
                 if (!control.captions[i].empty())
@@ -1378,8 +1378,12 @@ namespace ObjEdit {
                 const bool hover = ImGui::IsItemHovered() || WapMapImGui::IsKeyboardFocused();
                 if (hover) hovered = i;
                 const float center = position.x + x + control.cellWidth / 2;
-                AssetBrowserUi::Preview(*hge, GetOptionSprite(field.options[i]), {center - IMAGE_SIZE / 2, formTop + y + 2}, IMAGE_SIZE,
-                                        false, false, selected == i, hover);
+                const auto &option = field.options[i];
+                auto *image = GetOptionImage(option);
+                const auto place = image ? image->Fit(IMAGE_SIZE, option.index < 0) : cImagePlace();
+                auto *sprite = image ? image->GetSprite() : option.imageSet.empty() ? nullptr : GV->sprSmiley; // nothing in an empty place
+                AssetBrowserUi::Preview(*hge, sprite, {center - IMAGE_SIZE / 2, formTop + y + 2}, IMAGE_SIZE, false, false, selected == i,
+                                        hover, {1, 1}, image ? &place : nullptr);
                 const auto &caption = control.captions[i];
                 if (!caption.empty())
                     WapMapImGui::BitmapText(draw, *hge, *GV->fntMyriad16,

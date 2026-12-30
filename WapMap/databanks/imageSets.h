@@ -20,6 +20,11 @@ class cBankImageSet;
 
 class cSprBankAsset;
 
+// Where the upper left corner of an image goes in a square cell, and how much smaller it is there.
+struct cImagePlace {
+    float left = 0, top = 0, scale = 1;
+};
+
 class cSprBankAssetIMG : public cAsset, public cImage {
 private:
     cSprBankAsset *hIS;
@@ -43,6 +48,13 @@ public:
 
     // In the colors of a team; the usual one when the name is empty or the game has no such colors.
     hgeSprite *GetSprite(const std::string &colors);
+
+    // Centers the image in a cell, making it smaller when it doesn't fit. Images of an animation are centered together, so that they
+    // move only as much as in the game: each has its own size and hot spot.
+    cImagePlace Fit(float size, bool animated);
+
+    // The same around a point, for windows that aren't drawn with ImGui.
+    void RenderFitted(float x, float y, float size, bool animated);
 
     void RenderToTexture();
 

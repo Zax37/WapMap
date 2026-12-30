@@ -161,6 +161,36 @@ hgeSprite *cSprBankAssetIMG::GetSprite(const std::string &colors) {
     return team.sprite.get();
 }
 
+cImagePlace cSprBankAssetIMG::Fit(float size, bool animated) {
+    const auto left = [](const cImageInfo &info) { return info.iOffsetX - info.iWidth / 2; }; // from the hot spot
+    const auto top = [](const cImageInfo &info) { return info.iOffsetY - info.iHeight / 2; };
+    int x1 = left(imgInfo), y1 = top(imgInfo), x2 = x1 + imgInfo.iWidth, y2 = y1 + imgInfo.iHeight;
+    if (animated && hIS)
+        for (const auto *image : hIS->m_vSprites) {
+            if (!image->imgSprite) continue;
+            const auto &info = image->imgInfo;
+            x1 = std::min(x1, left(info));
+            y1 = std::min(y1, top(info));
+            x2 = std::max(x2, left(info) + info.iWidth);
+            y2 = std::max(y2, top(info) + info.iHeight);
+        }
+    cImagePlace place;
+    const float width = x2 - x1, height = y2 - y1;
+    if (width > 0 && height > 0) place.scale = std::min({1.f, size / width, size / height});
+    place.left = (size - width * place.scale) / 2 + (left(imgInfo) - x1) * place.scale;
+    place.top = (size - height * place.scale) / 2 + (top(imgInfo) - y1) * place.scale;
+    return place;
+}
+
+void cSprBankAssetIMG::RenderFitted(float x, float y, float size, bool animated) {
+    if (!imgSprite) return;
+    const auto place = Fit(size, animated);
+    float hotX, hotY;
+    imgSprite->SetFlip(false, false, true);
+    imgSprite->GetHotSpot(&hotX, &hotY);
+    imgSprite->RenderEx(x - size / 2 + place.left + hotX * place.scale, y - size / 2 + place.top + hotY * place.scale, 0, place.scale);
+}
+
 std::string cSprBankAssetIMG::GetMountPoint() {
     std::string ret("/");
     ret += _hBank->GetFolderName();
