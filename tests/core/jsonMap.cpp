@@ -607,10 +607,14 @@ static void TestResume(const std::string &text) {
     second.data["guides"] = {{{"y", 7}}};
     second.data["places"] = {{{"name", "undone"}, {"x", 1}, {"y", 2}}};
     second.data["description"] = "new";
+    second.data["toolbar"] = {{{"name", "own"}, {"object", {{"logic", "Rat"}}}}};
     map->GetFormat()->Resume(*map, *other, &again);
     CHECK(again.data["places"][0]["name"] == "a" && again.data["guides"][0]["x"] == 5 && again.data["description"] == "new");
     const auto saved = Json::parse(Save(*map));
     CHECK(saved["editor"]["rooms"]["second"] == Json({{"guides", {{{"y", 7}}}}}));
+    CHECK(saved["editor"]["toolbar"] == second.data["toolbar"]); // of the whole map, not of a room
+    again.data.erase("toolbar");
+    CHECK(!Json::parse(Save(*map))["editor"].contains("toolbar"));
 }
 
 int main(int argc, char **argv) {

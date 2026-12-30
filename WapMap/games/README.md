@@ -166,6 +166,8 @@ one. `obj` can only be used during the call, and only changed where noted.
 - `objects(logic, fields)`, a list of the objects of the map with this logic, each a table with `id`, `x`, `y`, `logic`,
   `imageSet` and the listed fields, for example `{ "smarts", "moveRect" }`;
 - `logics()`, a list of what objects of the map can be;
+- `imageSets()`, a list of the names of all image sets loaded for the map, its own and those of other levels included. What a level
+  offers can depend on them instead of the number of the level;
 - `tile(x, y)`, what tile is at this place in pixels: `{ id, attribute }`, or `nil` when it isn't known, for example outside of the
   editor.
 
@@ -252,6 +254,7 @@ list of groups of names; `toolbarItems` describes them:
 | `icon`, `menuIcon` | One of the editor's own icons, for items without a drawing or `imageSet` and until the graphics are loaded; a star by default. `menuIcon` is needed when the menu has another one. |
 | `caption`, `tooltip` | Texts in the menu and over the button; the same by default. |
 | `levels` | Levels that have it, all by default. |
+| `available(ctx)` | Returns whether a level that isn't in `levels` can have it too, usually because the map has the graphics. `ctx` holds `level`, `hasImageSet`, `imageSets` and the like, but no place or object. |
 | `create(obj, ctx)` | Fills in the new object. |
 | `openEditor` | With `false` the object sticks to the cursor instead of opening its editor. |
 
@@ -259,6 +262,9 @@ The drawing is `toolbar/<name>.png` in the game's directory: the 32x32 icon of t
 for the menu. It should be grey with a light shadow, like the icons of the editor. The ones that are there were made from
 `tools/toolbar-icons` by `tools/make-toolbar-icons.py`. Most of the editor's own icons come from Claw, so other games should have
 their own.
+
+Users can add objects of a map to the toolbar and the menu ("Add to the map's toolbar" in the menu of an object). These are
+copies of whole objects, saved in the map; scripts have nothing to do with them (`WapMap/ownObjects.h`).
 
 ## Editors
 
@@ -292,7 +298,8 @@ A field is a table with these keys, most of them optional:
 | `invalid` | `true` marks the value as wrong; the object can't be saved until it's corrected. |
 | `min`, `max` | Range of a number, or `max` as the number of slots of `items`. |
 | `options` | List of `{ value, label, icon, imageSet, index, hint, enabled, gap }` to choose from. Without `index` the image is animated. `gap` is an empty place in a grid. |
-| `columns` | Of a grid of icons or images; as many as fit by default. |
+| `columns` | Of a grid of icons or images, as many as fit by default; or of `items`, 6 by default. |
+| `upwards` | `items` with the first row at the bottom, like things that stand on each other. |
 | `rows` | Of a list, or of a text with more than one line. |
 | `sameRow` | Placed next to the field before it. |
 | `saves` | A button that saves the object and closes the window. |

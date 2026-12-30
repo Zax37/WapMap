@@ -116,11 +116,16 @@ function contents(options)
     end
 end
 
+-- The crabs of the same level as the nest; the map's own nests have those of its base level.
+function crabOf(nest)
+    return splitName(nest.imageSet) == "CUSTOM" and "LEVEL_HERMITCRAB" or besides(nest.imageSet, "HERMITCRAB")
+end
+
 local carriedByCrabs = contents({ needsPowerup = true, all = true, stopAtGap = true })
 
 function crabNestContents(obj)
     local result = carriedByCrabs(obj)
-    result.imageSet, result.count = "LEVEL_HERMITCRAB", obj.user1 == 0 and 3 or obj.user1
+    result.imageSet, result.count = crabOf(obj), obj.user1 == 0 and 3 or obj.user1
     return result
 end
 
@@ -167,9 +172,10 @@ end
 function punkRat(obj, ctx)
     local mirrored = hasFlag(obj.drawFlags, flags.draw.mirror)
     local inverted = hasFlag(obj.drawFlags, flags.draw.invert)
+    local cannon = besides(obj.imageSet, "CANNON")
     return {
         x = mirrored and -24 * ctx.hotX or 0,
-        behind = { { imageSet = "LEVEL_CANNON", x = mirrored and 2 * ctx.hotX + 2 or -3, y = 15 } },
+        behind = { { imageSet = ctx.hasImageSet(cannon) and cannon or "LEVEL_CANNON", x = mirrored and 2 * ctx.hotX + 2 or -3, y = 15 } },
         margin = { x1 = -34, y1 = 0, x2 = 15, y2 = 46 - (inverted and 2 * ctx.hotY or 0) },
     }
 end

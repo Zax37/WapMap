@@ -10,7 +10,7 @@ using namespace engine::map;
 namespace {
     // The block that WapMap adds at the end of a WWD, described in WapMap/io/cWWDx.h.
     constexpr std::string_view startTag = "<wm_meta>", endTag = "</wm_meta>";
-    enum Block : unsigned char { Block_MetaInfo, Block_MetaEndInfo, Block_Header, Block_Guides, Block_Favourites };
+    enum Block : unsigned char { Block_MetaInfo, Block_MetaEndInfo, Block_Header, Block_Guides, Block_Favourites, Block_Toolbar };
     constexpr size_t maxPlaceName = 63;
 
     const CodePage &PageOf(unsigned codePage) {
@@ -109,6 +109,10 @@ namespace {
                     if (block.failed) break;
                     editor["places"].push_back({{"name", name}, {"x", x}, {"y", y}});
                 }
+            } else if (type == Block_Toolbar) {
+                auto text = block.Bytes(length);
+                text = text.substr(0, text.find('\0'));
+                if (auto objects = Json::parse(text, nullptr, false); objects.is_array()) editor["toolbar"] = std::move(objects);
             }
         }
         return editor;
@@ -210,12 +214,18 @@ namespace {
                 Append(to, *y);
                 return true;
             });
+            std::string toolbar;
+            if (const auto found = editor.find("toolbar"); found != editor.end() && found->is_array()) {
+                if (!found->empty()) toolbar = found->dump(-1, ' ', false, Json::error_handler_t::replace) + '\0';
+                editor.erase("toolbar");
+            }
             Rest(editor, "editor.");
 
             std::string blocks;
             AppendBlock(blocks, Block_Header, header);
             if (!guides.empty()) AppendBlock(blocks, Block_Guides, guides);
             if (!places.empty()) AppendBlock(blocks, Block_Favourites, places);
+            if (!toolbar.empty()) AppendBlock(blocks, Block_Toolbar, toolbar);
             constexpr size_t infoSize = 1 + 4 + 4;
             std::string size;
             Append(size, std::int32_t(startTag.size() + infoSize + blocks.size() + infoSize + endTag.size()));

@@ -13,6 +13,8 @@
 #include "../dialog.h"
 #include "../../version.h"
 #include "../../games/editor.h"
+#include "../../../shared/jsonMap.h"
+#include "../../../incl/json.hpp"
 #include <map>
 
 void EditingWW_ObjDeletionCB(WWD::Object *obj, int i) {
@@ -388,6 +390,7 @@ Games::Context State::EditingWW::GetScriptContext(int x, int y) {
     if (hSndBank->getNumberOfElements() > 0) context.firstSound = hSndBank->getElementAt(0);
     context.hasImageSet = [this](const std::string &name) { return SprBank->GetAssetByID(name.c_str()) != nullptr; };
     context.hasSound = [this](const std::string &name) { return hSndBank->GetAssetByID(name.c_str()) != nullptr; };
+    context.imageSets = [this] { return SprBank->GetNames(); };
     context.images = [this](const std::string &name) {
         std::vector<int> result;
         if (auto *set = SprBank->GetAssetByID(name.c_str()))
@@ -459,7 +462,7 @@ void State::EditingWW::CreateObjectWithEasyEdit(gcn::Widget *widg) {
     if (!game) return;
 
     int x = vPort->GetX() + vPort->GetWidth() / 2, y = vPort->GetY() + vPort->GetHeight() / 2;
-    if (hmbObject->GetContext()->isVisible() && hmbObject->GetContext()->GetSelectedID() != -1) {
+    if (hmbObject->IsAddingFromMenu()) {
         x = contextX;
         y = contextY;
     }
@@ -482,9 +485,41 @@ void State::EditingWW::CreateObjectWithEasyEdit(gcn::Widget *widg) {
         SetTool(EWW_TOOL_MOVEOBJECT);
         iMoveRelX = obj->GetParam(WWD::Param_LocationX);
         iMoveRelY = obj->GetParam(WWD::Param_LocationY);
-        hge->Input_SetMousePos(Wrd2ScrX(GetActivePlane(), iMoveRelX),
-                               Wrd2ScrY(GetActivePlane(), iMoveRelY));
+        MoveMouseToWorld(GetActivePlane(), iMoveRelX, iMoveRelY);
     }
+    bEditObjDelete = true;
+    vPort->MarkToRedraw();
+}
+
+void State::EditingWW::CreateOwnObject(size_t index) {
+    const auto &objects = MDI->GetActiveDoc()->vOwnObjects;
+    if (index >= objects.size() || iActiveTool != EWW_TOOL_NONE) return;
+    const auto &own = objects[index];
+
+    int x = vPort->GetX() + vPort->GetWidth() / 2, y = vPort->GetY() + vPort->GetHeight() / 2;
+    if (hmbObject->IsAddingFromMenu()) {
+        x = contextX;
+        y = contextY;
+    }
+    auto *obj = new WWD::Object();
+    Games::FromScript(own.object, *obj);
+    GV->tempObjBeingCreated = obj;
+    UndoBeginObjectEdit("CreateObject");
+    GetActivePlane()->AddObjectAndCalcID(obj);
+    if (auto properties = nlohmann::json::parse(own.properties, nullptr, false); properties.is_object())
+        if (auto object = WWD::GetMapObject(*hParser, *obj)) {
+            object->properties = std::move(properties);
+            WWD::SetMapObject(*hParser, *obj, *object);
+        }
+    obj->SetUserData(new cObjUserData(obj));
+    GetUserDataFromObj(obj)->SetPos(Scr2WrdX(GetActivePlane(), x), Scr2WrdY(GetActivePlane(), y));
+    vObjectsPicked = {obj};
+    UpdateMovedObjectWithRects(vObjectsPicked, false);
+    SetTool(EWW_TOOL_MOVEOBJECT);
+    bPlacingOwnObject = true;
+    iMoveRelX = obj->GetParam(WWD::Param_LocationX);
+    iMoveRelY = obj->GetParam(WWD::Param_LocationY);
+    MoveMouseToWorld(GetActivePlane(), iMoveRelX, iMoveRelY);
     bEditObjDelete = true;
     vPort->MarkToRedraw();
 }

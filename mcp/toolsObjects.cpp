@@ -167,7 +167,7 @@ void AddObjectTools(Server &server, Workspace &workspace) {
             const auto &info = game.GetInfo();
             if (arguments.contains("kind")) {
                 const auto kind = arguments["kind"].get<std::string>();
-                const auto toolbar = game.GetToolbar(document.GetLevel());
+                const auto toolbar = game.GetToolbar(document.GetContext());
                 const auto item = std::find_if(toolbar.begin(), toolbar.end(), [&](const auto &candidate) { return candidate.id == kind; });
                 const auto created = item == toolbar.end() ? std::nullopt : game.CreateObject(kind, document.GetContext(1000, 1000));
                 if (!created) throw ToolError("there is no kind \"" + kind + "\" on this level; describe_game without \"kind\" lists them");
@@ -179,7 +179,7 @@ void AddObjectTools(Server &server, Workspace &workspace) {
                 return result;
             }
             Json kinds = Json::array();
-            for (const auto &item : game.GetToolbar(document.GetLevel())) {
+            for (const auto &item : game.GetToolbar(document.GetContext())) {
                 Json description = {{"kind", item.id}, {"name", workspace.GetText(item.caption.empty() ? item.tooltip : item.caption)}};
                 if (!item.caption.empty() && !item.tooltip.empty()) description["description"] = workspace.GetText(item.tooltip);
                 kinds.push_back(description);
@@ -278,7 +278,7 @@ void AddObjectTools(Server &server, Workspace &workspace) {
                     bool useForm = !form.empty();
                     if (description.contains("kind")) {
                         const auto kind = description["kind"].get<std::string>();
-                        const auto toolbar = GetGame(document).GetToolbar(document.GetLevel());
+                        const auto toolbar = GetGame(document).GetToolbar(document.GetContext());
                         const bool known = std::any_of(toolbar.begin(), toolbar.end(), [&](const auto &item) { return item.id == kind; });
                         const auto created = known ? GetGame(document).CreateObject(kind, document.GetContext(x, y)) : std::nullopt;
                         if (!created) throw ToolError("there is no kind \"" + kind + "\" on this level; describe_game lists them");

@@ -1,4 +1,4 @@
--- Tower cannons are separate objects for each side, the skull cannon of level 9 is mirrored.
+-- Tower cannons are separate objects for each side, the skull cannon is mirrored.
 local atan2 = math.atan2 or math.atan -- newer versions of Lua have only the latter
 
 local function truncate(number)
@@ -12,26 +12,47 @@ local function updatePolar(v)
     v.angle = math.floor(math.deg(atan2(y, x)) + 0.5) % 360
 end
 
-local function isSkull(ctx)
-    return ctx.level == 9
+local function isSkull(obj)
+    return obj.logic == "SkullCannon"
+end
+
+local function isLeftTower(imageSet)
+    return baseName(imageSet) == "TOWERCANNONLEFT"
+end
+
+local function setTower(obj, imageSet, right)
+    obj.logic = right and "TowerCannonRight" or "TowerCannonLeft"
+    obj.imageSet = besides(imageSet, right and "TOWERCANNONRIGHT" or "TOWERCANNONLEFT")
+end
+
+local function setMirrored(obj, mirrored)
+    local mirror = flags.draw.mirror
+    if hasFlag(obj.drawFlags, mirror) ~= mirrored then obj.drawFlags = obj.drawFlags + (mirrored and mirror or -mirror) end
+end
+
+-- The set that stands for the kind of the cannon in the list, whichever side it's on.
+local function kindOf(obj)
+    return isLeftTower(obj.imageSet) and besides(obj.imageSet, "TOWERCANNONRIGHT") or obj.imageSet
 end
 
 return {
     title = "EditObj_WallCannon.WinCaption",
     open = function(obj, v, ctx)
-        if isSkull(ctx) then
+        if isSkull(obj) then
             v.right = not hasFlag(obj.drawFlags, flags.draw.mirror)
         else
-            v.right = obj.imageSet ~= "LEVEL_TOWERCANNONLEFT"
-            if v.right then obj.imageSet = "LEVEL_TOWERCANNONRIGHT" end
+            v.right = not isLeftTower(obj.imageSet)
+            if v.right then obj.imageSet = besides(obj.imageSet, "TOWERCANNONRIGHT") end
         end
+        v.imageSet = kindOf(obj)
         v.speed = { obj.speedX == 0 and 500 or obj.speedX, obj.speedY }
         v.speedX, v.speedY = v.speed[1], v.speed[2]
         updatePolar(v)
         defaultZ(obj, 3990)
     end,
-    layout = function(obj, v)
+    layout = function(obj, v, ctx)
         return {
+            imageSetField(availableWith(ctx, "cannons", kindOf(obj)), 0),
             {
                 kind = "choice", id = "right", label = "EditObj_WallCannon.Direction",
                 options = {
@@ -48,16 +69,19 @@ return {
     end,
     changed = function(obj, v, ctx, field)
         if field == "right" then
-            if isSkull(ctx) then
-                local mirrored = hasFlag(obj.drawFlags, flags.draw.mirror)
-                if mirrored == v.right then
-                    obj.drawFlags = obj.drawFlags + (mirrored and -flags.draw.mirror or flags.draw.mirror)
-                end
+            if isSkull(obj) then
+                setMirrored(obj, not v.right)
             else
-                local logic = v.right and "TowerCannonRight" or "TowerCannonLeft"
-                local imageSet = v.right and "LEVEL_TOWERCANNONRIGHT" or "LEVEL_TOWERCANNONLEFT"
-                if obj.imageSet ~= imageSet then obj.x = obj.x + (v.right and 49 or -49) end -- stays in the same tower
-                obj.logic, obj.imageSet = logic, imageSet
+                if isLeftTower(obj.imageSet) == v.right then obj.x = obj.x + (v.right and 49 or -49) end -- stays in the same tower
+                setTower(obj, obj.imageSet, v.right)
+            end
+        elseif field == "imageSet" then
+            if logicOf("cannons", v.imageSet) == "SkullCannon" then
+                obj.logic, obj.imageSet = "SkullCannon", v.imageSet
+                setMirrored(obj, not v.right)
+            else
+                setTower(obj, v.imageSet, v.right)
+                setMirrored(obj, false)
             end
         elseif field == "linearSpeed" or field == "angle" then
             v.angle = v.angle % 360

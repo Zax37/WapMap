@@ -1,3 +1,6 @@
+local function springboardZ(obj) return obj.logic == "GroundBlower" and 1 or 2000 end
+local function springboardImage(imageSet) return baseName(imageSet) == "BLOWING1" and 4 or 0 end
+
 return {
     breakPlank = {
         title = "EditObj_BreakPlank.WinCaption",
@@ -47,15 +50,15 @@ return {
         title = "EditObj_TogglePeg.WinCaption",
         open = function(obj, v, ctx)
             if obj.z == 0 then obj.z = 2000 end
-            pickImageSet(obj, v, ctx, levelInfo(ctx.level).togglePegs)
+            pickImageSet(obj, v, ctx, available(ctx, "togglePegs"))
             readTimes(obj, v, "TogglePeg")
             v.alwaysOn = obj.smarts == 1
         end,
         layout = function(obj, v, ctx)
-            local pegs = levelInfo(ctx.level).togglePegs
+            local pegs = availableWith(ctx, "togglePegs", obj.imageSet)
             local timeOn, timeOff, delay, increment = timeFields("EditObj_TogglePeg")
             return {
-                #pegs > 0 and { kind = "imageChoice", id = "imageSet", options = imageOptions(pegs, 0) },
+                #pegs > 0 and { kind = "imageChoice", id = "imageSet", options = imageOptions(pegs, 0), columns = 6 },
                 timeOn, timeOff, delay,
                 { kind = "checkbox", id = "alwaysOn", label = "EditObj_TogglePeg.AlwaysOn" },
                 increment,
@@ -73,18 +76,17 @@ return {
         title = "EditObj_CrumblingPeg.WinCaption",
         open = function(obj, v, ctx)
             defaultZ(obj, 2000)
-            local pegs = levelInfo(ctx.level).crumblingPegs
-            if pegs and obj.imageSet ~= pegs[1] and obj.imageSet ~= pegs[2] then obj.imageSet = pegs[1] end
+            if obj.imageSet == "" or not ctx.hasImageSet(obj.imageSet) then
+                local pegs = available(ctx, "crumblingPegs")
+                if #pegs > 1 then obj.imageSet = pegs[1] end
+            end
             v.imageSet = obj.imageSet
             v.noRespawn = obj.logic == "CrumblingPegNoRespawn"
         end,
         layout = function(obj, v, ctx)
-            local pegs = levelInfo(ctx.level).crumblingPegs
+            local pegs = availableWith(ctx, "crumblingPegs", obj.imageSet)
             return {
-                pegs and {
-                    kind = "imageChoice", id = "imageSet", label = "EditObj_CrumblingPeg.Imageset",
-                    options = imageOptions(pegs, 0)
-                },
+                imageSetField(pegs, 0, "EditObj_CrumblingPeg.Imageset"),
                 { kind = "checkbox", id = "noRespawn", label = "EditObj_CrumblingPeg.NoRespawn" },
             }
         end,
@@ -98,18 +100,26 @@ return {
     springboard = {
         title = "EditObj_Springboard.WinCaption",
         open = function(obj, v)
-            defaultZ(obj, obj.logic == "GroundBlower" and 1 or 2000)
+            defaultZ(obj, springboardZ(obj))
+            v.imageSet = obj.imageSet
             v.height = obj.maxY == 0 and 450 or obj.maxY
         end,
-        layout = function()
+        layout = function(obj, v, ctx)
             return {
+                imageSetField(availableWith(ctx, "springboards", obj.imageSet), springboardImage),
                 {
                     kind = "number", id = "height", label = "EditObj_Springboard.JumpHeight", min = 0, max = maxInt,
                     pickHeight = true
                 },
             }
         end,
-        changed = function(obj, v)
+        changed = function(obj, v, ctx, field)
+            if field == "imageSet" then
+                local usualZ = obj.z == springboardZ(obj)
+                obj.imageSet = v.imageSet
+                obj.logic = logicOf("springboards", v.imageSet) or obj.logic
+                if usualZ then obj.z = springboardZ(obj) end
+            end
             obj.maxY = v.height == 0 and 450 or v.height
         end,
         save = function() end,

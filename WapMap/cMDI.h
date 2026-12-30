@@ -4,6 +4,7 @@
 #include "../shared/cWWD.h"
 #include "../shared/gcnWidgets/wContext.h"
 #include "cUndoManager.h"
+#include "ownObjects.h"
 #include <map>
 #include <memory>
 #include <set>
@@ -107,6 +108,7 @@ struct DocumentData {
     int iViewportWidth = 0;
     int iViewportHeight = 0;
     // place of the map on the desktop
+    bool bInMainWindow = true; // or in a window of its own, dragged out of it
     float fViewportX = 0.0f;
     float fViewportY = 0.0f;
     int iTilesOnScreen = 0;
@@ -149,6 +151,7 @@ struct DocumentData {
     //meta
     std::vector<stGuideLine> vGuides;
     std::vector<stLocation> vFavLocations;
+    std::vector<cOwnObject> vOwnObjects;
     int iWapMapBuild, iMapBuild;
     std::string strWapMapVersion, strMapVersion, strMapDescription;
 };
@@ -294,6 +297,9 @@ public:
     void RouteImGuiInput();
     // The mouse position is given in the coordinates of a map, not of the main window.
     bool IsMapInputRouted() const { return m_bMapInputRouted; }
+
+    // Moves the mouse to a point of the active map's view, whose left top corner is (0, 0).
+    void MoveMouseToMap(float x, float y);
     bool HasDockedMainViewportDoc() const { return m_iMainViewportDockedDocCount > 0; }
     void RequestImGuiActiveDoc(DocumentData *doc) { m_pRequestedActiveDoc = doc; }
     void RequestImGuiCloseDoc(DocumentData *doc) { m_pRequestedCloseDoc = doc; }

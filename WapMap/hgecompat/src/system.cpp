@@ -758,6 +758,10 @@ void HGE::Input_GetPhysicalMouseScreenPos(float* x, float* y) {
     if (y) *y = static_cast<float>(state.physicalMouseScreenY);
 }
 
+void HGE::Input_SetPhysicalMouseScreenPos(const float x, const float y) {
+    SDL_WarpMouseGlobal(x, y);
+}
+
 void HGE::Input_GetPhysicalMouseButtons(bool* left, bool* right, bool* middle) {
     const auto mouse = GetPhysicalMouse(nullptr);
     if (left) *left = mouse.down(SDL_BUTTON_LEFT);

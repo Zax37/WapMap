@@ -9,6 +9,25 @@ local function setDirection(obj, direction)
     obj.user1 = variants[direction]
 end
 
+-- Launchers of level 14 only shoot to the sides.
+local function isLauncher(obj, ctx)
+    local name = baseName(obj.imageSet)
+    if name == "" then return ctx.level == 14 end
+    return name:find("LAUNCH", 1, true) ~= nil
+end
+
+local function setImageSet(obj, launcher)
+    local name = launcher and (obj.direction == right and "LAUNCHLEFT" or "LAUNCHRIGHT") or
+        "PUFFDART" .. (names[obj.direction] or "RIGHT")
+    obj.imageSet = besides(obj.imageSet, "SHOOTERS_" .. name)
+    obj.anim = obj.imageSet
+end
+
+-- The set that stands for the kind of the projectile in the list, whatever its direction is.
+local function kindOf(obj, ctx)
+    return besides(obj.imageSet, isLauncher(obj, ctx) and "SHOOTERS_LAUNCHLEFT" or "SHOOTERS_PUFFDARTRIGHT")
+end
+
 local function isVertical(direction)
     return direction == up or direction == down
 end
@@ -24,9 +43,10 @@ return {
         v.speed = obj[field] == 0 and 100 or obj[field]
         v.delay = obj.speed == 0 and 500 or obj.speed
         v.damage = obj.damage == 0 and 5 or obj.damage
-        if not opposite[obj.direction] then obj.direction = ctx.level == 14 and right or up end
+        if not opposite[obj.direction] then obj.direction = isLauncher(obj, ctx) and right or up end
         v.direction = obj.direction
         v.area = getMinMax(obj)
+        v.imageSet = kindOf(obj, ctx)
         defaultZ(obj, 4010)
     end,
     layout = function(obj, v, ctx)
@@ -34,12 +54,13 @@ return {
             { value = left, icon = "Left" },
             { value = right, icon = "Right" },
         }
-        if ctx.level ~= 14 then
+        if not isLauncher(obj, ctx) then
             table.insert(directions, 1, { value = up, icon = "Up" })
             table.insert(directions, { value = down, icon = "Down" })
         end
         local area = v.area
         return {
+            imageSetField(availableWith(ctx, "projectiles", v.imageSet), 0),
             {
                 kind = "area", id = "area", label = "EditObj_Projectile.ActivationRect",
                 invalid = isInvalidArea(area) or area[1] == area[3] or area[2] == area[4]
@@ -55,12 +76,15 @@ return {
             setMinMax(obj, v.area)
         elseif field == "direction" then
             setDirection(obj, v.direction)
-            if ctx.level == 14 then
-                obj.imageSet = v.direction == right and "LEVEL_SHOOTERS_LAUNCHLEFT" or "LEVEL_SHOOTERS_LAUNCHRIGHT"
-            else
-                obj.imageSet = "LEVEL_SHOOTERS_PUFFDART" .. names[v.direction]
+            setImageSet(obj, isLauncher(obj, ctx))
+        elseif field == "imageSet" then
+            obj.imageSet = v.imageSet
+            local launcher = isLauncher(obj, ctx)
+            if launcher and isVertical(v.direction) then
+                v.direction = right
+                setDirection(obj, right)
             end
-            obj.anim = obj.imageSet
+            setImageSet(obj, launcher)
         end
     end,
     save = function(obj, v)

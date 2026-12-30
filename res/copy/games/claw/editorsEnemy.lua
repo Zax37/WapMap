@@ -41,6 +41,49 @@ local function update(obj, v)
     setMinMax(obj, v.patrol and v.area or { 0, 0, 0, 0 })
 end
 
+-- Kinds that share a logic with another one are told by a parameter.
+local function isVariant(name)
+    return name == "TIGERWHITE" or name == "BOMBERCRAB"
+end
+
+local function hasVariant(obj)
+    return obj.logic == "TigerGuard" and obj.smarts ~= 0 or obj.logic == "HermitCrab" and obj.user1 ~= 0
+end
+
+-- What the object can be, and which of it it is now. An enemy that looks different than all of them is added at the end.
+local function enemiesFor(obj, ctx)
+    local enemies, current, sameLook = available(ctx, "enemies"), nil, false
+    for i, enemy in ipairs(enemies) do
+        if enemy[1] == obj.logic and isVariant(baseName(enemy[2])) == hasVariant(obj) then
+            -- A variant can also have the image set of the usual kind, but from the same level.
+            local same = enemy[2] == obj.imageSet or
+                hasVariant(obj) and splitName(enemy[2]) == splitName(obj.imageSet) and splitName(enemy[2]) ~= nil
+            if same or not current then current = i end
+            sameLook = sameLook or same
+            if same then break end
+        end
+    end
+    if not sameLook and obj.imageSet ~= "" and (ctx.hasImageSet(obj.imageSet) or not current) then
+        enemies[#enemies + 1] = { obj.logic, obj.imageSet, obj.smarts, obj.user1 }
+        current = #enemies
+    end
+    return enemies, current
+end
+
+local function enemyOptions(enemies)
+    local options, used = {}, {}
+    for i, enemy in ipairs(enemies) do
+        local name = "EditObj_Enemy.Logic_" .. enemy[1] .. (isVariant(baseName(enemy[2])) and "2" or "")
+        -- The same enemy can come from more than one place.
+        options[i] = {
+            value = i, imageSet = enemy[2], index = 0,
+            hint = used[name] and string.format("{%s} (%s)", name, enemy[2]) or name,
+        }
+        used[name] = true
+    end
+    return options
+end
+
 local behaviours = { "noHit", "safe", "autoHitDamage" }
 local behaviourOptions = {
     { value = "normal", label = "EditObj_Enemy.Behaviour_1" },
@@ -53,12 +96,7 @@ return {
     enemy = {
         title = "EditObj_Enemy.WinCaption",
         open = function(obj, v, ctx)
-            for i, enemy in ipairs(levelInfo(ctx.level).enemies) do
-                local variant = enemy[2] == "LEVEL_TIGERWHITE" and obj.smarts ~= 0 or
-                    enemy[2] == "LEVEL_BOMBERCRAB" and obj.user1 ~= 0
-                local isVariant = enemy[2] == "LEVEL_TIGERWHITE" or enemy[2] == "LEVEL_BOMBERCRAB"
-                if obj.logic == enemy[1] and (variant or not isVariant) then v.type = i end
-            end
+            v.enemies, v.type = enemiesFor(obj, ctx)
             v.behaviour = "normal"
             for i = #behaviours, 1, -1 do
                 if hasFlag(obj.dynamicFlags, flags.dynamic[behaviours[i]]) then v.behaviour = behaviours[i] end
@@ -71,17 +109,12 @@ return {
             update(obj, v)
         end,
         layout = function(obj, v, ctx)
-            local types = {}
-            local enemies = levelInfo(ctx.level).enemies
-            for i, enemy in ipairs(enemies) do
-                local second = i > 1 and enemies[i - 1][1] == enemy[1]
-                types[i] = { value = i, label = "EditObj_Enemy.Logic_" .. enemy[1] .. (second and "2" or "") }
-            end
             local slots = slotsCount(obj.logic)
             local boss = bosses[obj.logic]
             local x, y = v.destination[1], v.destination[2]
             return {
-                { kind = "choice", id = "type", label = "EditObj_Enemy.Type", options = types },
+                -- The name of the chosen one, or of the one under the cursor, is below them.
+                { kind = "imageChoice", id = "type", options = enemyOptions(v.enemies), columns = 6 },
                 { kind = "separator" },
                 { kind = "choice", id = "behaviour", label = "EditObj_Enemy.Behaviour", options = behaviourOptions },
                 { kind = "separator" },
@@ -94,7 +127,7 @@ return {
                     invalid = isInvalidArea(v.area, true, true)
                 },
                 { kind = "button", id = "clear", label = "EditObj_Enemy.Clear", enabled = v.patrol },
-                slots > 0 and { kind = "items", id = "items", label = "EditObj_Enemy.Treasures", max = slots },
+                slots > 0 and { kind = "items", id = "items", label = "EditObj_Enemy.Treasures", max = slots, columns = 3 },
                 defaultDamage[obj.logic] and { kind = "number", id = "damage", label = "EditObj_Enemy.Damage" },
                 hasDestination(obj, v) and {
                     kind = "point", id = "destination",
@@ -109,7 +142,7 @@ return {
             if field == "type" then
                 local hadDamage = defaultDamage[obj.logic]
                 local notPatrolling = obj.user1
-                setEnemy(obj, levelInfo(ctx.level).enemies[v.type])
+                setEnemy(obj, v.enemies[v.type])
                 if obj.smarts == 1 then obj.user1 = notPatrolling end
                 if not hadDamage then v.damage = defaultDamage[obj.logic] or v.damage end
                 v.patrol = obj.user1 == 0

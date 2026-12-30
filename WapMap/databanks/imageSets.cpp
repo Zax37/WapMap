@@ -38,6 +38,13 @@ cSprBankAsset *cBankImageSet::GetAssetByID(const char *pszID) {
     return it == mapAssets.end() ? NULL : it->second;
 }
 
+std::vector<std::string> cBankImageSet::GetNames() const {
+    std::vector<std::string> names;
+    names.reserve(mapAssets.size());
+    for (const auto &[name, asset] : mapAssets) names.push_back(name);
+    return names;
+}
+
 bool cSprBankAssetIMG::CreateSprite() {
     size_t lp = GetFile().strPath.find_last_of('/');
     _strName = GetFile().strPath.substr((lp == std::string::npos ? 0 : lp + 1));
@@ -448,6 +455,7 @@ cSprBankAsset *cBankImageSet::AllocateAssetForMountPoint(cDC_MountEntry mountEnt
         as = new cSprBankAsset(strID);
         m_vAssets.push_back(as);
         mapAssets[strID] = as;
+        ++iRevision;
     }
     cSprBankAssetIMG *img = new cSprBankAssetIMG(mountEntry.vFiles[0], as->m_vSprites.size(), this, as, iFrame);
     as->AddIMG(img);
@@ -469,6 +477,7 @@ void cBankImageSet::DeleteAsset(cSprBankAsset *hAsset) {
     set->DeleteIMG(img);
     if (set->GetSpritesCount() == 0) {
         mapAssets.erase(strSet);
+        ++iRevision;
         for (size_t i = 0; i < m_vAssets.size(); i++)
             if (m_vAssets[i] == set) {
                 delete m_vAssets[i];

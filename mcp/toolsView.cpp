@@ -104,7 +104,7 @@ namespace {
         }
         if (game && !hasEnd) {
             // Only games that mark such a type have one. What stands for it is found by its button.
-            for (const auto &item : game->GetToolbar(document.GetLevel()))
+            for (const auto &item : game->GetToolbar(document.GetContext()))
                 if (const auto created = game->CreateObject(item.id, document.GetContext()); created)
                     if (const auto *type = game->GetType(created->object); type && type->Is("levelEnd"))
                         problems.Add("warnings", "there is no end of the level; add an object of the kind \"" + item.id + "\"", nullptr);

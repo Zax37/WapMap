@@ -2,14 +2,33 @@
 
 maxInt = 2147483647
 
+function contains(list, value)
+    for _, item in ipairs(list) do
+        if item == value then return true end
+    end
+    return false
+end
+
 function orDefault(value, default)
     return value > 0 and value or default
 end
 
+-- The index is of the image shown for a set, or a function that gives it.
 function imageOptions(imageSets, index)
     local options = {}
-    for i, imageSet in ipairs(imageSets) do options[i] = { value = imageSet, imageSet = imageSet, index = index } end
+    for i, imageSet in ipairs(imageSets) do
+        options[i] = {
+            value = imageSet, imageSet = imageSet,
+            index = type(index) == "function" and index(imageSet) or index
+        }
+    end
     return options
+end
+
+-- A choice of what the object looks like, unless there's nothing to choose from.
+function imageSetField(imageSets, index, label)
+    return #imageSets > 1 and
+        { kind = "imageChoice", id = "imageSet", label = label, options = imageOptions(imageSets, index), columns = 6 }
 end
 
 -- Objects that appear and disappear in a cycle. A cycle offset of 750, 1500 or 2250 ms is a separate logic with 2, 3 or

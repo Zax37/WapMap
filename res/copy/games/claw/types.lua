@@ -60,7 +60,7 @@ return {
     },
     { id = "treasure", logics = { "GlitterlessPowerup", "TreasurePowerup" }, editor = "treasure" },
     { id = "rope", logics = { "AniRope" }, editor = "rope" },
-    { id = "stillRope", logics = { "DoNothing" }, imageSets = { "LEVEL_ROPE" }, editor = "rope" },
+    { id = "stillRope", logics = { "DoNothing" }, imageSets = fromAnywhere("ROPE"), editor = "rope" },
     {
         id = "health", logics = { "HealthPowerup" }, exceptImageSets = { "GAME_CATNIPS_NIP1", "GAME_CATNIPS_NIP2" },
         editor = "health"
@@ -94,7 +94,7 @@ return {
         editor = "decoration"
     },
     {
-        id = "groundBlower", logics = { "GroundBlower" }, imageSets = { "LEVEL_BLOWING1" }, editor = "springboard",
+        id = "groundBlower", logics = { "GroundBlower" }, imageSets = fromAnywhere("BLOWING1"), editor = "springboard",
         sprite = function() return { frame = 4 } end, overlay = springboardOverlay
     },
     {
@@ -142,12 +142,12 @@ return {
     {
         id = "tigerGuard", logics = { "TigerGuard" }, editor = "enemy", traits = { "enemy", "treasure" },
         contents = contents({ all = true }), overlay = contentsOverlay,
-        sprite = function(obj) return obj.smarts == 1 and { imageSet = "LEVEL_TIGERWHITE" } end
+        sprite = function(obj) return obj.smarts == 1 and { imageSet = besides(obj.imageSet, "TIGERWHITE") } end
     },
     {
         id = "hermitCrab", logics = { "HermitCrab" }, editor = "enemy", traits = { "enemy", "treasure" },
         contents = contents({}), overlay = contentsOverlay,
-        sprite = function(obj) return obj.user1 ~= 0 and { imageSet = "LEVEL_BOMBERCRAB" } end
+        sprite = function(obj) return obj.user1 ~= 0 and { imageSet = besides(obj.imageSet, "BOMBERCRAB") } end
     },
     {
         id = "enemy",

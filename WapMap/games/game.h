@@ -49,6 +49,7 @@ namespace Games {
         bool editing = false; // whether the object's editor is open; it may show the same things as the overlay
         std::string firstSound; // of the loaded ones, for objects that must have some
         std::function<bool(const std::string &)> hasImageSet, hasSound;
+        std::function<std::vector<std::string>()> imageSets; // names of all that are loaded
         std::function<std::vector<int>(const std::string &)> images; // ids of the images in a set
         std::function<int(const std::string &, int)> imageWidth;
         std::function<std::string(const std::string &)> text; // from the language file
@@ -424,7 +425,8 @@ namespace Games {
         int count = 0;
         std::vector<int> unusable; // items that can be put in but do nothing
         int rows = 0; // of a list or of a text with more than one line
-        int columns = 0; // of a grid of icons, all in a row when 0
+        int columns = 0; // of a grid of icons, all in a row when 0, or of Items
+        bool upwards = false; // Items with the first row at the bottom
         bool sameRow = false; // next to the field before it
         std::string confirm; // a question to ask before pressing a button
         bool saves = false; // a button that saves the object and closes the window
@@ -525,7 +527,7 @@ namespace Games {
         const ObjectType *GetType(const std::string &logic, const std::string &imageSet) const;
         const ObjectType *GetType(const Object &object) const { return GetType(object.logic, object.imageSet); }
 
-        std::vector<ToolbarItem> GetToolbar(int level);
+        std::vector<ToolbarItem> GetToolbar(const Context &context, bool all = false); // "all": also what the map can't have
         std::optional<NewObject> CreateObject(const std::string &toolbarItem, const Context &context);
         std::vector<Item> GetItems(int level);
 

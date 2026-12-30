@@ -258,6 +258,7 @@ public:
                                               bool middle, int wheel);
     void HGE_CALL Input_GetPhysicalMousePos(float* x, float* y);
     void HGE_CALL Input_GetPhysicalMouseScreenPos(float* x, float* y);
+    void HGE_CALL Input_SetPhysicalMouseScreenPos(float x, float y);
     void HGE_CALL Input_GetPhysicalMouseButtons(bool* left, bool* right, bool* middle);
     void HGE_CALL Input_SetKeyboardCaptureOverride(bool enabled);
 #endif

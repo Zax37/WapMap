@@ -1,4 +1,4 @@
--- What differs between levels.
+-- What differs between levels, and which of it a map can use.
 
 local rat = { "Rat", "LEVEL_RAT" }
 local punkRat = { "PunkRat", "LEVEL_PUNKRAT" }
@@ -137,6 +137,143 @@ function levelInfo(number)
     return result
 end
 
+-- Files of the base level are called LEVEL_X (also the ones that a map adds to it), the map's own ones CUSTOM_X, and those
+-- of other levels LEVEL5_X. In this order they are looked for.
+local origins = { "LEVEL", "CUSTOM" }
+for number = 1, #levels do origins[#origins + 1] = "LEVEL" .. number end
+
+-- "LEVEL5_CRATES" gives "LEVEL5" and "CRATES". Others, like "GAME_WARP", give nothing.
+function splitName(imageSet)
+    local origin, name = imageSet:match("^(LEVEL%d*)_(.+)$")
+    if origin then return origin, name end
+    return imageSet:match("^(CUSTOM)_(.+)$")
+end
+
+-- The name without where it comes from, or an empty one.
+function baseName(imageSet)
+    local _, name = splitName(imageSet)
+    return name or ""
+end
+
+-- Another image set from the same place as the given one.
+function besides(imageSet, name)
+    return (splitName(imageSet) or "LEVEL") .. "_" .. name
+end
+
+-- The image set of the base level and its namesakes from other places.
+function fromAnywhere(name)
+    local result = {}
+    for i, origin in ipairs(origins) do result[i] = origin .. "_" .. name end
+    return result
+end
+
+local function loadedSets(ctx)
+    if not ctx.loadedSets then
+        ctx.loadedSets = {}
+        for _, name in ipairs(ctx.imageSets()) do ctx.loadedSets[name] = true end
+    end
+    return ctx.loadedSets
+end
+
+function isLoaded(ctx, imageSet) return loadedSets(ctx)[imageSet] == true end
+
+-- A loaded image set with this name, or nil.
+function findImageSet(ctx, name)
+    for _, imageSet in ipairs(fromAnywhere(name)) do
+        if loadedSets(ctx)[imageSet] then return imageSet end
+    end
+end
+
+-- The same, but the one of the base level when there is none.
+function imageSetOrDefault(ctx, name)
+    return findImageSet(ctx, name) or "LEVEL_" .. name
+end
+
+-- LEVEL_STATUE is a crate on level 14 and a statue on level 5, which breaks and is filled in another way.
+function isCrateStatue(imageSet, ctx)
+    local origin, name = splitName(imageSet)
+    return name == "STATUE" and (origin == "LEVEL14" or origin == "LEVEL" and ctx.level == 14)
+end
+
+-- What the levels have, without repetitions: lists of image sets and of pairs of a logic and an image set.
+local known = {
+    enemies = {}, crumblingPegs = {}, togglePegs = {}, pathElevators = { "LEVEL_ELEVATOR" }, springboards = {},
+    spikes = { "LEVEL_FLOORSPIKES" }, crates = { "LEVEL_CRATES" }, projectiles = { "LEVEL_SHOOTERS_PUFFDARTRIGHT" },
+    cannons = { { "TowerCannonRight", "LEVEL_TOWERCANNONRIGHT" } },
+}
+
+local function setOf(entry) return type(entry) == "table" and entry[2] or entry end
+
+local function addOnce(list, entry)
+    if not entry then return end
+    for _, other in ipairs(list) do
+        if setOf(other) == setOf(entry) then return end
+    end
+    list[#list + 1] = entry
+end
+
+-- The lists of one level, also those that the table has as a single value.
+local function listsOf(level)
+    return {
+        enemies = level.enemies, togglePegs = level.togglePegs, pathElevators = level.pathElevators,
+        spikes = level.spikes, crumblingPegs = level.crumblingPegs or { level.crumblingPeg },
+        springboards = { level.springboard and { level.springboardLogic or "SpringBoard", level.springboard } },
+        crates = { level.crate }, projectiles = { level.projectile }, cannons = { level.cannon },
+    }
+end
+
+for _, level in ipairs(levels) do
+    for key, list in pairs(listsOf(level)) do
+        for _, entry in ipairs(list or {}) do addOnce(known[key], entry) end
+    end
+end
+
+-- Everything of one kind that can be used on the map: first what its base level has, then what else is known from other
+-- levels and is among the graphics of the map.
+function available(ctx, kind)
+    local result = {}
+    for _, entry in ipairs(levels[ctx.level] and listsOf(levels[ctx.level])[kind] or {}) do addOnce(result, entry) end
+    for _, origin in ipairs(origins) do
+        for _, entry in ipairs(known[kind]) do
+            local imageSet = origin .. "_" .. baseName(setOf(entry))
+            local wrongStatue = kind == "crates" and baseName(imageSet) == "STATUE" and not isCrateStatue(imageSet, ctx)
+            if loadedSets(ctx)[imageSet] and not wrongStatue then
+                addOnce(result, type(entry) == "table" and { entry[1], imageSet } or imageSet)
+            end
+        end
+    end
+    -- Without the graphics of the game, or when the map has nothing of the kind.
+    if not result[1] then
+        for _, entry in ipairs(listsOf(defaults)[kind] or {}) do addOnce(result, entry) end
+    end
+    return result
+end
+
+-- The same with what the object has now, if that is something else.
+function availableWith(ctx, kind, imageSet)
+    local result = {}
+    for i, entry in ipairs(available(ctx, kind)) do result[i] = setOf(entry) end
+    if imageSet ~= "" and ctx.hasImageSet(imageSet) then addOnce(result, imageSet) end
+    return result
+end
+
+-- The logic that goes with the image set, for the kinds that have it in their lists.
+function logicOf(kind, imageSet)
+    for _, entry in ipairs(known[kind]) do
+        if baseName(entry[2]) == baseName(imageSet) then return entry[1] end
+    end
+end
+
+-- Whether the map has any graphics of this kind, whatever its base level is.
+function hasAny(ctx, kind)
+    for _, entry in ipairs(available(ctx, kind)) do
+        if isLoaded(ctx, setOf(entry)) then return true end
+    end
+    return false
+end
+
+function isSaw(imageSet) return baseName(imageSet) == "FLOORSAW" end
+
 -- Levels with a boss end with a gem instead of a map piece.
 function endsWithMapPiece(number)
     return number % 2 == 1 and number ~= 13
@@ -146,6 +283,6 @@ end
 function setEnemy(obj, enemy)
     obj.logic = enemy[1]
     obj.imageSet = enemy[2]
-    obj.smarts = enemy[2] == "LEVEL_TIGERWHITE" and 1 or 0
-    obj.user1 = enemy[2] == "LEVEL_BOMBERCRAB" and 1 or 0
+    obj.smarts = baseName(enemy[2]) == "TIGERWHITE" and 1 or 0
+    obj.user1 = baseName(enemy[2]) == "BOMBERCRAB" and 1 or 0
 end

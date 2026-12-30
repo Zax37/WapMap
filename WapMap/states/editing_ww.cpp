@@ -1631,6 +1631,8 @@ void State::EditingWW::Init() {
     //conmodObject->AddElement(OBJMENU_COPYTOCB, GETL(Lang_CopyToClipboard), GV->sprIcons16[Icon16_Export]);
     conmodEditableObject->AddElement(OBJMENU_DUPLICATE, GETL(Lang_Duplicate), GV->sprIcons16[Icon16_Star]);
     conmodEditableObject->AddElement(OBJMENU_USEASBRUSH, GETL(Lang_UseAsBrush), GV->sprIcons16[Icon16_Brush]);
+    conmodEditableObject->AddElement(OBJMENU_ADDTOTOOLBAR, GETL2S("Various", "ContextAddToToolbar"),
+                                     GV->sprIcons16[Icon16_Add]);
     conmodEditableObject->AddElement(OBJMENU_PROPERTIES, GETL(Lang_Properties), GV->sprIcons16[Icon16_Properties]);
     conmodEditableObject->AddElement(OBJMENU_FLAGS, GETL2S("Various", "ContextFlags"), GV->sprIcons16[Icon16_Flags]);
     conmodEditableObject->AddElement(OBJMENU_ZCOORD, GETL2S("Various", "ContextZCoord"), GV->sprIcons16[Icon16_ZCoord]);
@@ -1643,6 +1645,8 @@ void State::EditingWW::Init() {
     //conmodObject->AddElement(OBJMENU_COPYTOCB, GETL(Lang_CopyToClipboard), GV->sprIcons16[Icon16_Export]);
     conmodObject->AddElement(OBJMENU_DUPLICATE, GETL(Lang_Duplicate), GV->sprIcons16[Icon16_Star]);
     conmodObject->AddElement(OBJMENU_USEASBRUSH, GETL(Lang_UseAsBrush), GV->sprIcons16[Icon16_Brush]);
+    conmodObject->AddElement(OBJMENU_ADDTOTOOLBAR, GETL2S("Various", "ContextAddToToolbar"),
+                             GV->sprIcons16[Icon16_Add]);
     conmodObject->AddElement(OBJMENU_PROPERTIES, GETL(Lang_Properties), GV->sprIcons16[Icon16_Properties]);
     conmodObject->AddElement(conmodEditableObject->GetElementByID(OBJMENU_FLAGS));
     conmodObject->AddElement(conmodEditableObject->GetElementByID(OBJMENU_ZCOORD));
@@ -2550,6 +2554,7 @@ void State::EditingWW::OpenTool(int iNewTool) {
         vPort->MarkToRedraw();
     } else if (iNewTool == EWW_TOOL_MOVEOBJECT) {
         bEditObjDelete = false;
+        bPlacingOwnObject = false;
     } else if (iNewTool == EWW_TOOL_DUPLICATE) {
         ShowAndUpdateDuplicateMenu();
     } else if (iNewTool == EWW_TOOL_NONE) {
@@ -3020,6 +3025,15 @@ int State::EditingWW::Wrd2ScrXrb(WWD::Plane *pl, int x) {
         x += vPort->GetWidth() / 2.f * (1.0f - (pl->GetMoveModX() / 100.0f));
     }
     return x;
+}
+
+void State::EditingWW::MoveMouseToWorld(WWD::Plane *pl, int x, int y) {
+    const int screenX = Wrd2ScrX(pl, x), screenY = Wrd2ScrY(pl, y);
+#ifdef WAPMAP_ENABLE_IMGUI
+    MDI->MoveMouseToMap(screenX, screenY);
+#else
+    hge->Input_SetMousePos(screenX, screenY);
+#endif
 }
 
 int State::EditingWW::Wrd2ScrYrb(WWD::Plane *pl, int y) {

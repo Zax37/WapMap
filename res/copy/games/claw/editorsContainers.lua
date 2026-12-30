@@ -43,13 +43,16 @@ end
 
 local crateDepths = { BehindCrate = 1100, FrontCrate = 5000, BackStackedCrates = 1000, FrontStackedCrates = 5000 }
 
--- On these levels crates don't form stacks.
-local function isStackable(ctx)
+-- Crates of some levels don't form stacks.
+local function isStackable(obj, ctx)
+    local name = baseName(obj.imageSet)
+    if name == "CRATES" then return true end
+    if name == "BREAKJEM" or name == "STATUE" then return false end
     return ctx.level ~= 11 and ctx.level ~= 14
 end
 
 local function isStacked(obj, v, ctx)
-    if not isStackable(ctx) then return false end
+    if not isStackable(obj, ctx) then return false end
     return (v.items[2] or 0) ~= 0 or (v.items[1] or 0) == 0 or v.items[1] == warpItem
 end
 
@@ -75,12 +78,13 @@ local crate = {
         v.alignment = "custom"
         if obj.z == crateDepths[obj.logic] then v.alignment = obj.logic:sub(1, 1) == "B" and "behind" or "front" end
         v.customZ = obj.z
-        v.randomCount = isStackable(ctx)
+        v.imageSet = obj.imageSet
+        v.randomCount = isStackable(obj, ctx)
         v.special = false
         v.destination = { obj.speedX, obj.speedY }
         if obj.powerup == 0 and not obj.logic:find("Stacked", 1, true) then obj.powerup = 33 end
         v.items = compactStack(readItems(obj))
-        if not isStackable(ctx) then v.items = { v.items[1] } end
+        if not isStackable(obj, ctx) then v.items = { v.items[1] } end
         updateLogic(obj, v, ctx)
     end,
     layout = function(obj, v, ctx)
@@ -88,8 +92,9 @@ local crate = {
         for i = 2, 9 do
             if (v.items[i] or 0) ~= 0 then used = i end
         end
-        local slots = isStackable(ctx) and math.min(used + 1, 9) or 1
+        local slots = isStackable(obj, ctx) and math.min(used + 1, 9) or 1
         return {
+            imageSetField(availableWith(ctx, "crates", obj.imageSet), 0),
             durabilityField(not isStacked(obj, v, ctx)),
             alignmentField(),
             customZField(v),
@@ -98,13 +103,14 @@ local crate = {
                 { kind = "point", id = "destination", label = "EditObj_Container.WarpDest" },
             {
                 kind = "items", id = "items", label = "EditObj_Container.Treasures", max = slots,
-                imageSet = isStackable(ctx) and obj.imageSet or nil, count = slots
+                columns = 1, upwards = true, -- a stack
+                imageSet = isStackable(obj, ctx) and obj.imageSet or nil, count = slots
             },
             { kind = "separator" },
             { kind = "checkbox", id = "special", label = "EditObj_Container.IncludeSpecials" },
             {
                 kind = "checkbox", id = "randomCount", label = "EditObj_Container.RandomItemCount",
-                enabled = isStackable(ctx)
+                enabled = isStackable(obj, ctx)
             },
             { kind = "button", id = "randomize", label = "EditObj_Container.Randomize" },
         }
@@ -120,7 +126,8 @@ local crate = {
         elseif field == "alignment" then
             updateLogic(obj, v, ctx)
             obj.z = v.alignment == "custom" and v.customZ or crateDepths[obj.logic]
-        elseif field == "items" or field == "randomize" then
+        elseif field == "items" or field == "randomize" or field == "imageSet" then
+            obj.imageSet = v.imageSet
             if field == "randomize" then
                 local count = 0
                 for i = 1, 9 do
@@ -128,17 +135,17 @@ local crate = {
                 end
                 if v.randomCount then count = math.random(1, 9) end
                 v.items = {}
-                for i = 1, isStackable(ctx) and math.max(count, 1) or 1 do v.items[i] = randomItem(v.special) end
+                for i = 1, isStackable(obj, ctx) and math.max(count, 1) or 1 do v.items[i] = randomItem(v.special) end
             end
-            if isStackable(ctx) then
+            if isStackable(obj, ctx) then
                 v.items = compactStack(v.items)
                 writeItems(obj, v.items)
             else
-                if (v.items[1] or 0) == 0 then v.items = { 33 } end -- a crate can't be empty
-                obj.powerup = v.items[1]
+                v.items = { orDefault(v.items[1] or 0, 33) } -- a crate can't be empty
+                writeItems(obj, v.items)
             end
             updateLogic(obj, v, ctx)
-            if field == "items" and v.alignment ~= "custom" then obj.z = crateDepths[obj.logic] end
+            if field ~= "randomize" and v.alignment ~= "custom" then obj.z = crateDepths[obj.logic] end
             if isStacked(obj, v, ctx) then v.durability = 1 end
         end
     end,
@@ -167,7 +174,8 @@ local statue = {
             customZField(v),
             { kind = "separator" },
             {
-                kind = "items", id = "items", label = "EditObj_Container.Treasures", max = 9, unusable = { warpItem }
+                kind = "items", id = "items", label = "EditObj_Container.Treasures", max = 9, columns = 3,
+                unusable = { warpItem }
             },
             { kind = "separator" },
             { kind = "checkbox", id = "special", label = "EditObj_Container.IncludeSpecials" },

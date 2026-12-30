@@ -368,6 +368,7 @@
     <ClCompile Include="..\shared\levelSets.cpp" />
     <ClCompile Include="..\shared\mapFile.cpp" />
     <ClCompile Include="cMapBundles.cpp" />
+    <ClCompile Include="ownObjects.cpp" />
     <ClCompile Include="cMapGraphics.cpp" />
     <ClCompile Include="roomScene.cpp" />
     <ClCompile Include="cVirtualFeed.cpp" />
@@ -588,6 +589,7 @@
     <ClInclude Include="..\shared\engine\wap\WWDFile.h" />
     <ClInclude Include="..\incl\json.hpp" />
     <ClInclude Include="cMapBundles.h" />
+    <ClInclude Include="ownObjects.h" />
     <ClInclude Include="cMapGraphics.h" />
     <ClInclude Include="roomScene.h" />
     <ClInclude Include="cVirtualFeed.h" />

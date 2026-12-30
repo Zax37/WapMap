@@ -553,7 +553,7 @@ namespace ObjEdit {
                 draw->AddRectFilled(p, {p.x + size.x, p.y + size.y}, IM_COL32(30, 30, 30, 255));
                 draw->AddRect(p, {p.x + size.x, p.y + size.y}, hovered ? IM_COL32(23, 150, 255, 255) : IM_COL32(75, 75, 75, 255));
                 const float imageSize = std::min(size.x, size.y) - 4;
-                if (!slot->GetBackground().empty()) NativeInventoryUi::Image({slot->GetBackground(), -1}, {p.x + 2, p.y + 2}, imageSize);
+                if (!slot->GetBackground().empty()) NativeInventoryUi::Image({slot->GetBackground(), -1}, {p.x + 2, p.y + 2}, imageSize, false, false);
                 NativeInventoryUi::Image(item, {p.x + 2, p.y + 2}, imageSize, slot->IsUnusable(item.second));
                 const auto assign = [&](int id) { nativeInventoryTarget = slot; nativeInventoryItem = id; nativeAction = slot; };
                 if (clicked) {

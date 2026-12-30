@@ -373,6 +373,13 @@ namespace Games {
             return 1;
         }
 
+        static int LuaImageSets(lua_State *L) {
+            Host *host = From(L);
+            if (!host->context) return luaL_error(L, "imageSets can only be used during the call it was passed to");
+            host->PushStrings(host->context->imageSets ? host->context->imageSets() : std::vector<std::string>());
+            return 1;
+        }
+
         static int LuaImages(lua_State *L) {
             Host *host = From(L);
             const char *name = luaL_checkstring(L, 1);
@@ -765,7 +772,7 @@ namespace Games {
             lua_pushcclosure(L, LuaHasSound, 1);
             lua_setfield(L, -2, "hasSound");
             const std::pair<const char *, lua_CFunction> functions[] = {
-                {"images", LuaImages}, {"imageWidth", LuaImageWidth}, {"text", LuaText},
+                {"imageSets", LuaImageSets}, {"images", LuaImages}, {"imageWidth", LuaImageWidth}, {"text", LuaText},
                 {"object", LuaObject}, {"objects", LuaObjects}, {"logics", LuaLogics}, {"tile", LuaTile}
             };
             for (const auto &[name, function] : functions) {
@@ -1381,15 +1388,19 @@ namespace Games {
         return result;
     }
 
-    std::vector<ToolbarItem> Game::GetToolbar(int level) {
+    std::vector<ToolbarItem> Game::GetToolbar(const Context &context, bool all) {
         std::vector<ToolbarItem> result;
         Host &h = *host;
         lua_State *L = h.L;
         if (h.toolbar < 0 || h.toolbarItems < 0) return result;
         lua_rawgeti(L, LUA_REGISTRYINDEX, h.toolbar);
-        if (!h.Resolve(level)) return result;
+        if (!h.Resolve(context.level)) return result;
         lua_rawgeti(L, LUA_REGISTRYINDEX, h.toolbarItems);
         lua_insert(L, -2);
+        const Context *previous = h.context;
+        h.context = &context;
+        h.PushContext(context); // the same one for all items, so that scripts can keep in it what they have worked out
+        lua_insert(L, 2);
         ForEach(L, -1, [&] { // groups
             bool startsGroup = true;
             ForEach(L, -1, [&] {
@@ -1401,11 +1412,18 @@ namespace Games {
                     return;
                 }
                 bool available = true;
-                if (GetRaw(L, -1, "levels") == LUA_TTABLE) {
+                if (GetRaw(L, -1, "levels") == LUA_TTABLE && !all) {
                     available = false;
-                    ForEach(L, -1, [&] { available |= lua_tonumber(L, -1) == level; });
+                    ForEach(L, -1, [&] { available |= lua_tonumber(L, -1) == context.level; });
                 }
                 lua_pop(L, 1);
+                if (GetRaw(L, -1, "available") == LUA_TFUNCTION && !available) {
+                    lua_pushvalue(L, 2);
+                    if (h.Call(1, 1)) {
+                        available = lua_toboolean(L, -1) != 0;
+                        lua_pop(L, 1);
+                    }
+                } else lua_pop(L, 1);
                 if (available) {
                     item.icon = GetString(L, -1, "icon");
                     item.menuIcon = GetString(L, -1, "menuIcon");
@@ -1427,6 +1445,7 @@ namespace Games {
                 lua_pop(L, 1);
             });
         });
+        h.context = previous;
         lua_settop(L, 0);
         return result;
     }
@@ -1716,7 +1735,7 @@ namespace Games {
             h.CheckKeys("field", {
                 "kind", "id", "label", "min", "max", "enabled", "invalid", "forNext", "pickHeight", "mirrored", "imageSet",
                 "frame", "count", "unusable", "options", "hint", "rows",
-                "columns", "sameRow", "confirm", "saves", "groups", "separate", "pickTile", "link", "incoming"
+                "columns", "upwards", "sameRow", "confirm", "saves", "groups", "separate", "pickTile", "link", "incoming"
             });
             field.id = GetString(L, -1, "id");
             field.label = GetString(L, -1, "label");
@@ -1737,6 +1756,7 @@ namespace Games {
             field.hint = GetString(L, -1, "hint");
             field.rows = std::clamp(GetInt(L, -1, "rows"), 0, 100);
             field.columns = std::clamp(GetInt(L, -1, "columns"), 0, 100);
+            field.upwards = GetBool(L, -1, "upwards", false);
             field.sameRow = GetBool(L, -1, "sameRow", false);
             field.confirm = GetString(L, -1, "confirm");
             field.saves = GetBool(L, -1, "saves", false);
