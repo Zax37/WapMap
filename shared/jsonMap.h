@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <map>
 #include <optional>
+#include <set>
 #include <stdexcept>
 
 // Maps in the common format of the games on RebornEngine, "*.map.json" (docs/MAP-FORMAT.md of the engine).
@@ -111,6 +112,27 @@ namespace WWD {
 
     // Null for a WWD.
     const JsonMapInfo *GetJsonMapInfo(Parser &parser);
+
+    // An object as the file has it, with everything its game knows about it and nothing else. Its place is the one in the
+    // editor when all rooms are open, and bits that the editor shows in other ways are in flipX, flipY and z instead of their
+    // property. Nothing for a WWD.
+    std::optional<engine::map::Object> GetMapObject(Parser &parser, Object &object);
+
+    // The other way round. False when it's the same as before.
+    bool SetMapObject(Parser &parser, Object &object, const engine::map::Object &changed);
+
+    struct KnownProperty {
+        std::string name;
+        engine::map::Json empty; // a value to start from, of the same kind as others have
+        bool reference = false; // the id of another object, or a list of them
+    };
+
+    // Properties that objects of the type have in the file or can have according to the game's script, and the usual ones of
+    // the editor when the game has no names of its own.
+    std::vector<KnownProperty> GetKnownProperties(Parser &parser, const std::string &type);
+
+    // Keys besides "properties" that objects of the map have, or that show a part of a property of this type.
+    std::set<std::string> GetUsedObjectKeys(Parser &parser, const std::string &type);
 }
 
 #endif

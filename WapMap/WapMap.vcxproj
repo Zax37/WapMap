@@ -528,6 +528,7 @@
     <ClCompile Include="cDocumentAssets.cpp" />
     <ClCompile Include="states\loadmap.cpp" />
     <ClCompile Include="states\mapshot.cpp" />
+    <ClCompile Include="states\objectFields.cpp" />
     <ClCompile Include="states\objpropImGui.cpp" />
     <ClCompile Include="states\objedit.cpp" />
     <ClCompile Include="states\objprop.cpp" />
@@ -704,6 +705,7 @@
     <ClInclude Include="states\imageImport.h" />
     <ClInclude Include="states\loadmap.h" />
     <ClInclude Include="states\objedit.h" />
+    <ClInclude Include="states\objectFields.h" />
     <ClInclude Include="states\objprop.h" />
     <ClInclude Include="states\stats.h" />
     <ClInclude Include="version.h" />

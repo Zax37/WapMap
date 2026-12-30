@@ -102,6 +102,9 @@ A `*.map.json` belongs to the game whose directory is named in its `game`. What 
 
 Other properties go by the names from Objects below.
 
+The fields only matter to scripts and drawing. The object properties window of such maps shows everything that the object has in the
+file, under its own names, and suggests what objects of the same type have in the map and what `properties` lists for this type.
+
 `collisions` is a list of `{ value, label, color, left, right }`: the kinds of ground of the game, in place of clear, solid,
 ground, climb and death. `color` is `0xAARRGGBB`. `left` and `right` tell how high the ground reaches at both edges of the tile, in
 hundredths of it.

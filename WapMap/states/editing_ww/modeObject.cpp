@@ -2,6 +2,7 @@
 #include "../../../shared/commonFunc.h"
 #include "../../langID.h"
 #include "../../cObjectUserData.h"
+#include "../objectFields.h"
 #include "../objprop.h"
 #include <cmath>
 #include "../../cNativeController.h"
@@ -341,6 +342,12 @@ bool State::EditingWW::ObjectThink(bool pbConsumed) {
 void State::EditingWW::OpenObjectWindow(WWD::Object *obj, bool bMove) {
     if (obj != hStartingPosObj) {
         UndoBeginObjectEdit("ObjectProperties");
+#ifdef WAPMAP_ENABLE_IMGUI
+        if (WWD::GetMapObject(*hParser, *obj)) { // a WWD has a fixed set of fields, the common format doesn't
+            GV->StateMgr->Push(new ObjectFields(this, obj, bMove));
+            return;
+        }
+#endif
         GV->StateMgr->Push(new ObjProp(this, obj, bMove));
     }
 }

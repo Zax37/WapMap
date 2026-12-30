@@ -296,6 +296,7 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/WapMap/cDocumentAssets.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/loadmap.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/mapshot.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/states/objectFields.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/objpropImGui.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/objedit.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/states/objprop.cpp

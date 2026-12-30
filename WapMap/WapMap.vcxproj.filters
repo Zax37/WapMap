@@ -165,6 +165,9 @@
     <ClCompile Include="states\mapshot.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="states\objectFields.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="states\objpropImGui.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -837,6 +840,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="states\objedit.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="states\objectFields.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="states\objprop.h">

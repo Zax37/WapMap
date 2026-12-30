@@ -331,6 +331,112 @@ namespace WWD {
             ReadEditorData(serializer);
         }
 
+        engine::map::Object GetObject(Parser &parser, Object &object) {
+            auto [result, room] = Describe(parser, object);
+            if (ShowsAll()) MoveProperties(result, PlaceOf(room), 1);
+            for (const auto &property : properties) {
+                auto *value = property.GetShownBits() && property.IsFor(result.type) ? FindOwn(result, property.name) : nullptr;
+                if (!value || !value->is_number()) continue;
+                const int number = Number(value);
+                if (property.mirror) result.flipX = number & property.mirror;
+                if (property.invert) result.flipY = number & property.invert;
+                if (property.layer) result.z = (number & property.layer * (property.layers - 1)) / property.layer;
+                *value = number & ~property.GetShownBits();
+            }
+            return result;
+        }
+
+        bool SetObject(Parser &parser, Object &object, engine::map::Object changed) {
+            if (changed == GetObject(parser, object)) return false;
+            const auto before = object.m_hSource;
+            const bool own = IsOwnSource(object);
+            for (const auto &property : properties) {
+                const int shown = property.GetShownBits();
+                if (!shown || !property.IsFor(changed.type)) continue;
+                auto *value = FindOwn(changed, property.name);
+                if (value && !value->is_number()) continue;
+                int number = Number(value) & ~shown;
+                if (changed.flipX) number |= property.mirror;
+                if (changed.flipY) number |= property.invert;
+                if (property.layer) number |= std::clamp(changed.z, 0, property.layers - 1) * property.layer;
+                if (value || number) changed.properties[property.name] = number;
+                // The keys themselves stay as they were, because the game doesn't use them.
+                const auto &old = before ? before->object : engine::map::Object{};
+                if (property.mirror) changed.flipX = old.flipX;
+                if (property.invert) changed.flipY = old.flipY;
+                if (property.layer) changed.z = old.z;
+            }
+
+            const int id = object.GetParam(Param_ID);
+            int number = -1;
+            if (ShowsAll()) {
+                Object moved(&object);
+                moved.SetParam(Param_LocationX, ToInt(changed.x));
+                moved.SetParam(Param_LocationY, ToInt(changed.y));
+                number = own ? before->room : RoomOf(moved);
+                MoveProperties(changed, PlaceOf(number), -1);
+            }
+            Object fresh;
+            ReadObject(changed, fresh);
+            if (ShowsAll()) {
+                Move(fresh, PlaceOf(number), 1);
+                fresh.SetParam(Param_ID, id);
+                changed.id = own ? before->object.id : id;
+                if (own) changed.x = before->object.x, changed.y = before->object.y; // tell which room it's from, see RoomOf
+            }
+            CopyFields(fresh, object);
+            JsonSource source{std::move(changed), {}, own ? before->index : INT_MAX, object.GetParam(Param_ID), number};
+            object.m_hSource = std::make_shared<const JsonSource>(std::move(source));
+            return true;
+        }
+
+        std::vector<KnownProperty> GetKnown(const std::string &type) const {
+            std::vector<KnownProperty> result;
+            const auto add = [&](const std::string &name, const Json &example) {
+                if (std::none_of(result.begin(), result.end(), [&](const auto &other) { return other.name == name; }))
+                    result.push_back({name, Emptied(example)});
+            };
+            for (const auto &each : map.rooms)
+                for (const auto &layer : each.layers)
+                    for (const auto &object : layer.objects)
+                        if (object.type == type && object.properties.is_object())
+                            for (const auto &[name, value] : object.properties.items()) add(name, value);
+            for (const auto &property : properties) {
+                if (!property.IsFor(type)) continue;
+                if (property.text) add(property.name, "");
+                else if (!property.numbers.empty() || (property.list && property.reference)) add(property.name, Json::array());
+                else if (property.list) add(property.name, std::vector<int>(property.fields.size()));
+                else add(property.name, 0);
+                for (auto &known : result) if (known.name == property.name) known.reference = property.reference;
+            }
+            if (properties.empty()) {
+                for (const auto &field : NumberFields()) add(field, 0);
+                for (const char *name : RectNames) add(name, std::vector<int>(4));
+            }
+            return result;
+        }
+
+        std::set<std::string> GetUsedKeys(const std::string &type) const {
+            std::set<std::string> result;
+            const engine::map::Object usual;
+            for (const auto &each : map.rooms)
+                for (const auto &layer : each.layers)
+                    for (const auto &object : layer.objects) {
+                        const auto add = [&](const char *key, auto field) { if (object.*field != usual.*field) result.insert(key); };
+                        using O = engine::map::Object;
+                        add("name", &O::name), add("image", &O::image), add("animation", &O::animation), add("z", &O::z);
+                        add("rotation", &O::rotation), add("scale", &O::scale), add("opacity", &O::opacity);
+                        add("flipX", &O::flipX), add("flipY", &O::flipY), add("hidden", &O::hidden);
+                    }
+            for (const auto &property : properties)
+                if (property.IsFor(type)) {
+                    if (property.mirror) result.insert("flipX");
+                    if (property.invert) result.insert("flipY");
+                    if (property.layer) result.insert("z");
+                }
+            return result;
+        }
+
         static Parser *Open(Map map, int room, const char *path, CustomMetaSerializer *serializer, bool windowsLines,
                             const std::set<int> &extraLevels = {}, std::optional<Start> fileStart = {}) {
             auto format = std::make_unique<JsonMap>(std::move(map), room, extraLevels);
@@ -757,6 +863,74 @@ namespace WWD {
                 if (!value && way < 0 && !object.m_hSource) continue; // it wasn't set
                 SetField(object, property.fields[0], value + way * (IsAcross(property, object) ? room.first : room.second));
             }
+        }
+
+        // Copies of an object keep its source, but only the object itself has its place in the file.
+        bool IsOwnSource(Object &object) const {
+            const auto &source = object.m_hSource;
+            const int id = object.GetParam(Param_ID);
+            return source && (ShowsAll() ? source->room >= 0 && source->id == id : source->object.id == id);
+        }
+
+        // The object that would be written now, and its room when all are open. Its place and properties are in the room then.
+        std::pair<engine::map::Object, int> Describe(Parser &parser, Object &object) {
+            if (ShowsAll()) {
+                const int number = IsOwnSource(object) ? object.m_hSource->room : RoomOf(object);
+                Object own(&object);
+                Move(own, PlaceOf(number), -1);
+                return {WriteObject(own, {}), number};
+            }
+            std::set<int> ids;
+            for (auto *plane : parser.m_hPlanes)
+                for (auto *other : plane->m_vObjects) ids.insert(other->GetParam(Param_ID));
+            return {WriteObject(object, ids), -1};
+        }
+
+        static Json *FindOwn(engine::map::Object &object, const std::string &name) {
+            return const_cast<Json *>(Find(object.properties, name.c_str()));
+        }
+
+        // Like Move, for an object from the file.
+        void MoveProperties(engine::map::Object &object, std::pair<int, int> room, int way) const {
+            Object shown;
+            ReadObject(object, shown);
+            object.x += way * room.first;
+            object.y += way * room.second;
+            for (const auto &property : properties) {
+                auto *value = !property.axis.empty() && property.IsFor(object.type) ? FindOwn(object, property.name) : nullptr;
+                if (!value || !value->is_number() || (property.special && Number(value) == property.special->first)) continue;
+                *value = Number(value) + way * (IsAcross(property, shown) ? room.first : room.second);
+            }
+        }
+
+        // Everything that a map in this format can change.
+        static void CopyFields(Object &from, Object &to) {
+            for (int i = 0; i < OBJ_PARAMS_CNT; ++i) to.SetParam(static_cast<OBJ_PARAMS>(i), from.GetParam(static_cast<OBJ_PARAMS>(i)));
+            for (int i = 0; i < 8; ++i) to.SetUserValue(i, from.GetUserValue(i));
+            for (int i = 0; i < 6; ++i) SetRect(to, i, GetRect(from, i));
+            to.SetAddFlags(from.GetAddFlags());
+            to.SetDynamicFlags(from.GetDynamicFlags());
+            to.SetDrawFlags(from.GetDrawFlags());
+            to.SetUserFlags(from.GetUserFlags());
+            to.SetTypeFlags(from.GetTypeFlags());
+            to.SetHitTypeFlags(from.GetHitTypeFlags());
+            to.SetName(from.GetName());
+            to.SetLogic(from.GetLogic());
+            to.SetImageSet(from.GetImageSet());
+            to.SetAnim(from.GetAnim());
+        }
+
+        // A value of the same kind that says nothing yet. The numbers in lists of pairs are names, so such a list is empty.
+        static Json Emptied(const Json &value) {
+            if (value.is_boolean()) return false;
+            if (value.is_number_float()) return 0.0;
+            if (value.is_number()) return 0;
+            if (value.is_string()) return "";
+            if (value.is_object()) return Json::object();
+            Json result = Json::array();
+            if (value.is_array() && std::all_of(value.begin(), value.end(), [](const Json &each) { return each.is_number(); }))
+                for (const auto &each : value) result.push_back(Emptied(each));
+            return result;
         }
 
         static int ToShown(const ObjectProperty &property, int value) {
@@ -1265,4 +1439,25 @@ WWD::Parser *WWD::LoadJsonMap(const std::string &text, const char *path, CustomM
 const WWD::JsonMapInfo *WWD::GetJsonMapInfo(Parser &parser) {
     const auto *map = dynamic_cast<JsonMap *>(parser.GetFormat());
     return map ? &map->info : nullptr;
+}
+
+std::optional<engine::map::Object> WWD::GetMapObject(Parser &parser, Object &object) {
+    auto *map = dynamic_cast<JsonMap *>(parser.GetFormat());
+    if (!map) return {};
+    return map->GetObject(parser, object);
+}
+
+bool WWD::SetMapObject(Parser &parser, Object &object, const engine::map::Object &changed) {
+    auto *map = dynamic_cast<JsonMap *>(parser.GetFormat());
+    return map && map->SetObject(parser, object, changed);
+}
+
+std::vector<WWD::KnownProperty> WWD::GetKnownProperties(Parser &parser, const std::string &type) {
+    const auto *map = dynamic_cast<JsonMap *>(parser.GetFormat());
+    return map ? map->GetKnown(type) : std::vector<KnownProperty>{};
+}
+
+std::set<std::string> WWD::GetUsedObjectKeys(Parser &parser, const std::string &type) {
+    const auto *map = dynamic_cast<JsonMap *>(parser.GetFormat());
+    return map ? map->GetUsedKeys(type) : std::set<std::string>{};
 }

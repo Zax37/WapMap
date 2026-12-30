@@ -359,6 +359,89 @@ static void TestJoined(const std::string &text) {
     }
 }
 
+// Objects as the window with their properties shows and changes them.
+static void TestObjects(const std::string &text) {
+    const auto change = [&](int id, const std::function<void(engine::map::Object &)> &edit) {
+        return Changed(text, id, [&](WWD::Parser &map) {
+            auto *object = Find(map, id);
+            const auto before = *WWD::GetMapObject(map, *object);
+            CHECK(!WWD::SetMapObject(map, *object, before));
+            auto changed = before;
+            edit(changed);
+            WWD::History history(&map);
+            const auto untouched = Save(map);
+            history.Begin("ObjectProperties");
+            history.CaptureObjects(map.GetMainPlane());
+            CHECK(WWD::SetMapObject(map, *object, changed));
+            CHECK(history.End()); // also when the editor has no field for what was changed
+            CHECK(*WWD::GetMapObject(map, *object) == changed);
+            const auto saved = Save(map);
+            CHECK(history.Undo());
+            CHECK(Save(map) == untouched);
+            CHECK(history.Redo());
+            CHECK(Save(map) == saved);
+        });
+    };
+    auto saved = change(1, [](auto &object) { object.properties["own"]["a"][0] = 5; });
+    CHECK(saved["properties"] == Json::parse(R"({"flags": 32768, "params": [7], "link": 3, "own": {"a": [5, 2]}})"));
+    CHECK(saved["x"] == 10.5 && saved["rotation"] == 45);
+    saved = change(1, [](auto &object) {
+        object.rotation = 0, object.x = 12.25, object.properties.erase("own");
+        object.properties["alive"] = true;
+        object.properties["speech"] = "Hi";
+        object.properties["params"] = {0, 0, 0};
+    });
+    CHECK(saved["properties"] == Json::parse(R"({"flags": 32768, "params": [0, 0, 0], "link": 3, "alive": true, "speech": "Hi"})"));
+    CHECK(saved["x"] == 12.25 && !saved.contains("rotation"));
+    saved = change(2, [](auto &object) { object.properties["params"][8] = 10, object.properties["flags"] = 3; });
+    CHECK(saved["properties"] == Json::parse(R"({"flags": 3, "params": [1, 2, 3, 4, 5, 6, 7, 8, 10]})"));
+    saved = change(2, [](auto &object) { object.type = "Other", object.id = 9; });
+    CHECK(saved.is_null());
+
+    std::unique_ptr<WWD::Parser> map(WWD::LoadJsonMap(text, "test.map.json"));
+    CHECK(WWD::GetUsedObjectKeys(*map, "Long") == (std::set<std::string>{"rotation", "scale"}));
+    const auto known = WWD::GetKnownProperties(*map, "Waker");
+    CHECK(std::any_of(known.begin(), known.end(), [](const auto &each) { return each.name == "own" && each.empty == Json::object(); }));
+    CHECK(std::any_of(known.begin(), known.end(), [](const auto &each) { return each.name == "link" && each.reference; }));
+}
+
+static void TestObjectBits(const std::string &text) {
+    std::unique_ptr<WWD::Parser> map(WWD::LoadJsonMap(text, "test.map.json"));
+    auto *object = Find(*map, 1);
+    auto shown = *WWD::GetMapObject(*map, *object);
+    CHECK(shown.flipX && shown.flipY && shown.z == 3 && shown.properties["flags"] == 0);
+    shown.flipX = false, shown.z = 5, shown.properties["flags"] = 7;
+    CHECK(WWD::SetMapObject(*map, *object, shown) && *WWD::GetMapObject(*map, *object) == shown);
+    CHECK(object->GetParam(WWD::Param_LocationZ) == 5 && !(object->GetDrawFlags() & WWD::Flag_dr_Mirror));
+    const auto saved = Json::parse(Save(*map))["layers"][0]["objects"][0];
+    CHECK(saved["properties"]["flags"] == (16384 | 5 * 256 | 7) && !saved.contains("z") && !saved.contains("flipY"));
+}
+
+static void TestJoinedObjects(const std::string &text) {
+    std::unique_ptr<WWD::Parser> map(WWD::LoadJsonMap(text, "test.map.json"));
+    const auto objects = [&](int room) { return Json::parse(Save(*map))["rooms"][room]["layers"][0]["objects"]; };
+    auto shown = *WWD::GetMapObject(*map, *Find(*map, 4)); // in the room 2, which is at 32, 0
+    CHECK(shown.id == 4 && shown.x == 33 && shown.properties["target"] == 41);
+    shown.properties["target"] = 40, shown.properties["own"] = 1;
+    CHECK(WWD::SetMapObject(*map, *Find(*map, 4), shown) && *WWD::GetMapObject(*map, *Find(*map, 4)) == shown);
+    CHECK(objects(1)[1] == Json::parse(R"({"id": 2, "type": "Door", "x": 1, "y": 2, "properties": {"target": 8, "own": 1}})"));
+    shown = *WWD::GetMapObject(*map, *Find(*map, 3));
+    CHECK(shown.properties["target"] == 99); // not a place
+    shown = *WWD::GetMapObject(*map, *Find(*map, 1));
+    CHECK(shown.x == 3.5 && shown.properties["minX"] == 2);
+    shown.x = 35, shown.y = 34, shown.properties["minX"] = 36; // to the room 3
+    CHECK(WWD::SetMapObject(*map, *Find(*map, 1), shown) && Find(*map, 1)->GetParam(WWD::Param_MinX) == 36);
+    CHECK(objects(0).size() == 1 && objects(2)[0]["x"] == 3.5 && objects(2)[0]["properties"] == Json({{"minX", 4}, {"own", 1}}));
+    auto *added = new WWD::Object();
+    added->SetLogic("Walker");
+    added->SetParam(WWD::Param_LocationX, 40);
+    map->GetMainPlane()->AddObjectAndCalcID(added);
+    shown = *WWD::GetMapObject(*map, *added);
+    shown.properties["own"] = "new";
+    CHECK(WWD::SetMapObject(*map, *added, shown) && objects(1).size() == 3 && objects(1)[2]["x"] == 8);
+    CHECK(objects(1)[2]["properties"] == Json({{"own", "new"}}));
+}
+
 static void TestMistakes() {
     using Error = WWD::JsonMapError;
     const std::pair<const char *, Error::Reason> files[] = {
@@ -381,6 +464,27 @@ static void TestMistakes() {
     }
 }
 
+// What the window with properties shows is what the file has, and a change that is taken back leaves no trace.
+static void CheckObjects(WWD::Parser &map, const std::string &text, const char *name) {
+    for (int i = 0; i < map.GetPlanesCount(); ++i) {
+        auto *plane = map.GetPlane(i);
+        for (int j = 0; j < plane->GetObjectsCount(); ++j) {
+            auto *object = plane->GetObjectByIterator(j);
+            const auto before = *WWD::GetMapObject(map, *object);
+            auto changed = before;
+            changed.properties["added in a test"] = "text";
+            const bool same = WWD::SetMapObject(map, *object, changed) && *WWD::GetMapObject(map, *object) == changed &&
+                              WWD::SetMapObject(map, *object, before) && *WWD::GetMapObject(map, *object) == before;
+            if (same) continue;
+            printf("%s: properties of object %d don't survive a change\n", name, before.id);
+            ++failures;
+        }
+    }
+    if (Save(map) == text) return;
+    printf("%s changes when properties of its objects are set to what they were\n", name);
+    ++failures;
+}
+
 static void RoundTrip(const std::string &text, const char *name) {
     std::unique_ptr<WWD::Parser> map(WWD::LoadJsonMap(text, name, nullptr, 0));
     const int rooms = static_cast<int>(map->GetFormat()->GetRooms().size());
@@ -389,6 +493,7 @@ static void RoundTrip(const std::string &text, const char *name) {
             printf("%s changes when room %d is open\n", name, room);
             ++failures;
         }
+        CheckObjects(*map, text, name);
         if (room + 1 >= rooms) break;
         map.reset(map->GetFormat()->OpenRoom(*map, room + 1, nullptr));
     }
@@ -557,21 +662,25 @@ int main(int argc, char **argv) {
         TestHistory(text, "test.map.json");
         TestResume(text);
         TestStartInRooms(text);
+        TestObjects(text);
         TestFillColor(text);
         const auto registers = MapFile::ToJson(MapFile::Read(Registers, 0));
         RoundTrip(registers, "registers.map.json");
         TestHistory(registers, "registers.map.json");
         TestRegisters(registers);
+        TestObjectBits(registers);
         const auto joined = MapFile::ToJson(MapFile::Read(Joined, 0));
         RoundTrip(joined, "joined.map.json");
         TestHistory(joined, "joined.map.json");
         TestJoined(joined);
+        TestJoinedObjects(joined);
         TestMistakes();
-        for (int i = 1; i < argc; ++i) {
+        const bool onlyRoundTrip = argc > 1 && !strcmp(argv[1], "--round-trip"); // the rest takes long for big maps
+        for (int i = onlyRoundTrip ? 2 : 1; i < argc; ++i) {
             std::ifstream file(argv[i], std::ios::binary);
             const std::string map{std::istreambuf_iterator<char>(file), {}};
             RoundTrip(map, argv[i]);
-            TestHistory(map, argv[i]);
+            if (!onlyRoundTrip) TestHistory(map, argv[i]);
         }
     } catch (const std::exception &e) {
         printf("%s\n", e.what());
