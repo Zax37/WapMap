@@ -154,7 +154,8 @@ local function platform(m, x, y)
     -- A swamp lies on thick ground that begins two tiles before it.
     local isThin, isSwamp, isThick = {}, {}, {}
     for column = x1, x2 do
-        isThin[column] = column == leftEnd or column == rightEnd
+        local side = map.get(column, y + 3) -- a side of a cave needs some room
+        isThin[column] = column == leftEnd or column == rightEnd or side == 117 or side == 122
             or m.isLost(column, y + 2) and has(BODY, m.at(column, y + 1)) and kindOf[map.original(column, y + 2)] ~= "V"
     end
     for column = x1, x2 do
@@ -170,8 +171,7 @@ local function platform(m, x, y)
         end
     end
     for column = x1, x2 do
-        local side = map.get(column, y + 3) -- a side of a cave needs some room
-        isThick[column] = not isThin[column] and has(BODY, m.at(column, y + 1)) and side ~= 117 and side ~= 122
+        isThick[column] = not isThin[column] and has(BODY, m.at(column, y + 1))
         for near = column - BANK + 1, column + BANK - 1 do isThick[column] = isThick[column] or isSwamp[near] or false end
     end
     -- Thick ground is at least three tiles wide, also next to a cave.
