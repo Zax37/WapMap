@@ -24,6 +24,7 @@
 #include "../../version.h"
 #include "../../platform/platform.h"
 #include <cstdint>
+#include <utility>
 
 extern HGE *hge;
 
@@ -1474,6 +1475,10 @@ namespace State {
 
 #define CURRENT_SELECTION_IS_HOVERED (std::find(vObjectsPicked.begin(), vObjectsPicked.end(), vObjectsHL[0]) != vObjectsPicked.end())
 
+    static bool IsSameClickPlace(int x1, int y1, int x2, int y2) {
+        return abs(x1 - x2) < 4 && abs(y1 - y2) < 4;
+    }
+
     void State::EditingWW::mouseMoved(MouseEvent &mouseEvent) {
         mainListener->stopAltMenu();
         if (hParser == NULL || objContext->isVisible()) return;
@@ -1503,6 +1508,10 @@ namespace State {
                         GV->SetCursor(DRAG);
                         vObjectsHL = vObjectsPicked;
                         vPort->MarkToRedraw();
+                    } else if (vObjectsPicked[0] == switchedObject
+                               && IsSameClickPlace(switchedX, switchedY, mouseEvent.getX(), mouseEvent.getY())
+                               && std::find(vObjectsHL.begin(), vObjectsHL.end(), switchedObject) != vObjectsHL.end()) {
+                        vObjectsHL = vObjectsPicked;
                     }
                 }
 
@@ -1658,6 +1667,7 @@ namespace State {
 
                     vObjectsHL = hPlaneData[GetActivePlaneID()]->ObjectData.hQuadTree->GetObjectsByArea(x, y, w, h);
                 } else if (!vObjectsHL.empty() && CURRENT_SELECTION_IS_HOVERED) {
+                    firstClickObject = doubleClickObject = nullptr;
                     SetTool(EWW_TOOL_MOVEOBJECT);
                     iMoveRelX = vObjectsHL[0]->GetX();
                     iMoveRelY = vObjectsHL[0]->GetY();
@@ -1671,6 +1681,8 @@ namespace State {
     }
 
     void State::EditingWW::mousePressed(MouseEvent &mouseEvent) {
+        auto *previousClickObject = std::exchange(firstClickObject, nullptr);
+        doubleClickObject = nullptr;
         if (hParser == NULL) return;
 
         bool shouldStartDrag =
@@ -1731,6 +1743,20 @@ namespace State {
                                 } else {
                                     selectionKeyObject = vObjectsPicked.back();
                                 }
+                            }
+                        }
+
+                        if (!mouseEvent.isShiftPressed() && vObjectsPicked.size() == 1) {
+                            const auto now = std::chrono::steady_clock::now();
+                            if (previousClickObject
+                                && now - firstClickTime <= std::chrono::milliseconds(Platform::DoubleClickTime())
+                                && IsSameClickPlace(firstClickX, firstClickY, mouseEvent.getX(), mouseEvent.getY())) {
+                                doubleClickObject = previousClickObject;
+                            } else {
+                                firstClickObject = vObjectsPicked[0];
+                                firstClickTime = now;
+                                firstClickX = mouseEvent.getX();
+                                firstClickY = mouseEvent.getY();
                             }
                         }
                     }
@@ -1834,31 +1860,33 @@ namespace State {
                         vPort->MarkToRedraw();
                         GV->tempObjBeingCreated = 0;
                     } else if (iActiveTool == EWW_TOOL_NONE) {
-                        if (vObjectsPicked.size() == 1 && sameObjectClicked) {
+                        auto *doubleClicked = std::exchange(doubleClickObject, nullptr);
+                        if (vObjectsPicked.size() == 1 && (sameObjectClicked || doubleClicked)) {
                             int mwx = Scr2WrdX(GetActivePlane(), mouseEvent.getX() + vPort->GetX()),
                                 mwy = Scr2WrdY(GetActivePlane(), mouseEvent.getY() + vPort->GetY());
                             auto mouseObj = hPlaneData[GetActivePlaneID()]->ObjectData.hQuadTree->
                                             GetObjectsByArea(mwx, mwy, 1, 1);
-                            bool found = 0;
-                            if (mouseObj.size() == 0) return;
-                            WWD::Object *nextObj = mouseObj[0];
-                            for (auto &obj : mouseObj) {
-                                if (found) {
-                                    nextObj = obj;
-                                    break;
-                                }
-                                if (obj == vObjectsPicked[0])
-                                    found = 1;
-                            }
-                            if (found && mouseEvent.getClickCount() >= 2) {
-                                if (IsEditableObject(vObjectsPicked[0], NULL))
-                                    OpenObjectEdit(vObjectsPicked[0]);
-                                else
-                                    OpenObjectWindow(vObjectsPicked[0]);
-                            } else if (found) {
-                                vObjectsPicked.clear();
-                                vObjectsPicked.push_back(nextObj);
+                            if (doubleClicked) {
+                                if (std::find(mouseObj.begin(), mouseObj.end(), doubleClicked) == mouseObj.end()) return;
+                                vObjectsPicked = {doubleClicked};
                                 vObjectsHL = vObjectsPicked;
+                                selectionKeyObject = doubleClicked;
+                                vPort->MarkToRedraw();
+                                if (IsEditableObject(doubleClicked, NULL))
+                                    OpenObjectEdit(doubleClicked);
+                                else
+                                    OpenObjectWindow(doubleClicked);
+                                return;
+                            }
+                            auto it = std::find(mouseObj.begin(), mouseObj.end(), vObjectsPicked[0]);
+                            if (it != mouseObj.end()) {
+                                // after the last one goes back to the first
+                                if (++it == mouseObj.end()) it = mouseObj.begin();
+                                vObjectsPicked = {*it};
+                                vObjectsHL = vObjectsPicked;
+                                switchedObject = *it;
+                                switchedX = mouseEvent.getX();
+                                switchedY = mouseEvent.getY();
                                 vPort->MarkToRedraw();
                             }
                         }
