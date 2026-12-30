@@ -1981,6 +1981,7 @@ void State::EditingWW::PreRender() {
         UpdateScrollBars();
         DocumentData* const activeDoc = MDI->GetActiveDoc();
         const int savedActiveTool = iActiveTool;
+        auto *const savedEditObj = hEditObj;
         const auto bindDocument = [this](DocumentData* doc) {
             hParser = doc->hParser;
             SprBank = doc->hSprBank;
@@ -2022,7 +2023,8 @@ void State::EditingWW::PreRender() {
                 ~RenderingDocGuard() { mdi->EndRenderingDoc(); }
             } renderingDocGuard{MDI};
 
-            iActiveTool = doc == activeDoc ? savedActiveTool : EWW_TOOL_NONE;
+            iActiveTool = doc == activeDoc ? savedActiveTool : doc->objectEdit.editor ? EWW_TOOL_EDITOBJ : EWW_TOOL_NONE;
+            hEditObj = doc == activeDoc ? savedEditObj : doc->objectEdit.editor;
             for (auto* plane : hPlaneData) {
                 if (plane->hRB) plane->hRB->Update();
             }
@@ -2040,6 +2042,7 @@ void State::EditingWW::PreRender() {
         }
 
         iActiveTool = savedActiveTool;
+        hEditObj = savedEditObj;
         if (activeDoc) bindDocument(activeDoc);
         iTilesOnScreen = activeTiles;
         iObjectsOnScreen = activeObjects;

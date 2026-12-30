@@ -27,6 +27,17 @@ void winLogicBrowser::Close() {
     actionName.clear();
     cWindow::Close();
 }
+void winLogicBrowser::OnDocumentChange() {
+    if (!open) return;
+    auto& e = *GV->editState;
+    if (!e.hCustomLogics) { Close(); return; }
+    document = e.hParser;
+    pendingAction = nullptr;
+    int index = -1;
+    for (int i = 0; i < e.hCustomLogics->getNumberOfElements(); ++i)
+        if (e.hCustomLogics->GetAssetByIterator(i)->GetName() == selectedName) { index = i; break; }
+    e.lbbrlLogicList->setSelected(index);
+}
 void winLogicBrowser::Think() {
     if (!open || busy) return;
     auto& e = *GV->editState;
@@ -68,11 +79,12 @@ void winLogicBrowser::DrawImGui() {
             break;
         }
     }
-    const auto title = std::string(GETL2S("Win_LogicBrowser", "WinCaption")) + "###WapMapLogicBrowser";
+    const auto caption = cMDI::GetWindowCaption(GETL2S("Win_LogicBrowser", "WinCaption"), hasSelection ? 800 : 300);
+    const auto title = caption + "###WapMapLogicBrowser";
     ImGui::SetNextWindowSize({hasSelection ? 800.0f : 300.0f, 400}, ImGuiCond_Always);
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse)) {
-        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, GETL2S("Win_LogicBrowser", "WinCaption"));
+        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, caption.c_str());
         ImGui::SetCursorPos({8, 32});
         WapMapImGui::BitmapText(ImGui::GetWindowDrawList(), *hge, *GV->fntMyriad16, ImGui::GetCursorScreenPos(), GETL2S("Win_LogicBrowser", "SelectCustomLogic"));
         cCustomLogic* selected = nullptr;

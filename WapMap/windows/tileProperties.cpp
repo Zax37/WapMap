@@ -14,6 +14,14 @@ namespace {
 bool validSize(int w, int h, int type) {
     return TilePropertyGeometry::ValidSize(w, h, type == WWD::AttribType_Mask);
 }
+std::unique_ptr<WWD::TileAttrib> Clone(WWD::TileAttrib* source) {
+    if (source) switch (source->getType()) {
+    case WWD::AttribType_Single: return std::make_unique<WWD::SingleTileAttrib>(static_cast<WWD::SingleTileAttrib*>(source));
+    case WWD::AttribType_Double: return std::make_unique<WWD::DoubleTileAttrib>(static_cast<WWD::DoubleTileAttrib*>(source));
+    case WWD::AttribType_Mask: return std::make_unique<WWD::MaskTileAttrib>(static_cast<WWD::MaskTileAttrib*>(source));
+    }
+    return nullptr;
+}
 ImU32 color(WWD::TILE_ATTRIB value) {
     switch (value) {
     case WWD::Attrib_Clear: return 0;
@@ -26,7 +34,17 @@ ImU32 color(WWD::TILE_ATTRIB value) {
 }
 }
 
-winTileProperties::winTileProperties() : cWindow(GETL(Lang_TileProperties), 300, 350) {}
+bool cTilePropertiesDraft::IsChanged() const {
+    for (size_t i = 0; i < fields.size(); ++i) if (savedFields[i] != fields[i].data()) return true;
+    return draft && saved && *draft != *saved;
+}
+
+void cTilePropertiesDraft::Remember() {
+    saved = Clone(draft.get());
+    for (size_t i = 0; i < fields.size(); ++i) savedFields[i] = fields[i].data();
+}
+
+winTileProperties::winTileProperties() : cDraftWindow(GETL(Lang_TileProperties), 300, 350) {}
 winTileProperties::~winTileProperties() = default;
 
 void winTileProperties::load(int id) {
@@ -36,20 +54,12 @@ void winTileProperties::load(int id) {
     e.tftpTileID->setText(std::to_string(id));
     dragging = apply = false;
     inside = outside = 0;
-    auto* saved = id >= 0 ? document->GetTileAttribs(id) : nullptr;
-    draft.reset();
-    if (saved) {
-        switch (saved->getType()) {
-        case WWD::AttribType_Single:
-            draft = std::make_unique<WWD::SingleTileAttrib>(static_cast<WWD::SingleTileAttrib*>(saved));
-            inside = static_cast<WWD::SingleTileAttrib*>(saved)->getAttrib(); break;
-        case WWD::AttribType_Double:
-            draft = std::make_unique<WWD::DoubleTileAttrib>(static_cast<WWD::DoubleTileAttrib*>(saved));
-            inside = static_cast<WWD::DoubleTileAttrib*>(saved)->getInsideAttrib();
-            outside = static_cast<WWD::DoubleTileAttrib*>(saved)->getOutsideAttrib(); break;
-        case WWD::AttribType_Mask:
-            draft = std::make_unique<WWD::MaskTileAttrib>(static_cast<WWD::MaskTileAttrib*>(saved)); break;
-        }
+    draft = Clone(id >= 0 ? document->GetTileAttribs(id) : nullptr);
+    if (draft && draft->getType() == WWD::AttribType_Single)
+        inside = static_cast<WWD::SingleTileAttrib*>(draft.get())->getAttrib();
+    else if (draft && draft->getType() == WWD::AttribType_Double) {
+        inside = static_cast<WWD::DoubleTileAttrib*>(draft.get())->getInsideAttrib();
+        outside = static_cast<WWD::DoubleTileAttrib*>(draft.get())->getOutsideAttrib();
     }
     if (!draft) {
         auto* main = document->GetMainPlane();
@@ -60,7 +70,18 @@ void winTileProperties::load(int id) {
     auto rect = draft->getType() == WWD::AttribType_Double ?
         static_cast<WWD::DoubleTileAttrib*>(draft.get())->getMask() : WWD::Rect{};
     set(3, rect.x1); set(4, rect.y1); set(5, rect.x2); set(6, rect.y2);
+    Remember();
     // Keep the retained editor's selected-tile draft synchronized for map preview.
+    e.SyncAttribMenuWithTile();
+    e.winTileProp->setVisible(false);
+}
+
+// Opening a map selects its first tile in the retained editor.
+void winTileProperties::Attach() {
+    auto& e = *GV->editState;
+    dragging = apply = false;
+    e.itpSelectedTile = tileID;
+    e.tftpTileID->setText(std::to_string(tileID));
     e.SyncAttribMenuWithTile();
     e.winTileProp->setVisible(false);
 }
@@ -102,7 +123,7 @@ void winTileProperties::Open() {
 void winTileProperties::Close() {
     open = apply = dragging = false;
     document = nullptr;
-    draft.reset();
+    draft.reset(); saved.reset();
     cWindow::Close();
 }
 
@@ -119,10 +140,12 @@ void winTileProperties::DrawImGui() {
     }
     int type = draft->getType();
     ImGui::SetNextWindowSize({300.f, type == WWD::AttribType_Double ? 350.f : 260.f}, ImGuiCond_Always);
-    const auto title = std::string(GETL(Lang_TileProperties)) + "###WapMapTileProperties";
+    const auto caption = cMDI::GetWindowCaption(GETL(Lang_TileProperties), 300);
+    const auto title = caption + "###WapMapTileProperties";
     bool visible = true;
-    if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar)) {
-        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, GETL(Lang_TileProperties));
+    if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | AppearingFlags())) {
+        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, caption.c_str());
+        ImGui::PushID(document); // a field being edited must not carry its text over to another map
         if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) dragging = false;
         const auto origin = ImGui::GetWindowPos();
         const auto area = myWin.getChildrenArea();
@@ -308,6 +331,7 @@ void winTileProperties::DrawImGui() {
             draw->AddLine({origin.x, origin.y + y + 1}, {origin.x + 300, origin.y + y + 1}, IM_COL32(86, 86, 86, 255));
         }
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape)) visible = false;
+        ImGui::PopID();
     }
     ImGui::End();
     if (!visible) Close();
@@ -322,6 +346,7 @@ void winTileProperties::Think() {
     e.UndoBegin("TileProperties");
     e.UndoSnapshotTileAttributes(tileID);
     document->SetTileAttribs(tileID, draft.get());
+    Remember();
     e.UndoEnd();
     e.SyncAttribMenuWithTile();
     e.vPort->MarkToRedraw();

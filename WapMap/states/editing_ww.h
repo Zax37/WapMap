@@ -1037,6 +1037,16 @@ namespace State {
         bool bEditObjDelete;
         ObjEdit::cObjEdit *hEditObj;
 
+        // Easy edit belongs to its map: it hides when another one becomes active, see DocumentData::objectEdit.
+        void SuspendObjectEdit();
+
+        void ResumeObjectEdit();
+
+        void DropObjectEdit();
+
+        bool HasUnappliedObjectEdit(const DocumentData *document) const;
+
+
         Games::Game *GetGameScript(); // null when the map's game isn't supported
 
         const Games::ObjectType *GetObjectType(WWD::Object *obj); // null for objects the game script doesn't describe

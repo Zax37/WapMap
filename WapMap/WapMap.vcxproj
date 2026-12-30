@@ -710,6 +710,7 @@
     <ClInclude Include="vpFocusWidg.h" />
     <ClInclude Include="windows\about.h" />
     <ClInclude Include="windows\goToCoords.h" />
+    <ClInclude Include="windows\draftWindow.h" />
     <ClInclude Include="windows\mapProperties.h" />
     <ClInclude Include="windows\planeProperties.h" />
     <ClInclude Include="windows\tileProperties.h" />

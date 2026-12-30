@@ -12,7 +12,7 @@ public:
     void Close() override;
     void Think() override;
     void DrawImGui() override;
-    void OnDocumentChange() override { Close(); }
+    void OnDocumentChange() override;
     bool isOpened() override { return open; }
     void SelectLogic(const std::string& name) { selectedName = name; }
 };

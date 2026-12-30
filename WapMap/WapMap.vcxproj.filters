@@ -1148,6 +1148,9 @@
     <ClInclude Include="windows\goToCoords.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="windows\draftWindow.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="windows\mapProperties.h">
       <Filter>Header Files</Filter>
     </ClInclude>

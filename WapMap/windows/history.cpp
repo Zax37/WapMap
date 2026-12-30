@@ -95,12 +95,12 @@ void winHistory::DrawImGui() {
         shownCount = size_t(-1);
     }
     ImGui::SetNextWindowSize({HISTORY_WIN_WIDTH, HISTORY_WIN_HEIGHT}, ImGuiCond_Always);
-    const char *caption = GETL2S("History", "WinCaption");
-    const auto title = std::string(caption) + "###WapMapHistory";
+    const auto caption = cMDI::GetWindowCaption(GETL2S("History", "WinCaption"), HISTORY_WIN_WIDTH);
+    const auto title = caption + "###WapMapHistory";
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
                                                                ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoFocusOnAppearing)) {
-        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, caption);
+        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, caption.c_str());
         ImGui::SetCursorPos({2, 25});
         ImGui::PushStyleColor(ImGuiCol_ChildBg, WapMapImGui::Grey(0x13));
         ImGui::PushStyleColor(ImGuiCol_Header, {0.08f, 0.52f, 0.89f, 1.f});

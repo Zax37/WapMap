@@ -101,25 +101,31 @@ void winMediaBrowser::Select(cAsset* asset, bool autoPlay) {
         if (autoPlay) PlaySound();
     }
 }
+// What was selected before, if the map has it.
+void winMediaBrowser::SelectFirst() {
+    if (auto* asset = Resolve()) Select(asset, false);
+    else if (!sounds && GV->editState->hAniBank && GV->editState->hAniBank->getNumberOfElements() > 0)
+        Select(GV->editState->hAniBank->GetAssetByIterator(0), false);
+    else Select(nullptr, false);
+}
 void winMediaBrowser::Open() {
     document = GV->editState->hParser;
     if (!document) return;
     GV->editState->winDB->setVisible(false);
     GV->editState->spdbSounds->SetAsset(nullptr);
     open = positionOnOpen = true;
-    if (auto* asset = Resolve()) Select(asset, false);
-    else if (!sounds && GV->editState->hAniBank && GV->editState->hAniBank->getNumberOfElements() > 0)
-        Select(GV->editState->hAniBank->GetAssetByIterator(0), false);
-    else Select(nullptr, false);
+    SelectFirst();
 }
 void winMediaBrowser::Close() { open = playing = false; StopSound(); cWindow::Close(); }
 void winMediaBrowser::OnDocumentChange() {
-    Close(); document = nullptr; selectedName.clear(); selectedInstance = nullptr; metadata.clear();
-    filter.fill(0); imageSet.fill(0);
+    document = GV->editState->hParser;
+    StopSound(); // it belongs to the previous map
+    if (open) SelectFirst();
+    else { selectedInstance = nullptr; metadata.clear(); }
 }
 void winMediaBrowser::Think() {
     if (!open) return;
-    if (document != GV->editState->hParser) { OnDocumentChange(); return; }
+    if (document != GV->editState->hParser) { Close(); return; }
     auto* asset = Resolve();
     if (!asset) { if (!selectedName.empty()) Select(nullptr, false); return; }
     if (asset != selectedInstance || asset->GetHash() != selectedHash ||
@@ -141,7 +147,7 @@ void winMediaBrowser::Think() {
 void winMediaBrowser::DrawImGui() {
     if (!open) return;
     auto& e = *GV->editState;
-    if (document != e.hParser || !document) { OnDocumentChange(); return; }
+    if (document != e.hParser || !document) { Close(); return; }
     if (!e._isOnTop()) return;
     if (positionOnOpen) {
         auto* viewport = ImGui::GetMainViewport();
@@ -149,11 +155,11 @@ void winMediaBrowser::DrawImGui() {
         ImGui::SetNextWindowFocus(); positionOnOpen = false;
     }
     ImGui::SetNextWindowSize({950, 600}, ImGuiCond_Always);
-    const char* caption = sounds ? GETL2S("WinDatabase", "Tab_Sounds") : GETL2S("WinDatabase", "Tab_Anims");
-    const auto title = std::string(caption) + (sounds ? "###WapMapSounds" : "###WapMapAnimations");
+    const auto caption = cMDI::GetWindowCaption(sounds ? GETL2S("WinDatabase", "Tab_Sounds") : GETL2S("WinDatabase", "Tab_Anims"), 950);
+    const auto title = caption + (sounds ? "###WapMapSounds" : "###WapMapAnimations");
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse)) {
-        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, caption);
+        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, caption.c_str());
         label(text(sounds ? L"LoadedSounds" : L"LoadedAnimations"), 8, 32);
         at(8, 52); ImGui::SetNextItemWidth(300);
         const std::string hint = text(L"Filter");

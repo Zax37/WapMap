@@ -84,11 +84,11 @@ void winPaletteBrowser::DrawImGui() {
         positionOnOpen = false;
     }
     ImGui::SetNextWindowSize({260, 380}, ImGuiCond_Always);
-    const auto title = std::string(GETL2S("Win_PaletteBrowser", "WinCaption")) + "###WapMapPalettes";
+    const auto caption = cMDI::GetWindowCaption(GETL2S("Win_PaletteBrowser", "WinCaption"), 260);
+    const auto title = caption + "###WapMapPalettes";
     bool visible = true;
     if (WapMapImGui::BeginFixedWindow(title.c_str(), &visible, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse)) {
-        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton,
-                                 GETL2S("Win_PaletteBrowser", "WinCaption"));
+        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, GV->sprTabCloseButton, caption.c_str());
         auto* draw = ImGui::GetWindowDrawList();
         auto* palette = editor.hDataCtrl->GetPalette();
         if (palette) for (int i = 0; i < 256; ++i) {
