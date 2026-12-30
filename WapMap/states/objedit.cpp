@@ -631,8 +631,14 @@ namespace ObjEdit {
     }
 
     void cObjEdit::EndNativeWindow() {
+        const int width = static_cast<int>(ImGui::GetWindowWidth()), missing = std::max(0, win->getWidth() - width);
+        // Also in a window narrower than the content both buttons are seen, one above the other when it's needed.
+        const bool stacked = nativeFooterY >= 0 && _butAddNext->getX() < missing;
         for (auto* button : {_butAddNext, _butSave}) {
-            const gcn::Rectangle area(0, static_cast<int>(nativeFooterY >= 0 ? nativeFooterY - button->getY() : ImGui::GetFrameHeight()), win->getWidth(), win->getHeight());
+            int x = nativeFooterY >= 0 ? -missing : 0, y = static_cast<int>(nativeFooterY >= 0 ? nativeFooterY - button->getY() : ImGui::GetFrameHeight());
+            if (stacked && button == _butAddNext) x += _butSave->getX() - _butAddNext->getX();
+            if (stacked && button == _butSave) y += button->getHeight() + 5;
+            const gcn::Rectangle area(x, y, win->getWidth(), win->getHeight());
             if (button->getParent() == win && AssetBrowserUi::Button(*hge, *GV->fntMyriad16, *GV->hGfxInterface, area, button, !nativeAction && nativeValid)) nativeAction = button;
         }
         if (nativeInputFocused && ImGui::IsKeyPressed(ImGuiKey_Escape)) {

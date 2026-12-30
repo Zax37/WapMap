@@ -1328,16 +1328,21 @@ namespace ObjEdit {
         if (!BeginNativeWindow()) return;
 
         const float title = ImGui::GetFrameHeight();
-        nativeFooterY = ImGui::GetWindowHeight() - _butSave->getHeight() - MARGIN;
-        const bool scroll = ImGui::GetWindowHeight() < win->getHeight();
+        // A docked window can be narrower than the content and even than both buttons, which are then one above the other.
+        const bool stacked = win->getWidth() - static_cast<int>(ImGui::GetWindowWidth()) > _butAddNext->getX();
+        nativeFooterY = ImGui::GetWindowHeight() - (_butSave->getHeight() + MARGIN) * (stacked ? 2 : 1);
+        const bool high = nativeFooterY - title < win->getHeight() - title - _butSave->getHeight() - MARGIN;
+        const bool wide = ImGui::GetWindowWidth() < win->getWidth() + (high ? ImGui::GetStyle().ScrollbarSize : 0);
+        const bool scroll = high || wide;
         ImGui::SetCursorPos({0, title});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
         if (!scroll) ImGui::SetNextWindowScroll({0, 0});
-        ImGui::BeginChild("form", {0, nativeFooterY - title - 2}, ImGuiChildFlags_NavFlattened,
-                          scroll ? ImGuiWindowFlags_None : ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        ImGui::BeginChild("form", {0, std::max(1.f, nativeFooterY - title - 2)}, ImGuiChildFlags_NavFlattened,
+                          wide ? ImGuiWindowFlags_HorizontalScrollbar : scroll ? ImGuiWindowFlags_None : ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
         ImGui::PopStyleVar();
         auto *draw = ImGui::GetWindowDrawList();
-        const auto position = ImGui::GetWindowPos();
+        auto position = ImGui::GetWindowPos();
+        position.x -= ImGui::GetScrollX();
         const float formTop = position.y - ImGui::GetScrollY();
         const auto line = [&](float y) {
             draw->AddLine({position.x, y}, {position.x + win->getWidth(), y}, ToImGui(GV->colLineDark));
@@ -1410,8 +1415,8 @@ namespace ObjEdit {
             if (clicked >= 0) SetValue(control, field.options[clicked].value);
             if (bRebuild) break;
         }
+        if (hPlayer) hPlayer->DrawImGui(0);
         ImGui::EndChild();
-        if (hPlayer) hPlayer->DrawImGui();
         EndNativeWindow();
         if (hInventory) {
             hInventory->DrawImGui(nativeInventorySelection);
