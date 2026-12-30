@@ -119,6 +119,7 @@ inline void ApplyTheme() {
     style.ItemSpacing = {6.f, 6.f};
     style.WindowRounding = style.ChildRounding = style.PopupRounding = 0.f;
     style.FrameRounding = 3.f;
+    style.MenuItemRounding = 4.f;
     style.ScrollbarRounding = style.GrabRounding = style.TabRounding = 0.f;
     style.WindowBorderSize = style.ChildBorderSize = style.PopupBorderSize = 1.f;
     style.FrameBorderSize = 1.f;

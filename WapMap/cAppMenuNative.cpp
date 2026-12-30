@@ -64,7 +64,6 @@ static constexpr float MenuRowHeight=24.f;
 static constexpr ImVec2 MenuPopupPadding{14.f,6.f};
 void cAppMenu::DrawNativeContext(SHR::Context* context,int plane,int depth) {
     if(depth>8) return;
-    ImGui::PushStyleVar(ImGuiStyleVar_MenuItemRounding,0.f);
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered,IM_COL32(0x17,0x8c,0xe1,0xff));
     ImGui::PushStyleColor(ImGuiCol_HeaderActive,IM_COL32(0x17,0x8c,0xe1,0xff));
     for(int i=0;i<context->GetElementsCount();++i) {
@@ -128,7 +127,6 @@ void cAppMenu::DrawNativeContext(SHR::Context* context,int plane,int depth) {
         ImGui::PopID();
     }
     ImGui::PopStyleColor(2);
-    ImGui::PopStyleVar();
 }
 // As in cAppMenu_Entry::GetWidth.
 static constexpr float MenuEntryPadding=10.f;

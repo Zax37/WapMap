@@ -13,6 +13,10 @@
 
 #ifdef _WIN32
 #include <Shellapi.h>
+#include <dwmapi.h>
+#ifdef _MSC_VER
+#pragma comment(lib, "Dwmapi.lib")
+#endif
 #endif
 
 extern HGE *hge;
@@ -364,6 +368,23 @@ void Platform::RaiseWindow(const unsigned id, const bool activate) {
 
 void Platform::SetWindowResizable(const unsigned id, const bool resizable) {
     SDL_SetBooleanProperty(SDL_GetWindowProperties(SDL_GetWindowFromID(id)), "WapMap.maximized", !resizable);
+    SetWindowRounded(id, resizable);
+}
+
+void Platform::SetWindowRounded(const unsigned id, const bool rounded) {
+#ifdef _WIN32
+    const auto properties = SDL_GetWindowProperties(id ? SDL_GetWindowFromID(id) : MainWindow());
+    const Sint64 wanted = rounded ? 1 : 2;
+    if (SDL_GetNumberProperty(properties, "WapMap.corners", 0) == wanted) return;
+    SDL_SetNumberProperty(properties, "WapMap.corners", wanted);
+    const auto window = static_cast<HWND>(SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+    // Windows 10 refuses both and leaves the corners square.
+    constexpr DWORD cornerPreference = 33, borderColor = 34;
+    const DWORD corners = rounded ? 2 : 1;
+    const COLORREF border = rounded ? RGB(0x58, 0x58, 0x58) : 0xFFFFFFFE; // or none
+    DwmSetWindowAttribute(window, cornerPreference, &corners, sizeof(corners));
+    DwmSetWindowAttribute(window, borderColor, &border, sizeof(border));
+#endif
 }
 
 bool Platform::TakeMaximizeRequest(const unsigned id) {

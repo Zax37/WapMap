@@ -1645,6 +1645,7 @@ bool State::EditingWW::Render() {
                             exc.getLine());
     }
 
+    Platform::SetWindowRounded(0, !bMaximized);
     if (!bMaximized) {
         const float width = static_cast<float>(hge->System_GetState(HGE_SCREENWIDTH));
         const float height = static_cast<float>(hge->System_GetState(HGE_SCREENHEIGHT));
