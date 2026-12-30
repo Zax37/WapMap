@@ -2,6 +2,7 @@
 // What it is and how to draw it anew is known by the scripts of brushes, see res/copy/brush/lib/structures.lua.
 #include "../editing_ww.h"
 #include "../../globals.h"
+#include "../../langID.h"
 #include "../../../shared/commonFunc.h"
 #include "../../cBrush.h"
 #include "../../databanks/tiles.h"
@@ -91,6 +92,7 @@ namespace {
 
 void State::EditingWW::ForgetStructures() {
     if (structureDragged) vTileGhosting.clear();
+    vObjectGhosting.clear();
     structureHovered.reset();
     structurePicked.reset();
     structureDragged.reset();
@@ -106,6 +108,7 @@ bool State::EditingWW::CancelStructure() {
         structureDragged.reset();
         structureTarget.reset();
         vTileGhosting.clear();
+        vObjectGhosting.clear();
         bGhostsAreFinal = false;
         vPort->MarkToRedraw();
         return true;
@@ -159,14 +162,15 @@ void State::EditingWW::StructureThink(int hx, int hy) {
         }
         if (!structureTarget || !IsSamePlace(*structureTarget, target)) {
             // Where there's no room for it, it stays in the last place where there was.
-            std::vector<TileGhost> ghosts;
+            cBrushPreview preview;
             const bool same = IsSamePlace(*structureDragged, target);
-            const auto result = same ? structureDragged : script->ReshapeStructure(plane, *structureDragged, target, &ghosts);
+            const auto result = same ? structureDragged : script->ReshapeStructure(plane, *structureDragged, target, &preview);
             bStructureFits = result.has_value();
             if (result) {
                 structurePicked = result;
                 structureTarget = target;
-                vTileGhosting = std::move(ghosts);
+                vTileGhosting = std::move(preview.tiles);
+                vObjectGhosting = std::move(preview.objects);
                 bGhostsAreFinal = true;
             }
             vPort->MarkToRedraw();
@@ -177,6 +181,7 @@ void State::EditingWW::StructureThink(int hx, int hy) {
         structureDragged.reset();
         structureTarget.reset();
         vTileGhosting.clear();
+        vObjectGhosting.clear();
         bGhostsAreFinal = false;
         bStructureFits = true;
         iStructureHoverX = iStructureHoverY = -1;
@@ -246,7 +251,8 @@ void State::EditingWW::DrawStructures() {
     Outline(frame, color, 2);
     for (const auto &place : GetHandles(*structurePicked, plane, fZoom)) RenderHandle(place);
     // What it is, and its size in tiles.
-    const std::string text = structurePicked->name + "  " + std::to_string(structurePicked->x2 - structurePicked->x1 + 1) + " x "
+    const std::string edge = structurePicked->isEdge ? std::string(", ") + GETL2S("BrushPicker", "Edge") : "";
+    const std::string text = structurePicked->name + edge + "  " + std::to_string(structurePicked->x2 - structurePicked->x1 + 1) + " x "
                              + std::to_string(structurePicked->y2 - structurePicked->y1 + 1);
     const float width = GV->fntMyriad16->GetStringWidth(text.c_str());
     const float textX = std::max(std::min(frame.x1, vPort->GetX() + vPort->GetWidth() - width - 6), vPort->GetX() + 5.f);

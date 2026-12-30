@@ -1,8 +1,28 @@
 -- Brushes of level 12. brush/README.md describes the fields.
 
+-- There are no tiles for a river one corner wide. A painted one gets wider, and what is left of another one gets filled.
+local function complete(shape, list)
+    for _, k in ipairs(list) do
+        local x, y = shape.split(k)
+        for i = x - 1, x + 1 do
+            if shape.now(i, y) == "v" and (i == 0 or shape.at(i - 1, y) == "r") and (i == shape.right or shape.at(i + 1, y) == "r") then
+                local isDone = false
+                for side = 1, -1, -2 do
+                    if not isDone and shape.wanted(i, y) == "v" and shape.put(i + side, y, "v") then
+                        isDone = true
+                        if shape.now(i + 2 * side, y) ~= "v" then shape.put(i + 2 * side, y, "r") end
+                    end
+                end
+                if not isDone then shape.put(i, y, "r") end
+            end
+        end
+    end
+end
+
 return include("brushes") {
     terrain = {
         open = "w", -- the wall in the background
+        complete = complete,
         least = { thin = true, steps = true, narrow = true },
         tiles = {
             ["...."] = { -2 },
@@ -42,12 +62,15 @@ return include("brushes") {
             wrvr = { 181 },
         },
     },
+    -- It hides the deadly row at the bottom of the river.
+    objects = { { logic = "GooCoverup", x = 32, y = 96, z = 0, imageSets = { [68] = "LEVEL_WATERCOVER" } } },
     brushes = {
-        { name = "Rock", name_PL = "Skała", icon = 18, fill = "r" },
+        { name = "Rock", name_PL = "Skała", icon = 18, fill = "r", decorations = { "LEVEL_STALAG" } },
         { name = "Wall in the background", name_PL = "Ściana w tle", icon = 80, fill = "w" },
         { name = "Deadly river", name_PL = "Śmiertelna rzeka", icon = 151, fill = "v" },
         { name = "Ground on the river", name_PL = "Ziemia na rzece", icon = 147,
-            line = { across = true, on = { wwvv = { first = { 145, 146 }, middle = 147, last = { 148, 149 } } } } },
+            -- Original maps also have it under the river, so what's above doesn't have to be the wall.
+            line = { across = true, on = { wwvv = { first = { 145, 146 }, middle = 147, last = { 148, 149 }, corners = "??vv" } } } },
         { name = "Ladder", name_PL = "Drabina", icon = 91, line = { 88, 91, 94, on = { w = { 87, 90, 93 } } } },
     },
 }

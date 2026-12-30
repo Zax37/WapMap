@@ -863,10 +863,20 @@ void State::EditingWW::RenderToViewportBuffer(bool exportImage) {
                     Scr2WrdY(hParser->GetPlane(i), vPort->GetY()),
                     vPort->GetWidth() / fZoom,
                     vPort->GetHeight() / fZoom);
+            const bool hasGhosts = structureDragged && !vObjectGhosting.empty() && hParser->GetPlane(i) == structurePlane;
+            const auto isGhosted = [&](const WWD::Object *item) {
+                return std::any_of(vObjectGhosting.begin(), vObjectGhosting.end(), [&](const auto &ghost) { return ghost.object == item; });
+            };
             for (auto & item : list) {
                 if (iActiveTool == EWW_TOOL_EDITOBJ && item == hEditObj->GetOrigObj()) continue;
+                if (hasGhosts && isGhosted(item)) continue;
                 vRenderOrders.push_back(new cObjectRenderWrapper(item));
             }
+            if (hasGhosts)
+                for (const auto &ghost : vObjectGhosting)
+                    if (!ghost.isRemoved)
+                        vRenderOrders.push_back(new cObjectRenderWrapper(ghost.object, ghost.x - ghost.object->GetX(),
+                                                                         ghost.y - ghost.object->GetY(), true));
             if (scene && !exportImage && hParser->GetPlane(i)->GetFlag(WWD::Flag_p_MainPlane)) AddLoopedObjects(*scene, i, vRenderOrders);
         }
     }

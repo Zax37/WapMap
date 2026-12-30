@@ -3,12 +3,51 @@
 -- everything around are always right. See brush/README.md.
 
 local terrain = include("terrain")
-local min, max = math.min, math.max
+local floor, min, max = math.floor, math.min, math.max
 local key, AIR = terrain.key, "."
 local LARGEST = 60 -- a rock with more corners in a row is too big to be taken as a whole, only its edges are
 
 return function(tools)
     local lineOf, footOf, isEmpty = tools.lineOf, tools.footOf, tools.isEmpty
+
+    -- Objects like a torch on a wall that have their place on tiles of a structure. Which ones is told by its brush.
+    local function findDecorations(found)
+        local list, names = {}, found.brush and found.brush.decorations
+        if not names or not wmMoveObject or found.edge or not found.place then return list end
+        local objects = wmGetObjectsInArea(found.x1 * 64, found.y1 * 64, found.x2 * 64 + 63, found.y2 * 64 + 63)
+        for _, object in pairs(objects or {}) do
+            local x, y = wmGetObjectParam(object, wmobjPosX), wmGetObjectParam(object, wmobjPosY)
+            local tileX, tileY, imageSet = floor(x / 64), floor(y / 64), wmGetObjectImageSet(object)
+            local isIn = tileX >= found.x1 and tileX <= found.x2 and tileY >= found.y1 and tileY <= found.y2
+            if isIn and (not found.has or found.has(tileX, tileY)) then
+                for _, name in ipairs(names) do
+                    if imageSet:sub(1, #name) == name then
+                        list[#list + 1] = { object = object, x = x, y = y, tileX = tileX, tileY = tileY }
+                        break
+                    end
+                end
+            end
+        end
+        return list
+    end
+
+    -- They go with the structure from the place `old` to `new`, or away with it when there's no new one.
+    local function moveDecorations(list, old, new)
+        -- When it's stretched, what is at an end stays at this end and what is in the middle stays where it was.
+        local function shift(at, first, last, newFirst, newLast)
+            if at == first or newLast - newFirst == last - first then return newFirst - first end
+            return at == last and newLast - last or 0
+        end
+        for _, one in ipairs(list) do
+            local dx = new and shift(one.tileX, old.x1, old.x2, new.x1, new.x2)
+            local dy = new and shift(one.tileY, old.y1, old.y2, new.y1, new.y2)
+            if not new or one.tileX + dx < new.x1 or one.tileX + dx > new.x2 or one.tileY + dy < new.y1 or one.tileY + dy > new.y2 then
+                wmDeleteObject(one.object)
+            elseif dx ~= 0 or dy ~= 0 then
+                wmMoveObject(one.object, one.x + dx * 64, one.y + dy * 64)
+            end
+        end
+    end
 
     local function erase(map, x1, y1, x2, y2, belongs)
         local painted = {}
@@ -28,6 +67,12 @@ return function(tools)
         local own = lineOf[map.get(x, y)]
         if not own or foot and own.line ~= foot.line then return end
         local line = own.line
+        -- What lies on an edge, like the surface of a river, can be something else where the edge isn't there.
+        local corners = tools.model().corners
+        local above, below = corners[map.get(x, y - 1)], corners[map.get(x, y + 1)]
+        if line.edge and (above and above:sub(3) ~= own.letter:sub(1, 2) or below and below:sub(1, 2) ~= own.letter:sub(3)) then
+            return
+        end
         local dx, dy = line.dx, line.dy
         local function isSame(i, j)
             local other = lineOf[map.get(i, j)]
@@ -115,20 +160,19 @@ return function(tools)
         for _, cell in ipairs(copy) do
             if cell.own then belongs[key(left + cell[1], top + cell[2])] = true end
         end
-        function found.remove()
-            erase(map, found.x1, found.y1, found.x2, found.y2, function(i, j) return belongs[key(i, j)] end)
-        end
+        function found.has(i, j) return belongs[key(i, j)] end
+        function found.remove() erase(map, found.x1, found.y1, found.x2, found.y2, found.has) end
         function found.place(newLeft, newTop)
             found.remove()
-            local exactX, exactY = tools.findPlace(map, copy, newLeft, newTop)
+            local exactX, exactY = tools.findPlace(map, copy, newLeft, newTop, true)
             if exactX then
                 newLeft, newTop = exactX, exactY
-            elseif not tools.checkPlace(map, tools.reader(map), copy, newLeft, newTop) then
-                return
+            elseif not brush.ground or not tools.checkPlace(map, tools.reader(map), copy, newLeft, newTop) then
+                return -- only what stands on the ground takes the ground along
             end
             tools.placeStamp(map, copy, newLeft, newTop, not exactX and brush.ground, brush.sink)
             for _, cell in ipairs(stamp) do
-                if cell.own then return newLeft + cell[1], newTop + cell[2] end
+                if cell.own then return newLeft + cell[1], newTop + cell[2], newLeft, newTop end
             end
         end
         return found
@@ -152,13 +196,39 @@ return function(tools)
                     function found.remove()
                         local wanted = {}
                         for i = x1, x2 do wanted[key(i, row)] = model.main end
-                        tools.change(map, wanted, {})
+                        -- What reaches down to it goes too.
+                        local painted = {}
+                        for j = found.y1, found.y2 do
+                            for i = found.x1, found.x2 do
+                                if not isEmpty(map, i, j) then painted[key(i, j)] = true end
+                            end
+                        end
+                        map.erasing = true
+                        tools.change(map, wanted, painted, true)
                         tools.finishLines(map)
                     end
                     return found
                 end
             end
         end
+    end
+
+    -- The top row of water, or of something else that is flat, in the nearest place where there's no rock above it.
+    local function findLevel(map, at, x, y)
+        local model, letter, goesOn, level = tools.model(), at(x, y), { [-1] = true, [1] = true }, y
+        for far = 0, map.width do
+            for side = -1, 1, 2 do
+                local column, row = x + far * side, y
+                goesOn[side] = goesOn[side] and column >= 0 and column <= map.width and at(column, y) == letter
+                if goesOn[side] then
+                    while row > 0 and at(column, row - 1) == letter do row = row - 1 end
+                    if model.base[at(column, row - 1)] ~= model.main then return row end
+                    level = min(level, row)
+                end
+            end
+            if not goesOn[-1] and not goesOn[1] then break end
+        end
+        return level
     end
 
     -- Rocks. One that is a rectangle is taken as a whole, others by a straight edge.
@@ -204,8 +274,17 @@ return function(tools)
                     end
                 end
             end
+            -- What is next to the rock takes its place: the air, the wall of a cave, water.
             local function clear(wanted)
-                for j = y1, y2 do for i = x1, x2 do wanted[key(i, j)] = AIR end end
+                for j = y1, y2 do
+                    local left, right = at(x1 - 1, j), at(x2 + 1, j)
+                    for i = x1, x2 do
+                        local near, other = left, right
+                        if i - x1 > x2 - i then near, other = right, left end
+                        if not (model.open[near] or model.flat[near]) then near = other end
+                        wanted[key(i, j)] = (model.open[near] or model.flat[near]) and near or AIR
+                    end
+                end
                 return wanted
             end
             function found.remove()
@@ -271,13 +350,20 @@ return function(tools)
             end
             function found.place(newLeft, newTop)
                 local far = dx == 0 and (newTop - found.y1) * dy or (newLeft - found.x1) * dx -- positive when the rock grows
-                local wanted, painted = {}, {}
+                local wanted, painted, levels = {}, {}, {}
+                -- What is behind the edge comes after it, but water doesn't go up.
+                local function findBack(a, row)
+                    local x, y = fromX + a * alongX + dx, fromY + a * alongY + dy
+                    local back = at(x, y)
+                    if not model.flat[back] then return back end
+                    levels[a] = levels[a] or a > 0 and at(x - alongX, y - alongY) == back and levels[a - 1] or findLevel(map, at, x, y)
+                    return row < levels[a] and AIR or back
+                end
                 for step = far > 0 and 1 or 0, far > 0 and far or far + 1, far > 0 and 1 or -1 do
                     for a = 0, max(toX - fromX, toY - fromY) do
                         local cornerX, cornerY = fromX + a * alongX + step * dx, fromY + a * alongY + step * dy
                         if cornerX >= 0 and cornerY >= 0 and cornerX <= right and cornerY <= bottom then
-                            local back = at(fromX + a * alongX + dx, fromY + a * alongY + dy)
-                            wanted[key(cornerX, cornerY)] = far > 0 and main or back
+                            wanted[key(cornerX, cornerY)] = far > 0 and main or findBack(a, cornerY)
                             -- What stands in the way goes, as when it's painted over.
                             for n = 1, 4 do painted[key(cornerX - tools.AROUND[n][1], cornerY - tools.AROUND[n][2])] = true end
                         end
@@ -285,7 +371,7 @@ return function(tools)
                 end
                 tools.change(map, wanted, painted, far < 0, true)
                 tools.finishLines(map)
-                local middle = math.floor(max(toX - fromX, toY - fromY) / 2)
+                local middle = floor(max(toX - fromX, toY - fromY) / 2)
                 if dx == 0 then return fromX + middle, newTop end
                 return newLeft, fromY + middle
             end
@@ -327,15 +413,31 @@ return function(tools)
         local map = tools.open(plane)
         local found = find(map, x, y)
         if not found then return end
-        local newX, newY
-        if x1 then
-            newX, newY = found.place(x1, y1, x2, y2)
-            if not newX then return end
-        elseif found.remove then
-            found.remove()
+        local attached = findDecorations(found)
+        if not x1 then
+            if found.remove then
+                found.remove()
+                moveDecorations(attached)
+                tools.close(map)
+            end
+            return
         end
-        tools.close(map)
-        if newX then return describe(map, newX, newY) end
+        local newX, newY, left, top = found.place(x1, y1, x2, y2)
+        if not newX then return end
+        left, top = left or x1, top or y1
+        local width, height = found.x2 - found.x1, found.y2 - found.y1
+        local isMoved, isDone = x2 - x1 == width and y2 - y1 == height, false
+        tools.close(map, function()
+            -- Something else could have come out of it, when there's no floor under a column for example.
+            local new = find(map, newX, newY)
+            isDone = new and new.brush == found.brush and new.edge == found.edge
+            if isDone and isMoved and not new.edge then
+                isDone = new.x1 == left and new.y1 == top and new.x2 == left + width and new.y2 == top + height
+            end
+            if isDone then moveDecorations(attached, found, new) end
+            return isDone
+        end)
+        if isDone then return describe(map, newX, newY) end
     end
     return result
 end

@@ -18,6 +18,7 @@ extern HGE *hge;
 bool GV_BRUSH_bSettingsInit;
 cBrush *GV_BRUSH_ptr = NULL;
 std::vector<TileGhost> *hGhostingBank = 0;
+std::vector<ObjectGhost> *hGhostingObjects = 0;
 bool GV_BRUSH_bChanges;
 
 typedef std::tuple<WWD::Plane *, int, int> cBrushPlace;
@@ -318,6 +319,7 @@ cBrush::cBrush(const char *pszName, cDataController *hDC, std::vector<std::strin
 
     lua_register(m_L, "wmCreateObject", gv_wmCreateObject);
     lua_register(m_L, "wmDeleteObject", gv_wmDeleteObject);
+    lua_register(m_L, "wmMoveObject", gv_wmMoveObject);
     lua_register(m_L, "wmGetObjectsInArea", gv_wmGetObjectsInArea);
     lua_register(m_L, "wmGetObjectName", gv_wmGetObjectName);
     lua_register(m_L, "wmGetObjectImageSet", gv_wmGetObjectImageSet);
@@ -594,19 +596,22 @@ void cBrush::CollectPreview(std::vector<TileGhost> *preview) {
 }
 
 std::optional<cBrushStructure> cBrush::CallForStructure(const char *function, WWD::Plane *plane, const std::vector<int> &arguments,
-                                                        std::vector<TileGhost> *preview) {
+                                                        cBrushPreview *preview) {
     GV_BRUSH_bChanges = 0;
     if (m_enStatus != BrushOK || !m_bStructures) return std::nullopt;
     enPaintOn = BrushPaintEverywhere;
     mPreviewTiles.clear();
-    hGhostingBank = preview;
+    if (preview) preview->objects.clear();
+    hGhostingBank = preview ? &preview->tiles : nullptr;
+    hGhostingObjects = preview ? &preview->objects : nullptr;
     const int top = lua_gettop(m_L);
     lua_getglobal(m_L, function);
     lua_pushlightuserdata(m_L, plane);
     for (const int argument : arguments) lua_pushinteger(m_L, argument);
     const bool failed = lua_pcall(m_L, 1 + int(arguments.size()), LUA_MULTRET, 0) != 0;
     hGhostingBank = 0;
-    CollectPreview(preview);
+    hGhostingObjects = 0;
+    if (preview) CollectPreview(&preview->tiles);
     std::optional<cBrushStructure> result;
     if (failed) {
         GV->Console->Printf("~r~Brush LUA: %s~w~", lua_tostring(m_L, -1));
@@ -641,7 +646,7 @@ std::optional<cBrushStructure> cBrush::FindStructure(WWD::Plane *plane, int x, i
 }
 
 std::optional<cBrushStructure> cBrush::ReshapeStructure(WWD::Plane *plane, const cBrushStructure &from, const cBrushStructure &to,
-                                                        std::vector<TileGhost> *preview) {
+                                                        cBrushPreview *preview) {
     return CallForStructure("cbReshape", plane, {from.x, from.y, to.x1, to.y1, to.x2, to.y2}, preview);
 }
 

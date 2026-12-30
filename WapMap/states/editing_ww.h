@@ -1266,6 +1266,7 @@ namespace State {
         int iStructureGrabX = 0, iStructureGrabY = 0, iStructureHoverX = -1, iStructureHoverY = -1;
         bool bStructureFits = true;
         bool bGhostsAreFinal = false; // vTileGhosting shows the map exactly as it's going to be
+        std::vector<ObjectGhost> vObjectGhosting; // decorations that go together with the dragged structure
 
         SHR::Slider *sliZoom;
 

@@ -73,6 +73,12 @@ enum enBrushPaintOn {
     BrushPaintOnTiles
 };
 
+// Changes that a structure makes when it's dragged, before the button is released.
+struct cBrushPreview {
+    std::vector<TileGhost> tiles;
+    std::vector<ObjectGhost> objects;
+};
+
 // What stands on the map as one thing: a ladder, a house, a rock, or a straight edge of a big rock.
 struct cBrushStructure {
     int x = 0, y = 0; // one of its tiles, the script finds it again there
@@ -100,7 +106,7 @@ private:
 
     // Calls a function that returns a structure. With `preview` changes go there.
     std::optional<cBrushStructure> CallForStructure(const char *function, WWD::Plane *plane, const std::vector<int> &arguments,
-                                                    std::vector<TileGhost> *preview = NULL);
+                                                    cBrushPreview *preview = NULL);
 
     static void CollectPreview(std::vector<TileGhost> *preview);
 
@@ -157,7 +163,7 @@ public:
     // Moves or stretches `from` to the tiles of `to`. Returns what came out of it, for example shorter if something stood in the
     // way, or nothing when there's no room; then the map doesn't change.
     std::optional<cBrushStructure> ReshapeStructure(WWD::Plane *plane, const cBrushStructure &from, const cBrushStructure &to,
-                                                    std::vector<TileGhost> *preview = NULL);
+                                                    cBrushPreview *preview = NULL);
 
     // True if the map has changed.
     bool RemoveStructure(WWD::Plane *plane, const cBrushStructure &structure);

@@ -170,19 +170,22 @@ local function follow(tools, map, x, y, dx, dy, set)
     return x, y
 end
 
+-- Makes a row longer, or does nothing when there's no room.
 local function growRow(tools, map, x1, x2, y, letter, shortest)
-    while x2 - x1 + 1 < shortest do
+    local left, right = x1, x2
+    while right - left + 1 < shortest do
         if map.erasing then
             return false
-        elseif tools.letter(map, x2 + 1, y) == "." then
-            x2 = x2 + 1
-            put(map, x2, y, letter)
-        elseif tools.letter(map, x1 - 1, y) == "." then
-            x1 = x1 - 1
-            put(map, x1, y, letter)
+        elseif tools.letter(map, right + 1, y) == "." then
+            right = right + 1
+        elseif tools.letter(map, left - 1, y) == "." then
+            left = left - 1
         else
             return false
         end
+    end
+    for x = left, right do
+        if x < x1 or x > x2 then put(map, x, y, letter) end
     end
     return true
 end

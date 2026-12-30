@@ -6,6 +6,7 @@
 extern HGE *hge;
 
 extern std::vector<TileGhost> *hGhostingBank;
+extern std::vector<ObjectGhost> *hGhostingObjects;
 
 namespace {
 template <typename T>
@@ -20,6 +21,20 @@ void pushLuaHandle(lua_State *state, T *handle) {
         lua_pushlightuserdata(state, handle);
     else
         lua_pushinteger(state, 0);
+}
+
+bool HasObject(WWD::Plane *plane, const WWD::Object *object) {
+    for (int i = 0; i < plane->GetObjectsCount(); i++)
+        if (plane->GetObjectByIterator(i) == object) return true;
+    return false;
+}
+
+// The first change of an object is the one that counts.
+void AddObjectGhost(const ObjectGhost &ghost) {
+    if (!hGhostingObjects) return;
+    for (const auto &other : *hGhostingObjects)
+        if (other.object == ghost.object) return;
+    hGhostingObjects->push_back(ghost);
 }
 }
 
@@ -214,6 +229,7 @@ int gv_wmCreateObject(lua_State *L) //string logic, string imgset, int x, int y,
 int gv_wmDeleteObject(lua_State *L) //objptr; void
 {
     if (hGhostingBank != 0) {
+        AddObjectGhost({checkLuaHandle<WWD::Object>(L, 1), 0, 0, true});
         return 0;
     }
     int argc = lua_gettop(L);
@@ -225,19 +241,40 @@ int gv_wmDeleteObject(lua_State *L) //objptr; void
     WWD::Plane *pl = GV->editState->plMain;
 
     WWD::Object *obj = checkLuaHandle<WWD::Object>(L, 1);
-    bool fnd = 0;
-    for (int i = 0; i < pl->GetObjectsCount(); i++) {
-        if (pl->GetObjectByIterator(i) == obj) {
-            fnd = 1;
-            break;
-        }
-    }
-    if (!fnd) {
+    if (!HasObject(pl, obj)) {
         GV->Console->Printf("~r~Lua: wmDeleteObject: unable to delete object, invalid pointer!");
         return 0;
     }
     GV->editState->UndoSnapshotObjects(pl);
     pl->DeleteObject(obj);
+    GV->editState->vPort->MarkToRedraw();
+    return 0;
+}
+
+int gv_wmMoveObject(lua_State *L) //objptr, int x, int y; void
+{
+    int argc = lua_gettop(L);
+    if (argc < 3) {
+        GV->Console->Printf("~r~Lua: not enough arguments to wmMoveObject (require 3, given %d)", argc);
+        return 0;
+    }
+    WWD::Plane *pl = GV->editState->plMain;
+    WWD::Object *obj = checkLuaHandle<WWD::Object>(L, 1);
+    const int x = lua_tonumber(L, 2), y = lua_tonumber(L, 3);
+    if (!HasObject(pl, obj)) {
+        GV->Console->Printf("~r~Lua: wmMoveObject: invalid object!");
+        return 0;
+    }
+    if (x < 0 || y < 0 || x >= pl->GetPlaneWidthPx() || y >= pl->GetPlaneHeightPx()) return 0;
+    if (hGhostingBank != 0) {
+        AddObjectGhost({obj, x, y, false});
+        return 0;
+    }
+    GV->editState->UndoSnapshotObjects(pl);
+    obj->SetParam(WWD::Param_LocationX, x);
+    obj->SetParam(WWD::Param_LocationY, y);
+    GetUserDataFromObj(obj)->SyncToObj();
+    GV->editState->vPort->MarkToRedraw();
     return 0;
 }
 

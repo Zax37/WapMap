@@ -65,7 +65,7 @@ local function finishWater(shape, own, x, y)
     if y > top and y <= own.last then put(x, y, "a") end
     if y == own.last + 1 then put(x, y, ".") end
     if y ~= top and y ~= top - 1 then return end
-    local isLess = shape.erasing or shape.material ~= "r"
+    local isLess = shape.erasing or shape.material ~= "r" and shape.material ~= "b"
     local function isRock(i) return i >= 0 and i <= shape.right and at(i, top - 1) == "r" end
     -- There are no tiles for a gap of this width.
     for i = x - 2, x + 1 do
@@ -270,9 +270,11 @@ local function stand(tools, map, x, y, isBack)
         end
         return
     end
-    for row = y, last do places[#places + 1] = { x, row } end
+    for row = y, last do
+        if tools.letter(map, x, row) ~= "p" then places[#places + 1] = { x, row } end
+    end
     cut(tools, map, places)
-    for row = y, last do put(map, x, row, "p") end
+    for _, place in ipairs(places) do put(map, place[1], place[2], "p") end
 end
 
 local function completePier(tools, map, x, y)
@@ -325,9 +327,11 @@ local function completePier(tools, map, x, y)
     local function hasPost(column) return tools.letter(map, column, y + 2) == "p" end
     local function isNew(column, tile) return map.original(column, y + 1) ~= tile end
     local isShort = x2 - x1 < 5 or not left and hasPost(x1 + 1) or not right and hasPost(x2)
+    -- A pier that got shorter may need all of them.
+    local isCut = not left and isNew(x1, 64) or not right and isNew(x2, 50)
     for _, leg in ipairs({ not left and { x1, 64 } or 0, not left and { x1 + 1, 47, true } or 0,
         not right and { x2 - 1, 48 } or 0, not right and { x2, 50, true } or 0 }) do
-        if leg ~= 0 and (hasPost(leg[1]) or map.isAbove or isNew(leg[1], leg[2])) and (isShort or not leg[3]) then
+        if leg ~= 0 and (hasPost(leg[1]) or map.isAbove or isNew(leg[1], leg[2]) or isCut) and (isShort or not leg[3]) then
             map.set(leg[1], y + 1, leg[2])
             stand(tools, map, leg[1], y + 2, leg[3])
         end
@@ -363,29 +367,35 @@ local function completeHut(tools, map, x, y)
     for _, place in ipairs(list) do empty(map, place[1], place[2]) end
 end
 
-local function finish(tools, map, x, y)
+-- Legs of a pier far above.
+local function finishLegs(tools, map, x, y)
     local own = tools.letter(map, x, y)
-    for row = y - 1, y + 1 do
+    if own == "p" or own ~= "#" and own ~= "B" and tools.letter(map, x, y - 1) ~= "p" then return end
+    local isGround = own == "B" or own == "#" and not has(tools.cornersOf(tools.reader(map), x, y):sub(3), ".")
+        or not map.erasing and map.original(x, y) == letters.p[1] -- something was painted over a post
+    local row = y - 1
+    while row > 0 and y - row < LONGEST and has(isGround and ".#p" or "p", tools.letter(map, x, row)) do row = row - 1 end
+    if tools.letter(map, x, row) == "L" and tools.letter(map, x, row - 1) == "B" and (isGround or row < y - 1) then
+        map.isAbove = true
+        completePier(tools, map, x, row - 1)
+        map.isAbove = nil
+    end
+end
+
+local function finish(tools, map, x, y)
+    for row = y - 2, y + 1 do
         for column = x - 1, x + 1 do
             local letter = tools.letter(map, column, row)
             if letter == "B" then
                 completePier(tools, map, column, row)
-            elseif letter == "h" then
+            elseif letter == "h" and row > y - 2 then
                 completeHut(tools, map, column, row)
             end
         end
     end
-    -- Legs of a pier far above.
-    if own ~= "p" and (own == "#" or own == "B" or tools.letter(map, x, y - 1) == "p") then
-        local at = tools.reader(map)
-        local isGround = own == "B" or own == "#" and not has(tools.cornersOf(at, x, y):sub(3), ".")
-        local row = y - 1
-        while row > 0 and y - row < LONGEST and has(isGround and ".#p" or "p", tools.letter(map, x, row)) do row = row - 1 end
-        if tools.letter(map, x, row) == "L" and tools.letter(map, x, row - 1) == "B" and (isGround or row < y - 1) then
-            map.isAbove = true
-            completePier(tools, map, x, row - 1)
-            map.isAbove = nil
-        end
+    finishLegs(tools, map, x, y)
+    for column = x - 1, x + 1, 2 do
+        if tools.letter(map, column, y - 1) == "p" and tools.letter(map, column, y) == "#" then finishLegs(tools, map, column, y) end
     end
 end
 
@@ -540,6 +550,8 @@ return include("brushes") {
         open = "b", flat = "a", tiles = tiles, like = like, complete = complete,
         -- Only `complete` changes water.
         costs = { [".a"] = 1000, ["ra"] = 1000, ["ba"] = 1000, ["a."] = 1000, ["ar"] = 1000, ["ab"] = 1000 },
+        -- Right above it the background goes away rather than becomes a rock, which would need a foot.
+        cost = function(from, to, x, y, now) return from == "b" and to == "." and now(x, y + 1) == "a" and 1 or nil end,
         also = {
             rrrr = { 365, 373 }, rrbb = { 376, 384 },
             ["?r?r"] = { 323, 329, 339, 389 }, ["r?r?"] = { 324, 338, 344, 390 }, ["??rr"] = { 331 },
@@ -552,12 +564,14 @@ return include("brushes") {
     },
     objects = { { logic = "GooCoverup", x = 32, y = 56, z = 0, imageSets = { [337] = "LEVEL_WATERCOVERUP" } } },
     brushes = {
-        { name = "Rock", name_PL = "Skała", icon = 317, fill = "r" },
-        { name = "Rock in the background", name_PL = "Skała w tle", icon = 309, fill = "b" },
+        { name = "Rock", name_PL = "Skała", icon = 317, fill = "r",
+            decorations = { "LEVEL_BEACHGRASS", "LEVEL_BEACHTORCH", "LEVEL_ROPE" } },
+        { name = "Rock in the background", name_PL = "Skała w tle", icon = 309, fill = "b",
+            limit = function(at, x, y) return at(x, y) ~= "a" and at(x, y + 1) ~= "a" end },
         { name = "Water", name_PL = "Woda", icon = 363, place = water },
         { name = "Pier", name_PL = "Pomost", icon = 43, place = pier },
         { name = "Hut", name_PL = "Chata", icon = 13, place = hut },
-        { name = "Ladder", name_PL = "Drabina", icon = 114,
+        { name = "Ladder", name_PL = "Drabina", icon = 114, decorations = { "LEVEL_POST-MID", "LEVEL_TUNNELCOVERUP" },
             line = { 113, 114, 115, from = "M", on = { b = { 119, 120, 121 } } } },
     },
 }

@@ -56,8 +56,9 @@ class cObjectRenderWrapper : public cRenderableItem {
 private:
     WWD::Object *hObject;
     int iCopyX, iCopyY; // how far from its place
+    bool bIsMoved; // it's shown only there, and not a copy of what is in its place
 public:
-    cObjectRenderWrapper(WWD::Object *h, int x = 0, int y = 0);
+    cObjectRenderWrapper(WWD::Object *h, int x = 0, int y = 0, bool isMoved = false);
 
     ~cObjectRenderWrapper();
 

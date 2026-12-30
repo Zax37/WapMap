@@ -176,7 +176,8 @@ return include("brushes") {
     },
     objects = objects,
     brushes = {
-        { name = "Rock", name_PL = "Skała", icon = 33, fill = "r" },
+        { name = "Rock", name_PL = "Skała", icon = 33, fill = "r",
+            decorations = { "LEVEL_CRYSTALIGHT", "LEVEL_WATERPUDDLE", "LEVEL_WATERTOP" } },
         { name = "Wall in the background", name_PL = "Ściana w tle", icon = 86, fill = "w" },
         { name = "Sharp crystals", name_PL = "Ostre kryształy", icon = 118, pit = "s" },
         { name = "Large crystal", name_PL = "Duży kryształ", icon = 143, stamp = { { 143, 144 }, { 145, 146 } } },

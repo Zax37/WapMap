@@ -206,6 +206,13 @@ local function complete(shape, list)
             for i = x1, x2 do if at(i, y - 1) == "c" then put(i, y - 1, "a") end end
             return
         end
+        -- Without a wall it flows down.
+        if isWet and not isDry then
+            local isLeft, isRight = x1 > 0 and at(x1 - 1, y - 1) == "c", x2 < right and at(x2 + 1, y - 1) == "c"
+            if isLeft then flow(x1, y - 1) end
+            if isRight then flow(x2, y - 1) end
+            if isLeft or isRight then return end
+        end
         if (x1 == 0 or at(x1 - 1, y - 1) == "r") and (x2 == right or at(x2 + 1, y - 1) == "r") then
             -- The bottom of a cave or of a pit.
             if isDry and (isWet or isNew and not isStuck) then
@@ -484,7 +491,8 @@ return include("brushes") {
         { logic = "DoNothingNormal", x = 142, y = 50, z = 990, near = 60, imageSets = crown("LEVEL_PALMRIGHT") },
     },
     brushes = {
-        { name = "Rock with grass", name_PL = "Skała z trawą", icon = 32, fill = "r" },
+        { name = "Rock with grass", name_PL = "Skała z trawą", icon = 32, fill = "r",
+            decorations = { "LEVEL_FIRESTONE", "LEVEL_SMALLBUSH", "LEVEL_TUBE" } },
         { name = "Wall in the background", name_PL = "Ściana w tle", icon = 125, fill = "w" },
         { name = "Cave", name_PL = "Jaskinia", icon = 87, fill = "c", leaves = "r" },
         { name = "Water", name_PL = "Woda", icon = 66, fill = "a", digs = ".w", leaves = findTop },

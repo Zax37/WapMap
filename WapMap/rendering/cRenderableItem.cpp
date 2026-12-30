@@ -39,7 +39,7 @@ int cPlaneRenderWrapper::GetUniqueOrderID() {
     return iIndex;
 }
 
-cObjectRenderWrapper::cObjectRenderWrapper(WWD::Object *h, int x, int y) : iCopyX(x), iCopyY(y) {
+cObjectRenderWrapper::cObjectRenderWrapper(WWD::Object *h, int x, int y, bool isMoved) : iCopyX(x), iCopyY(y), bIsMoved(isMoved) {
     hObject = h;
 }
 
@@ -59,7 +59,7 @@ int cObjectRenderWrapper::Render() {
     return GV->editState->RenderObject(hObject,
             GV->editState->Wrd2ScrXrb(GV->editState->plMain, GetUserDataFromObj(hObject)->GetX() + iCopyX),
             GV->editState->Wrd2ScrYrb(GV->editState->plMain, GetUserDataFromObj(hObject)->GetY() + iCopyY),
-            iCopyX || iCopyY ? LOOPED_COPY_COLOR : 0xFFFFFFFF);
+            !bIsMoved && (iCopyX || iCopyY) ? LOOPED_COPY_COLOR : 0xFFFFFFFF);
 }
 
 int cObjectRenderWrapper::GetUniqueOrderID() {

@@ -134,6 +134,9 @@ local function bridge(tools, map, x1, y1, x2, y2, removing)
     tools.finishLines(map)
 end
 
+-- What hangs or stands on houses and goes with them.
+local ON_HOUSES = { "LEVEL_MOSS", "LEVEL_POSTBOTTOM", "LEVEL_SIGN", "LEVEL_VINE", "LEVEL_WANTED" }
+
 return include("brushes") {
     terrain = {
         floors = { s = { walls = true } }, -- spikes
@@ -165,21 +168,23 @@ return include("brushes") {
         draw = draw,
     },
     brushes = {
-        { name = "Stones", name_PL = "Kamienie", icon = 307, fill = "r" },
+        { name = "Stones", name_PL = "Kamienie", icon = 307, fill = "r", decorations = { "LEVEL_BUSH", "LEVEL_SIGNPOST" } },
         { name = "Spikes in the ground", name_PL = "Kolce w ziemi", icon = 405, pit = "s" },
         { name = "Roof to walk on", name_PL = "Dach do chodzenia", icon = 203, place = roof },
         { name = "Ladder", name_PL = "Drabina", icon = 231,
             line = { 516, 231, 498, from = "U", foot = { [300] = 303, [301] = 303, [309] = 303, [310] = 303 } } },
         { name = "Clay fence", name_PL = "Gliniany mur", icon = 234, line = { FIRST, MIDDLE, LAST, across = true, joins = "DK" } },
         { name = "Clay bridge", name_PL = "Gliniany most", icon = 526, place = bridge },
-        { name = "Clay house", name_PL = "Gliniany dom", icon = 246, ground = "r", sink = 1, stamp = {
+        { name = "Clay house", name_PL = "Gliniany dom", icon = 246,
+            ground = "r", sink = 1, decorations = ON_HOUSES, stamp = {
             { -9, -9, -9, 201, 202, 203, 203, 203, 203, 203, 204, 205, 206 },
             { -9, -9, -9, -9, 208, 209, 209, 210, 212, 213, 215, 219, 222 },
             { -9, -9, -9, 223, 224, 246, 225, 226, 227, 228, 229, -9, -9 },
             { 233, 234, 234, 235, 236, 253, 237, 238, 239, 240, 241, 243, 244 },
             { -9, -9, -9, -9, -9, -9, -9, 247, 248, 249, -9, -9, -9 },
         } },
-        { name = "Clay tower", name_PL = "Gliniana wieża", icon = 511, ground = "r", stamp = {
+        { name = "Clay tower", name_PL = "Gliniana wieża", icon = 511,
+            ground = "r", decorations = ON_HOUSES, stamp = {
             { -9, 201, 202, 203, 203, 205, 206, -9 },
             { -9, -9, 208, 209, 209, 209, 222, -9 },
             { -9, -9, 224, 225, 225, 225, -9, -9 },
@@ -191,7 +196,8 @@ return include("brushes") {
             { -9, 223, 224, 246, 246, 225, -9, -9 },
             { 233, 235, 236, 253, 253, 237, 243, 244 },
         } },
-        { name = "Wooden house", name_PL = "Drewniany dom", icon = 261, ground = "r", sink = 1, stamp = {
+        { name = "Wooden house", name_PL = "Drewniany dom", icon = 261,
+            ground = "r", sink = 1, decorations = ON_HOUSES, stamp = {
             { -9, -9, -9, -9, 259, 256, 257, -9, -9, -9 },
             { -9, -9, -9, 259, 401, 266, 258, 257, -9, -9 },
             { -9, -9, 259, 260, 266, 261, 266, 262, 263, -9 },
@@ -205,7 +211,8 @@ return include("brushes") {
             { 284, 285, 287, 288, 289, 289, 289, 282, 290, -9 },
             { 293, 294, 295, 296, 295, 296, 295, 296, 297, 298 },
         } },
-        { name = "Wooden house with a door", name_PL = "Drewniany dom z drzwiami", icon = 279, ground = "r", sink = 1, stamp = {
+        { name = "Wooden house with a door", name_PL = "Drewniany dom z drzwiami", icon = 279,
+            ground = "r", sink = 1, decorations = ON_HOUSES, stamp = {
             { -9, -9, -9, -9, 259, 256, 257, -9, -9, -9 },
             { -9, -9, -9, 259, 401, 266, 258, 257, -9, -9 },
             { -9, -9, 259, 260, 266, 261, 266, 262, 263, -9 },
@@ -219,6 +226,7 @@ return include("brushes") {
             { 284, 285, 287, 277, 279, 291, 289, 282, 290, -9 },
             { 293, 294, 295, 296, 295, 296, 295, 296, 297, 298 },
         } },
-        { name = "Invisible ground", name_PL = "Niewidzialne podłoże", icon = 509, stamp = { { 509 } } },
+        { name = "Invisible ground", name_PL = "Niewidzialne podłoże", icon = 509, stamp = { { 509 } },
+            decorations = { "LEVEL_WALKENDCAP" } },
     },
 }

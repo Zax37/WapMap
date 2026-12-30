@@ -66,7 +66,8 @@ end
 -- `level.tiles` lists tiles by corners. Plain numbers are to choose from; a table is a rule, { condition, tiles... }, and the
 -- first one that's true goes before the numbers.
 -- `level.also` lists tiles that have such corners, but are placed only by hand or by other brushes: a window in a wall.
--- `level.like` says which corners to use when there's no tile for some.
+-- `level.like` says which corners to use when there's no tile for some. With `level.complete` such shapes are there only until it
+-- changes them.
 -- `level.floors` lists letters for the top of the main material: grass, spikes.
 -- `level.open` lists letters of what's in the background, so that one can stand in front of it. "*" in corners stands for any of
 -- them, or for the air.
@@ -74,9 +75,9 @@ end
 function terrain.learn(level)
     local model = {
         choices = {}, plain = {}, valid = {}, list = {}, corners = {}, at = { {}, {}, {}, {} },
-        maybe = { {}, {}, {}, {} }, base = {},
+        maybe = { {}, {}, {}, {} }, base = {}, unfinished = {},
         costs = level.costs or {}, single = level.single, main = level.main or "r", names = {}, floors = level.floors or {},
-        open = { [AIR] = true }, hasBack = level.open ~= nil, least = level.least, complete = level.complete, flat = {},
+        open = { [AIR] = true }, hasBack = level.open ~= nil and not level.keepsGaps, cost = level.cost, least = level.least, complete = level.complete, flat = {},
     }
     for letter in (level.open or ""):gmatch(".") do model.open[letter] = true end
     for letter in (level.flat or ""):gmatch(".") do model.flat[letter] = true end
@@ -162,6 +163,7 @@ function terrain.learn(level)
             if one == corners or not level.tiles[one] and not level.like[one] then
                 model.choices[one] = assert(model.choices[other], other)
                 model.valid[toBase(one)] = true
+                if level.complete then model.unfinished[toBase(one)] = true end
             end
         end)
     end
@@ -171,7 +173,32 @@ function terrain.learn(level)
         model.names[i] = { corners:sub(1, 1), corners:sub(2, 2), corners:sub(3, 3), corners:sub(4, 4) }
     end
     setmetatable(model.base, { __index = function(_, letter) return letter end })
+    -- Can something that isn't a part of the terrain, like a window, be in a place with such corners?
+    function model.fits(tile, corners)
+        for _, own in ipairs(meanings[tile] or {}) do
+            local same = true
+            for i = 1, 4 do
+                local letter = own:sub(i, i)
+                same = same and (letter == "?" or letter == corners:sub(i, i))
+            end
+            if same then return true end
+        end
+        return false
+    end
     for letter in pairs(model.floors) do model.base[letter] = model.main end
+    -- Can a tile have these corners? Those that aren't known are nil. Any other tile can be anywhere.
+    function model.canBe(tile, first, second, third, fourth)
+        local list, base = meanings[tile], model.base
+        if not list then return true end
+        for _, own in ipairs(list) do
+            local one, two, three, four = own:sub(1, 1), own:sub(2, 2), own:sub(3, 3), own:sub(4, 4)
+            if (not first or one == "?" or base[one] == first) and (not second or two == "?" or base[two] == second)
+                and (not third or three == "?" or base[three] == third) and (not fourth or four == "?" or base[four] == fourth) then
+                return true
+            end
+        end
+        return false
+    end
     return model
 end
 
@@ -189,6 +216,8 @@ function terrain.reader(model, get)
     local right, bottom = model.right, model.bottom
     local read
     function read(x, y)
+        -- Far outside there's nothing, so that who looks for the end of something always finds it.
+        if x < -FAR or y < -FAR or x > right + FAR or y > bottom + FAR then return AIR end
         x, y = max(0, min(right, x)), max(0, min(bottom, y))
         local k = key(x, y)
         local material = known[k]
@@ -220,16 +249,20 @@ function terrain.reader(model, get)
             end
         end
         if most == 0 and possible then
-            -- Out of what is possible take what is above, or on the left.
-            local above = y > 0 and base[read(x, y - 1)]
-            local left = x > 0 and not possible[above] and base[read(x - 1, y)]
-            if possible[above] then
-                best = above
-            elseif possible[left] then
-                best = left
-            else
-                for one, count in pairs(possible) do
-                    if count > most or count == most and one < best then best, most = one, count end
+            -- Out of what fits the most tiles take what goes together with the corners above and on the left, then what is above, and
+            -- then what is on the left.
+            for _, count in pairs(possible) do most = max(most, count) end
+            local above, left = y > 0 and base[read(x, y - 1)] or nil, x > 0 and base[read(x - 1, y)] or nil
+            local first = above and left and base[read(x - 1, y - 1)] or nil
+            local next = above and x < right and base[read(x + 1, y - 1)] or nil
+            local aboveLeft, aboveRight, belowLeft = get(x - 1, y - 1), get(x, y - 1), get(x - 1, y)
+            local score
+            for letter, count in pairs(possible) do
+                if count == most then
+                    local own = (model.canBe(aboveLeft, first, above, left, letter) and 8 or 0)
+                        + (model.canBe(aboveRight, above, next, letter) and 8 or 0) + (model.canBe(belowLeft, left, letter) and 8 or 0)
+                        + (letter == above and 2 or letter == left and 1 or 0)
+                    if not score or own > score or own == score and letter < best then best, score = letter, own end
                 end
             end
         end
@@ -285,7 +318,8 @@ local function repair(model, now, set, locked, cells, erasing, material)
     local function solid(x, y) return base[now(x, y)] end
     local function cost(from, to, k)
         local extra = locked(k) + (changed[k] or 0) * 30
-        local own = costs[(erasing and "-" or "+") .. from .. to] or costs[from .. to]
+        local x, y = split(k)
+        local own = model.cost and model.cost(from, to, x, y, now, erasing) or costs[(erasing and "-" or "+") .. from .. to] or costs[from .. to]
         if own then return own + extra end
         if erasing then return (to == AIR and 1 or from == AIR and 5 or 2) + extra end
         return (from == AIR and (to == material and 1 or 1.4) or to == AIR and 20 or to == material and 2 or 2.4) + extra
@@ -358,6 +392,14 @@ local function smooth(model, now, set, changes, wanted, locked, material, round)
     local rules, main, base, again = model.least, model.main, model.base, false
     local isBack = not material or model.open[material] -- something is being erased or put in the background
     local function solid(x, y) return base[now(x, y)] == main end
+    -- What was like that before stays: original maps have some of these shapes under their rivers.
+    local function isNew(...)
+        local list = { ... }
+        for i = 1, #list, 2 do
+            if changes[key(list[i], list[i + 1])] then return true end
+        end
+        return false
+    end
     local function change(fills, x, y)
         if x < 0 or y < 0 or x > model.right or y > model.bottom or locked(key(x, y)) >= 100 or solid(x, y) == fills then
             return false
@@ -399,19 +441,21 @@ local function smooth(model, now, set, changes, wanted, locked, material, round)
     table.sort(list)
     for _, k in ipairs(list) do
         local x, y = split(k)
-        if rules.thin and solid(x, y) and not solid(x, y - 1) and not solid(x, y + 1) then
+        if rules.thin and solid(x, y) and not solid(x, y - 1) and not solid(x, y + 1) and isNew(x, y, x, y - 1, x, y + 1) then
             local less, below, above = { false, x, y }, { true, x, y + 1 }, { true, x, y - 1 }
             fix(isBack and { less, below, above } or { below, above, less })
         end
         if rules.steps then
             -- The part that has just been painted is the one that changes. Otherwise a long line of steps would fill up.
             for side = -1, 1, 2 do
-                if solid(x, y) and not solid(x, y - 1) and solid(x - side, y - 1) and not solid(x + side, y) then
+                if solid(x, y) and not solid(x, y - 1) and solid(x - side, y - 1) and not solid(x + side, y)
+                    and isNew(x, y, x, y - 1, x - side, y - 1, x + side, y) then
                     local less, wider, higher = { false, x, y }, { true, x + side, y }, { true, x, y - 1 }
                     fix(isBack and { less, wider, higher }
                         or wanted[key(x - side, y - 1)] and not wanted[k] and { higher, wider, less } or { wider, higher, less })
                 end
-                if solid(x, y) and not solid(x, y + 1) and solid(x + side, y - 1) and not solid(x + side, y) then
+                if solid(x, y) and not solid(x, y + 1) and solid(x + side, y - 1) and not solid(x + side, y)
+                    and isNew(x, y, x, y + 1, x + side, y - 1, x + side, y) then
                     local less, deeper = { false, x, y }, { false, x + side, y - 1 }
                     local wider, lower = { true, x + side, y }, { true, x, y + 1 }
                     fix(isBack and (wanted[key(x + side, y)] and { deeper, less, wider } or { less, deeper, wider })
@@ -419,7 +463,8 @@ local function smooth(model, now, set, changes, wanted, locked, material, round)
                 end
             end
         end
-        if rules.narrow and solid(x, y) and solid(x + 1, y) and not solid(x - 1, y) and not solid(x + 2, y) then
+        if rules.narrow and solid(x, y) and solid(x + 1, y) and not solid(x - 1, y) and not solid(x + 2, y)
+            and isNew(x, y, x + 1, y, x - 1, y, x + 2, y) then
             local less, wider, other = { false, x + 1, y }, { true, x + 2, y }, { true, x - 1, y }
             fix(isBack and { less, { false, x, y }, wider, other } or { wider, other, less })
         end
@@ -472,10 +517,14 @@ local function coverFloors(model, now, set, changes, wanted, locked)
                     if not isFloor(x, y) then
                         seen[key(x, y)] = true
                         if floors[letter] then set(x, y, main) end
-                    else
+                    elseif not (floors[letter] and floors[letter].own) then
                         local x1, x2 = x, x
-                        while x1 > 0 and isFloor(x1 - 1, y) do x1 = x1 - 1 end
-                        while x2 < model.right and isFloor(x2 + 1, y) do x2 = x2 + 1 end
+                        local function goesOn(i)
+                            local kind = floors[now(i, y)]
+                            return isFloor(i, y) and not (kind and kind.own)
+                        end
+                        while x1 > 0 and goesOn(x1 - 1) do x1 = x1 - 1 end
+                        while x2 < model.right and goesOn(x2 + 1) do x2 = x2 + 1 end
                         local painted, present = nil, nil
                         local count = {}
                         for i = x1, x2 do
@@ -583,10 +632,11 @@ local function completeShapes(model, now, set, changes, wanted, locked, material
     function shape.at(x, y) return base[now(x, y)] end
     shape.now = now
     function shape.wanted(x, y) return wanted[key(x, y)] end
+    function shape.can(x, y, letter)
+        return x >= 0 and y >= 0 and x <= model.right and y <= model.bottom and allows(key(x, y), letter)
+    end
     function shape.put(x, y, letter)
-        if x < 0 or y < 0 or x > model.right or y > model.bottom or not allows(key(x, y), letter) or now(x, y) == letter then
-            return false
-        end
+        if not shape.can(x, y, letter) or now(x, y) == letter then return false end
         set(x, y, letter)
         again = true
         return true
@@ -694,6 +744,15 @@ function terrain.edit(model, get, wanted, painted, blocked, erasing)
             if not material or count[letter] > count[material] then material = letter end
         end
     end
+    -- Without any corners to change it's a look at what doesn't fit together in painted places.
+    if #corners == 0 then
+        for k in pairs(painted) do
+            local x, y = split(k)
+            cells[#cells + 1] = k
+            for i = 1, 4 do set(x + AROUND[i][1], y + AROUND[i][2], now(x + AROUND[i][1], y + AROUND[i][2])) end
+        end
+        table.sort(cells)
+    end
     repair(model, now, set, locked, cells, erasing, material)
     if next(model.floors) or model.least or model.complete then
         local notes = {}
@@ -727,7 +786,7 @@ function terrain.edit(model, get, wanted, painted, blocked, erasing)
             for i = 1, 4 do touched = touched or wanted[key(x + AROUND[i][1], y + AROUND[i][2])] ~= nil end
             if not touched and after == terrain.choose(model, before, x, y) then return end
             -- A window or a hole that someone put there stays as long as there's a wall around it.
-            if model.corners[tile] == model.toBase(own) and not model.plain[tile] then return end
+            if not model.plain[tile] and model.fits(tile, model.toBase(own)) then return end
         end
         result[#result + 1] = { x, y, after.tiles[chance(x, y, #after.tiles)] }
     end

@@ -38,6 +38,7 @@ int gv_wmIsPlaneMain(lua_State *L); //plane; bool
 //objects
 int gv_wmCreateObject(lua_State *L); //string logic, string imgset, int x, int y, int z, int i; objptr
 int gv_wmDeleteObject(lua_State *L); //objptr; void
+int gv_wmMoveObject(lua_State *L); //objptr, int x, int y; void
 int gv_wmGetObjectsInArea(lua_State *L); //int x1, int y1, int x2, int y2; array of objptr
 int gv_wmGetObjectName(lua_State *L); //objptr; string
 int gv_wmGetObjectImageSet(lua_State *L); //objptr; string

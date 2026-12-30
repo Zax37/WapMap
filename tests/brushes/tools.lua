@@ -81,7 +81,7 @@ local function changes(old)
 end
 
 -- Levels of Claw only as far as they are still drawn by oldBrushes.lua.
-local old = { [2] = true, [4] = true, [6] = true, [8] = true }
+local old = { [2] = true, [4] = true, [8] = true }
 
 local function each(id, levels, check)
     for level = 1, levels do

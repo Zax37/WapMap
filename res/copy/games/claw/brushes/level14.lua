@@ -17,6 +17,20 @@ function draw.W(near, tile)
     return left and 40 or 42
 end
 
+-- Where lava falls into a lake, original maps also have the inside of the lake on its surface. It can't be there without the lava
+-- above.
+local function finish(tools, map, x, y)
+    local at = tools.reader(map)
+    for column = x - 1, x + 1 do
+        for row = y, y + 1 do
+            if map.get(column, row) == 45 and (at(column, row) == "." or at(column + 1, row) == ".")
+                and tools.letter(map, column, row - 1) ~= "W" then
+                tools.plain(map, column, row)
+            end
+        end
+    end
+end
+
 -- Lava falls from a rock into a lake. When one of them isn't there, it's made.
 local REACH = 30
 local function fall(tools, map, x1, y1, x2, y2, removing)
@@ -85,10 +99,10 @@ return include("brushes") {
     things = {
         letters = { S = { 49, 48, 50 }, W = { 41, 40, 42, 51, 52, 54, 44, 46 } },
         corners = { S = "rrrr", W = { [51] = "rr..", [52] = "rr..", [54] = "rr.r", [44] = "..ll", [46] = "..ll", [41] = "????" } },
-        draw = draw,
+        draw = draw, complete = finish,
     },
     brushes = {
-        { name = "Rock", name_PL = "Skała", icon = 10, fill = "r" },
+        { name = "Rock", name_PL = "Skała", icon = 10, fill = "r", decorations = { "LEVEL_COLUMN", "LEVEL_GROUNDTORCH" } },
         { name = "Lava", name_PL = "Lawa", icon = 43, pit = "l" },
         { name = "Falling lava", name_PL = "Spadająca lawa", icon = 41, place = fall },
         { name = "Ladder", name_PL = "Drabina", icon = 58, line = { 65, 58, 59 } },

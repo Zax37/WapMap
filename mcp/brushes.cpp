@@ -235,6 +235,16 @@ struct Script {
         return 0;
     }
 
+    static int MoveObject(Script &script, lua_State *) {
+        auto *plane = script.GetParser().GetMainPlane();
+        auto *object = plane->GetObjectByIterator(script.FindObject(1));
+        const int x = script.GetInteger(2), y = script.GetInteger(3);
+        if (x < 0 || y < 0 || x >= plane->GetPlaneWidthPx() || y >= plane->GetPlaneHeightPx()) return 0;
+        object->SetParam(WWD::Param_LocationX, x);
+        object->SetParam(WWD::Param_LocationY, y);
+        return 0;
+    }
+
     static int GetObjects(Script &script, lua_State *L) {
         const int x1 = script.GetInteger(1), y1 = script.GetInteger(2), x2 = lua_gettop(L) >= 3 ? script.GetInteger(3) : x1,
                   y2 = lua_gettop(L) >= 4 ? script.GetInteger(4) : y1;
@@ -295,7 +305,7 @@ struct Script {
             {"wmGetTile", Call<GetTile>}, {"wmPlaceTile", Call<PlaceTile>}, {"wmRandInt", Call<GetRandom>}, {"wmLog", Call<Log>},
             {"wmAddSetting", Call<AddSetting>}, {"wmAddDropDownOption", Call<AddOption>}, {"wmGetSettingValue", Call<GetSettingValue>},
             {"wmGetLangCode", Call<GetLanguage>}, {"wmIsPlaneMain", Call<IsMain>}, {"wmCreateObject", Call<CreateObject>},
-            {"wmDeleteObject", Call<DeleteObject>}, {"wmGetObjectsInArea", Call<GetObjects>},
+            {"wmDeleteObject", Call<DeleteObject>}, {"wmMoveObject", Call<MoveObject>}, {"wmGetObjectsInArea", Call<GetObjects>},
             {"wmGetObjectName", Call<GetObjectText<&WWD::Object::GetName>>}, {"wmGetObjectLogic", Call<GetObjectText<&WWD::Object::GetLogic>>},
             {"wmGetObjectImageSet", Call<GetObjectText<&WWD::Object::GetImageSet>>}, {"wmGetObjectAnim", Call<GetObjectText<&WWD::Object::GetAnim>>},
             {"wmGetObjectParam", Call<GetObjectParam>}, {"include", Call<Include>}};
