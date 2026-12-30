@@ -14,21 +14,32 @@ function orDefault(value, default)
 end
 
 -- The index is of the image shown for a set, or a function that gives it.
-function imageOptions(imageSets, index)
-    local options = {}
+function imageOptions(imageSets, index, ctx)
+    local options, names, repeated = {}, {}, false
+    for _, imageSet in ipairs(imageSets) do
+        repeated = repeated or names[baseName(imageSet)]
+        names[baseName(imageSet)] = true
+    end
     for i, imageSet in ipairs(imageSets) do
         options[i] = {
             value = imageSet, imageSet = imageSet,
-            index = type(index) == "function" and index(imageSet) or index
+            index = type(index) == "function" and index(imageSet) or index,
+            hint = repeated and originText(ctx, imageSet) or nil -- levels have different ones under the same name
         }
     end
     return options
 end
 
--- A choice of what the object looks like, unless there's nothing to choose from.
-function imageSetField(imageSets, index, label)
-    return #imageSets > 1 and
-        { kind = "imageChoice", id = "imageSet", label = label, options = imageOptions(imageSets, index), columns = 6 }
+-- A choice of what the object looks like. It's there also when the map only has one, as it shows what others would be.
+function imageSetField(ctx, imageSets, index, label)
+    return #imageSets > 0 and
+        { kind = "imageChoice", id = "imageSet", label = label, options = imageOptions(imageSets, index, ctx), columns = 6 }
+end
+
+-- For objects that only one level has: a choice when the map has its own ones too.
+function otherImageSetField(ctx, kind, imageSet)
+    local imageSets = availableWith(ctx, kind, imageSet)
+    return #imageSets > 1 and imageSetField(ctx, imageSets, 0)
 end
 
 -- Objects that appear and disappear in a cycle. A cycle offset of 750, 1500 or 2250 ms is a separate logic with 2, 3 or
@@ -48,6 +59,10 @@ end
 function saveTimes(obj, v, logic)
     obj.speedX = v.timeOn == cycle and 0 or v.timeOn
     obj.speedY = v.timeOff == cycle and 0 or v.timeOff
+    if obj.logic == "SlidingElevator" then -- has no variants
+        obj.speed = v.delay
+        return
+    end
     obj.logic, obj.speed = logic, v.delay
     for i = 1, 3 do
         if v.delay == i * presetStep then obj.logic, obj.speed = logic .. (i + 1), 0 end
@@ -66,8 +81,9 @@ function incrementDelay(obj, v)
     v.delay = v.delay + v.increment
 end
 
+-- Only a new object gets the usual image set. Others keep what they have, also when the editor can't show it.
 function pickImageSet(obj, v, ctx, imageSets)
-    if imageSets[1] and not ctx.hasImageSet(obj.imageSet) then obj.imageSet = imageSets[1] end
+    if ctx.isNew and imageSets[1] and not ctx.hasImageSet(obj.imageSet) then obj.imageSet = imageSets[1] end
     v.imageSet = obj.imageSet
 end
 
@@ -120,7 +136,7 @@ flags = {
 function readItems(obj)
     local a, b = obj.userRect1, obj.userRect2
     local result = { obj.powerup, a.x1, a.y1, a.x2, a.y2, b.x1, b.y1, b.x2, b.y2 }
-    for i = 1, 9 do result[i] = findItem(result[i]) or 0 end
+    for i = 1, 9 do result[i] = findItem(result[i]) or result[i] end -- unknown ones stay
     return result
 end
 

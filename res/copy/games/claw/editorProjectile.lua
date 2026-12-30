@@ -16,7 +16,13 @@ local function isLauncher(obj, ctx)
     return name:find("LAUNCH", 1, true) ~= nil
 end
 
+-- Graphics that don't come in versions for all directions stay.
+local function hasDirections(imageSet)
+    return imageSet == "" or baseName(imageSet):find("^SHOOTERS_") ~= nil
+end
+
 local function setImageSet(obj, launcher)
+    if not hasDirections(obj.imageSet) then return end
     local name = launcher and (obj.direction == right and "LAUNCHLEFT" or "LAUNCHRIGHT") or
         "PUFFDART" .. (names[obj.direction] or "RIGHT")
     obj.imageSet = besides(obj.imageSet, "SHOOTERS_" .. name)
@@ -25,6 +31,7 @@ end
 
 -- The set that stands for the kind of the projectile in the list, whatever its direction is.
 local function kindOf(obj, ctx)
+    if not hasDirections(obj.imageSet) then return obj.imageSet end
     return besides(obj.imageSet, isLauncher(obj, ctx) and "SHOOTERS_LAUNCHLEFT" or "SHOOTERS_PUFFDARTRIGHT")
 end
 
@@ -60,7 +67,7 @@ return {
         end
         local area = v.area
         return {
-            imageSetField(availableWith(ctx, "projectiles", v.imageSet), 0),
+            imageSetField(ctx, availableWith(ctx, "projectiles", v.imageSet), 0),
             {
                 kind = "area", id = "area", label = "EditObj_Projectile.ActivationRect",
                 invalid = isInvalidArea(area) or area[1] == area[3] or area[2] == area[4]

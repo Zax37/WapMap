@@ -45,6 +45,9 @@ namespace Mcp {
         // The result is valid until Trim().
         const Picture *GetImage(const std::string &set, int id);
 
+        // Whether the sets have the same images, as far as people can see. Compares numbers of all and pixels of the first one.
+        bool HaveSameLook(const std::string &first, const std::string &second);
+
         // Null when there is no such tile.
         const Picture *GetTile(const std::string &set, int id);
 

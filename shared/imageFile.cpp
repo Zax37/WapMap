@@ -2,6 +2,7 @@
 #include "sheetFile.h"
 #include <algorithm>
 #include <climits>
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 
@@ -218,4 +219,37 @@ byte *ImageFile::DecodeImage(const std::string &strExt, const unsigned char *ptr
         return ret;
     }
     return 0;
+}
+
+bool ImageFile::LookAlike(const Pixels &a, const Pixels &b) {
+    constexpr int maxShift = 4;         // in pixels
+    constexpr double maxDifference = 16; // of a color on average, out of 255
+    if (a.colors.empty() || b.colors.empty() || std::abs(a.width - b.width) > maxShift || std::abs(a.height - b.height) > maxShift)
+        return false;
+    if (a.width == b.width && a.height == b.height && a.colors == b.colors) return true;
+    const auto at = [](const Pixels &image, int x, int y) -> std::uint32_t {
+        return x < 0 || y < 0 || x >= image.width || y >= image.height ? 0 : image.colors[size_t(y) * image.width + x];
+    };
+    const auto isVisible = [](std::uint32_t color) { return color >> 24 > 127; };
+    const auto lookAlike = [&](int shiftX, int shiftY) {
+        long long visible = 0, onlyInOne = 0, difference = 0;
+        for (int y = std::min(0, shiftY); y < std::max(a.height, b.height + shiftY); ++y)
+            for (int x = std::min(0, shiftX); x < std::max(a.width, b.width + shiftX); ++x) {
+                const auto first = at(a, x, y), second = at(b, x - shiftX, y - shiftY);
+                if (isVisible(first) != isVisible(second)) {
+                    ++onlyInOne;
+                } else if (isVisible(first)) {
+                    ++visible;
+                    int most = 0;
+                    for (int shift : {0, 8, 16}) most = std::max(most, std::abs(int(first >> shift & 255) - int(second >> shift & 255)));
+                    difference += most;
+                }
+            }
+        return visible > 0 && onlyInOne * 20 <= visible && difference <= maxDifference * visible;
+    };
+    const int rangeX = std::abs(a.width - b.width), rangeY = std::abs(a.height - b.height);
+    for (int y = -rangeY; y <= rangeY; ++y)
+        for (int x = -rangeX; x <= rangeX; ++x)
+            if (lookAlike(x, y)) return true;
+    return false;
 }

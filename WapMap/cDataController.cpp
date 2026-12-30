@@ -407,6 +407,34 @@ bool cDataController::RenderImage(cFile hFile, HTEXTURE texDest, int iRx, int iR
     return ret;
 }
 
+ImageFile::Pixels cDataController::GetPixels(const cFile &hFile) {
+    ImageFile::Pixels result;
+    if (!hFile.hFeed) return result;
+    if (cFeedPicture picture; hFile.hFeed->GetPicture(hFile.strPath.c_str(), picture)) {
+        result.width = picture.width;
+        result.height = picture.height;
+        for (int y = 0; y < picture.height; y++)
+            for (int x = 0; x < picture.width; x++) {
+                const unsigned char *p = picture.pixels + (size_t(y) * picture.rowLength + x) * 4;
+                result.colors.push_back(DWORD(p[3]) << 24 | p[0] << 16 | p[1] << 8 | p[2]);
+            }
+        return result;
+    }
+    PID::Palette *own = nullptr;
+    const std::unique_ptr<byte[]> data(GetImageRaw(hFile, &result.width, &result.height, &own));
+    const std::unique_ptr<PID::Palette> ownPalette(own);
+    if (!data) return {};
+    auto *palette = own ? own : _GetLevelPalette(hFile);
+    if (!palette) palette = GetPalette();
+    const auto &info = Games::GetInfo(hParser->GetGame());
+    for (size_t i = 0; i < size_t(result.width) * result.height; i++) {
+        const DWORD color = 0xFF000000 | palette->GetColor(data[i]);
+        const bool transparent = info.transparentColor ? color == (0xFF000000 | *info.transparentColor) : data[i] == info.transparentIndex;
+        result.colors.push_back(transparent ? 0 : color);
+    }
+    return result;
+}
+
 const std::vector<cDataController::ColorChanges> &cDataController::_GetTeamColors(const std::string &colors) {
     const auto [place, isNew] = mapTeamColors.try_emplace(colors);
     if (!isNew || !hREZ) return place->second;

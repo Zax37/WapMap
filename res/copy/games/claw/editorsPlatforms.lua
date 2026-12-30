@@ -5,16 +5,19 @@ return {
     breakPlank = {
         title = "EditObj_BreakPlank.WinCaption",
         open = function(obj, v)
+            v.imageSet = obj.imageSet
             v.delay = obj.counter
             v.width = obj.width
         end,
-        layout = function()
+        layout = function(obj, v, ctx)
             return {
+                imageSetField(ctx, availableWith(ctx, "breakPlanks", v.imageSet), 0),
                 { kind = "number", id = "delay", label = "EditObj_BreakPlank.Delay" },
                 { kind = "number", id = "width", label = "EditObj_BreakPlank.Width" },
             }
         end,
         changed = function(obj, v, ctx, field)
+            applyImageSet(obj, v, ctx, field)
             if field == "width" then obj.width = v.width end
         end,
         save = function(obj, v)
@@ -25,19 +28,22 @@ return {
     rope = {
         title = "EditObj_Rope.WinCaption",
         open = function(obj, v)
+            v.imageSet = obj.imageSet
             v.animated = obj.logic == "AniRope"
             v.speed = obj.speedX == 0 and 3000 or obj.speedX
             v.delay = obj.speed
             if obj.z == 0 then obj.z = 3990 end
         end,
-        layout = function(obj, v)
+        layout = function(obj, v, ctx)
             return {
+                imageSetField(ctx, availableWith(ctx, "ropes", v.imageSet), 0),
                 { kind = "checkbox", id = "animated", label = "EditObj_Rope.Animated" },
                 v.animated and { kind = "number", id = "speed", label = "EditObj_Rope.Speed", min = 0, max = maxInt },
                 v.animated and { kind = "number", id = "delay", label = "EditObj_Rope.Delay", min = 0, max = maxInt },
             }
         end,
         changed = function(obj, v, ctx, field)
+            applyImageSet(obj, v, ctx, field)
             if field == "animated" then obj.logic = v.animated and "AniRope" or "DoNothing" end
         end,
         save = function(obj, v)
@@ -58,7 +64,7 @@ return {
             local pegs = availableWith(ctx, "togglePegs", obj.imageSet)
             local timeOn, timeOff, delay, increment = timeFields("EditObj_TogglePeg")
             return {
-                #pegs > 0 and { kind = "imageChoice", id = "imageSet", options = imageOptions(pegs, 0), columns = 6 },
+                #pegs > 0 and { kind = "imageChoice", id = "imageSet", options = imageOptions(pegs, 0, ctx), columns = 6 },
                 timeOn, timeOff, delay,
                 { kind = "checkbox", id = "alwaysOn", label = "EditObj_TogglePeg.AlwaysOn" },
                 increment,
@@ -76,7 +82,7 @@ return {
         title = "EditObj_CrumblingPeg.WinCaption",
         open = function(obj, v, ctx)
             defaultZ(obj, 2000)
-            if obj.imageSet == "" or not ctx.hasImageSet(obj.imageSet) then
+            if ctx.isNew and (obj.imageSet == "" or not ctx.hasImageSet(obj.imageSet)) then
                 local pegs = available(ctx, "crumblingPegs")
                 if #pegs > 1 then obj.imageSet = pegs[1] end
             end
@@ -86,7 +92,7 @@ return {
         layout = function(obj, v, ctx)
             local pegs = availableWith(ctx, "crumblingPegs", obj.imageSet)
             return {
-                imageSetField(pegs, 0, "EditObj_CrumblingPeg.Imageset"),
+                imageSetField(ctx, pegs, 0, "EditObj_CrumblingPeg.Imageset"),
                 { kind = "checkbox", id = "noRespawn", label = "EditObj_CrumblingPeg.NoRespawn" },
             }
         end,
@@ -106,7 +112,7 @@ return {
         end,
         layout = function(obj, v, ctx)
             return {
-                imageSetField(availableWith(ctx, "springboards", obj.imageSet), springboardImage),
+                imageSetField(ctx, availableWith(ctx, "springboards", obj.imageSet), springboardImage),
                 {
                     kind = "number", id = "height", label = "EditObj_Springboard.JumpHeight", min = 0, max = maxInt,
                     pickHeight = true

@@ -46,12 +46,14 @@ namespace Games {
         int movedX = 0, movedY = 0; // how far the object has just been dragged
         Rect bounds; // of the drawn object, on the map
         double hotX = 0, hotY = 0; // the hot spot of the object's own image, from the center of the image
+        bool isNew = false; // whether the object is just being made, so the form can give it the usual values
         bool editing = false; // whether the object's editor is open; it may show the same things as the overlay
         std::string firstSound; // of the loaded ones, for objects that must have some
         std::function<bool(const std::string &)> hasImageSet, hasSound;
         std::function<std::vector<std::string>()> imageSets; // names of all that are loaded
         std::function<std::vector<int>(const std::string &)> images; // ids of the images in a set
         std::function<int(const std::string &, int)> imageWidth;
+        std::function<bool(const std::string &, const std::string &)> sameLook; // whether two image sets look the same
         std::function<std::string(const std::string &)> text; // from the language file
         std::function<std::optional<Object>(int)> object; // of the map, by its id
         std::function<std::vector<Object>(const std::string &)> objects; // of the map, by their logic
@@ -473,7 +475,7 @@ namespace Games {
 
         const std::string &GetTitle() const { return title; }
         const std::vector<Field> &GetFields() const { return fields; }
-        const Object &GetObject() const { return object; }
+        const Object &GetObject() const { return GetShown(); }
 
         // More objects the window makes, besides the edited one. They are on the map right away and stay if it's saved.
         const std::vector<Object> &GetOthers() const { return others; }
@@ -532,7 +534,11 @@ namespace Games {
         bool SetLinks(const Field &field, const std::vector<int> &ids);
 
         Game &game;
+        const Object &GetShown() const { return changedByUser ? object : original; }
+
         Object object;
+        Object original; // what it was before the form was opened, only its place is kept up to date
+        bool changedByUser = false; // a form that was only opened leaves the object as it was; always set for new ones
         Context context;
         std::string title, question;
         std::vector<Field> fields;

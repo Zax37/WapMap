@@ -129,6 +129,7 @@ namespace ObjEdit {
         const auto object = Games::ToScript(*hTempObj);
         auto context = st->GetScriptContext(object.params[Games::ParamX], object.params[Games::ParamY]);
         context.id = hOrigObj->GetParam(WWD::Param_ID); // the copy gets it when it's saved
+        context.isNew = GV->tempObjBeingCreated != nullptr;
         hForm = game.OpenEditor(object, context);
 
         win = new SHR::Win(&GV->gcnParts, hForm ? Games::GetText(hForm->GetTitle()) : "");
@@ -1033,7 +1034,12 @@ namespace ObjEdit {
                 if (selected >= 0 && selected < static_cast<int>(field.options.size())) SetValue(control, field.options[selected].value);
             } else if (!control.slots.empty()) {
                 Numbers items;
-                for (auto *slot : control.slots) items.push_back(std::max(0, slot->GetItem().second));
+                for (auto *slot : control.slots) {
+                    const int item = slot->GetItem().second, before = GetNumber(field.value, items.size());
+                    // An item the editor doesn't know looks like an empty slot, but stays until something else is put there.
+                    const bool unknown = item <= 0 && before > 0 && hState->hInvCtrl->GetItemByID(before).second <= 0;
+                    items.push_back(unknown ? before : std::max(0, item));
+                }
                 SetValue(control, items);
             } else if (!control.texts.empty()) {
                 if (field.kind == Field::Text) {

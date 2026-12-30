@@ -124,6 +124,7 @@ private:
     cTextureAtlaser atlaser;
     std::map<std::string, cSprBankAsset *, std::less<>> mapAssets;
     int iRevision = 0;
+    std::map<std::pair<std::string, std::string>, bool> mapSameLook; // already compared, until any image changes
     friend class cSprBankAssetIMG;
 public:
     explicit cBankImageSet(cDataController *hDC) : cAssetBank<cSprBankAsset>(hDC) {}
@@ -135,6 +136,9 @@ public:
 
     // Changes whenever an image set appears or goes away.
     int GetRevision() const { return iRevision; }
+
+    // Whether the sets have the same images, as far as people can see. Compares numbers of all and pixels of the first one.
+    bool HaveSameLook(const std::string &first, const std::string &second);
 
     void SortAssets();
 
