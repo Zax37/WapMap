@@ -43,6 +43,8 @@ windows. The file returns a table:
 | `launch` | Parameters for testing a map, below. |
 | `startLogic` | Logic of the object where the player starts, for games that don't use the place from the map's header. The menu has no item for that place then. |
 | `startPlace` | `{ room, x, y }`: where the player starts when no object with `startLogic` is in the map. |
+| `mapFields` | What the map properties window shows, everything by default: `name`, `author`, `date`, `rezPath`, `tilesPath`, `palettePath`, `exePath`, `compression`, `useZ`. What is left out stays in maps as it was. Windows of `*.map.json` never show what this format has no place for. |
+| `planeFields` | The same for plane properties: `planes` (adding, deleting and choosing the main one), `name`, `tileSet`, `size`, `tileSize`, `movement`, `z`, `noDraw`, `wrap`, `autoTileSize`. An empty list turns the window off. |
 | `isEnd` | `function(obj)`: whether the player finishes there, for objects with the trait `levelEnd`. All of them by default. |
 | `icons` | Paths of the game's `*.ico` files, as seen from the map. The first one that is there is shown on the tab of the map in place of `icon.png`. |
 | `scene` | `function(map)`: what the game shows behind a room, below. |

@@ -3537,7 +3537,54 @@ void State::EditingWW::ApplicationStartup() {
     }
 }
 
+State::EditingWW::WorldLayout State::EditingWW::GetWorldLayout() {
+    WorldLayout layout;
+    const auto has = [&](const char *field) { return Games::HasMapField(*hParser, field); };
+    int y = 15;
+    const auto startGroup = [&] {
+        if (y == 15) return;
+        layout.separators.push_back(y + 3);
+        y += 10;
+    };
+    const auto addRows = [&](int first, std::initializer_list<const char *> fields) {
+        bool started = false;
+        for (const char *field : fields) {
+            int &row = layout.rows[first++] = -1;
+            if (!has(field)) continue;
+            if (!std::exchange(started, true)) startGroup();
+            row = y;
+            y += 25;
+        }
+    };
+    addRows(0, {"name", "author", "date"});
+    addRows(3, {"rezPath", "tilesPath", "palettePath", "exePath"});
+    startGroup();
+    layout.checkboxes = y;
+    if (has("compression")) layout.compression = 5;
+    if (has("useZ")) layout.useZ = layout.compression < 0 ? 5 : 250;
+    if (layout.compression >= 0 || layout.useZ >= 0) y += 25;
+    layout.buttons = y;
+    layout.height = y + 55;
+    return layout;
+}
+
 void State::EditingWW::SyncWorldOptionsWithParser() {
+    const auto layout = GetWorldLayout();
+    const std::pair<gcn::Widget *, gcn::Widget *> rows[] = {{labwpName, tfwpName}, {labwpAuthor, tfwpAuthor}, {labwpDate, tfwpDate},
+        {labwpREZ, tfwpREZ}, {labwpTiles, tfwpTiles}, {labwpPalette, tfwpPalette}, {labwpExe, tfwpExe}};
+    for (size_t i = 0; i < layout.rows.size(); ++i)
+        for (auto *widget : {rows[i].first, rows[i].second}) {
+            widget->setVisible(layout.rows[i] >= 0);
+            widget->setY(layout.rows[i]);
+        }
+    for (const auto &[box, x] : {std::pair(cbwpCompress, layout.compression), std::pair(cbwpZCoord, layout.useZ)}) {
+        box->setVisible(x >= 0);
+        box->setPosition(x, layout.checkboxes);
+    }
+    butwpSave->setY(layout.buttons);
+    butwpCancel->setY(layout.buttons);
+    winWorld->setHeight(layout.height);
+
     tfwpName->setText(hParser->GetName());
     tfwpAuthor->setText(hParser->GetAuthor());
     tfwpDate->setText(hParser->GetDate());
@@ -3567,32 +3614,38 @@ void State::EditingWW::SyncWorldOptionsWithParser() {
 
 bool State::EditingWW::SaveWorldOptions() {
     if (!hParser) return false;
-    if (!strlen(tfwpName->getText().c_str())) {
+    // What isn't in the window stays as it is. An empty text is only a mistake when there was some before: many games leave
+    // out some of them.
+    const auto has = [&](const char *field) { return Games::HasMapField(*hParser, field); };
+    const auto isCleared = [&](const char *field, SHR::TextField *text, const char *before) {
+        return has(field) && text->getText().empty() && *before;
+    };
+    if (isCleared("name", tfwpName, hParser->GetName())) {
         GV->StateMgr->Push(
                 new State::Dialog(PRODUCT_NAME, GETL2S("MapProperties", "NoName"), ST_DIALOG_ICON_ERROR, ST_DIALOG_BUT_OK));
         return false;
     }
-    if (!strlen(tfwpAuthor->getText().c_str())) {
+    if (isCleared("author", tfwpAuthor, hParser->GetAuthor())) {
         GV->StateMgr->Push(
                 new State::Dialog(PRODUCT_NAME, GETL2S("MapProperties", "NoAuthor"), ST_DIALOG_ICON_ERROR, ST_DIALOG_BUT_OK));
         return false;
     }
-    if (!strlen(tfwpREZ->getText().c_str())) {
+    if (isCleared("rezPath", tfwpREZ, hParser->GetRezPath())) {
         GV->StateMgr->Push(
                 new State::Dialog(PRODUCT_NAME, GETL2S("MapProperties", "NoRez"), ST_DIALOG_ICON_ERROR, ST_DIALOG_BUT_OK));
         return false;
     }
-    if (!strlen(tfwpTiles->getText().c_str())) {
+    if (isCleared("tilesPath", tfwpTiles, hParser->GetTilesPath())) {
         GV->StateMgr->Push(
                 new State::Dialog(PRODUCT_NAME, GETL2S("MapProperties", "NoTiles"), ST_DIALOG_ICON_ERROR, ST_DIALOG_BUT_OK));
         return false;
     }
-    if (!strlen(tfwpPalette->getText().c_str())) {
+    if (isCleared("palettePath", tfwpPalette, hParser->GetPalettePath())) {
         GV->StateMgr->Push(
                 new State::Dialog(PRODUCT_NAME, GETL2S("MapProperties", "NoPalette"), ST_DIALOG_ICON_ERROR, ST_DIALOG_BUT_OK));
         return false;
     }
-    if (!strlen(tfwpExe->getText().c_str())) {
+    if (isCleared("exePath", tfwpExe, hParser->GetExePath())) {
         GV->StateMgr->Push(
                 new State::Dialog(PRODUCT_NAME, GETL2S("MapProperties", "NoExe"), ST_DIALOG_ICON_ERROR, ST_DIALOG_BUT_OK));
         return false;
@@ -3601,38 +3654,38 @@ bool State::EditingWW::SaveWorldOptions() {
     UndoBegin("MapProperties");
     UndoSnapshotProperties();
     bool bchange = false;
-    if (strcmp(hParser->GetName(), tfwpName->getText().c_str()) != 0) {
+    if (has("name") && strcmp(hParser->GetName(), tfwpName->getText().c_str()) != 0) {
         bchange = true;
         char *fixname = FixLevelName(Games::GetInfo(hParser->GetGame()).levelsCount, hParser->GetBaseLevel(), tfwpName->getText().c_str());
         hParser->SetName(fixname);
         tfwpName->setText(fixname);
         delete[] fixname;
     }
-    if (strcmp(hParser->GetAuthor(), tfwpAuthor->getText().c_str()) != 0) {
+    if (has("author") && strcmp(hParser->GetAuthor(), tfwpAuthor->getText().c_str()) != 0) {
         bchange = 1;
         hParser->SetAuthor(tfwpAuthor->getText().c_str());
     }
-    if (strcmp(hParser->GetRezPath(), tfwpREZ->getText().c_str()) != 0) {
+    if (has("rezPath") && strcmp(hParser->GetRezPath(), tfwpREZ->getText().c_str()) != 0) {
         bchange = 1;
         hParser->SetRezPath(tfwpREZ->getText().c_str());
     }
-    if (strcmp(hParser->GetTilesPath(), tfwpTiles->getText().c_str()) != 0) {
+    if (has("tilesPath") && strcmp(hParser->GetTilesPath(), tfwpTiles->getText().c_str()) != 0) {
         bchange = 1;
         hParser->SetTilesPath(tfwpTiles->getText().c_str());
     }
-    if (strcmp(hParser->GetPalettePath(), tfwpPalette->getText().c_str()) != 0) {
+    if (has("palettePath") && strcmp(hParser->GetPalettePath(), tfwpPalette->getText().c_str()) != 0) {
         bchange = 1;
         hParser->SetPalettePath(tfwpPalette->getText().c_str());
     }
-    if (strcmp(hParser->GetExePath(), tfwpExe->getText().c_str()) != 0) {
+    if (has("exePath") && strcmp(hParser->GetExePath(), tfwpExe->getText().c_str()) != 0) {
         bchange = 1;
         hParser->SetExePath(tfwpExe->getText().c_str());
     }
-    if (hParser->GetFlag(WWD::Flag_w_Compress) != cbwpCompress->isSelected()) {
+    if (has("compression") && hParser->GetFlag(WWD::Flag_w_Compress) != cbwpCompress->isSelected()) {
         bchange = 1;
         hParser->SetFlag(WWD::Flag_w_Compress, cbwpCompress->isSelected());
     }
-    if (hParser->GetFlag(WWD::Flag_w_UseZCoords) != cbwpZCoord->isSelected()) {
+    if (has("useZ") && hParser->GetFlag(WWD::Flag_w_UseZCoords) != cbwpZCoord->isSelected()) {
         bchange = 1;
         hParser->SetFlag(WWD::Flag_w_UseZCoords, cbwpZCoord->isSelected());
     }

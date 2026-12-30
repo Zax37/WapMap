@@ -105,6 +105,29 @@ namespace Games {
         return game ? game->GetType(object.GetLogic(), object.GetImageSet()) : nullptr;
     }
 
+    // *.map.json has no place for some fields of a WWD.
+    static bool IsShown(WWD::Parser &map, const std::optional<std::vector<std::string>> &shown, const std::string &field,
+                        std::initializer_list<std::string_view> onlyInWwd) {
+        const auto has = [&](const auto &list) { return std::find(list.begin(), list.end(), field) != list.end(); };
+        return !(map.GetFormat() && has(onlyInWwd)) && (!shown || has(*shown));
+    }
+
+    bool HasMapField(WWD::Parser &map, const std::string &field) {
+        // What *.map.json leaves out: the date can't be changed, and the level is known without the path of its tiles.
+        if (map.GetFormat() && ((field == "date" && !*map.GetDate()) || (field == "tilesPath" && !*map.GetTilesPath() && map.GetBaseLevel() > 0)))
+            return false;
+        return IsShown(map, GetInfo(map.GetGame()).mapFields, field, {"rezPath", "exePath", "compression", "useZ"});
+    }
+
+    bool HasPlaneField(WWD::Parser &map, const std::string &field) {
+        return IsShown(map, GetInfo(map.GetGame()).planeFields, field, {"autoTileSize"});
+    }
+
+    bool HasPlaneFields(WWD::Parser &map) {
+        const auto &shown = GetInfo(map.GetGame()).planeFields;
+        return !shown || !shown->empty();
+    }
+
     std::string GetText(const std::string &text) {
         // Texts put together from more than one: "{Section.Key} (5)".
         if (const auto open = text.find('{'); open != std::string::npos)

@@ -926,7 +926,7 @@ namespace Games {
             "transparent", "teamColors", "startMarker", "logics", "types", "toolbar", "toolbarItems", "items", "launch", "editors",
             "offered", "levelName", "newMap", "brushPrefix", "brushConstant", "folders", "defaultDirection", "treasures",
             "installKeys", "movedArea", "properties", "collisions", "assets", "roomName", "objectName", "roomLinks", "startLogic", "startPlace", "icons", "isStart", "isEnd", "scene",
-            "mapBundles", "links", "roomLayers"
+            "mapBundles", "links", "roomLayers", "mapFields", "planeFields"
         });
 
         Info &info = game->info;
@@ -967,6 +967,18 @@ namespace Games {
 
         info.startLogic = GetString(L, -1, "startLogic");
         info.icons = GetStrings(L, -1, "icons");
+        const auto readShown = [&](const char *key, std::initializer_list<const char *> known) {
+            std::optional<std::vector<std::string>> shown;
+            const bool given = GetRaw(L, -1, key) == LUA_TTABLE;
+            lua_pop(L, 1);
+            if (!given) return shown;
+            shown = GetStrings(L, -1, key);
+            for (const auto &field : *shown)
+                if (std::find(known.begin(), known.end(), field) == known.end()) h.Error(std::string(key) + ": unknown field '" + field + "'");
+            return shown;
+        };
+        info.mapFields = readShown("mapFields", {"name", "author", "date", "rezPath", "tilesPath", "palettePath", "exePath", "compression", "useZ"});
+        info.planeFields = readShown("planeFields", {"planes", "name", "tileSet", "size", "tileSize", "movement", "z", "noDraw", "wrap", "autoTileSize"});
         if (GetRaw(L, -1, "startPlace") == LUA_TTABLE)
             info.startPlace = Destination{GetInt(L, -1, "room"), GetInt(L, -1, "x"), GetInt(L, -1, "y"), {}};
         lua_pop(L, 1);

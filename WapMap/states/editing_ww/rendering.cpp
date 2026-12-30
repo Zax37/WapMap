@@ -922,11 +922,12 @@ void State::EditingWW::DrawWorldP() {
     int dx, dy;
     byte alpha = winWorld->getAlpha();
     winWorld->getAbsolutePosition(dx, dy);
-    hge->Gfx_RenderLine(dx, dy + 110, dx + winWorld->getWidth(), dy + 110, SETA(GV->colLineBright, alpha));
-    hge->Gfx_RenderLine(dx, dy + 109, dx + winWorld->getWidth(), dy + 109, SETA(GV->colLineDark, alpha));
-
-    hge->Gfx_RenderLine(dx, dy + 220, dx + winWorld->getWidth(), dy + 220, SETA(GV->colLineBright, alpha));
-    hge->Gfx_RenderLine(dx, dy + 219, dx + winWorld->getWidth(), dy + 219, SETA(GV->colLineDark, alpha));
+    if (!hParser) return;
+    for (const int separator : GetWorldLayout().separators) {
+        const int y = dy + separator + 17;
+        hge->Gfx_RenderLine(dx, y, dx + winWorld->getWidth(), y, SETA(GV->colLineBright, alpha));
+        hge->Gfx_RenderLine(dx, y - 1, dx + winWorld->getWidth(), y - 1, SETA(GV->colLineDark, alpha));
+    }
 
     /*hge->Gfx_RenderLine(dx + 400, dy + 20, dx + 400, dy + winWorld->getHeight(), SETA(GV->colLineDark, alpha));
     hge->Gfx_RenderLine(dx + 401, dy + 20, dx + 401, dy + winWorld->getHeight(), SETA(GV->colLineBright, alpha));*/

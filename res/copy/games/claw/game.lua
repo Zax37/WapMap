@@ -29,6 +29,9 @@ return {
     brushPrefix = "c",
     brushConstant = "wmCLAW",
 
+    -- The game takes the palette of the level by itself, and only WapWorld used the paths of the archive and the executable.
+    mapFields = { "name", "author", "date", "tilesPath", "compression", "useZ" },
+
     -- With the score for each.
     treasures = {
         { imageSet = "COINS", label = "Stats.Lab_Treasure1", value = 100 },
