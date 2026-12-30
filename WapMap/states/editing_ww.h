@@ -469,12 +469,14 @@ namespace State {
 #endif
         hgeSprite *sprViewport;
         bool bRedrawViewport;
+        float fDrawnCamX = 0, fDrawnCamY = 0, fDrawnZoom = 0; // what the picture in the target shows
         EditingWW *hOwn;
         vpFoc *hFocuser;
     public:
         void MarkToRedraw();
 
-        bool IsMarkedToRedraw() { return bRedrawViewport; };
+        // Also when the camera isn't where it was when this viewport was last drawn.
+        bool NeedsRedraw() const;
 
         void Update();
 
@@ -858,7 +860,6 @@ namespace State {
 
         bool bConstRedraw;
 
-        float fCamLastX, fCamLastY, fLastZoom;
 
         int iTilePreviewX, iTilePreviewY;
 
@@ -878,6 +879,8 @@ namespace State {
         int Wrd2ScrYrb(WWD::Plane *pl, int py); //world to screen Y within renderbuffer
 
         void UpdateScrollBars();
+
+        void KeepCameraOnMap();
 
         WWD::Parser *hParser;
 

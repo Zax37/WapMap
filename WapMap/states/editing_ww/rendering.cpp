@@ -1908,9 +1908,12 @@ void State::EditingWW::PreRender() {
     if (MDI && MDI->GetDocsCount() > 0) {
         // Runs every frame, so only the state may be stored: a document or plane
         // switch would also reset the picked brush.
+        DocumentData* const activeDoc = MDI->GetActiveDoc();
+        // The map may have been opened or its window resized since the last Think().
+        if (activeDoc->hViewport) activeDoc->hViewport->Resize(activeDoc->iViewportWidth, activeDoc->iViewportHeight);
+        KeepCameraOnMap();
         StoreDocumentState();
         UpdateScrollBars();
-        DocumentData* const activeDoc = MDI->GetActiveDoc();
         const int savedActiveTool = iActiveTool;
         auto *const savedEditObj = hEditObj;
         const auto bindDocument = [this](DocumentData* doc) {
@@ -1959,7 +1962,7 @@ void State::EditingWW::PreRender() {
             for (auto* plane : hPlaneData) {
                 if (plane->hRB) plane->hRB->Update();
             }
-            const bool redraw = doc->hViewport->IsMarkedToRedraw();
+            const bool redraw = doc->hViewport->NeedsRedraw();
             doc->hViewport->Update();
             if (redraw) {
                 doc->iTilesOnScreen = iTilesOnScreen;
