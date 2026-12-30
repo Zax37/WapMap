@@ -72,11 +72,12 @@ end
 -- `level.open` lists letters of what's in the background, so that one can stand in front of it. "*" in corners stands for any of
 -- them, or for the air.
 -- `level.flat` lists letters of what has a flat top, such as water, so that anything can be right above it.
+-- `level.whole` lists letters of what the eraser takes as a whole, such as a river that has to reach from rock to rock.
 function terrain.learn(level)
     local model = {
         choices = {}, plain = {}, valid = {}, list = {}, corners = {}, at = { {}, {}, {}, {} },
-        maybe = { {}, {}, {}, {} }, base = {}, unfinished = {},
-        costs = level.costs or {}, single = level.single, main = level.main or "r", names = {}, floors = level.floors or {},
+        maybe = { {}, {}, {}, {} }, base = {},
+        whole = level.whole or "", costs = level.costs or {}, single = level.single, main = level.main or "r", names = {}, floors = level.floors or {},
         open = { [AIR] = true }, hasBack = level.open ~= nil and not level.keepsGaps, cost = level.cost, least = level.least, complete = level.complete, flat = {},
     }
     for letter in (level.open or ""):gmatch(".") do model.open[letter] = true end
@@ -93,6 +94,12 @@ function terrain.learn(level)
         return (corners:gsub(".", function(letter) return model.floors[letter] and model.main end))
     end
     model.toBase = toBase
+    -- Is there no tile for such corners, only one to put there until `complete` of the level changes the shape?
+    local unfinished = {}
+    function model.isUnfinished(corners)
+        local lower = toBase(corners:sub(1, 2)) .. corners:sub(3, 4)
+        return unfinished[model.choices[corners] and corners or model.choices[lower] and lower or toBase(corners)] ~= nil
+    end
     local meanings = {} -- [tile] = every shape that it's used for
     local function label(tile, corners)
         local known = model.corners[tile]
@@ -163,7 +170,7 @@ function terrain.learn(level)
             if one == corners or not level.tiles[one] and not level.like[one] then
                 model.choices[one] = assert(model.choices[other], other)
                 model.valid[toBase(one)] = true
-                if level.complete then model.unfinished[toBase(one)] = true end
+                if level.complete then unfinished[one] = true end
             end
         end)
     end

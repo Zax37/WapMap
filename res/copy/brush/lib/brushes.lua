@@ -7,6 +7,7 @@ local SIZES = 10
 local REACH = 12 -- how far down things look for the ground
 local SNAP = 3 -- how far from a click a picture looks for a place where it fits exactly
 local LONGEST = 40 -- how far from a click a column looks for the floor and the ceiling
+local FAR = 2 -- how much more the eraser takes when it can't take only what is under the cursor
 local EVERYWHERE, ON_EMPTY = 0, 1 -- what wmGetPaintOn returns, 2 is for only on tiles
 local AIR = "."
 local floor, min, max = math.floor, math.min, math.max
@@ -289,7 +290,7 @@ return function(level)
     -- The tile of the terrain that belongs in a place. When there's none, what is around it changes too.
     local function plain(map, x, y)
         local choice, corners = terrain.choose(model, terrain.reader(model, map.get), x, y)
-        if not choice or model.unfinished[model.toBase(corners)] then
+        if not choice or model.isUnfinished(corners) then
             change(map, {}, { [key(x, y)] = true }, map.erasing)
         else
             map.set(x, y, choice.tiles[terrain.chance(x, y, #choice.tiles)])
@@ -656,11 +657,11 @@ return function(level)
                             local tile = map.get(x, y)
                             if tile == wmEMPTY or model.plain[tile] then
                                 local choice, corners = terrain.choose(model, at, x, y)
-                                local isUnfinished = not choice or model.unfinished[model.toBase(corners)]
+                                local isUnfinished = not choice or model.isUnfinished(corners)
                                 local wasUnfinished = false
                                 if isUnfinished and tile == map.original(x, y) then
                                     local old, others = terrain.choose(model, before, x, y)
-                                    wasUnfinished = not old or model.unfinished[model.toBase(others)]
+                                    wasUnfinished = not old or model.isUnfinished(others)
                                 end
                                 if wasUnfinished then
                                     -- It was like that.
@@ -764,9 +765,55 @@ return function(level)
         end
     end
 
+    -- What can't be there in part goes whole: spikes that reach from wall to wall, and letters from `whole` of the terrain, such as
+    -- a river. It leaves the floor under it and the wall behind it. Returns true when the tile was a part of it.
+    local function markWithAll(map, at, wanted, painted, x, y)
+        local tile = map.get(x, y)
+        if tile == wmEMPTY or tile == wmOUTOFBOUND or not next(model.floors) and model.whole == "" then return false end
+        local function isInside(i, j) return i >= 0 and j >= 0 and i <= model.right and j <= model.bottom end
+        for row = y, y + 2 do
+            for column = x, x + 1 do
+                local letter = at(column, row)
+                local kind = model.floors[letter]
+                if kind and kind.walls and (row < y + 2 or kind.tall) then
+                    for side = -1, 1, 2 do
+                        local i = column
+                        while isInside(i, row) and at(i, row) == letter do
+                            wanted[key(i, row)] = model.main
+                            i = i + side
+                        end
+                    end
+                    return true
+                elseif row < y + 2 and model.whole:find(letter, 1, true) then
+                    local list, seen = { { column, row } }, { [key(column, row)] = true }
+                    for _, place in ipairs(list) do -- it grows on the way
+                        local i, j = place[1], place[2]
+                        local top = j
+                        while top > 0 and at(i, top) == letter do top = top - 1 end
+                        wanted[key(i, j)] = model.open[at(i, top)] and at(i, top) or AIR
+                        for n = 1, 4 do
+                            local cellX, cellY = i - AROUND[n][1], j - AROUND[n][2]
+                            if lineOf[map.get(cellX, cellY)] then painted[key(cellX, cellY)] = true end
+                            local nextX, nextY = i + (n == 1 and 1 or n == 2 and -1 or 0), j + (n == 3 and 1 or n == 4 and -1 or 0)
+                            if isInside(nextX, nextY) and not seen[key(nextX, nextY)] and at(nextX, nextY) == letter then
+                                seen[key(nextX, nextY)] = true
+                                list[#list + 1] = { nextX, nextY }
+                            end
+                        end
+                    end
+                    return true
+                end
+            end
+        end
+        return false
+    end
+
     -- Makes tiles empty.
     local function markEmpty(map, wanted, painted, x1, y1, x2, y2)
         local at = terrain.reader(model, map.get)
+        for y = y1, y2 do
+            for x = x1, x2 do markWithAll(map, at, wanted, painted, x, y) end
+        end
         for y = y1, y2 do
             for x = x1, x2 do
                 if map.get(x, y) ~= wmOUTOFBOUND then
@@ -789,15 +836,21 @@ return function(level)
         end
     end
 
-    -- The eraser first takes what stands in front, a ladder in a cave or a window in a wall. What is behind goes only when the
-    -- eraser is used there again, or when a whole area is erased.
+    -- The eraser first takes what stands in front, a ladder in a cave, a window in a wall or spikes on a floor. What is behind goes
+    -- only when the eraser is used there again, or when a whole area is erased.
     local function markErased(map, wanted, painted, x1, y1, x2, y2)
+        local at, isBehind = terrain.reader(model, map.get), {}
+        for y = y1, y2 do
+            for x = x1, x2 do isBehind[key(x, y)] = markWithAll(map, at, wanted, painted, x, y) end
+        end
         for y = y1, y2 do
             for x = x1, x2 do
                 local tile = (wmGetTileBefore or wmGetTile)(map.plane, x, y)
                 local isPlain = tile == wmEMPTY or tile == wmOUTOFBOUND or model.plain[tile] or footOf[tile]
                 local corners = not isPlain and model.corners[tile]
-                if not corners or not corners:find("[^.?]") then
+                if isBehind[key(x, y)] then
+                    painted[key(x, y)] = true
+                elseif not corners or not corners:find("[^.?]") then
                     markEmpty(map, wanted, painted, x, y, x, y)
                 elseif not model.plain[map.get(x, y)] then
                     painted[key(x, y)] = true
@@ -1092,12 +1145,13 @@ return function(level)
         for _, variant in pairs(line.variants) do least = min(least or 99, #variant.first + #variant.last) end
         return max(1, line.shortest or 1, least)
     end
-    -- Puts all changes on the real map. With `isRight` only when there's a tile for every place and it returns true.
+    -- Puts all changes on the real map, if there's a tile for every place and `isRight` returns true. Otherwise the map stays as
+    -- it was, because half of a change would be worse than none.
     function tools.close(map, isRight)
-        local fits = settle(map)
-        if isRight and not (fits and isRight()) then return end
+        if not settle(map) or isRight and not isRight() then return false end
         local left, top, right, bottom = map.place()
         if left and level.objects then updateObjects(level.objects, map, left, top, right, bottom) end
+        return true
     end
     tools.cornersOf, tools.chance, tools.letter = terrain.cornersOf, terrain.chance, letterAt
     -- Empties tiles for something new, with edges of what was cut around.
@@ -1175,6 +1229,41 @@ return function(level)
         finishLines(map)
     end
 
+    -- When what is left would have no tiles, nothing can change in a place alone. Then more of what is around goes with it, but not
+    -- if a house would fall because of that.
+    local function erase(plane, x1, y1, x2, y2, isArea)
+        local list = {} -- what this use of the eraser hasn't changed yet
+        for y = y1, y2 do
+            for x = x1, x2 do
+                local tile = wmGetTile(plane, x, y)
+                if tile ~= wmEMPTY and tile ~= wmOUTOFBOUND and (wmGetTileBefore or wmGetTile)(plane, x, y) == tile then
+                    list[#list + 1] = { x, y, tile }
+                end
+            end
+        end
+        for far = 0, #list > 0 and FAR or 0 do
+            local map, wanted, painted = tools.open(plane), {}, {}
+            map.erasing, map.isArea = true, isArea
+            if isArea or far > 0 then
+                markEmpty(map, wanted, painted, x1 - far, y1 - far, x2 + far, y2 + far)
+            else
+                markErased(map, wanted, painted, x1, y1, x2, y2)
+            end
+            change(map, wanted, painted, true)
+            finishLines(map)
+            local isDone = tools.close(map, function()
+                local count, isAny = 0, #list == 0
+                for k in pairs(far > 0 and map.touched or {}) do
+                    local x, y = split(k)
+                    if map.get(x, y) ~= map.original(x, y) then count = count + 1 end
+                end
+                for _, place in ipairs(list) do isAny = isAny or map.get(place[1], place[2]) ~= place[3] end
+                return isAny and count <= (x2 - x1 + 2 * far + 4) * (y2 - y1 + 2 * far + 4)
+            end)
+            if isDone then return end
+        end
+    end
+
     local brushes = {}
     for _, brush in ipairs(level.brushes) do brushes[#brushes + 1] = brush end
     brushes[#brushes + 1] = { name = "Eraser", name_PL = "Gumka", icon = level.brushes[1].icon, erase = true }
@@ -1215,9 +1304,7 @@ return function(level)
             end
             local wanted, painted = {}, {}
             if brush.erase then
-                (isArea and markEmpty or markErased)(map, wanted, painted, x, y, x2, y2)
-                change(map, wanted, painted, true)
-                finishLines(map)
+                return erase(plane, x, y, x2, y2, isArea)
             elseif brush.place then
                 brush.place(tools, map, x, y, x2, y2, removing, isArea)
             elseif isStamp and removing then

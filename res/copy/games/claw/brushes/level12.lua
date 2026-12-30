@@ -22,6 +22,7 @@ end
 return include("brushes") {
     terrain = {
         open = "w", -- the wall in the background
+        whole = "v", -- the river
         complete = complete,
         least = { thin = true, steps = true, narrow = true },
         tiles = {

@@ -17,9 +17,11 @@ A brush places tiles that fit what's already on the map. There are two places fo
   follow the shape. "Only on tiles" doesn't paint in the air. Things of many tiles, like a door, are painted whole or not at
   all.
 * **The eraser** has a button of its own. What is left gets new edges. A thing that can't be without the erased part, like a
-  door or a leg of a pier, goes as a whole. A rectangle makes everything inside of it empty.
+  door, spikes or a river, goes as a whole. A click takes what stands in front first: spikes leave the floor, a ladder leaves
+  the wall behind it. A rectangle makes everything inside of it empty.
 * **The right mouse button** removes what the chosen brush paints and leaves the rest. A door goes as a whole.
-* **The arrow** selects a whole construction: a ladder, a platform, a door, a rock, or a straight edge of a big rock. It can be
+* When something can't be built or erased in a place without leaving a hole, the brush does nothing there.
+* **The select button** selects a whole construction: a ladder, a platform, a door, a rock, or a straight edge of a big rock. It can be
   dragged to another place or stretched by its sides, and Delete removes it. Objects that belong to it, such as a torch in a
   window, go with it.
 
@@ -74,6 +76,7 @@ tile repeats in the original in many variants, list only the usual one; doors an
 | `open` | Letters of what's in the background, so that rocks can stand in front of it. In the corners of `tiles` a `*` means the air or any of them. |
 | `flat` | Letters of what has a flat top, like water. Anything can be right above it. |
 | `floors` | Letters for the top of the main material: grass, or spikes with `walls = true`. |
+| `whole` | Letters of what the eraser takes as a whole, such as a river that has to reach from rock to rock. |
 | `least` | What a shape can't have: `thin`, `steps`, `narrow`. |
 | `costs`, `cost` | How bad it is to change one letter into another when something doesn't fit. |
 | `complete` | A function for what a list can't tell, such as water that has to reach both walls of a cave. |
@@ -127,7 +130,7 @@ Medieval.
 A level file may also return the brushes themselves, for games whose tiles follow other rules: a list of tables with
 `name`, `name_PL`, `icon`, `layer`, `placed(plane, x, y, x2, y2, removing)` and optionally `settings()`. With `x2` and `y2`
 the brush fills an area, otherwise they are nil. `removing` is true for the right button. `eraser = true` makes it the eraser,
-and its functions `pick` and `reshape` are for the arrow. Gruntz and Get Medieval do so.
+and its functions `pick` and `reshape` are for selecting. Gruntz and Get Medieval do so.
 
 ### Gruntz
 

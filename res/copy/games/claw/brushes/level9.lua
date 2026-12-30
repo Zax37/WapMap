@@ -12,6 +12,10 @@ local letters = { -- the first tile of each is only what a brush puts before it'
     M = { 96, 97, 161 }, S = { 148, 146, 144, 145, 149, 154, 155, 156 }, I = { 147 }, J = { 157 }, O = { 158 },
     g = { 152, 151, 153 }, X = { 167, 163, 164, 165, 166, 168 },
 }
+local kindOf = {} -- [tile] = letter
+for letter, tiles in pairs(letters) do
+    for _, tile in ipairs(tiles) do kindOf[tile] = letter end
+end
 local LONGEST = 40 -- how far ropes and nets look for something to hang from
 local PLANKS, BOARDS = "DHVKL", "WKLM"
 local function has(list, letter) return list:find(letter, 1, true) ~= nil end
@@ -242,11 +246,16 @@ local function completePlanks(tools, map, x, y)
         if not growRow(tools, map, x1, x2, y, "D", 2) then return empty(map, x1, y) end
         return
     end
-    if not left and tools.letter(map, first, y + 1) == "N" and tools.letter(map, first - 1, y) == "." then
-        put(map, first - 1, y, "D")
-    end
-    if not right and tools.letter(map, last, y + 1) == "N" and tools.letter(map, last + 1, y) == "." then
-        put(map, last + 1, y, "D")
+    for _, side in ipairs({ not left and -1 or 0, not right and 1 or 0 }) do
+        local column = side < 0 and first or last
+        if side ~= 0 and tools.letter(map, column, y + 1) == "N" and tools.letter(map, column + side, y) == "." then
+            if not map.erasing then
+                put(map, column + side, y, "D")
+            elseif has(PLANKS, kindOf[map.original(column + side, y)] or "-") then
+                local _, last = follow(tools, map, column, y, 0, 1, "N")
+                for row = y + 1, last do empty(map, column, row) end
+            end
+        end
     end
     -- An end with a post above has one below, too.
     for _, column in ipairs({ not left and x1 or -1, not right and x2 or -1 }) do
@@ -277,7 +286,28 @@ function complete.W(tools, map, x, y)
 end
 complete.M = complete.W
 
+-- Planks on a wall that have lost a part go whole, and only the wall stays. Returns false when there was nothing to do.
+local function stripWall(tools, map, x, y)
+    local function before(column) return kindOf[map.original(column, y)] or "-" end
+    local x1, x2, isLost = x, x, false
+    while has("KL", before(x1 - 1)) do x1 = x1 - 1 end
+    while has("KL", before(x2 + 1)) do x2 = x2 + 1 end
+    for column = x1 - 1, x2 + 1 do
+        local isEnd = column < x1 or column > x2
+        if tools.letter(map, column, y) == "." and has(isEnd and "DH" or "KL", before(column)) then
+            local under = isEnd and (column < x1 and x1 or x2) or column
+            isLost = isLost or has(BOARDS, tools.letter(map, under, y + 1))
+        end
+    end
+    for column = x1, isLost and x2 or x1 - 1 do
+        local letter = tools.letter(map, column, y)
+        if has("KL", letter) or letter == "." and not map.isArea then put(map, column, y, before(column) == "L" and "M" or "W") end
+    end
+    return isLost
+end
+
 function complete.K(tools, map, x, y)
+    if map.erasing and stripWall(tools, map, x, y) then return end
     local x1, x2 = follow(tools, map, x, y, -1, 0, BOARDS), follow(tools, map, x, y, 1, 0, BOARDS)
     for column = x1, x2 do
         if not has("KL", tools.letter(map, column, y)) then put(map, column, y, "K") end

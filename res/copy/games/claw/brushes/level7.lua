@@ -3,6 +3,7 @@
 local max, min = math.max, math.min
 local LONGEST = 40 -- how far down legs of a pier look for the ground
 local REACH = 12 -- how far down a hut looks for a pier or a rock to stand on
+local NEAR = 6 -- two waters that are nearer to each other become one, because rocks between them need their feet and tops
 local function has(list, letter) return list:find(letter, 1, true) ~= nil end
 
 -- Letters of the terrain: r is the rock, b the rock in the background, a the water.
@@ -52,7 +53,10 @@ local function findWater(shape)
             local own = { top = y }
             if not isNew(y) and before(0, y - 1) == "r" and before(right, y - 1) == "r" then own.top = y - 1 end
             while y < shape.bottom and isWater(y + 1) do y = y + 1 end
-            own.last = y
+            own.last, own.from, own.to = y, 0, right
+            -- On the original map it ends far from the right side.
+            while own.from < right and not isNew(y) and before(own.from, y) ~= "a" do own.from = own.from + 1 end
+            while own.to > 0 and not isNew(y) and before(own.to, y) ~= "a" do own.to = own.to - 1 end
             list[#list + 1] = own
         end
         y = y + 1
@@ -61,8 +65,10 @@ local function findWater(shape)
 end
 
 local function finishWater(shape, own, x, y)
+    if x < own.from or x > own.to then return end
     local at, put, top = shape.at, shape.put, own.top
     if y > top and y <= own.last then put(x, y, "a") end
+    if y == top - 1 and at(x, y) == "a" then put(x, y, ".") end -- original maps have it higher between two rocks
     if y == own.last + 1 then put(x, y, ".") end
     if y ~= top and y ~= top - 1 then return end
     local isLess = shape.erasing or shape.material ~= "r" and shape.material ~= "b"
@@ -78,7 +84,7 @@ local function finishWater(shape, own, x, y)
             end
         end
     end
-    for i = max(0, x - 1), min(shape.right, x + 1) do
+    for i = max(own.from, x - 1), min(own.to, x + 1) do
         local isFoot = isRock(i - 1) or isRock(i) or isRock(i + 1)
         if at(i, top) ~= (isFoot and "r" or "a") and not put(i, top, isFoot and "r" or "a") and isFoot then
             -- There's no room for a foot, so this side of the rock moves away.
@@ -124,10 +130,14 @@ local function complete(shape, list)
                 if y > own.top and y <= own.last and before(x, y) == "a" then isTouched = true end
                 if before(x, y) == "r" then isOther = true end
             end
-            if isTouched and not isOther then
-                for y = own.top, own.last do
-                    for x = 0, shape.right do
-                        if at(x, y) ~= "r" or at(x, y - 1) ~= "r" then shape.put(x, y, ".") end
+            if isTouched and not isOther or shape.wanted(own.from, own.last) == "." then
+                for x = 0, shape.right do
+                    local top = own.top
+                    while top > 0 and at(x, top - 1) == "a" do top = top - 1 end -- higher between two rocks
+                    for y = top, own.last do
+                        if at(x, y) ~= "r" or at(x, y - 1) ~= "r" then
+                            shape.put(x, y, shape.can(x, y, ".") and "." or "b") -- a ladder keeps the wall behind it
+                        end
                     end
                 end
                 own.isGone = true
@@ -213,6 +223,8 @@ end
 function draw.h(_, tile) return tile(0, 0) end
 
 -- Finishing.
+local PIER = {} -- tiles of the upper row
+for _, tile in ipairs(letters.B) do PIER[tile] = true end
 local function put(map, x, y, letter) map.set(x, y, letters[letter][1]) end
 local function empty(map, x, y) map.set(x, y, wmEMPTY) end
 local function follow(tools, map, x, y, dx, set)
@@ -330,7 +342,8 @@ local function completePier(tools, map, x, y)
     local function isNew(column, tile) return map.original(column, y + 1) ~= tile end
     local isShort = x2 - x1 < 5 or not left and hasPost(x1 + 1) or not right and hasPost(x2)
     -- A pier that got shorter may need all of them.
-    local isCut = not left and isNew(x1, 64) or not right and isNew(x2, 50)
+    local function wasPier(column) return PIER[map.original(column, y)] end
+    local isCut = not left and isNew(x1, 64) or not right and isNew(x2, 50) or wasPier(x1 - 1) or wasPier(x2 + 1)
     for _, leg in ipairs({ not left and { x1, 64 } or 0, not left and { x1 + 1, 47, true } or 0,
         not right and { x2 - 1, 48 } or 0, not right and { x2, 50, true } or 0 }) do
         if leg ~= 0 and (hasPost(leg[1]) or map.isAbove or isNew(leg[1], leg[2]) or isCut) and (isShort or not leg[3]) then
@@ -414,16 +427,29 @@ local function water(tools, map, x1, y1, _, y2, removing, isArea)
         first = min(first, map.height - 5)
         last = min(last, map.height - 1)
     else
-        for y = y1 - 3, y1 + 3 do if isWater(y) then return end end -- it's already here
         first = min(first, map.height - 5)
         last = first + 4
     end
+    -- The rows of the water that this one belongs to.
+    local function findRows(y)
+        local from, to = y, y
+        while isWater(from - 1) and from > 0 do from = from - 1 end
+        while isWater(to + 1) and to < map.height do to = to + 1 end
+        return from, to
+    end
+    if not removing and not isArea then
+        for y = y1 - 3, y1 + 3 do
+            if isWater(y) then
+                first, last = findRows(y)
+                if at(x1, last) == "a" then return end -- it's already here, otherwise it gets longer
+                break
+            end
+        end
+    end
     local top, bottom = first, last
-    for y = first - 2, last + 2 do
+    for y = first - NEAR, last + NEAR do
         if isWater(y) and (not removing or y >= first and y <= last) then
-            local from, to = y, y
-            while isWater(from - 1) and from > 0 do from = from - 1 end
-            while isWater(to + 1) and to < map.height do to = to + 1 end
+            local from, to = findRows(y)
             top, bottom = min(top, from), max(bottom, to)
         end
     end
