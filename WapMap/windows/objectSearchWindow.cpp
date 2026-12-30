@@ -96,6 +96,8 @@ void winObjectSearch::DrawImGui() {
         std::vector<WWD::Object*> results;
         if (!searched.empty() && plane) for (int i = 0; i < plane->GetObjectsCount(); ++i) {
             auto* object = plane->GetObjectByIterator(i);
+            const std::string kind = term == 1 ? e.GetObjectLabel(object) : "";
+            if (term == 1 && ObjectSearch::Match(kind.c_str(), searched, caseSensitive)) { results.push_back(object); continue; }
             const char* text = term == 1 ? object->GetLogic() : term == 2 ? object->GetImageSet() : term == 3 ? object->GetAnim() : object->GetName();
             if (term == 4 ? ObjectSearch::MatchId(object->GetParam(WWD::Param_ID), searched) : ObjectSearch::Match(text, searched, caseSensitive)) results.push_back(object);
         }
@@ -143,7 +145,7 @@ void winObjectSearch::DrawImGui() {
                     WapMapImGui::BitmapText(draw, *hge, *GV->fntMyriad16, {p.x + 138, p.y + line * 20.f}, text.c_str());
                 };
                 label(L"ID", std::to_string(object->GetParam(WWD::Param_ID)) + " (#" + std::to_string(i + 1) + ")", 0);
-                label(L"Name", object->GetName(), 1); label(L"Logic", object->GetLogic(), 2);
+                label(L"Name", object->GetName(), 1); label(L"Logic", e.GetObjectLabel(object), 2);
                 label(L"ImageSet", object->GetImageSet(), 3); label(L"Anim", object->GetAnim(), 4);
                 label(L"Pos", std::to_string(object->GetX()) + " x " + std::to_string(object->GetY()), 5);
                 ImGui::SetCursorPos({row.x + 138, row.y + 134});

@@ -123,14 +123,14 @@ local function layoutOf(obj, v)
     if has.mirror then add({ kind = "label", label = text(obj.logic .. "Hint") }) end
     if has.direction then add(choice("direction", "Direction", allWays, obj.direction)) end
     if has.facing then add(choice("facing", "Facing", obj.logic == "BubbleShip" and allWays or sides, obj.faceDir)) end
-    if has.elevator then add(number("distance", "Distance")) end
+    if has.elevator then add(number("distance", "Distance", "DistanceHint")) end
     if has.range then
-        add(number("minX", "MinX"))
-        add(number("maxX", "MaxX", nil, true))
+        add(number("minX", "MinX", "RangeHint"))
+        add(number("maxX", "MaxX", "RangeHint", true))
     end
     if has.heights then
-        add(number("firstY", "FirstY"))
-        add(number("secondY", "SecondY", nil, true))
+        add(number("firstY", "FirstY", "HeightsHint"))
+        add(number("secondY", "SecondY", "HeightsHint", true))
     end
     if has.target then
         add({ kind = "checkbox", id = "finishes", label = text("Finishes") })
@@ -143,33 +143,39 @@ local function layoutOf(obj, v)
     end
     if has["return"] then
         add({ kind = "label", label = text("Return") })
-        add(number("returnX", "Across"))
-        add(number("returnY", "Down", nil, true))
+        add(number("returnX", "Across", "ReturnHint"))
+        add(number("returnY", "Down", "ReturnHint", true))
     end
     if has.fights and not has.mirror then
-        add(number("health", "Health"))
-        add(number("damage", "Damage", nil, true))
+        add(number("health", "Health", "HealthHint"))
+        add(number("damage", "Damage", "DamageHint", true))
     end
     if has.muzzle then
         add(number("muzzleX", "MuzzleX", "MuzzleHint"))
         add(number("muzzleY", "MuzzleY", "MuzzleHint", true))
     end
     if has.pause or has.hidden then add(number("pause", "Pause", "PauseHint")) end
-    if has.delay then add(number("delay", "Delay", "DelayHint", has.pause)) end
+    if has.delay then add(number("delay", "Delay", "DelayHint")) end
     if has.tiles then
-        add(number("tileIn", "TileIn", "TilesHint"))
-        add(number("tileOut", "TileOut", "TilesHint", true))
+        for _, tile in ipairs({ number("tileOut", "TileOut", "TileOutHint"), number("tileIn", "TileIn", "TileInHint") }) do
+            tile.pickTile = true
+            add(tile)
+        end
     end
     if has.hidden then
         add(number("shots", "Shots", "ShotsHint", true))
-        add(number("wait", "Rise"))
+        add(number("wait", "Rise", "RiseHint"))
         add(number("viewBottom", "ViewBottom", "ViewBottomHint", true))
     end
     if has.edge then
         add({ kind = "checkbox", id = "hanging", label = text("Hanging") })
         add(number("edge", "Edge", "EdgeHint"))
     end
-    if has.fights or has.again then add(choice("mapFlags", "Returns", returns, obj.dynamicFlags)) end
+    if has.fights or has.again then
+        local field = choice("mapFlags", "Returns", returns, obj.dynamicFlags)
+        field.hint = text("ReturnsHint")
+        add(field)
+    end
     if #fields == 0 then add({ kind = "label", label = text("NothingToSet") }) end
     return fields
 end

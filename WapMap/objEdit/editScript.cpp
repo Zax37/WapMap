@@ -623,7 +623,7 @@ namespace ObjEdit {
                 for (const int id : ids ? *ids : Numbers()) {
                     auto *object = hState->FindObjectByID(id);
                     control.model.texts.push_back(!object ? "#" + std::to_string(id) + " - " + GETL2S("Links", "Missing")
-                        : std::string(object->GetLogic()) + " #" + std::to_string(id) + "  (" + std::to_string(object->GetX()) + ", " +
+                        : hState->GetObjectLabel(object) + " #" + std::to_string(id) + "  (" + std::to_string(object->GetX()) + ", " +
                           std::to_string(object->GetY()) + ")");
                 }
                 control.selected = std::min(control.selected, control.model.getNumberOfElements() - 1);

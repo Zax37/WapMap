@@ -12,6 +12,7 @@ return {
     icons = { "../../icon/ICON.ico", "../icon/ICON.ico", "ICON.ico" },
     isStart = objects.isStart,
     isEnd = objects.isEnd,
+    objectName = function(obj, _, kind) return objects.name(obj, assets.usual[obj.logic], assets.values, kind) end,
 
     -- The type of an object is a number, which tells its pictures and script; "value" tells what it does.
     properties = {

@@ -306,11 +306,16 @@ void State::ObjectFields::DrawKeys() {
     auto next = [&, top = ImGui::GetCursorPosY()]() mutable { ImGui::SetCursorPos({10, top += RowHeight}); };
     ImGui::SetCursorPosX(10);
     const auto label = [](const char *text) { return std::string(text) + ":"; };
-    const auto choices = [&](std::string &text, const auto &names) {
+    auto *game = hState->GetGameScript();
+    const auto choices = [&](std::string &text, const auto &names, bool types = false) {
         bool changed = false;
         if (BeginList("choices", ValueWidth, {ValueWidth, 0}, {500, 320})) {
-            for (const auto &name : names)
-                if (ImGui::Selectable(name.c_str(), name == text)) text = name, changed = true;
+            for (const auto &name : names) {
+                Games::Object object;
+                object.logic = name;
+                const auto called = types && game ? Games::GetText(game->GetObjectLabel(object, true)) : name;
+                if (ImGui::Selectable(called == name ? name.c_str() : (name + ": " + called).c_str(), name == text)) text = name, changed = true;
+            }
             ImGui::EndPopup();
         }
         return changed;
@@ -329,7 +334,7 @@ void State::ObjectFields::DrawKeys() {
     Label(label(GETL2S("ObjectFields", "Type")));
     ImGui::SetNextItemAllowOverlap();
     bool changed = EditText("##type", edited.type, ValueWidth);
-    if (choices(edited.type, hState->hDataCtrl->GetLogics())) changed = true;
+    if (choices(edited.type, hState->hDataCtrl->GetLogics(), true)) changed = true;
     if (changed) UpdateKnown();
     ImGui::PopID();
     next();

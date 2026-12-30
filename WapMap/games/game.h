@@ -170,8 +170,17 @@ namespace Games {
         std::string label;
         std::uint32_t color = 0; // ARGB
         // What part of the tile is colored: from these heights at its left and right edge down to the bottom, in
-        // hundredths of the tile.
+        // hundredths of the tile. The other way round, from the top down, with "hangs".
         int left = 0, right = 0;
+        bool hangs = false;
+        struct Part { int x1 = 0, y1 = 0, x2 = 0, y2 = 0; };
+        std::vector<Part> parts; // in hundredths as well, in place of the heights
+        std::string group, hint; // what the legend says about the color, and more about this one
+        bool offered = true;     // listed also when a tile doesn't have it yet
+
+        // The colored parts, each with vertical sides; places are from 0 to 1.
+        struct Shape { float left, right, topLeft, topRight, bottomRight, bottomLeft; };
+        std::vector<Shape> GetShapes() const;
     };
 
     // The map that a script lists the graphics for.
@@ -565,6 +574,9 @@ namespace Games {
 
         // How a room is called in the menu.
         std::string GetRoomLabel(const Room &room);
+        // What the object is called in the editor, when its logic doesn't tell: a key or a template, see GetText.
+        // "kind" tells to name the logic itself: the object has nothing else then.
+        std::string GetObjectLabel(const Object &object, bool kind = false);
 
         // Command line arguments for testing a map, for example CL:"map.wwd".
         std::vector<std::string> GetLaunchArguments(const std::string &map, const std::map<std::string, Value> &options);

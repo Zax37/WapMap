@@ -215,11 +215,13 @@ inline bool BeginCombo(HGE& renderer, const hgeSprite* arrow, const char* id, co
     return open;
 }
 
-// A kind of ground from the game's script on a square tile. Heights are hundredths of the tile, the color is ARGB.
-inline void Ground(ImDrawList* draw, ImVec2 position, float size, unsigned color, int left, int right) {
-    const float bottom = position.y + size, end = position.x + size;
-    draw->AddQuadFilled({position.x, bottom - size * left / 100}, {end, bottom - size * right / 100}, {end, bottom}, {position.x, bottom},
-                        IM_COL32(color >> 16 & 0xFF, color >> 8 & 0xFF, color & 0xFF, 119));
+// A kind of ground from the game's script (Games::Collision) on a square tile.
+template <class Kind>
+void Ground(ImDrawList* draw, ImVec2 position, float size, const Kind& kind, int alpha = 119) {
+    const auto at = [&](float x, float y) { return ImVec2{position.x + size * x, position.y + size * y}; };
+    for (const auto& shape : kind.GetShapes())
+        draw->AddQuadFilled(at(shape.left, shape.topLeft), at(shape.right, shape.topRight), at(shape.right, shape.bottomRight),
+                            at(shape.left, shape.bottomLeft), IM_COL32(kind.color >> 16 & 0xFF, kind.color >> 8 & 0xFF, kind.color & 0xFF, alpha));
 }
 
 // The arrow of an editable dropdown, over the end of the field drawn just

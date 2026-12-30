@@ -32,7 +32,7 @@ void Attributes(WWD::TileAttrib* attribute, ImVec2 p, float size) {
     };
     const auto* collision = game && attribute->getType() == WWD::AttribType_Single ?
         game->GetInfo().GetCollision(static_cast<WWD::SingleTileAttrib*>(attribute)->getAttrib()) : nullptr;
-    if (collision) WapMapImGui::Ground(draw, p, size, collision->color, collision->left, collision->right);
+    if (collision) WapMapImGui::Ground(draw, p, size, *collision);
     else if (attribute->getType() == WWD::AttribType_Single) paint(0, 0, w, h, static_cast<WWD::SingleTileAttrib*>(attribute)->getAttrib());
     else if (attribute->getType() == WWD::AttribType_Double) {
         auto* a = static_cast<WWD::DoubleTileAttrib*>(attribute); const auto r = a->getMask();

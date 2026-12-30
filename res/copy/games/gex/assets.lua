@@ -4,6 +4,8 @@ local assets = {
     positions = {}, -- by type: which image of its set an animation is
     usual = {},     -- by type: an object as the original level has most of them
     typeOf = {},    -- by value: the type that has it most often
+    values = nil,   -- by value + 1: what the game's program does with it
+    levels = {},    -- options with all levels of the game
 }
 
 -- The editor adds "GAME_" to the names of sets from the list.
@@ -122,6 +124,12 @@ function assets.list(map)
         end
         local original = map.readJson((resources.types:gsub("%.json$", ".map.json")))
         if original then countObjects(original.layers) end
+    end
+
+    local game = map.readJson("../GAME.json") or {}
+    assets.values, assets.levels = game.values, {}
+    for i, level in ipairs(game.levels or {}) do
+        if type(level[1]) == "string" then assets.levels[#assets.levels + 1] = { value = i - 1, label = level[1] } end
     end
 
     local hero = map.readJson("../HERO.json")
