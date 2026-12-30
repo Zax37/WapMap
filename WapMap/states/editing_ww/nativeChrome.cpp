@@ -410,6 +410,7 @@ void State::EditingWW::DrawNativeChrome() {
             ImGui::SetNextWindowPos(ImGui::GetMousePos(),ImGuiCond_Appearing);
         }
     }
+    const WapMapImGui::MenuStyle menuStyle;
     if(ImGui::BeginPopup("###WapMapContext")) {
         if(!hParser || n.contextDocument!=hParser || !_isOnTop()) {
             ImGui::CloseCurrentPopup();

@@ -298,8 +298,9 @@ void UpdateWin32ResizePreview(HWND window, UINT message, LPARAM lparam) {
 void MakeWin32WindowResizable(HWND window) {
     DisableNativeFrame(window);
     const auto style = GetWindowLongPtrW(window, GWL_STYLE);
+    // Windows with a caption get cut to the corners of an old system frame.
     SetWindowLongPtrW(window, GWL_STYLE,
-                     style | WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX);
+                     (style & ~WS_CAPTION) | WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX);
     SetWindowPos(window, nullptr, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 }

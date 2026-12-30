@@ -2,7 +2,7 @@
 #ifdef WAPMAP_ENABLE_IMGUI
 #include "states/editing_ww.h"
 #include "cInterfaceSheet.h"
-#include "imguiTheme.h"
+#include "nativeContextMenu.h"
 #include "langID.h"
 #include <cmath>
 
@@ -59,13 +59,14 @@ bool cAppMenu::ThinkNative() {
     nativeBusy=false;
     return true;
 }
-// Rows as high as in SHR::Context.
-static constexpr float MenuRowHeight=24.f;
-static constexpr ImVec2 MenuPopupPadding{14.f,6.f};
+using WapMapImGui::MenuBackground;
+using WapMapImGui::MenuHighlight;
+using WapMapImGui::MenuPopupPadding;
+using WapMapImGui::MenuRowHeight;
 void cAppMenu::DrawNativeContext(SHR::Context* context,int plane,int depth) {
     if(depth>8) return;
-    ImGui::PushStyleColor(ImGuiCol_HeaderHovered,IM_COL32(0x17,0x8c,0xe1,0xff));
-    ImGui::PushStyleColor(ImGuiCol_HeaderActive,IM_COL32(0x17,0x8c,0xe1,0xff));
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered,MenuHighlight);
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive,MenuHighlight);
     for(int i=0;i<context->GetElementsCount();++i) {
         auto* entry=context->GetElementAt(i);
         if(context->HasSeparatorBefore(i)) ImGui::Separator();
@@ -156,7 +157,7 @@ void cAppMenu::DrawImGui() {
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize,0);
     ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha,GV->editState->_isOnTop()?ImGui::GetStyle().DisabledAlpha:1.f);
     ImGui::PushStyleColor(ImGuiCol_MenuBarBg,IM_COL32(0x2f,0x2f,0x2f,0xff));
-    ImGui::PushStyleColor(ImGuiCol_PopupBg,IM_COL32(0x0f,0x0f,0x0f,0xff));
+    ImGui::PushStyleColor(ImGuiCol_PopupBg,MenuBackground);
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered,IM_COL32(0x45,0x45,0x45,0xff));
     ImGui::PushStyleColor(ImGuiCol_HeaderActive,IM_COL32(0x45,0x45,0x45,0xff));
     const bool shown=ImGui::Begin("###WapMapApplicationMenu",nullptr,ImGuiWindowFlags_NoTitleBar|ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse|ImGuiWindowFlags_NoDocking|ImGuiWindowFlags_MenuBar|ImGuiWindowFlags_NoBringToFrontOnFocus);
@@ -176,7 +177,7 @@ void cAppMenu::DrawImGui() {
             const auto itemSpacing=ImGui::GetStyle().ItemSpacing;
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{MenuEntryPadding,itemSpacing.y});
             // An opened entry is joined to its popup.
-            const ImU32 header=ImGui::IsPopupOpen(caption.c_str())?IM_COL32(0x0f,0x0f,0x0f,0xff):IM_COL32(0x45,0x45,0x45,0xff);
+            const ImU32 header=ImGui::IsPopupOpen(caption.c_str())?MenuBackground:IM_COL32(0x45,0x45,0x45,0xff);
             ImGui::PushStyleColor(ImGuiCol_Header,header);
             ImGui::PushStyleColor(ImGuiCol_HeaderHovered,header);
             const bool opened=ImGui::BeginMenu(caption.c_str(),enabled);
