@@ -574,12 +574,9 @@ namespace State {
                     float mx, my;
                     hge->Input_GetMousePos(&mx, &my);
                     if (m_hOwn->vObjectsPicked.size() == 1) {
-                        hge->Input_SetMousePos(m_hOwn->Wrd2ScrX(m_hOwn->GetActivePlane(),
-                                                                m_hOwn->vObjectsPicked[0]->GetParam(
-                                                                        WWD::Param_LocationX)),
-                                               m_hOwn->Wrd2ScrY(m_hOwn->GetActivePlane(),
-                                                                m_hOwn->vObjectsPicked[0]->GetParam(
-                                                                        WWD::Param_LocationY)));
+                        m_hOwn->MoveMouseToWorld(m_hOwn->GetActivePlane(),
+                                                 m_hOwn->vObjectsPicked[0]->GetParam(WWD::Param_LocationX),
+                                                 m_hOwn->vObjectsPicked[0]->GetParam(WWD::Param_LocationY));
                         m_hOwn->iMoveRelX = m_hOwn->vObjectsPicked[0]->GetParam(WWD::Param_LocationX);
                         m_hOwn->iMoveRelY = m_hOwn->vObjectsPicked[0]->GetParam(WWD::Param_LocationY);
                     } else {
@@ -615,6 +612,8 @@ namespace State {
                             m_hOwn->vObjectsPicked.erase(m_hOwn->vObjectsPicked.begin() + i);
                     m_hOwn->vObjectsBrushCB = m_hOwn->vObjectsPicked;
                     m_hOwn->SetTool(EWW_TOOL_BRUSHOBJECT);
+                } else if (m_hOwn->objContext->GetSelectedID() == OBJMENU_ADDTOTOOLBAR) {
+                    m_hOwn->hmbObject->AddOwnObject(m_hOwn->vObjectsPicked[0]);
                 } else if (m_hOwn->objContext->GetSelectedID() == OBJMENU_NEWOBJ) {
                     if (m_hOwn->objContext->GetElementByID(OBJMENU_NEWOBJ)->GetCascade()) return;
                     m_hOwn->hmbObject->butIconNewObjEmpty->simulatePress();
@@ -941,8 +940,7 @@ namespace State {
             } else if (actionEvent.getSource() == m_hOwn->hmbObject->butIconNewObjEmpty) {
                 WWD::Object *obj = new WWD::Object();
                 bool bFromContext = false;
-                if (GV->editState->hmbObject->GetContext()->isVisible() &&
-                        GV->editState->hmbObject->GetContext()->GetSelectedID() != -1) {
+                if (m_hOwn->hmbObject->IsAddingFromMenu()) {
                     obj->SetParam(WWD::Param_LocationX,
                                   m_hOwn->Scr2WrdX(m_hOwn->GetActivePlane(), m_hOwn->contextX));
                     obj->SetParam(WWD::Param_LocationY,
@@ -965,6 +963,8 @@ namespace State {
                 m_hOwn->vObjectsPicked.clear();
                 m_hOwn->vObjectsPicked.push_back(obj);
                 m_hOwn->bEditObjDelete = 1;
+            } else if (const int own = m_hOwn->hmbObject->GetOwnObject(actionEvent.getSource()); own >= 0) {
+                m_hOwn->CreateOwnObject(own);
             } else if (std::find(m_hOwn->hmbObject->vButtons.begin(), m_hOwn->hmbObject->vButtons.end(),
                                  actionEvent.getSource()) != m_hOwn->hmbObject->vButtons.end()) {
                 m_hOwn->CreateObjectWithEasyEdit(actionEvent.getSource());
@@ -1779,7 +1779,7 @@ namespace State {
                 } else {
                     if (iActiveTool == EWW_TOOL_MOVEOBJECT) {
                         const bool creating = bEditObjDelete;
-                        const bool accepted = !vObjectsPicked.empty() && UpdateMovedObjectWithRects(vObjectsPicked);
+                        const bool accepted = !vObjectsPicked.empty() && UpdateMovedObjectWithRects(vObjectsPicked, !bPlacingOwnObject);
                         if (accepted) {
                             MarkUnsaved();
                             UndoFinishObjectEdit(true);

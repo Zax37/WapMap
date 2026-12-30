@@ -283,6 +283,11 @@ Games::Context Document::GetContext(int x, int y) {
     const bool known = assets.HasGameFiles();
     context.hasImageSet = [&assets, known](const std::string &name) { return !known || assets.GetImageSets().contains(name); };
     context.hasSound = [&assets, known](const std::string &name) { return !known || assets.GetSounds().contains(name); };
+    context.imageSets = [&assets] {
+        std::vector<std::string> names;
+        for (const auto &[name, images] : assets.GetImageSets()) names.push_back(name);
+        return names;
+    };
     context.images = [&assets](const std::string &name) {
         std::vector<int> ids;
         if (const auto set = assets.GetImageSets().find(name); set != assets.GetImageSets().end())

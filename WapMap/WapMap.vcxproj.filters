@@ -309,6 +309,9 @@
     <ClCompile Include="cMapBundles.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ownObjects.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="cMapGraphics.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -942,6 +945,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="cMapBundles.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ownObjects.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="cMapGraphics.h">

@@ -12,7 +12,8 @@ enum WWDx_BlockType {
     BlockType_MetaEndInfo,
     BlockType_WapMapHeader,
     BlockType_Guides,
-    BlockType_Favourites
+    BlockType_Favourites,
+    BlockType_Toolbar
 };
 
 std::string cIO_WWDx::ReadCString(std::istream *hStream) {
@@ -99,7 +100,7 @@ void cIO_WWDx::SerializeTo(std::iostream *hStream) {
     Favourites: {
         const int iFavsCount = hDocumentData->vFavLocations.size();
         if (iFavsCount == 0)
-            goto MetaEndInfo;
+            goto Toolbar;
 
         hBlockType = BlockType_Favourites;
         hStream->WBYTE(hBlockType);
@@ -125,6 +126,18 @@ void cIO_WWDx::SerializeTo(std::iostream *hStream) {
         hStream->seekp(iBlockSizePos, std::ios_base::beg);
         hStream->WLEN(&iBlockSize, 4);
         hStream->seekp(iPos, std::ios_base::beg);
+    }
+
+    Toolbar: {
+        if (hDocumentData->vOwnObjects.empty())
+            goto MetaEndInfo;
+
+        const std::string json = WriteOwnObjects(hDocumentData->vOwnObjects);
+        hBlockType = BlockType_Toolbar;
+        hStream->WBYTE(hBlockType);
+        iBlockSize = json.length() + 1;
+        hStream->WLEN(&iBlockSize, 4);
+        hStream->WLEN(json.c_str(), iBlockSize);
     }
 
     MetaEndInfo: {
@@ -218,6 +231,9 @@ void cIO_WWDx::DeserializeFrom(std::istream *hStream) {
                 }
                 break;
             }
+            case BlockType_Toolbar:
+                hDocumentData->vOwnObjects = ReadOwnObjects(ReadCString(hStream));
+                break;
             default:
                 break;
         }
@@ -236,6 +252,8 @@ std::string cIO_WWDx::GetEditorData() {
         data["guides"].push_back({{guide.bOrient ? "y" : "x", guide.iPos}});
     for (const auto &place : hDocumentData->vFavLocations)
         data["places"].push_back({{"name", place.Name}, {"x", place.X}, {"y", place.Y}});
+    if (!hDocumentData->vOwnObjects.empty())
+        data["toolbar"] = nlohmann::ordered_json::parse(WriteOwnObjects(hDocumentData->vOwnObjects));
     if (hDocumentData->strMapVersion != defaultMapVersion || bHadVersion) data["version"] = hDocumentData->strMapVersion;
     if (bHadBuild) data["build"] = hDocumentData->iMapBuild; // not added, so that saving changes only what was edited
     if (!hDocumentData->strMapDescription.empty()) data["description"] = hDocumentData->strMapDescription;
@@ -264,6 +282,7 @@ void cIO_WWDx::SetEditorData(const std::string &json) {
     text("description", hDocumentData->strMapDescription);
     bHadBuild = data.contains("build");
     if (bHadBuild) hDocumentData->iMapBuild = number(data, "build");
+    if (data.contains("toolbar")) hDocumentData->vOwnObjects = ReadOwnObjects(data["toolbar"].dump());
     each("guides", [&](const nlohmann::json &item) {
         const bool horizontal = item.contains("y");
         hDocumentData->vGuides.push_back({number(item, horizontal ? "y" : "x"), horizontal});

@@ -231,6 +231,8 @@ enum OBJMENU {
 
 	ADV_WARP_GOTO,
 	ADV_CONTAINER_RAND,
+
+	ADDTOTOOLBAR,
 };
 
 #define OBJMENU_PROPERTIES   OBJMENU::PROPERTIES
@@ -247,6 +249,7 @@ enum OBJMENU {
 #define OBJMENU_EDIT         OBJMENU::EDIT
 #define OBJMENU_EDITLOGIC    OBJMENU::EDITLOGIC
 #define OBJMENU_ADDFAVLOC    OBJMENU::ADDFAVLOC
+#define OBJMENU_ADDTOTOOLBAR OBJMENU::ADDTOTOOLBAR
 
 #define OBJMENU_ZCOORD       OBJMENU::ZCOORD
 #define OBJMENU_ZC_INC       OBJMENU::ZC_INC
@@ -886,6 +889,7 @@ namespace State {
         int Scr2WrdY(WWD::Plane *pl, int py); //screen to world Y
         int Wrd2ScrX(WWD::Plane *pl, int px); //world to screen X
         int Wrd2ScrY(WWD::Plane *pl, int py); //world to screen Y
+        void MoveMouseToWorld(WWD::Plane *pl, int x, int y);
         int Wrd2ScrXrb(WWD::Plane *pl, int px); //world to screen X within renderbuffer
         int Wrd2ScrYrb(WWD::Plane *pl, int py); //world to screen Y within renderbuffer
 
@@ -1028,6 +1032,7 @@ namespace State {
         void DestroyNativeChrome();
         bool ThinkNativeChrome();
         void DrawNativeChrome();
+        void DrawOwnObjectPopup(); // the name of an object added to the toolbar
 #endif
 
         void FirstRun_Action(bool but);
@@ -1042,6 +1047,7 @@ namespace State {
 
         //object edit
         bool bEditObjDelete;
+        bool bPlacingOwnObject = false; // areas set in its parameters follow it without asking
         ObjEdit::cObjEdit *hEditObj;
 
         // Easy edit belongs to its map: it hides when another one becomes active, see DocumentData::objectEdit.
@@ -1074,6 +1080,8 @@ namespace State {
 		WWD::Object *selectionKeyObject;
 
         void SwitchActiveModeMenuBar(cModeMenuBar *n);
+
+        void CreateOwnObject(size_t index); // that the user added to the toolbar of the map
 
         void CreateObjectWithEasyEdit(gcn::Widget *widg);
 

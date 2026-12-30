@@ -888,6 +888,7 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
             const ImVec2 imageSize{std::max(1.f,available.x-ruler-scrollbar),std::max(1.f,available.y-ruler-scrollbar)};
             doc->iViewportWidth = static_cast<int>(imageSize.x);
             doc->iViewportHeight = static_cast<int>(imageSize.y);
+            doc->bInMainWindow = ImGui::GetWindowViewport() == ImGui::GetMainViewport();
             doc->fViewportX = origin.x+ruler;
             doc->fViewportY = origin.y+ruler;
             ImGui::SetCursorScreenPos({origin.x+ruler,origin.y+ruler});
@@ -985,6 +986,19 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
     }
     hge->Input_SetKeyboardCaptureOverride(mapWindowFocused);
     if (!mapWindowFocused) m_pRequestedActiveDoc = nullptr;
+}
+
+void cMDI::MoveMouseToMap(float x, float y) {
+    const auto* doc = GetActiveDoc();
+    if (!doc || !doc->hViewport) return;
+    x = doc->fViewportX + x * doc->iViewportWidth / std::max(1, doc->hViewport->GetWidth());
+    y = doc->fViewportY + y * doc->iViewportHeight / std::max(1, doc->hViewport->GetHeight());
+    if (doc->bInMainWindow) {
+        const auto* mainViewport = ImGui::GetMainViewport();
+        hge->Input_SetMousePos(x - mainViewport->Pos.x, y - mainViewport->Pos.y);
+    } else {
+        hge->Input_SetPhysicalMouseScreenPos(x, y);
+    }
 }
 
 void cMDI::RouteImGuiInput() {

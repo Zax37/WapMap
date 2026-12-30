@@ -8,6 +8,7 @@
 #include "../../langID.h"
 #include "../../../shared/gcnWidgets/wComboButton.h"
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cmath>
 #include <SDL3/SDL_opengl.h>
@@ -24,6 +25,9 @@ struct State::EditingWW::NativeChrome {
     SHR::Context* contextAction = nullptr;
     int contextActionId = -1;
     WWD::Parser* contextDocument = nullptr;
+    int ownObject = -1; // whose name is being edited
+    WWD::Parser* ownObjectDocument = nullptr;
+    std::array<char,128> ownObjectName{};
 };
 namespace {
 bool BeginStrip(const char* name,int y,int height) {
@@ -149,6 +153,31 @@ bool State::EditingWW::ThinkNativeChrome() {
     n.busy=false;
     return source!=sliZoom;
 }
+void State::EditingWW::DrawOwnObjectPopup() {
+    auto& n=*nativeChrome;
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{8,8});
+    const bool opened=ImGui::BeginPopup("###WapMapOwnObject");
+    ImGui::PopStyleVar();
+    if(!opened) return;
+    const auto& objects=MDI->GetActiveDoc()->vOwnObjects;
+    if(n.ownObjectDocument!=hParser || n.ownObject>=static_cast<int>(objects.size())) ImGui::CloseCurrentPopup();
+    else {
+        ImGui::TextUnformatted(GETL2S("OwnObject","Name"));
+        if(ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        ImGui::SetNextItemWidth(240);
+        bool done=ImGui::InputText("##name",n.ownObjectName.data(),n.ownObjectName.size(),ImGuiInputTextFlags_EnterReturnsTrue|ImGuiInputTextFlags_AutoSelectAll);
+        done|=ImGui::Button(GETL2S("OwnObject","Save"));
+        ImGui::SameLine();
+        if(ImGui::Button(GETL2S("OwnObject","Remove"))) {
+            hmbObject->RemoveOwnObject(n.ownObject);
+            ImGui::CloseCurrentPopup();
+        } else if(done) {
+            if(n.ownObjectName[0]) hmbObject->RenameOwnObject(n.ownObject,n.ownObjectName.data());
+            ImGui::CloseCurrentPopup();
+        }
+    }
+    ImGui::EndPopup();
+}
 void State::EditingWW::DrawNativeChrome() {
     if (!hParser || !MDI || MDI->GetDocsCount() == 0)
         hge->Input_SetKeyboardCaptureOverride(false);
@@ -162,6 +191,16 @@ void State::EditingWW::DrawNativeChrome() {
     };
     const int width=hge->System_GetState(HGE_SCREENWIDTH),height=hge->System_GetState(HGE_SCREENHEIGHT);
     const auto* viewport=ImGui::GetMainViewport();
+    const auto openOwnObject=[&](int index,float x) {
+        const auto& objects=MDI->GetActiveDoc()->vOwnObjects;
+        if(index>=static_cast<int>(objects.size())) return;
+        n.ownObject=index;
+        n.ownObjectDocument=hParser;
+        std::snprintf(n.ownObjectName.data(),n.ownObjectName.size(),"%s",objects[index].name.c_str());
+        ImGui::OpenPopup("###WapMapOwnObject");
+        const float right=x>=0?x:hmbObject->GetOwnObjectX(index);
+        ImGui::SetNextWindowPos({viewport->Pos.x+right,viewport->Pos.y+LAY_MODEBAR_Y+LAY_MODEBAR_H},ImGuiCond_Always);
+    };
     const bool toolbarShown=hParser && BeginStrip("###WapMapToolbar",LAY_MODEBAR_Y,LAY_MODEBAR_H);
     if(toolbarShown) {
         if(hParser) {
@@ -243,8 +282,13 @@ void State::EditingWW::DrawNativeChrome() {
             for(auto* button:{hmbTile->butIconSelect,hmbTile->butIconPencil,hmbTile->butIconBrush,hmbTile->butIconFill,hmbTile->butIconWriteID,hmbTile->butZoom})
                 if(DrawToolButton(button,LAY_MODEBAR_Y,interactive && !n.action)) queue(button);
         }
-        if(hmbObject->IsVisible()) for(auto* button:hmbObject->vButtons)
+        if(hmbObject->IsVisible()) for(auto* button:hmbObject->vButtons) {
             if(DrawToolButton(button,LAY_MODEBAR_Y,interactive && !n.action)) queue(button);
+            if(const int own=hmbObject->GetOwnObject(button); own>=0 && button->isLocallyVisible() && interactive && ImGui::IsItemClicked(ImGuiMouseButton_Right))
+                openOwnObject(own,static_cast<float>(button->getX()));
+        }
+        if(const int own=hmbObject->TakeEditedOwnObject(); own>=0) openOwnObject(own,-1);
+        DrawOwnObjectPopup();
         if(hmbActive) for(const int x:hmbActive->vSeparators) {
             const auto origin=ImGui::GetWindowPos(); ImGui::GetWindowDrawList()->AddRectFilled({origin.x+x-1,origin.y+2},{origin.x+x,origin.y+LAY_MODEBAR_H-3},IM_COL32(0x3e,0x3e,0x3e,255));
         }

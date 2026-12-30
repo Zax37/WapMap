@@ -1,18 +1,20 @@
+-- An image with the spikes out.
+local function spikeImage(imageSet) return isSaw(imageSet) and 9 or 5 end
+
 return {
     floorSpike = {
         title = "EditObj_FloorSpike.WinCaption",
         open = function(obj, v, ctx)
-            local level = levelInfo(ctx.level)
             if obj.z == 0 then obj.z = 2000 end
-            pickImageSet(obj, v, ctx, level.spikes)
-            if level.saws then readTimes(obj, v, "SawBlade", "FloorSaw") else readTimes(obj, v, "FloorSpike") end
+            pickImageSet(obj, v, ctx, available(ctx, "spikes"))
+            if isSaw(obj.imageSet) then readTimes(obj, v, "SawBlade", "FloorSaw") else readTimes(obj, v, "FloorSpike") end
             v.damage = obj.damage == 0 and 10 or obj.damage
         end,
         layout = function(obj, v, ctx)
-            local level = levelInfo(ctx.level)
+            local spikes = availableWith(ctx, "spikes", obj.imageSet)
             local timeOn, timeOff, delay, increment = timeFields("EditObj_FloorSpike")
             return {
-                { kind = "imageChoice", id = "imageSet", options = imageOptions(level.spikes, level.saws and 9 or 5) },
+                { kind = "imageChoice", id = "imageSet", options = imageOptions(spikes, spikeImage), columns = 6 },
                 timeOn, timeOff, delay,
                 { kind = "number", id = "damage", label = "EditObj_FloorSpike.Damage", min = 0, max = maxInt },
                 increment,
@@ -20,7 +22,7 @@ return {
         end,
         changed = applyImageSet,
         save = function(obj, v, ctx)
-            saveTimes(obj, v, levelInfo(ctx.level).saws and "SawBlade" or "FloorSpike")
+            saveTimes(obj, v, isSaw(obj.imageSet) and "SawBlade" or "FloorSpike")
             obj.damage = v.damage
         end,
         next = incrementDelay,

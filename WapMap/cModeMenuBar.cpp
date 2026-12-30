@@ -4,6 +4,8 @@
 #include "langID.h"
 #include "cAppMenu.h"
 #include "games/editor.h"
+#include "games/wwdObject.h"
+#include "../shared/jsonMap.h"
 #include "databanks/imageSets.h"
 #include "../shared/gcnWidgets/wComboButton.h"
 #include <algorithm>
@@ -119,8 +121,8 @@ cmmbObject::cmmbObject(int startX) : cModeMenuBar(startX) {
     // Buttons of all games are made here; DocumentSwitched shows the ones the map's game has on the level.
     for (const auto &game : GV->games.GetGames()) {
         std::set<std::string> added;
-        for (int level = 0; level <= game->GetInfo().levelsCount; ++level)
-            for (const auto &item : game->GetToolbar(level)) {
+        for (Games::Context context; context.level <= game->GetInfo().levelsCount; ++context.level)
+            for (const auto &item : game->GetToolbar(context, true)) {
                 if (!added.insert(item.id).second) continue;
                 auto *button = GV->editState->MakeButton(360, yOff, static_cast<Gfx32Icons>(Games::GetIcon(item.icon)),
                                                          GV->editState->conMain, 1, 0);
@@ -132,6 +134,14 @@ cmmbObject::cmmbObject(int startX) : cModeMenuBar(startX) {
             }
     }
 
+    for (size_t i = 0; i < MaxOwnButtons; ++i) {
+        auto *button = GV->editState->MakeButton(360, yOff, Icon_Star, GV->editState->conMain, 1, 0);
+        button->setId("OFF");
+        button->setVisible(false);
+        vOwnButtons.push_back(button);
+        vButtons.push_back(button);
+    }
+
     for (auto *button : vButtons)
         button->setRenderBG(false);
 }
@@ -139,6 +149,46 @@ cmmbObject::cmmbObject(int startX) : cModeMenuBar(startX) {
 const cGameToolbarButton *cmmbObject::GetGameButton(const gcn::Widget *widget) const {
     const auto found = std::ranges::find(vGameButtons, widget, &cGameToolbarButton::hButton);
     return found == vGameButtons.end() ? nullptr : &*found;
+}
+
+int cmmbObject::GetOwnObject(const gcn::Widget *widget) const {
+    const auto found = std::ranges::find(vOwnButtons, widget);
+    return found == vOwnButtons.end() ? -1 : static_cast<int>(found - vOwnButtons.begin());
+}
+
+float cmmbObject::GetOwnObjectX(size_t index) const {
+    if (index < vOwnButtons.size() && vOwnButtons[index]->getId() != "OFF") return static_cast<float>(vOwnButtons[index]->getX());
+    return static_cast<float>(iShownWidth - 34);
+}
+
+void cmmbObject::AddOwnObject(WWD::Object *object) {
+    auto *state = GV->editState;
+    cOwnObject own;
+    own.object = Games::ToScript(*object);
+    own.object.params[Games::ParamID] = 0;
+    own.name = own.object.name.empty() ? own.object.logic : own.object.name;
+    if (const auto described = WWD::GetMapObject(*state->hParser, *object)) own.properties = described->properties.dump();
+    auto &objects = state->MDI->GetActiveDoc()->vOwnObjects;
+    objects.push_back(std::move(own));
+    iEditedOwnObject = static_cast<int>(objects.size()) - 1;
+    state->MarkUnsaved();
+    DocumentSwitched();
+}
+
+void cmmbObject::RenameOwnObject(size_t index, const std::string &name) {
+    auto &objects = GV->editState->MDI->GetActiveDoc()->vOwnObjects;
+    if (index >= objects.size() || objects[index].name == name) return;
+    objects[index].name = name;
+    GV->editState->MarkUnsaved();
+    DocumentSwitched();
+}
+
+void cmmbObject::RemoveOwnObject(size_t index) {
+    auto &objects = GV->editState->MDI->GetActiveDoc()->vOwnObjects;
+    if (index >= objects.size()) return;
+    objects.erase(objects.begin() + static_cast<std::ptrdiff_t>(index));
+    GV->editState->MarkUnsaved();
+    DocumentSwitched();
 }
 
 void cmmbObject::DocumentSwitched() {
@@ -153,7 +203,9 @@ void cmmbObject::DocumentSwitched() {
     conNewObject->ClearElements();
     vShownIcons.clear();
 
+    iShownWidth = hge->System_GetState(HGE_SCREENWIDTH);
     const auto addButton = [&](SHR::But *button) {
+        if (xOff + 34 > iShownWidth) return; // it's still in the menu
         button->setId("");
         button->setVisible(bVisible);
         button->setX(xOff);
@@ -169,7 +221,7 @@ void cmmbObject::DocumentSwitched() {
     addButton(butIconNewObjEmpty);
     conNewObject->AddElement(NOBJCON_EMPTY, GETL2S("ContextNewObj", "Empty"), GV->sprIcons16[Icon16_Star]);
     if (game) {
-        for (const auto &item : game->GetToolbar(GV->editState->hParser->GetBaseLevel())) {
+        for (const auto &item : game->GetToolbar(GV->editState->GetScriptContext(0, 0))) {
             const auto found = std::ranges::find_if(vGameButtons, [&](const cGameToolbarButton &button) {
                 return button.item == item.id && button.game == game->GetInfo().id;
             });
@@ -186,6 +238,21 @@ void cmmbObject::DocumentSwitched() {
         }
     }
 
+    auto *document = GV->editState->hParser && GV->editState->MDI ? GV->editState->MDI->GetActiveDoc() : nullptr;
+    hShownBank = document ? document->hSprBank : nullptr;
+    iShownRevision = iLastRevision = document && document->hSprBank ? document->hSprBank->GetRevision() : 0;
+    if (document && !document->vOwnObjects.empty()) {
+        addSeparator();
+        conNewObject->AddSeparator();
+        for (size_t i = 0; i < document->vOwnObjects.size(); ++i) {
+            const auto &name = document->vOwnObjects[i].name;
+            conNewObject->AddElement(NOBJCON_OWN + static_cast<int>(i), name.c_str(), GV->sprIcons16[Icon16_Star]);
+            if (i >= vOwnButtons.size()) continue;
+            addButton(vOwnButtons[i]);
+            vOwnButtons[i]->SetTooltip((name + "\n" + GETL2S("OwnObject", "Hint")).c_str());
+        }
+    }
+
     // With nothing but an empty object to add, the menu entry itself adds it.
     const bool hasGameButtons = conNewObject->GetElementsCount() > 1;
     GV->editState->conmodAtEmpty->GetElementByID(OBJMENU_NEWOBJ)->SetCascade(hasGameButtons ? conNewObject : NULL);
@@ -195,9 +262,23 @@ void cmmbObject::DocumentSwitched() {
 }
 
 void cmmbObject::UpdateIcons() {
-    if (vShownIcons.empty()) return;
-    auto *document = GV->editState->MDI ? GV->editState->MDI->GetActiveDoc() : nullptr;
+    auto *document = GV->editState->hParser && GV->editState->MDI ? GV->editState->MDI->GetActiveDoc() : nullptr;
     auto *bank = document ? document->hSprBank : nullptr;
+    if (bank && bank == hShownBank) {
+        // What the map can have depends on its graphics. While they are being loaded, wait for a frame without new ones.
+        const int revision = bank->GetRevision();
+        const bool settled = revision == std::exchange(iLastRevision, revision);
+        if ((settled && revision != iShownRevision) || iShownWidth != hge->System_GetState(HGE_SCREENWIDTH)) DocumentSwitched();
+    }
+    if (document)
+        for (size_t i = 0; i < document->vOwnObjects.size(); ++i) {
+            const auto &object = document->vOwnObjects[i].object;
+            auto *image = bank ? bank->GetSprite(object.imageSet.c_str(), object.params[Games::ParamI]) : nullptr;
+            if (!image && bank) image = bank->GetSprite(object.imageSet.c_str(), -1);
+            if (i < vOwnButtons.size()) vOwnButtons[i]->setIcon(image ? image : GV->sprIcons[Icon_Star]);
+            if (auto *element = conNewObject->GetElementByID(NOBJCON_OWN + static_cast<int>(i)))
+                element->SetIcon(image ? image : GV->sprIcons16[Icon16_Star]);
+        }
     for (const auto &shown : vShownIcons) {
         auto *image = bank ? bank->GetSprite(shown.imageSet.c_str(), shown.frame) : nullptr;
         vGameButtons[shown.button].hButton->setIcon(image ? image : shown.icon);
@@ -209,10 +290,12 @@ void cmmbObject::UpdateIcons() {
 void cmmbObject::action(const gcn::ActionEvent &actionEvent) {
     if (actionEvent.getSource() != conNewObject) return;
     const int id = conNewObject->GetSelectedID();
+    bFromMenu = true;
     if (id == NOBJCON_EMPTY) butIconNewObjEmpty->simulatePress();
     else if (id >= NOBJCON_GAME && id - NOBJCON_GAME < static_cast<int>(vGameButtons.size()))
         vGameButtons[id - NOBJCON_GAME].hButton->simulatePress();
-    else return;
+    else if (id >= NOBJCON_OWN) GV->editState->CreateOwnObject(id - NOBJCON_OWN);
+    bFromMenu = false;
     GV->editState->objContext->setVisible(false);
 }
 

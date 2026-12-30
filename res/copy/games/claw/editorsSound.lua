@@ -2,13 +2,6 @@ local voicesOf = include("sounds")
 
 local sizes = { "Tiny", "Small", "", "Big", "Huge", "Wide", "Tall" }
 
-local function contains(list, value)
-    for _, item in ipairs(list) do
-        if item == value then return true end
-    end
-    return false
-end
-
 local emptyArea = { 0, 0, 0, 0 }
 local areaFields = { global = true, useArea1 = true, useArea2 = true, area1 = true, area2 = true }
 

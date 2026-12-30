@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <set>
 #include <sstream>
 
@@ -24,6 +25,12 @@ namespace {
         std::ostringstream text;
         text << what << "\n  expected: " << expected << "\n  actual:   " << actual;
         Check(actual == expected, text.str());
+    }
+
+    Context AtLevel(int level) {
+        Context context;
+        context.level = level;
+        return context;
     }
 
     std::vector<std::string> Split(const std::string &text, char separator) {
@@ -106,13 +113,13 @@ namespace {
                 }
                 if (games.FindByWwdGame(std::stoi(p[1])) == games.Find("gruntz") ||
                     games.FindByWwdGame(std::stoi(p[1])) == games.Find("getmedieval")) continue; // has its own buttons now
-                for (const auto &item : games.FindByWwdGame(std::stoi(p[1]))->GetToolbar(std::stoi(p[2])))
+                for (const auto &item : games.FindByWwdGame(std::stoi(p[1]))->GetToolbar(AtLevel(std::stoi(p[2]))))
                     actual += (item.startsGroup && !actual.empty() ? "| " : "") + item.id + ' ';
                 Equal(actual, expected, "toolbar " + p[1] + ' ' + p[2]);
             } else if (p[0] == "ITEM") {
                 bool found = false;
                 for (int level = 1; level <= 14 && !found; ++level)
-                    for (const auto &item : claw.GetToolbar(level)) {
+                    for (const auto &item : claw.GetToolbar(AtLevel(level))) {
                         if (item.id != Id(p[1])) continue;
                         Equal(item.icon + ' ' + item.menuIcon + ' ' + item.caption + ' ' + item.tooltip, Join(p, 2), line);
                         found = true;
@@ -368,7 +375,7 @@ namespace {
         context.y = 70;
         context.planeWidth = context.planeHeight = 3200;
         std::string buttons;
-        for (const auto &item : gruntz.GetToolbar(1)) {
+        for (const auto &item : gruntz.GetToolbar(AtLevel(1))) {
             buttons += item.id + ' ';
             const auto created = gruntz.CreateObject(item.id, context);
             Check(created && created->object.params[ParamX] == 112 && created->object.params[ParamY] == 80,
@@ -471,7 +478,7 @@ namespace {
         context.planeWidth = context.planeHeight = 12800;
         std::string buttons;
         const auto &logics = game.GetInfo().logics;
-        for (const auto &item : game.GetToolbar(1)) {
+        for (const auto &item : game.GetToolbar(AtLevel(1))) {
             buttons += item.id + ' ';
             const auto created = game.CreateObject(item.id, context);
             Check(created && (!created->openEditor || game.OpenEditor(created->object, context)), item.id + " has a window");
@@ -690,6 +697,7 @@ namespace {
             const auto contents = claw.GetContents(object()).items;
             Check(!contents.empty() && contents.size() <= 9 && std::count(contents.begin(), contents.end(), 31) == 0, "random contents");
         }
+        o.imageSet = "LEVEL_BREAKJEM";
         form = claw.OpenEditor(o, OnLevel(11));
         Check(form->Set("items", Numbers{0}) && object().params[ParamPowerup] == 33 && !form->Set("items", Numbers{1, 2}) &&
               object().logic == "BehindCrate", "crates of level 11 don't stack");
@@ -738,6 +746,102 @@ namespace {
               !form->CanSave() && form->Set("destination", Numbers{100, 300}) && form->Save(), "boss's gem must land on the map");
         Check(form->Set("type", 1) && Get(*form, "patrol") == Value(false) && !form->Set("patrol", true) && form->Save() &&
               object().userValues[0] == 1, "cannon rats don't move");
+    }
+
+    // Lists that depend on the graphics of the map.
+    void Resources(Game &claw) {
+        const auto onMap = [](int level, const std::vector<std::string> &added) {
+            static const std::map<int, std::vector<std::string>> levels = {
+                {2, {"CANNON", "CRATES", "ELEVATOR", "OFFICER", "PEGSLIDER", "POWDERKEG", "PUNKRAT", "RAUX", "SOLDIER", "TOWERCANNONLEFT",
+                     "TOWERCANNONRIGHT"}},
+                {5, {"BREAKPLANK", "CRATES", "ELEVATOR", "SEAGULL", "SLIDAWAYPLANK", "STATUE", "TOWNGUARD1", "TOWNGUARD2"}},
+                {9, {"CRATES", "CRAZYHOOK", "ELEVATOR", "FLOORSAW", "PEGLEG", "POWDERKEG", "PUNKRAT", "ROPE", "SEAGULL",
+                     "SHOOTERS_PUFFDARTDOWN", "SHOOTERS_PUFFDARTLEFT", "SHOOTERS_PUFFDARTRIGHT", "SHOOTERS_PUFFDARTUP", "SKULLCANNON",
+                     "SPRINGBOX1", "SPRINGBOX2"}},
+                {14, {"CHAMELEON", "CRUMBLINPEG2", "ELEVATOR", "FLOORSPIKES", "LAVAHAND", "OMAR", "ROPE", "SHOOTERS_LAUNCHLEFT",
+                      "SHOOTERS_LAUNCHRIGHT", "SLIDERPEG", "STATUE", "TIGER", "TIGERWHITE"}}
+            };
+            auto names = std::make_shared<std::set<std::string>>(added.begin(), added.end());
+            for (const auto &name : levels.at(level)) names->insert("LEVEL_" + name);
+            Context context = OnLevel(level);
+            context.imageSets = [names] { return std::vector<std::string>(names->begin(), names->end()); };
+            context.hasImageSet = [names](const std::string &name) { return names->count(name) != 0; };
+            return context;
+        };
+        // The buttons that the graphics add to those that the level has anyway.
+        const auto added = [&](const Context &context) {
+            std::set<std::string> usual, now;
+            for (const auto &item : claw.GetToolbar(AtLevel(context.level))) usual.insert(item.id);
+            for (const auto &item : claw.GetToolbar(context)) now.insert(item.id);
+            Check(std::includes(now.begin(), now.end(), usual.begin(), usual.end()), "no button disappears");
+            std::string result;
+            for (const auto &id : now) if (!usual.count(id)) result += id + ' ';
+            return result;
+        };
+        const auto sets = [](const Form &form, const std::string &id) {
+            std::string result;
+            for (const auto &field : form.GetFields())
+                if (field.id == id) for (const auto &option : field.options) result += option.imageSet + ' ';
+            return result;
+        };
+        const auto create = [&](const std::string &item, const Context &context) {
+            const auto created = claw.CreateObject(item, context);
+            Check(created.has_value(), "create " + item);
+            return created ? created->object : Object();
+        };
+
+        for (int level : {2, 5, 9, 14}) Equal(added(onMap(level, {})), std::string(), "usual buttons of level " + std::to_string(level));
+
+        auto context = onMap(5, {"LEVEL_SOLDIER", "LEVEL_RAT", "LEVEL_CRUMBLINPEG1", "LEVEL_FLOORSAW", "CUSTOM_POWDERKEG",
+                                 "LEVEL9_SPRINGBOX1", "LEVEL14_STATUE", "LEVEL9_SKULLCANNON", "LEVEL14_SHOOTERS_LAUNCHLEFT",
+                                 "LEVEL14_TIGER", "LEVEL14_TIGERWHITE", "CUSTOM_UNKNOWN"});
+        Equal(added(context), std::string("cannon crumblingPeg powderKeg projectile spikes springboard "), "buttons from graphics");
+        Equal(create("crumblingPeg", context).imageSet, std::string("LEVEL_CRUMBLINPEG1"), "peg");
+        Equal(create("powderKeg", context).imageSet, std::string("CUSTOM_POWDERKEG"), "the map's own keg");
+        Equal(create("statue", context).imageSet, std::string("LEVEL_STATUE"), "statue");
+        const auto saw = create("spikes", context);
+        Check(saw.logic == "SawBlade" && saw.imageSet == "LEVEL_FLOORSAW", "saw");
+        const auto spring = create("springboard", context);
+        Check(spring.logic == "SpringBoard" && spring.imageSet == "LEVEL9_SPRINGBOX1", "springboard of another level");
+
+        Object enemy = create("enemy", context);
+        auto form = claw.OpenEditor(enemy, context);
+        const auto object = [&]() -> const Object & { return form->GetObject(); };
+        Equal(sets(*form, "type"), std::string("LEVEL_SEAGULL LEVEL_TOWNGUARD1 LEVEL_TOWNGUARD2 LEVEL_RAT LEVEL_SOLDIER LEVEL14_TIGER "
+                                               "LEVEL14_TIGERWHITE "), "enemies of the level, then those whose images the map has");
+        Check(form->Set("type", 5) && object().logic == "Soldier" && object().imageSet == "LEVEL_SOLDIER", "soldier");
+        Check(form->Set("type", 7) && object().logic == "TigerGuard" && object().imageSet == "LEVEL14_TIGERWHITE" &&
+              object().params[ParamSmarts] == 1 && form->Save(), "white tiger of another level");
+        Equal(claw.GetSprite(object(), context)->imageSet, std::string("LEVEL14_TIGERWHITE"), "sprite of the white tiger");
+        const Object tiger = object();
+        form = claw.OpenEditor(tiger, context);
+        Check(Get(*form, "type") == Value(7), "white tiger opened again");
+        enemy.logic = "Officer";
+        enemy.imageSet = "CUSTOM_UNKNOWN";
+        form = claw.OpenEditor(enemy, context);
+        Check(Get(*form, "type") == Value(8) && object().imageSet == "CUSTOM_UNKNOWN" && form->Set("type", 1) && form->Set("type", 8) &&
+              object().logic == "Officer" && object().imageSet == "CUSTOM_UNKNOWN", "an enemy that isn't in the lists stays what it is");
+
+        form = claw.OpenEditor(create("crate", context), context);
+        Equal(sets(*form, "imageSet"), std::string("LEVEL_CRATES LEVEL14_STATUE "), "crates");
+        Check(form->Set("items", Numbers{5, 6}) && object().logic == "FrontStackedCrates" &&
+              form->Set("imageSet", std::string("LEVEL14_STATUE")) && object().logic == "FrontCrate" &&
+              object().imageSet == "LEVEL14_STATUE" && object().params[ParamPowerup] == 5 && form->Save(), "statues of level 14 don't stack");
+
+        context = onMap(9, {"LEVEL14_SHOOTERS_LAUNCHLEFT", "LEVEL14_SHOOTERS_LAUNCHRIGHT", "LEVEL2_TOWERCANNONLEFT",
+                            "LEVEL2_TOWERCANNONRIGHT", "LEVEL3_FLOORSPIKES1"});
+        form = claw.OpenEditor(create("projectile", context), context);
+        Check(form->Set("direction", 8) && object().imageSet == "LEVEL_SHOOTERS_PUFFDARTUP" &&
+              form->Set("imageSet", std::string("LEVEL14_SHOOTERS_LAUNCHLEFT")) && object().params[ParamDirection] == 6 &&
+              !form->Set("direction", 8) && form->Set("direction", 4) && object().anim == "LEVEL14_SHOOTERS_LAUNCHRIGHT", "projectiles");
+        form = claw.OpenEditor(create("cannon", context), context);
+        Equal(sets(*form, "imageSet"), std::string("LEVEL_SKULLCANNON LEVEL2_TOWERCANNONRIGHT "), "cannons");
+        Check(form->Set("right", false) && object().drawFlags == 2 && form->Set("imageSet", std::string("LEVEL2_TOWERCANNONRIGHT")) &&
+              object().logic == "TowerCannonLeft" && object().imageSet == "LEVEL2_TOWERCANNONLEFT" && object().drawFlags == 0,
+              "a cannon of another kind points the same way");
+        form = claw.OpenEditor(create("spikes", context), context);
+        Check(object().logic == "SawBlade" && form->Set("imageSet", std::string("LEVEL3_FLOORSPIKES1")) && form->Save() &&
+              object().logic == "FloorSpike", "a saw changed into spikes");
     }
 
     void Hazards(Game &claw) {
@@ -1166,7 +1270,7 @@ namespace {
         Check(game->GetSprite(object("D")).has_value(), "metatables aren't used");
         Check(game->GetContents(object("E")).items.empty(), "endless loop"); reported("too long");
         Check(game->GetSprite(object("E"))->copies == 1000, "numbers out of range");
-        Check(game->GetToolbar(1).empty(), "missing toolbar item"); reported("no item 'missing'");
+        Check(game->GetToolbar(AtLevel(1)).empty(), "missing toolbar item"); reported("no item 'missing'");
         Check(!game->CreateObject("broken", {}), "object can't be created"); reported("number expected");
         Check(!game->CreateObject("missing", {}), "no such item"); reported("can't create");
         auto form = game->OpenEditor(object("E"), {});
@@ -1387,7 +1491,7 @@ namespace {
         Equal(game.GetOverlay(object, context).size(), size_t(2), "lomax: reach");
         const std::vector<std::string> kinds = {"Thing", "Pots", "Moneybag", "Magic box", "Shark", "Spitze", "Skylift", "Rope", "Whale",
                                                 "Exit", "Generator", "Timer", "Foreground"};
-        for (const auto &item : game.GetToolbar(1)) {
+        for (const auto &item : game.GetToolbar(AtLevel(1))) {
             context.logics = [&] { return kinds; };
             const auto made = game.CreateObject(item.id, context);
             Check(made.has_value(), "lomax: button " + item.id);
@@ -1460,7 +1564,7 @@ namespace {
         Check(info.startPlace && info.startPlace->room == 0, "microman: start");
 
         const auto context = ContextOf(*assets);
-        for (const auto &item : game.GetToolbar(1)) {
+        for (const auto &item : game.GetToolbar(AtLevel(1))) {
             const auto made = game.CreateObject(item.id, context);
             Check(made.has_value() && !item.drawing.empty(), "microman: button " + item.id);
             if (!made) continue;
@@ -1556,7 +1660,7 @@ namespace {
             Check(form->GetObject().params[ParamSmarts] == 1 && form->GetObject().params[ParamZ] == 2, "gex: value and layer");
         } else Check(false, "gex: window");
 
-        for (const auto &item : game.GetToolbar(1)) {
+        for (const auto &item : game.GetToolbar(AtLevel(1))) {
             const auto made = game.CreateObject(item.id, context);
             Check(made.has_value() && !item.drawing.empty(), "gex: button " + item.id);
             if (!made) continue;
@@ -1603,7 +1707,7 @@ int main(int argc, char **argv) {
         Check(logics.size() > 50, game->GetInfo().id + " has its own list of logics");
         Equal(std::set<std::string>(logics.begin(), logics.end()).size(), logics.size(), game->GetInfo().id + " has no logic twice");
     }
-    for (auto test : {Pickups, Containers, Enemies, Hazards, Sounds, Elevators, Decorations, EveryEditor, Overlays}) test(*games.Find("claw"));
+    for (auto test : {Pickups, Containers, Enemies, Hazards, Resources, Sounds, Elevators, Decorations, EveryEditor, Overlays}) test(*games.Find("claw"));
     for (const auto &m : messages) std::cerr << m << '\n';
     Check(messages.empty(), "scripts run without errors");
     Mistakes();

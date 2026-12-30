@@ -219,6 +219,7 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/WapMap/cFileSystem.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cInventoryController.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cMapBundles.cpp
+	${PROJECT_SOURCE_DIR}/WapMap/ownObjects.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cMapGraphics.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/roomScene.cpp
 	${PROJECT_SOURCE_DIR}/WapMap/cVirtualFeed.cpp

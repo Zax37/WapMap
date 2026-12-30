@@ -98,7 +98,8 @@ static void TestEditorData() {
     const std::string header = Int(77) + "0.6.0" + '\0' + Int(3) + "1.2" + '\0' + "\xB3\xF3" + '\0';
     const std::string guides = Int(2) + '\1' + Int(480) + '\0' + Int(-640);
     const std::string places = Int(1) + "Boss" + '\0' + Int(100) + Int(200);
-    const std::string blocks = Block(2, header) + Block(3, guides) + Block(4, places);
+    const std::string toolbar = std::string(R"([{"name":"łó","object":{"logic":"Rat","x":5}}])") + '\0';
+    const std::string blocks = Block(2, header) + Block(3, guides) + Block(4, places) + Block(5, toolbar);
     const std::string size = Int(int(9 + 9 + blocks.size() + 9 + 10));
     const std::string meta = "<wm_meta>" + Block(0, size) + blocks + Block(1, size) + "</wm_meta>";
 
@@ -108,7 +109,8 @@ static void TestEditorData() {
             "program": {"name": "WapMap", "version": "0.6.0", "build": 77},
             "version": "1.2", "build": 3, "description": "łó",
             "guides": [{"y": 480}, {"x": -640}],
-            "places": [{"name": "Boss", "x": 100, "y": 200}]
+            "places": [{"name": "Boss", "x": 100, "y": 200}],
+            "toolbar": [{"name": "łó", "object": {"logic": "Rat", "x": 5}}]
         })"));
         std::vector<Loss> losses;
         const auto back = MapFile::ToWwd(MapFile::Read(MapFile::ToJson(map), 1250), 1250, losses);

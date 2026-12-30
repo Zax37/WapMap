@@ -98,6 +98,9 @@ General:
                 unsigned int positionY;
             } favourite[favsNumber];
 
+        Objects added to the toolbar (ID = 5, Size = varying):
+            zstring json; // see WriteOwnObjects
+
 */
 
 #endif // IO_WWDX

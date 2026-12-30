@@ -365,12 +365,8 @@ local pathElevator = {
         selectStep(v, 1)
     end,
     layout = function(obj, v, ctx)
-        local imageSets, known = {}, false
-        for i, imageSet in ipairs(levelInfo(ctx.level).pathElevators) do
-            imageSets[i] = imageSet
-            known = known or imageSet == v.imageSet
-        end
-        if not known then imageSets[#imageSets + 1] = v.imageSet end
+        local imageSets = available(ctx, "pathElevators")
+        if not contains(imageSets, v.imageSet) then imageSets[#imageSets + 1] = v.imageSet end
 
         local wait = v.action == "wait"
         local closed = isClosed(v.steps)
@@ -387,7 +383,7 @@ local pathElevator = {
         end
         local fields = {
             confirm = not closed and "EditObj_ElevPath.MsgDifferentEnd" or nil,
-            { kind = "imageChoice", id = "imageSet", options = imageOptions(imageSets, 0) },
+            { kind = "imageChoice", id = "imageSet", options = imageOptions(imageSets, 0), columns = 6 },
             { kind = "number", id = "speed", label = "EditObj_ElevPath.Speed", min = 0, max = maxInt },
             { kind = "separator" },
             { kind = "list", id = "step", label = "EditObj_ElevPath.Steps", rows = maxPathSteps, options = steps },

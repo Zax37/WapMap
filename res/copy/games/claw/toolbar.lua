@@ -1,4 +1,4 @@
--- Buttons for adding objects, in groups. toolbarItems.lua says on which levels they are available.
+-- Buttons for adding objects, in groups. toolbarItems.lua says when they are available.
 return {
     { "crumblingPeg", "breakPlank", "togglePeg", "elevator", "pathElevator", "springboard", "rope" },
     { "treasure", "health", "powerup", "curse", "crate", "statue" },

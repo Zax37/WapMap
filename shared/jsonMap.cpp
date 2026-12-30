@@ -758,7 +758,7 @@ namespace WWD {
                 else to.erase(key);
             };
             Json editor = map.editor.is_object() ? map.editor : Json::object();
-            for (const char *key : {"version", "build", "description"}) take(editor, &from, key);
+            for (const char *key : {"version", "build", "description", "toolbar"}) take(editor, &from, key);
             take(editor, &from, "guides");
             if (HasRooms()) {
                 const auto *theirs = Find(from, "rooms"), *ours = Find(map.editor, "rooms");
@@ -1186,9 +1186,9 @@ namespace WWD {
                     if (map.editor["rooms"].empty()) map.editor.erase("rooms");
                 }
             } else map.editor = std::move(own);
-            for (const char *key : {"version", "build", "description"})
+            for (const char *key : {"version", "build", "description", "toolbar"})
                 if (const auto *value = Find(data, key)) map.editor[key] = *value;
-                else if (std::string_view(key) == "description") map.editor.erase(key);
+                else if (std::string_view(key) == "description" || std::string_view(key) == "toolbar") map.editor.erase(key);
         }
 
         void StoreTiles(Parser &parser) {

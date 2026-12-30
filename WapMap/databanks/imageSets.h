@@ -123,12 +123,18 @@ class cBankImageSet : public cAssetBank<cSprBankAsset> {
 private:
     cTextureAtlaser atlaser;
     std::map<std::string, cSprBankAsset *, std::less<>> mapAssets;
+    int iRevision = 0;
     friend class cSprBankAssetIMG;
 public:
     explicit cBankImageSet(cDataController *hDC) : cAssetBank<cSprBankAsset>(hDC) {}
     ~cBankImageSet() override;
 
     cSprBankAsset *GetAssetByID(const char *pszID);
+
+    std::vector<std::string> GetNames() const;
+
+    // Changes whenever an image set appears or goes away.
+    int GetRevision() const { return iRevision; }
 
     void SortAssets();
 
