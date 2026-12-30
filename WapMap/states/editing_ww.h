@@ -38,9 +38,7 @@
 #include "../cModeMenuBar.h"
 #include "hgesprite.h"
 #include "../cControllerIPC.h"
-#ifdef WITH_MAPSHOT // temporarily disabled, requires SFML and mapshot.cpp added back to the project
 #include "../states/mapshot.h"
-#endif
 #include "../cRulers.h"
 #include "../cAppMenu.h"
 #include "../windows/newMap.h"
@@ -531,9 +529,7 @@ namespace State {
 
         void ClipScreen();
 
-#ifdef WITH_MAPSHOT
         friend class State::MapShot;
-#endif
     };
 
     struct win_FirstRun {
