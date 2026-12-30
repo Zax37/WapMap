@@ -2768,7 +2768,7 @@ void State::EditingWW::SwitchPlane() {
 }
 
 bool State::EditingWW::OpenDocuments() {
-    const auto files = Platform::OpenFiles({{GETL2S("FileDialogs", "Maps"), "wwd;json"}, {GETL2S("FileDialogs", "AllFiles"), "*"}},
+    const auto files = Platform::OpenFiles({{GETL2S("FileDialogs", "Maps"), "wwd;map.json"}, {GETL2S("FileDialogs", "AllFiles"), "*"}},
                                            GV->szLastOpenPath, true);
     if (files.empty()) return false;
 
@@ -2781,7 +2781,7 @@ bool State::EditingWW::OpenDocuments() {
 void State::EditingWW::SaveAs(bool closing) {
     // A map stays in the format it was opened in, unless the game reads both and the other extension is chosen.
     const bool wasJson = hParser->GetFormat() != nullptr, canChange = MDI->CanChangeFormat();
-    std::vector<Platform::FileFilter> filters{{GETL2S("FileDialogs", "Map"), "wwd"}, {GETL2S("FileDialogs", "JsonMap"), "json"}};
+    std::vector<Platform::FileFilter> filters{{GETL2S("FileDialogs", "Map"), "wwd"}, {GETL2S("FileDialogs", "JsonMap"), "map.json"}};
     if (wasJson) std::swap(filters[0], filters[1]);
     if (!canChange) filters.pop_back();
     filters.push_back({GETL2S("FileDialogs", "AllFiles"), "*"});

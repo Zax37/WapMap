@@ -103,6 +103,9 @@ DocumentData* State::LoadMap::MapLoadTask() {
                 dd->hParser = WWD::LoadJsonMap(text, szFilepath, metaHandler);
                 return dd;
             }
+            // Games keep other data in *.json, next to the maps.
+            if (const std::filesystem::path path(szFilepath); path.extension() == ".json" || path.extension() == ".JSON")
+                throw WWD::JsonMapError(WWD::JsonMapError::OtherJson, "Not a *.map.json");
             hParser = new WWD::Parser(szFilepath, metaHandler);
 
             hParser->LoadFromStream(&is);
@@ -212,6 +215,7 @@ void State::LoadMap::ShowError(const std::exception &error) {
     if (const auto *map = dynamic_cast<const WWD::JsonMapError *>(&error)) {
         const auto reason = map->reason;
         message += reason == WWD::JsonMapError::NotMap ? GETL2S("MapErrors", "NotMap")
+            : reason == WWD::JsonMapError::OtherJson ? GETL2S("MapErrors", "OtherJson")
             : reason == WWD::JsonMapError::NewerVersion ? GETL2S("MapErrors", "NewerVersion")
             : reason == WWD::JsonMapError::TooBig ? GETL2S("MapErrors", "TooBig") : GETL2S("MapErrors", "Damaged");
         if (reason == WWD::JsonMapError::Damaged) message += std::string("\n") + GETL2S("MapErrors", "Details") + ": " + error.what();

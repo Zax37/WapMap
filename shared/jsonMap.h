@@ -31,7 +31,7 @@ namespace WWD {
     // Why a map can't be opened; what() has the details in English.
     class JsonMapError : public std::runtime_error {
     public:
-        enum Reason { Damaged, NotMap, NewerVersion, TooBig };
+        enum Reason { Damaged, NotMap, NewerVersion, TooBig, OtherJson };
 
         const Reason reason;
 
