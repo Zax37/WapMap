@@ -640,8 +640,8 @@ return function(level)
     -- Looks once more at what has changed and draws anew everything around that doesn't fit together. What didn't fit before and
     -- has nothing to do with the change stays. Returns true when all of it fits in the end.
     local function settle(map)
-        local before = terrain.reader(model, map.original)
-        for round = 1, 7 do
+        local before, repairs = terrain.reader(model, map.original), 0
+        for round = 1, 100 do -- one tile can change the next one, and so on along a whole wall
             local at, seen, broken, again = terrain.reader(model, map.get), {}, {}, false
             local list = {}
             for k in pairs(map.touched) do list[#list + 1] = k end
@@ -666,7 +666,7 @@ return function(level)
                                     -- It was like that.
                                 elseif isUnfinished then
                                     -- A picture that stands in the way goes when there's nothing else to do.
-                                    local far = round > 3 and 1 or 0
+                                    local far = repairs >= 3 and 1 or 0
                                     for j = y - far, y + far do
                                         for i = x - far, x + far do broken[key(i, j)] = true end
                                     end
@@ -681,10 +681,14 @@ return function(level)
                 end
             end
             if not again and not next(broken) then return true end
-            if round == 7 then return false end
-            if next(broken) then change(map, {}, broken) end
+            if next(broken) then
+                repairs = repairs + 1
+                if repairs == 7 then return false end
+                change(map, {}, broken)
+            end
             finishLines(map)
         end
+        return false
     end
 
     -- May a brush paint on this tile?

@@ -120,7 +120,8 @@ local function complete(shape, list)
             local isTouched, isOther = false, false
             for _, k in ipairs(list) do
                 local x, y = split(k)
-                if y >= own.top and y <= own.last and before(x, y) == "a" then isTouched = true end
+                -- What is right above the water shares its first corners, so they don't count.
+                if y > own.top and y <= own.last and before(x, y) == "a" then isTouched = true end
                 if before(x, y) == "r" then isOther = true end
             end
             if isTouched and not isOther then
@@ -239,11 +240,12 @@ local function cut(tools, map, places)
     if next(wanted) then tools.change(map, wanted, painted) end
 end
 
--- Posts under a leg go down to water, a rock or another pier. Without any of them the leg has none.
+-- Posts under a leg go down to water, a rock or another pier. Without any of them, or when they are erased, the leg has none.
 local function stand(tools, map, x, y, isBack)
     local at, last, places = tools.reader(map), nil, {}
     for row = y, y + LONGEST do
         local letter, corners = tools.letter(map, x, row), tools.cornersOf(at, x, row)
+        if map.erasing and letter ~= "p" and map.original(x, row) == letters.p[1] then break end
         if letter == "B" or corners:match("^a") or corners:match("^.a") or corners:match("^r") or corners:match("^.r") then
             last = row - 1
         elseif not has(".#p", letter) then
@@ -280,10 +282,10 @@ end
 local function completePier(tools, map, x, y)
     local x1, x2 = follow(tools, map, x, y, -1, "B"), follow(tools, map, x, y, 1, "B")
     local at = tools.reader(map)
-    -- Both rows go together.
+    -- Both rows go together, also when only the lower one is erased.
     for column = x1, x2 do
         if not has("LM", tools.letter(map, column, y + 1)) then
-            if not isFree(tools, map, at, column, y + 1) then
+            if map.erasing or not isFree(tools, map, at, column, y + 1) then
                 empty(map, column, y)
                 return
             end

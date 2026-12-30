@@ -288,7 +288,9 @@ return function(tools)
                 return wanted
             end
             function found.remove()
-                tools.change(map, clear({}), {}, true)
+                local painted = {}
+                for _, one in ipairs(windows) do painted[key(one[1], one[2])] = true end
+                tools.change(map, clear({}), painted, true)
                 tools.finishLines(map)
             end
             function found.place(newLeft, newTop, newRight, newBottom)
