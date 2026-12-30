@@ -99,6 +99,7 @@ bool RenderFunc() {
     if (GV->editState->_isOnTop()) {
         for (auto* window : GV->editState->hWindows) window->DrawImGui();
         GV->editState->FirstRun_DrawImGui();
+        if (GV->editState->hAU) GV->editState->hAU->DrawImGui();
         if (GV->editState->iActiveTool == EWW_TOOL_EDITOBJ && GV->editState->hEditObj)
             GV->editState->hEditObj->DrawImGui();
     }

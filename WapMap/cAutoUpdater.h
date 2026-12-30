@@ -85,7 +85,15 @@ public:
 
     void TransformToExit();
 
+#ifdef WAPMAP_ENABLE_IMGUI
+    void DrawImGui();
+#endif
+
 private:
+#ifdef WAPMAP_ENABLE_IMGUI
+    SHR::But *pressed = nullptr; // handled in Think(), outside of drawing
+#endif
+
     bool HandleReleaseInfo(const std::string &response);
 };
 

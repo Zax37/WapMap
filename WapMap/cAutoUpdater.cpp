@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <utility>
 #include "globals.h"
 #include "langID.h"
 #include "../shared/commonFunc.h"
@@ -9,6 +10,9 @@
 #include "resources.h"
 #include "version.h"
 #include "../shared/zipFile.h"
+#ifdef WAPMAP_ENABLE_IMGUI
+#include "imguiTheme.h"
+#endif
 
 #define RELEASES_API "https://api.github.com/repos/Zax37/WapMap/releases/latest"
 
@@ -113,6 +117,9 @@ cAutoUpdater::cAutoUpdater() {
 
 // Returns true when there's nothing more to do.
 bool cAutoUpdater::Think() {
+#ifdef WAPMAP_ENABLE_IMGUI
+    if (auto *button = std::exchange(pressed, nullptr)) button->simulateAction("");
+#endif
     switch (iState) {
         case AU_SEARCHING_FOR_UPDATES: {
             if (!download->IsFinished()) return false;
@@ -227,7 +234,45 @@ void cAutoUpdater::PopupQuestion() {
     butNo->setDimension(gcn::Rectangle(0, 0, 100, 32));
     butNo->addActionListener(hAL);
     winActualize->add(butNo, 225, winActualize->getHeight() - 55);
+#ifdef WAPMAP_ENABLE_IMGUI
+    winActualize->setVisible(false); // an open map would cover it
+#endif
 }
+
+#ifdef WAPMAP_ENABLE_IMGUI
+void cAutoUpdater::DrawImGui() {
+    if (!winActualize || bKill || !GV->editState->_isOnTop()) return;
+    const std::string text = labActualize->getCaption();
+    const float textHeight = GV->fntMyriad16->GetStringBlockHeight(370, text.c_str());
+    const bool downloading = iState == AU_DOWNLOADING_UPDATE;
+    const float height = textHeight + (downloading ? 130.f : 100.f);
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
+    ImGui::SetNextWindowSize({400, height}, ImGuiCond_Always);
+    const std::string title = std::string(winActualize->getCaption()) + "###WapMapUpdate";
+    if (WapMapImGui::BeginFixedWindow(title.c_str(), nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse, false)) {
+        WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, nullptr, winActualize->getCaption().c_str());
+        ImGui::SetCursorPos({15, 35});
+        WapMapImGui::WrappedBitmapText(*hge, *GV->fntMyriad16, text.c_str(), 370);
+        if (downloading) {
+            ImGui::SetCursorPos({15, textHeight + 45});
+            ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImGui::GetStyleColorVec4(ImGuiCol_CheckMark));
+            ImGui::ProgressBar(std::min(1.f, static_cast<float>(download->GetReceivedBytes()) /
+                                             static_cast<float>(std::max<uint32_t>(releaseAsset.size, 1))), {370, 24}, "");
+            ImGui::PopStyleColor();
+        }
+        std::vector<SHR::But *> buttons;
+        for (auto *button : {butYes, butNo}) if (button->isLocallyVisible()) buttons.push_back(button);
+        float x = 200.f - (static_cast<float>(buttons.size()) * 110.f - 10.f) / 2;
+        for (auto *button : buttons) {
+            ImGui::SetCursorPos({x, height - 45});
+            if (WapMapImGui::BitmapButton(*hge, *GV->fntMyriad16, *GV->hGfxInterface, button->getCaption().c_str(), {100, 33}))
+                pressed = button;
+            x += 110.f;
+        }
+    }
+    ImGui::End();
+}
+#endif
 
 void cAutoUpdater::TransformToExit() {
     pbProgress->setVisible(0);
@@ -239,7 +284,10 @@ void cAutoUpdater::TransformToExit() {
 
     labActualize->setCaption(GETL(Lang_PatchRestart));
     labActualize->adjustSize();
+    winActualize->setWidth(std::max(winActualize->getWidth(), labActualize->getWidth() + 30));
+    winActualize->setX((hge->System_GetState(HGE_SCREENWIDTH) - winActualize->getWidth()) / 2);
     labActualize->setX((winActualize->getWidth() - labActualize->getWidth()) / 2);
+    butYes->setX((winActualize->getWidth() - butYes->getWidth()) / 2);
 
     iState = AU_ASKING_TO_UPDATE;
 }
