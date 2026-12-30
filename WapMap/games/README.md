@@ -189,7 +189,10 @@ repeat it in a row, `behind` with a list of `{ imageSet, frame, x, y }` drawn be
 how much further than the sprite the drawing reaches (`x1` and `y1` are negative then), and `alpha` from 0 to 255. For rooms drawn
 behind another one it can have `marker = true` when only the editor shows it, `order` (higher ones are in front), and `onScreen`
 with `paceX`, `paceY`, `everyX`, `everyY`: it has a place on the screen then, moved back by this part of the way of the camera and
-repeated every this many pixels.
+repeated every this many pixels. `surfaces` are things between the edited room and the first one of the scene's `layers`, the
+furthest one first. Each has `imageSet`, `frame` and either `x`, `y` and `depth`, or four `corners` with these fields: of the image
+from its upper left one and clockwise, seen only from this side. The place is counted from the object, and the depth from 0 in the
+edited room to 1 in the other one.
 
 `front` is a list like `behind`, but drawn after the sprite, never turned over, and doesn't need a `margin`. It shows what the
 game adds to the object or what is hidden in it, like the king on a fort in Gruntz. The sprite and the parts of both lists can have

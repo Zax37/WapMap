@@ -27,6 +27,9 @@ public:
     void DrawBehind(State::EditingWW &state) const;
 
 private:
+    // Things between the edited room and the one behind it. The center is the place of the map that they get closer to.
+    void DrawSurfaces(State::EditingWW &state, double centerX, double centerY) const;
+
     struct Layer {
         Games::SceneLayer info;
         std::shared_ptr<WWD::Parser> map;
