@@ -47,7 +47,7 @@ windows. The file returns a table:
 | `icons` | Paths of the game's `*.ico` files, as seen from the map. The first one that is there is shown on the tab of the map in place of `icon.png`. |
 | `scene` | `function(map)`: what the game shows behind a room, below. |
 | `isStart` | `function(obj)`, for games where the logic alone doesn't tell that the player starts there. Needs `startLogic` too. |
-| `properties`, `collisions`, `assets`, `roomName`, `objectName`, `roomLinks` | For maps in the common format, below. |
+| `properties`, `collisions`, `assets`, `roomName`, `objectName`, `roomLayers`, `roomLinks` | For maps in the common format, below. |
 
 Everything except `api` is optional. `toolbar` and `items` can also be functions that take the level number and return the
 list. Mistakes, unknown fields included, are logged; a game whose `game.lua` fails isn't available.
@@ -140,6 +140,11 @@ what is more than half transparent in a PNG without a palette.
 `objectName(obj, ctx, kind)` returns what an object is called on the map, in the search and on lists of linked objects, when its logic
 isn't a name. With `kind` equal to `"kind"` it's asked about all objects of this logic, and `obj` has nothing else. Without the function,
 or when it returns nothing, it's the logic.
+
+`roomLayers(room)` is for games whose layers are separate rooms. It gets the same `room`, and returns a list of `{ room, label }`, the
+number and the name of each room that is seen together with this one, and of this one too, the nearest first. The list of layers on
+the toolbar shows them, and choosing one opens it at the same place, told by `scene` when it's among its layers. When a room
+belongs to more than one such list, the editor keeps the one that it was opened from.
 
 `scene(map)` tells how the game shows a room together with others. It's only a picture in the editor: nothing of it is saved. `map` is
 the same as for `assets`, and `map.objects(number)` gives copies of the objects of a room. The function returns nothing, or a table with:

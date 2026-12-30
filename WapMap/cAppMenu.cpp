@@ -322,12 +322,13 @@ void cAppMenu::SyncModeSwitched() {
 void cAppMenu::SyncPlanes() {
     conPlanesVisibilityList->ClearElements();
     for (int i = 0; i < GV->editState->hParser->GetPlanesCount(); i++) {
-        conPlanesVisibilityList->AddElement(i, GV->editState->hParser->GetPlane(i)->GetName(),
+        conPlanesVisibilityList->AddElement(i, GV->editState->GetPlaneLabel(i).c_str(),
                                             GV->sprIcons16[(GV->editState->hPlaneData[i]->bDraw ? Icon16_View
                                                                                                 : Icon16_ViewNo)]);
         conPlanesVisibilityList->GetElementByID(i)->SetCascade(conPlaneVisibility);
     }
     conPlanesVisibilityList->adjustSize();
+    GV->editState->SyncLayerList();
 }
 
 void cAppMenu::SyncRooms() {

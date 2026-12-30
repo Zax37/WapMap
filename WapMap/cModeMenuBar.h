@@ -54,6 +54,12 @@ public:
     cmmbTile(int startX);
 
     ~cmmbTile();
+
+    // Without the list the buttons take its place.
+    void SetLayerListShown(bool shown);
+
+private:
+    bool bLayerListShown = true;
 };
 
 // A toolbar button described by a game script.
@@ -76,6 +82,7 @@ private:
         hgeSprite *icon, *menuIcon; // while the image isn't there
     };
     std::vector<cShownIcon> vShownIcons;
+    bool bLayerListShown = false;
 
     // The first own objects have buttons, as many as fit; all of them are in the menu.
     static constexpr size_t MaxOwnButtons = 40;
@@ -123,6 +130,9 @@ public:
 
     // The one that has just been added and waits for a name, or -1; asked once.
     int TakeEditedOwnObject() { return std::exchange(iEditedOwnObject, -1); }
+
+    // The list of layers of the other bar, for games where they are rooms with their own objects.
+    void SetLayerListShown(bool shown);
 
     // Images come and go with the graphics of the map, so this has to be called before drawing.
     void UpdateIcons();

@@ -214,6 +214,12 @@ namespace Games {
         std::optional<SceneLayer> front;
     };
 
+    // A room that is a layer of what is seen in the game, for the list on the toolbar.
+    struct RoomLayer {
+        int room = 0;
+        std::string label;
+    };
+
     // Where an object leads to.
     struct Destination {
         std::optional<int> room; // the same one when not set
@@ -574,6 +580,9 @@ namespace Games {
 
         // Nothing when the game draws nothing behind the room and the room doesn't loop.
         std::optional<Scene> GetScene(const MapInfo &map);
+
+        // Rooms seen together with this one, and itself, the nearest one first. Empty when it's alone.
+        std::vector<RoomLayer> GetRoomLayers(const Room &room);
 
         // The graphics of a map, when Info::describesAssets is set. Nothing when the script fails.
         std::optional<MapAssets> GetAssets(const MapInfo &map);

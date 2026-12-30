@@ -167,6 +167,7 @@ typedef unsigned char byte;
 #define LMODEL_SOUNDS_CLEAR     12
 #define LMODEL_SEARCHTERM       13
 #define LMODEL_PLANESPROP       14
+#define LMODEL_LAYERS           15
 
 enum OBJMENU {
 	PROPERTIES = 0,
@@ -1233,6 +1234,19 @@ namespace State {
         int iManipulatedGuide;
         bool bShowGuideLines;
         bool bShowScene = true; // what the game shows behind a room and beyond its edges
+
+        // The list on the toolbar: layers of the map, then other rooms that are layers in the game. The active one of the
+        // first ones is what the list has selected, also while it's hidden.
+        struct LayerChoice {
+            std::string label;
+            int room = -1; // only of the other ones
+            int order = 0; // from the nearest one
+        };
+        std::vector<LayerChoice> GetLayerChoices();
+        const std::vector<Games::RoomLayer> &GetRoomLayers(); // empty when the game has no such rooms
+        std::string GetPlaneLabel(int plane); // planes of some maps have no names
+        void SyncLayerList();
+        void OpenRoomLayer(int room);
 
         // Null when it isn't shown.
         std::shared_ptr<cRoomScene> GetRoomScene();

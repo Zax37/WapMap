@@ -11,6 +11,15 @@
 #include <algorithm>
 #include <set>
 
+namespace {
+    constexpr int LayerListSpace = 160;
+
+    void Move(cModeMenuBar &bar, const std::vector<SHR::But *> &buttons, int distance) {
+        for (auto *button : buttons) button->setX(button->getX() + distance);
+        for (size_t i = 1; i < bar.vSeparators.size(); ++i) bar.vSeparators[i] += distance;
+    }
+}
+
 cModeMenuBar::cModeMenuBar(int startX) {
     bEnabled = 1;
     bVisible = 1;
@@ -36,7 +45,7 @@ void cModeMenuBar::SetEnabled(bool bEn) {
 
 cmmbTile::cmmbTile(int startX) : cModeMenuBar(startX) {
     ddActivePlane = new SHR::DropDown();
-    ddActivePlane->setListModel(new State::EditingWWlModel(GV->editState, LMODEL_PLANES));
+    ddActivePlane->setListModel(new State::EditingWWlModel(GV->editState, LMODEL_LAYERS));
     ddActivePlane->setDimension(gcn::Rectangle(0, 0, 150, 20));
     ddActivePlane->addActionListener(GV->editState->mainListener);
     ddActivePlane->SetGfx(&GV->gcnParts);
@@ -44,7 +53,7 @@ cmmbTile::cmmbTile(int startX) : cModeMenuBar(startX) {
     ddActivePlane->SetTooltip(GETL2("Tooltip", Lang_TT_ActivePlane));
     GV->editState->conMain->add(ddActivePlane, startX + 5, LAY_MODEBAR_Y + 5);
 
-    startX += 160;
+    startX += LayerListSpace;
     vSeparators.push_back(startX);
 
     butIconSelect = GV->editState->MakeButton(startX, LAY_MODEBAR_Y + 1, Icon_Select, GV->editState->conMain);
@@ -82,8 +91,15 @@ cmmbTile::~cmmbTile() {
     delete butZoom;
 }
 
+void cmmbTile::SetLayerListShown(bool shown) {
+    if (shown == bLayerListShown) return;
+    bLayerListShown = shown;
+    if (bVisible) ddActivePlane->setVisible(shown);
+    Move(*this, {butIconSelect, butIconPencil, butIconBrush, butIconFill, butIconWriteID, butZoom}, shown ? LayerListSpace : -LayerListSpace);
+}
+
 void cmmbTile::_setVisible(bool bVis) {
-    ddActivePlane->setVisible(bVis);
+    ddActivePlane->setVisible(bVis && bLayerListShown);
     butIconSelect->setVisible(bVis);
     butIconPencil->setVisible(bVis);
     butIconBrush->setVisible(bVis);
@@ -193,7 +209,7 @@ void cmmbObject::RemoveOwnObject(size_t index) {
 
 void cmmbObject::DocumentSwitched() {
     auto *game = GV->editState->GetGameScript();
-    int xOff = GV->editState->cbutActiveMode->getWidth() + 14;
+    int xOff = GV->editState->cbutActiveMode->getWidth() + 14 + (bLayerListShown ? LayerListSpace : 0);
 
     vSeparators.resize(1);
     for (auto *button : vButtons) {
@@ -216,6 +232,7 @@ void cmmbObject::DocumentSwitched() {
         xOff += 10;
     };
 
+    if (bLayerListShown) vSeparators.push_back(vSeparators[0] + LayerListSpace);
     addButton(butIconSearchObject);
     addSeparator();
     addButton(butIconNewObjEmpty);
@@ -304,12 +321,23 @@ cmmbObject::~cmmbObject() {
         delete vButtons[i];
 }
 
+void cmmbObject::SetLayerListShown(bool shown) {
+    if (shown == bLayerListShown) return;
+    bLayerListShown = shown;
+    if (bVisible) GV->editState->hmbTile->ddActivePlane->setVisible(shown);
+    Move(*this, vButtons, shown ? LayerListSpace : -LayerListSpace);
+    if (shown) vSeparators.insert(vSeparators.begin() + 1, vSeparators[0] + LayerListSpace);
+    else vSeparators.erase(vSeparators.begin() + 1);
+}
+
 void cmmbObject::_setVisible(bool bVis) {
+    GV->editState->hmbTile->ddActivePlane->setVisible(bVis && bLayerListShown);
     for (int i = 0; i < vButtons.size(); i++)
         vButtons[i]->setVisible(vButtons[i]->getId() == "OFF" ? 0 : bVis);
 }
 
 void cmmbObject::_setEnabled(bool bEn) {
+    GV->editState->hmbTile->ddActivePlane->setEnabled(bEn);
     for (int i = 0; i < vButtons.size(); i++)
         vButtons[i]->setEnabled(bEn);
 }

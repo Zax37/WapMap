@@ -11,6 +11,7 @@
 #include <array>
 #include <cstdio>
 #include <cmath>
+#include <numeric>
 #include <SDL3/SDL_opengl.h>
 
 extern HGE* hge;
@@ -145,7 +146,7 @@ bool State::EditingWW::ThinkNativeChrome() {
     if(source==cbutActiveMode) cbutActiveMode->setSelectedEntryID(static_cast<int>(n.value));
     else if(source==hmbTile->ddActivePlane) {
         const int plane=static_cast<int>(n.value);
-        if(plane<0 || plane>=hParser->GetPlanesCount()) return false;
+        if(plane<0 || plane>=static_cast<int>(GetLayerChoices().size())) return false;
         hmbTile->ddActivePlane->setSelected(plane,false);
     } else if(source==sliZoom) sliZoom->setValue(n.value);
     n.busy=true;
@@ -241,14 +242,13 @@ void State::EditingWW::DrawNativeChrome() {
                 left=right; ImGui::PopID();
             }
             ImGui::PopID();
-            if(iMode==EWW_MODE_TILE) {
-                auto* combo=hmbTile->ddActivePlane;
+            if(auto* combo=hmbTile->ddActivePlane; combo->isLocallyVisible()) {
+                const auto choices=GetLayerChoices();
                 ImGui::SetCursorScreenPos({viewport->Pos.x+static_cast<float>(combo->getX()),
                                            viewport->Pos.y+static_cast<float>(combo->getY())});
                 ImGui::SetNextItemWidth(static_cast<float>(combo->getWidth()));
                 const int selected=combo->getSelected();
-                const auto planeName=selected>=0 && selected<hParser->GetPlanesCount()?std::string(hParser->GetPlane(selected)->GetName()):std::string();
-                const auto label=planeName.empty()?std::string("Layer"):planeName;
+                const auto label=selected>=0 && selected<static_cast<int>(choices.size())?choices[selected].label:std::string();
                 const ImVec2 min=ImGui::GetCursorScreenPos(),max{min.x+combo->getWidth(),min.y+combo->getHeight()};
                 const bool comboEnabled=combo->isLocallyEnabled();
                 auto* comboDraw=ImGui::GetWindowDrawList();
@@ -257,7 +257,7 @@ void State::EditingWW::DrawNativeChrome() {
                 for(const int color:{ImGuiCol_FrameBg,ImGuiCol_FrameBgHovered,ImGuiCol_FrameBgActive}) ImGui::PushStyleColor(color,IM_COL32_BLACK_TRANS);
                 ImGui::BeginDisabled(!interactive || !comboEnabled);
                 ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{6,6});
-                const bool comboOpen=ImGui::BeginCombo("##active-plane",nullptr,ImGuiComboFlags_NoArrowButton);
+                const bool comboOpen=ImGui::BeginCombo("##active-plane",nullptr,ImGuiComboFlags_NoArrowButton|ImGuiComboFlags_HeightLarge);
                 ImGui::PopStyleVar();
                 WapMapImGui::FieldFrame(comboDraw,*hge,*GV->hGfxInterface,comboOpen,min,max,IM_COL32_WHITE);
                 const float arrowTop=min.y+7,arrowBottom=arrowTop+GV->hGfxInterface->sprDropDownBarArrow->GetHeight();
@@ -268,9 +268,12 @@ void State::EditingWW::DrawNativeChrome() {
                 comboDraw->AddText({min.x+6,min.y+3},IM_COL32(0xe1,0xe1,0xe1,comboEnabled?255:119),label.c_str());
                 comboDraw->PopClipRect();
                 if(comboOpen) {
-                    for(int i=0;i<hParser->GetPlanesCount();++i) {
-                        ImGui::PushID(i); const std::string name=hParser->GetPlane(i)->GetName();
-                        if(ImGui::Selectable(name.c_str(),i==selected)) queue(combo,static_cast<float>(i));
+                    std::vector<int> order(choices.size());
+                    std::iota(order.begin(),order.end(),0);
+                    std::ranges::stable_sort(order,{},[&](int i) { return choices[i].order; });
+                    for(const int i:order) {
+                        ImGui::PushID(i);
+                        if(ImGui::Selectable(choices[i].label.c_str(),i==selected)) queue(combo,static_cast<float>(i));
                         ImGui::PopID();
                     }
                     ImGui::EndCombo();
