@@ -1,4 +1,4 @@
--- Gruntz. The windows and buttons only cover a few kinds of objects so far; more can be added like in claw/.
+-- Gruntz.
 return {
     api = 1,
     name = "Gruntz",
@@ -27,9 +27,17 @@ return {
 
     logics = include("logics"),
     types = include("types"),
+    -- A trigger lists the switches that work it, up to the first zero.
+    links = {
+        {
+            id = "switches", label = "EditObj_Gruntz.Switches", from = { "trigger", "secretTrigger", "checkpoint" },
+            to = { "switch" }, fields = include("path").rects, reversed = true, color = 0xAAFFC000,
+        },
+    },
     toolbar = {
-        { "grunt", "creationPoint" }, { "pickup", "covered", "giantRock" }, { "teleporter", "rollingBall" },
-        { "flag", "exit" },
+        { "grunt", "creationPoint" }, { "pickup", "covered", "giantRock" },
+        { "switch", "trigger", "secretTrigger", "checkpoint" }, { "teleporter", "secretTeleporter" },
+        { "rollingBall", "hazard", "cloud" }, { "text", "brick", "decoration" }, { "flag", "exit" },
     },
     toolbarItems = include("toolbarItems"),
     editors = include("editors"),

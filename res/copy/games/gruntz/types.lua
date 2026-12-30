@@ -1,6 +1,7 @@
 -- Kinds of objects, like in ../claw/types.lua.
 local looks = include("looks")
-local tile = 32
+local path = include("path")
+local tile, objectGuard = 32, 6
 
 local function arrow(x1, y1, x2, y2)
     return { kind = "arrow", x1 = x1, y1 = y1, x2 = x2, y2 = y2, color = 0xAAFFC000 }
@@ -20,6 +21,9 @@ local function gruntOverlay(obj)
     local r, range = obj.moveRect, obj.direction
     area(r.x1, r.y1, r.x2, r.y2, true)
     area(range, range, range, range, false)
+    if obj.points == objectGuard and (obj.minX > 0 or obj.maxX > 0) then
+        drawing[#drawing + 1] = arrow(obj.x, obj.y, (obj.minX + 0.5) * tile, (obj.maxX + 0.5) * tile)
+    end
     return drawing
 end
 
@@ -30,22 +34,12 @@ local function teleporterOverlay(obj)
     return { arrow(obj.x, obj.y, x, y) }
 end
 
-local rects = { "moveRect", "hitRect", "attackRect", "clipRect", "userRect1", "userRect2" }
-
 local function middle(column, row) return (column + 0.5) * tile, (row + 0.5) * tile end
 
--- The way in tiles, two in each rectangle up to the first empty one. It starts at the object and goes round.
+-- It starts at the object and goes round.
 local function pathOverlay(obj)
-    local places, ended = { { middle(math.floor(obj.x / tile), math.floor(obj.y / tile)) } }, false
-    local function add(column, row)
-        ended = ended or column == 0 and row == 0
-        if not ended then places[#places + 1] = { middle(column, row) } end
-    end
-    for _, name in ipairs(rects) do
-        local r = obj[name]
-        add(r.x1, r.y1)
-        add(r.x2, r.y2)
-    end
+    local places = { { middle(math.floor(obj.x / tile), math.floor(obj.y / tile)) } }
+    for i, place in ipairs(path.read(obj)) do places[i + 1] = { middle(place[1], place[2]) } end
     local drawing = {}
     for i, from in ipairs(places) do
         local to = places[i % #places + 1]
@@ -73,53 +67,33 @@ local function lightOverlay(obj)
     return { { kind = "area", x1 = x - radius, y1 = y - radius, x2 = x + radius, y2 = y + radius, fill = false } }
 end
 
--- Triggers list the switches that work them, up to the first zero.
-local function eachSwitch(trigger, visit)
-    for _, name in ipairs(rects) do
-        local r = trigger[name]
-        for _, side in ipairs({ "x1", "y1", "x2", "y2" }) do
-            if r[side] == 0 then return end
-            visit(r[side])
-        end
-    end
+-- The edges of the area that slime goes round.
+local function slimeOverlay(obj)
+    if obj.speedX < 0 or obj.speedY < 0 then return {} end
+    local x, y = middle(math.floor(obj.x / tile), math.floor(obj.y / tile))
+    local toX, toY = middle(obj.speedX, obj.speedY)
+    return {
+        {
+            kind = "area", x1 = math.min(x, toX), y1 = math.min(y, toY), x2 = math.max(x, toX), y2 = math.max(y, toY),
+            fill = false
+        }
+    }
 end
 
-local triggers = { "TileTrigger", "TileSecretTrigger", "CheckpointTrigger" }
-
-local function triggerOverlay(obj, ctx)
-    local drawing = {}
-    eachSwitch(obj, function(id)
-        local switch = ctx.object(id)
-        if switch then
-            drawing[#drawing + 1] = arrow(switch.x, switch.y, obj.x, obj.y)
-        end
-    end)
-    return drawing
-end
-
-local function switchOverlay(obj, ctx)
-    local drawing = {}
-    for _, logic in ipairs(triggers) do
-        for _, trigger in ipairs(ctx.objects(logic, rects)) do
-            eachSwitch(trigger, function(id)
-                if id == obj.id then
-                    drawing[#drawing + 1] = arrow(obj.x, obj.y, trigger.x, trigger.y)
-                end
-            end)
-        end
-    end
-    return drawing
-end
+-- Only the links are drawn; the rectangles hold ids, not places.
+local function nothing() return {} end
 
 -- Opens a wormhole at one tile, which leads to another.
 local function secretTeleporterOverlay(obj)
-    local x, y = middle(obj.score, obj.points)
-    local toX, toY = middle(obj.speedX, obj.speedY)
-    return {
-        { kind = "image", imageSet = "GAME_WORMHOLE", x1 = x, y1 = y },
-        arrow(obj.x, obj.y, x, y),
-        arrow(x, y, toX, toY),
-    }
+    local drawing, x, y = {}, middle(obj.score, obj.points)
+    if obj.score >= 0 and obj.points >= 0 then
+        drawing[1] = { kind = "image", imageSet = "GAME_WORMHOLE", x1 = x, y1 = y }
+        drawing[2] = arrow(obj.x, obj.y, x, y)
+    else
+        x, y = obj.x, obj.y
+    end
+    if obj.speedX >= 0 and obj.speedY >= 0 then drawing[#drawing + 1] = arrow(x, y, middle(obj.speedX, obj.speedY)) end
+    return drawing
 end
 
 return {
@@ -128,15 +102,36 @@ return {
     { id = "covered", logics = { "CoveredPowerup", "CoveredPowerUp" }, editor = "covered", sprite = looks.hiddenItem },
     { id = "giantRock", logics = { "GiantRock" }, editor = "giantRock", sprite = looks.hiddenItem },
     { id = "teleporter", logics = { "Teleporter" }, editor = "teleporter", overlay = teleporterOverlay },
-    { id = "secretTeleporter", logics = { "SecretTeleporterTrigger" }, overlay = secretTeleporterOverlay },
+    { id = "secretTeleporter", logics = { "SecretTeleporterTrigger" }, editor = "secretTeleporter",
+        overlay = secretTeleporterOverlay },
     { id = "rollingBall", logics = { "RollingBall" }, editor = "rollingBall" },
     { id = "exit", logics = { "ExitTrigger" }, editor = "exit", traits = { "levelEnd" }, sprite = looks.exit },
     { id = "creationPoint", logics = { "GruntCreationPoint" }, editor = "creationPoint", sprite = looks.creationPoint },
     { id = "flag", logics = { "FortressFlag" }, editor = "flag", sprite = looks.flag },
-    { id = "puddle", logics = { "GruntPuddle" }, sprite = looks.puddle },
-    { id = "trigger", logics = triggers, overlay = triggerOverlay },
-    { id = "switch", logics = { "TileTriggerSwitch" }, overlay = switchOverlay },
-    { id = "ufo", logics = { "UFO" }, overlay = ufoOverlay },
-    { id = "path", logics = { "RainCloud", "PathHazard" }, overlay = pathOverlay },
-    { id = "spotLight", logics = { "SpotLight" }, overlay = lightOverlay },
+    { id = "puddle", logics = { "GruntPuddle" }, editor = "puddle", sprite = looks.puddle },
+    { id = "switch", logics = { "TileTriggerSwitch" }, editor = "switch", overlay = nothing },
+    { id = "trigger", logics = { "TileTrigger" }, editor = "trigger", overlay = nothing },
+    { id = "secretTrigger", logics = { "TileSecretTrigger" }, editor = "secretTrigger", overlay = nothing },
+    { id = "checkpoint", logics = { "CheckpointTrigger" }, editor = "checkpoint", overlay = nothing },
+    { id = "secretLevel", logics = { "SecretLevelTrigger" }, editor = "secretLevel" },
+    { id = "voice", logics = { "VoiceTrigger" }, editor = "voice" },
+    { id = "hazard", logics = { "StaticHazard" }, editor = "hazard" },
+    { id = "ufo", logics = { "UFO" }, editor = "ufo", overlay = ufoOverlay },
+    { id = "path", logics = { "RainCloud", "PathHazard" }, editor = "pathHazard", overlay = pathOverlay },
+    { id = "slime", logics = { "KitchenSlime" }, editor = "slime", overlay = slimeOverlay },
+    { id = "dropper", logics = { "ObjectDropper" }, editor = "dropper" },
+    { id = "spotLight", logics = { "SpotLight" }, editor = "spotLight", overlay = lightOverlay },
+    { id = "brick", logics = { "Brickz" }, editor = "brick", overlay = nothing },
+    { id = "text", logics = { "InGameText" }, editor = "text" },
+    { id = "guardPoint", logics = { "GuardPoint" }, editor = "guardPoint" },
+    { id = "wayPoint", logics = { "WayPoint" }, editor = "wayPoint" },
+    { id = "levelTime", logics = { "LevelTime" }, editor = "levelTime" },
+    { id = "ambient", logics = { "GlobalAmbientSound" }, editor = "ambient" },
+    { id = "toobSpikez", logics = { "ToobSpikez" }, editor = "toobSpikez" },
+    {
+        id = "decoration", editor = "decoration",
+        logics = {
+            "EyeCandy", "EyeCandyAni", "BehindCandy", "BehindCandyAni", "FrontCandy", "FrontCandyAni", "DoNothing"
+        }
+    },
 }

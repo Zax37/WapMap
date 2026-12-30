@@ -165,7 +165,9 @@ one. `obj` can only be used during the call, and only changed where noted.
 - `object(id)`, another object of the map to read from, or `nil`;
 - `objects(logic, fields)`, a list of the objects of the map with this logic, each a table with `id`, `x`, `y`, `logic`,
   `imageSet` and the listed fields, for example `{ "smarts", "moveRect" }`;
-- `logics()`, a list of what objects of the map can be.
+- `logics()`, a list of what objects of the map can be;
+- `tile(x, y)`, what tile is at this place in pixels: `{ id, attribute }`, or `nil` when it isn't known, for example outside of the
+  editor.
 
 ## Types
 
@@ -216,6 +218,28 @@ An overlay is a list of tables with these fields:
 | `imageSet`, `frame` | An image; the object itself when there is none. |
 | `centered`, `large`, `offsetX`, `offsetY` | Look of a text; the offsets are in pixels regardless of zoom. |
 | `nextToImage` | A text to the right of the last image, whose center is at `x1`, `y1`. |
+
+## Links
+
+Many objects keep the ids of others: a trigger those of the switches that work it, a pot the one of what comes out of it. `links`
+in `game.lua` lists such ways:
+
+| Field | Meaning |
+| --- | --- |
+| `id`, `label` | Name for scripts and text for the user. |
+| `fields` | Where the ids are: numbers of the object, or whole rectangles with four places each. |
+| `from`, `to` | Ids of the types that keep the ids and of those that can be linked. Any when missing. |
+| `reversed` | `true` when the arrow leads to the object that keeps the id. |
+| `keepPlaces` | `true` when the places mean something. Otherwise the list ends with the first 0 and has no gaps. |
+| `color` | Of the arrow, `0xAARRGGBB`. |
+
+    links = {
+        { id = "door", label = "EditObj_My.Door", from = { "lever" }, to = { "door" }, fields = { "smarts" } },
+    },
+
+This is enough for the editor to draw arrows for the selected object, whichever side of the link it is on, and to link objects by
+clicking them (Link objects in the menu of an object, or L). The same way it follows copies of linked objects and removes links to
+deleted ones. A field of the kind `links` (below) puts them in a window.
 
 ## Toolbar
 
@@ -277,6 +301,8 @@ A field is a table with these keys, most of them optional:
 | `separate` | Image sets in which every image of `image` is a separate choice. |
 | `forNext` | The field is only used by "add next". |
 | `pickHeight` | A number that can be picked on the map as the height above the object. |
+| `pickTile` | A number that can be picked on the map as the number of a tile. |
+| `link`, `incoming` | Which of `links` a field shows; with `incoming` those are the objects that keep the id of this one. |
 | `mirrored` | A vector that points right for a negative x. |
 | `imageSet`, `frame` | What marks a point on the map. For `items`, drawn next to the first `count` slots. |
 | `unusable` | Items that can be put in but do nothing. |
@@ -285,7 +311,14 @@ Kinds: `label`, `separator`, `checkbox`, `number`, `text`, `choice`, `list` (a c
 `imageChoice`, `image` (any of the loaded ones; the value is the name of the set, with `:` and the id of the image for sets in
 `separate`), `point` (`{ x, y }`), `handle` (a point dragged on the map, not in the window), `vector` (`{ x, y }` from the
 object, an arrow on the map), `area` (`{ x1, y1, x2, y2 }`), `items` (list of ids, 0 for an empty slot), `sound`, `animation`
-(names from their banks) and `button`.
+(names from their banks), `links` and `button`.
+
+An option of `imageChoice` without `imageSet` is an empty place, for "nothing".
+
+`links` is a list of linked objects with buttons to pick them on the map and to remove them. It reads and writes the fields of the
+object by itself, so it needs no value in `v`: `{ kind = "links", link = "door" }`. Its `id` is the same as `link`, with `By` added
+for incoming ones, and `label` is that of the link by default. Incoming links are stored in the other objects when the window is
+saved.
 
 The script says what the fields are, and the editor decides how they look and how to pick a point or an area on the map.
 

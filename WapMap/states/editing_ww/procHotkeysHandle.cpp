@@ -73,6 +73,9 @@ void State::EditingWW::HandleHotkeys() {
         tilContext->EmulateClickID(TILMENU_DELETE);
     } else if (bFocus && iActiveTool == EWW_TOOL_NONE && hge->Input_KeyDown(HGEK_DELETE) && vObjectsPicked.size() != 0) {
         objContext->EmulateClickID(OBJMENU_DELETE);
+    } else if (bFocus && iMode == EWW_MODE_OBJECT && !bCtrl && !bAlt && hge->Input_KeyDown(HGEK_L) && vObjectsPicked.size() == 1 &&
+               (iActiveTool == EWW_TOOL_LINKOBJ || (iActiveTool == EWW_TOOL_NONE && CanBeLinked(vObjectsPicked[0])))) {
+        SetTool(iActiveTool == EWW_TOOL_NONE ? EWW_TOOL_LINKOBJ : EWW_TOOL_NONE);
     } else if (bCtrl && bAlt && hge->Input_KeyDown(HGEK_P)) {
 
     } else if (iMode == EWW_MODE_TILE && (iActiveTool == EWW_TOOL_BRUSH || iActiveTool == EWW_TOOL_PENCIL || iActiveTool == EWW_TOOL_FILL || iActiveTool == EWW_TOOL_PIPETTE)) {

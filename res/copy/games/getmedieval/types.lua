@@ -9,9 +9,8 @@ end
 -- What's inside is always shown: an item, or the thief or curse that comes out.
 local function released(obj)
     for _, item in ipairs(items) do
-        if item.id and item.id == obj.powerup and item.imageSet then return item.imageSet end
+        if item.id and item.id == obj.powerup then return item.imageSet end
     end
-    return obj.powerup == 50 and "ENEMIES_ROBBERTHIEF_SOUTH_WALK" or nil
 end
 
 local function chestSprite(obj)
@@ -35,31 +34,12 @@ local function doorSprite(obj)
     return set and { front = { { imageSet = set, y = -28 } } } or nil
 end
 
-local function doorArrow(obj, ctx, id)
-    local door = id ~= 0 and ctx.object(id)
-    if not door or door.logic ~= "HorzDoor" and door.logic ~= "VertDoor" then return {} end
-    return { arrow(obj.x, obj.y, door.x, door.y) }
-end
-local function doorTriggerOverlay(obj, ctx) return doorArrow(obj, ctx, obj.smarts) end
-local function bossOverlay(obj, ctx) return doorArrow(obj, ctx, obj.powerup) end -- opened when the boss dies
-
--- What opens this door.
 local bosses = {
     "SpiderQueen", "MaulerBoss", "OgreBoss", "HagBoss", "SerpentBoss", "PhantomBoss", "TrollBoss", "DragonBoss"
 }
-local function doorOverlay(obj, ctx)
-    local drawing = {}
-    local function find(logic, field)
-        for _, other in ipairs(ctx.objects(logic, { field })) do
-            if other[field] == obj.id then
-                drawing[#drawing + 1] = arrow(other.x, other.y, obj.x, obj.y)
-            end
-        end
-    end
-    find("DoorTrigger", "smarts")
-    for _, boss in ipairs(bosses) do find(boss, "powerup") end
-    return drawing
-end
+
+-- Only the links are drawn, and not the area that these objects may have.
+local function nothing() return {} end
 
 -- Where the enemies come out, and which ones.
 local function spawnerOverlay(obj, ctx)
@@ -104,11 +84,11 @@ return {
     { id = "item", logics = { "Powerup" }, editor = "item" },
     { id = "chest", logics = { "TreasureChest" }, editor = "chest", sprite = chestSprite },
     { id = "enemy", logics = enemyLogics, editor = "enemy", traits = { "enemy" } },
-    { id = "boss", logics = bosses, traits = { "enemy", "boss" }, overlay = bossOverlay },
+    { id = "boss", logics = bosses, traits = { "enemy", "boss" }, overlay = nothing },
     { id = "curse", logics = { "Curse" }, editor = "curse", sprite = curseSprite },
     { id = "spawner", logics = { "Spawner" }, editor = "spawner", sprite = spawnerSprite, overlay = spawnerOverlay },
-    { id = "door", logics = { "HorzDoor", "VertDoor" }, editor = "door", sprite = doorSprite, overlay = doorOverlay },
-    { id = "doorTrigger", logics = { "DoorTrigger" }, editor = "doorTrigger", overlay = doorTriggerOverlay },
+    { id = "door", logics = { "HorzDoor", "VertDoor" }, editor = "door", sprite = doorSprite, overlay = nothing },
+    { id = "doorTrigger", logics = { "DoorTrigger" }, editor = "doorTrigger", overlay = nothing },
     { id = "teleporter", logics = { "Teleporter" }, editor = "teleporter", traits = { "warp" }, overlay = teleporterOverlay },
     { id = "bossWarp", logics = { "BossWarp" }, overlay = teleporterOverlay },
     { id = "exit", logics = { "EndOfLevel" }, traits = { "levelEnd" } },

@@ -57,6 +57,7 @@ local items = {
     { id = 91, name = "Warp Letter A", icon = "SECRETA" },
     { id = 92, name = "Warp Letter R", icon = "SECRETR" },
     { id = 93, name = "Warp Letter P", icon = "SECRETP" },
+    { id = 99, name = "EditObj_Gruntz.HiddenBomb", hiddenImage = "GAME_TIMEBOMB" }, -- goes off when it's uncovered
 }
 
 for _, item in ipairs(items) do item.imageSet = item.icon and "GAME_INGAMEICONZ_" .. item.icon end

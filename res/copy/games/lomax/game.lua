@@ -24,6 +24,9 @@ return {
         { name = "link", field = "powerup", reference = true, flagProperty = "flags", flag = 32768 },
     },
     collisions = include("collisions"),
+    -- The object that this one brings to life, or that belongs to it.
+    links = { { id = "link", label = "EditObj_Lomax.Link", fields = { "powerup" }, color = 0xFFFFC000 } },
+
     assets = assets.list,
 
     scene = include("scene"),
