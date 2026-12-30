@@ -177,7 +177,8 @@ end, function(obj, v, ctx)
     for i = 1, v.count do
         fields[#fields + 1] = {
             kind = "number", id = "parameter" .. i, sameRow = i % 2 == 0,
-            label = names[i] and text(names[i]) or "{EditObj_Lomax.Parameter} " .. i
+            label = names[i] and text(names[i]) or "{EditObj_Lomax.Parameter} " .. i,
+            hint = names[i] == "Chain" and text("ChainHint") or nil
         }
     end
     for _, flag in ipairs(kind.flags or {}) do
