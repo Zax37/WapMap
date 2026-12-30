@@ -6,8 +6,11 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
+
+class hgeSprite;
 
 namespace State {
     class EditingWW;
@@ -69,6 +72,9 @@ private:
     };
 
     std::vector<Layer> layers;
+
+    const std::vector<DWORD> &GetRowColors(const std::vector<std::pair<std::string, hgeSprite *>> &parts) const;
+    mutable std::map<std::string, std::vector<DWORD>> rowColors; // by the names of the pictures
 };
 
 #endif
