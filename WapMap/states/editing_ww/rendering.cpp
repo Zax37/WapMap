@@ -724,11 +724,15 @@ int State::EditingWW::RenderPlane(WWD::Plane *plane, int pl) {
                         GV->sprUnknownTile->RenderEx(posX, posY, 0, fZoom);
                         char tmp[32];
                         sprintf(tmp, "ID#%d", plane->GetTile(x, y)->GetID());
+                        // Only as much as fits in the tile.
+                        const char *text = tmp;
+                        if (GV->fntMyriad16->GetStringWidth(text) > tw) text += 3;
+                        if (GV->fntMyriad16->GetStringWidth(text) > tw || GV->fntMyriad16->GetHeight() > th) text = "";
                         GV->fntMyriad16->SetColor(0x99FFFFFF);
                         GV->fntMyriad16->Render(posX + plane->GetTileWidth() / 2 * fZoom,
                                                 posY + plane->GetTileHeight() * 0.75 * fZoom - 10,
                                                 HGETEXT_CENTER,
-                                                tmp, 0);
+                                                text, 0);
                     } else {
                         spr = tileImg->GetImage();
                         spr->SetColor(col);
@@ -964,22 +968,7 @@ void State::EditingWW::DrawViewport() {
             }
         }
 
-        if (const auto *format = hParser->GetFormat())
-            for (const auto &room : format->GetRoomAreas()) {
-                const int x1 = Wrd2ScrX(hParser->GetMainPlane(), room.x1), y1 = Wrd2ScrY(hParser->GetMainPlane(), room.y1);
-                const int x2 = Wrd2ScrX(hParser->GetMainPlane(), room.x2), y2 = Wrd2ScrY(hParser->GetMainPlane(), room.y2);
-                if (x2 < vPort->GetX() || y2 < vPort->GetY() || x1 > vPort->GetX() + vPort->GetWidth() || y1 > vPort->GetY() + vPort->GetHeight()) continue;
-                constexpr DWORD color = 0x99FFFFFF;
-                hge->Gfx_RenderLine(x1, y1, x2, y1, color);
-                hge->Gfx_RenderLine(x2, y1, x2, y2, color);
-                hge->Gfx_RenderLine(x2, y2, x1, y2, color);
-                hge->Gfx_RenderLine(x1, y2, x1, y1, color);
-                if (x2 - x1 < 48) continue; // no place for the name
-                GV->fntMyriad16->SetColor(0xFF000000);
-                GV->fntMyriad16->Render(x1 + 5, y1 + 4, HGETEXT_LEFT, room.name.c_str(), 0);
-                GV->fntMyriad16->SetColor(0xFFFFFFFF);
-                GV->fntMyriad16->Render(x1 + 4, y1 + 3, HGETEXT_LEFT, room.name.c_str(), 0);
-            }
+        DrawRooms();
 
         if (vObjectsHL.empty() && !bDragSelection && conMain->getWidgetAt(mx, my) == vPort->GetWidget()) {
             if (const auto passage = FindPassage(mx, my)) {
@@ -2544,4 +2533,76 @@ void State::EditingWW::DrawCrashRetrieve() {
     }
     if (szCrashRetrieveMore != NULL)
         GV->fntMyriad16->Render(dx, dy + 30 + 25 * c, HGETEXT_LEFT, szCrashRetrieveMore, 0);
+}
+
+void State::EditingWW::DrawRooms() {
+    const auto *format = hParser->GetFormat();
+    if (!format) return;
+    const auto areas = format->GetRoomAreas();
+    if (areas.empty()) return;
+    const auto exits = format->GetRoomExits();
+    auto *plane = hParser->GetMainPlane();
+    auto *font = GV->fntMyriad16;
+    const auto write = [&](int x, int y, const std::string &text, DWORD color) {
+        font->SetColor(0xFF000000);
+        font->Render(x + 1, y + 1, HGETEXT_LEFT, text.c_str(), 0);
+        font->SetColor(color);
+        font->Render(x, y, HGETEXT_LEFT, text.c_str(), 0);
+    };
+    // Ways are drawn after everything else, and their texts at the very end.
+    struct Note { int x, y; std::string text; DWORD color; };
+    std::vector<Note> notes;
+    for (int i = 0; i < static_cast<int>(areas.size()); ++i) {
+        const auto &room = areas[i];
+        const int x1 = Wrd2ScrX(plane, room.x1), y1 = Wrd2ScrY(plane, room.y1);
+        const int x2 = Wrd2ScrX(plane, room.x2), y2 = Wrd2ScrY(plane, room.y2);
+        if (x2 < vPort->GetX() || y2 < vPort->GetY() || x1 > vPort->GetX() + vPort->GetWidth() || y1 > vPort->GetY() + vPort->GetHeight()) continue;
+        constexpr DWORD color = 0x99FFFFFF;
+        hge->Gfx_RenderLine(x1, y1, x2, y1, color);
+        hge->Gfx_RenderLine(x2, y1, x2, y2, color);
+        hge->Gfx_RenderLine(x2, y2, x1, y2, color);
+        hge->Gfx_RenderLine(x1, y2, x1, y1, color);
+        if (x2 - x1 < 48) continue; // no place for the name
+        write(x1 + 4, y1 + 3, room.name, 0xFFFFFFFF);
+
+        // Where one comes from isn't seen when that room isn't next to this one.
+        std::string note;
+        if (!room.reachable) note = GETL2S("Win_Rooms", "NoWayIn");
+        else {
+            for (const auto &exit : exits)
+                if (exit.to == i && areas[exit.from].reachable) note += (note.empty() ? "" : ", ") + areas[exit.from].name;
+            if (!note.empty()) note = std::string(GETL2S("Win_Rooms", "From")) + " " + note;
+        }
+        if (note.empty() || font->GetStringWidth(note.c_str()) > x2 - x1) continue;
+        notes.push_back({x1 + 4, y1 - static_cast<int>(font->GetHeight()) - 4, note, 0xFFFFE080});
+    }
+
+    for (const auto &exit : exits) {
+        const float x1 = Wrd2ScrX(plane, exit.x), y1 = Wrd2ScrY(plane, exit.y);
+        const float x2 = Wrd2ScrX(plane, exit.toX), y2 = Wrd2ScrY(plane, exit.toY);
+        const float length = std::hypot(x2 - x1, y2 - y1);
+        if (length < 1) continue;
+        const DWORD color = areas[exit.from].reachable ? 0xFFFFE080 : 0x66FFE080;
+        const float dx = (x2 - x1) / length, dy = (y2 - y1) / length, head = std::min(10.f, length / 3);
+        for (int i = 0; i < 2; ++i) { // two lines, to be seen on tiles
+            const float ox = std::abs(dy) > std::abs(dx) ? i : 0, oy = std::abs(dy) > std::abs(dx) ? 0 : i;
+            hge->Gfx_RenderLine(x1 + ox, y1 + oy, x2 + ox, y2 + oy, color);
+            for (const float side : {-0.5f, 0.5f})
+                hge->Gfx_RenderLine(x2 + ox, y2 + oy, x2 + ox - (dx + side * dy) * head, y2 + oy - (dy - side * dx) * head, color);
+        }
+        if (Wrd2ScrX(plane, areas[exit.from].x2) - Wrd2ScrX(plane, areas[exit.from].x1) < 96) continue;
+        const auto text = std::string(GETL2S("Win_Rooms", "To")) + " " + areas[exit.to].name;
+        // On the side of the edge that the arrow doesn't start on, so that it isn't covered.
+        const bool across = exit.x == areas[exit.from].x1 || exit.x == areas[exit.from].x2;
+        const int width = static_cast<int>(font->GetStringWidth(text.c_str())), height = static_cast<int>(font->GetHeight());
+        if (across) notes.push_back({static_cast<int>(exit.x == areas[exit.from].x1 ? x1 + 5 : x1 - width - 5), static_cast<int>(y1 - height / 2), text, color});
+        else notes.push_back({static_cast<int>(x1 - width / 2), static_cast<int>(exit.y == areas[exit.from].y1 ? y1 + 3 : y1 - height - 3), text, color});
+    }
+    for (const auto &[x, y, text, color] : notes) {
+        hgeQuad quad{};
+        quad.blend = BLEND_DEFAULT;
+        SHR::SetQuad(&quad, 0xBB000000, x - 3, y - 1, x + font->GetStringWidth(text.c_str()) + 3, y + font->GetHeight() + 1);
+        hge->Gfx_RenderQuad(&quad);
+        write(x, y, text, color | 0xFF000000);
+    }
 }

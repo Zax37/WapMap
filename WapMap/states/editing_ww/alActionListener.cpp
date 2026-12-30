@@ -501,7 +501,8 @@ namespace State {
             } else if (actionEvent.getSource() == m_hOwn->butcamSetTo) {
                 m_hOwn->NavigateToPoint(atoi(m_hOwn->tfcamSetToX->getText().c_str()), atoi(m_hOwn->tfcamSetToY->getText().c_str()));
             } else if (actionEvent.getSource() == m_hOwn->tilContext) {
-                if (m_hOwn->tilContext->GetSelectedID() == TILMENU_COPY) {
+                if (m_hOwn->GoToRoomFromContext(m_hOwn->tilContext->GetSelectedID())) {
+                } else if (m_hOwn->tilContext->GetSelectedID() == TILMENU_COPY) {
                     m_hOwn->CopyTiles();
                 } else if (m_hOwn->tilContext->GetSelectedID() == TILMENU_CUT) {
                     m_hOwn->CutTiles();
@@ -530,6 +531,8 @@ namespace State {
             } else if (actionEvent.getSource() == m_hOwn->objContext) {
                 if (m_hOwn->objContext->GetSelectedID() == static_cast<int>(OBJMENU::PASSAGE_GOTO)) {
                     if (const auto passage = std::exchange(m_hOwn->passagePicked, {})) m_hOwn->NavigateTo(passage->destination);
+                    m_hOwn->objContext->setVisible(false);
+                } else if (m_hOwn->GoToRoomFromContext(m_hOwn->objContext->GetSelectedID())) {
                     m_hOwn->objContext->setVisible(false);
                 } else if (m_hOwn->objContext->GetSelectedID() == OBJMENU_PROPERTIES) {
                     m_hOwn->OpenObjectWindow(m_hOwn->vObjectsPicked[0]);
@@ -1724,7 +1727,12 @@ namespace State {
                     tilContext->SetModel(conmodTilesSelected);
                 } else if (iCurTileCbE != CLIPBOARD_IS_EMPTY) {
                     tilContext->SetModel(conmodTilesPaste);
-                } else return;
+                } else {
+                    static SHR::ContextModel empty;
+                    tilContext->SetModel(&empty);
+                }
+                AddRoomsToContext(tilContext, Scr2WrdX(hParser->GetMainPlane(), mx), Scr2WrdY(hParser->GetMainPlane(), my));
+                if (!tilContext->GetElementsCount()) return;
                 contextX = mx;
                 contextY = my;
                 tilContext->setPosition(mx, my);

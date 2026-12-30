@@ -3813,6 +3813,7 @@ void State::EditingWW::showObjectModeContextMenu(MouseEvent& mouseEvent) {
         if (!Games::GetInfo(hParser->GetGame()).startLogic.empty()) objContext->HideElementOfModel(OBJMENU_SETSPAWNP);
         if ((passagePicked = FindPassage(contextX, contextY)))
             objContext->AddElement(static_cast<int>(OBJMENU::PASSAGE_GOTO), GetPassageLabel(*passagePicked).c_str(), Games::GetEditorIcon("back"));
+        AddRoomsToContext(objContext, Scr2WrdX(hParser->GetMainPlane(), contextX), Scr2WrdY(hParser->GetMainPlane(), contextY));
     } else {
         int x = Scr2WrdX(GetActivePlane(), contextX),
                 y = Scr2WrdY(GetActivePlane(), contextY);

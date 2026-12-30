@@ -294,10 +294,8 @@ bool State::LoadMap::Think() {
 
 bool State::LoadMap::Render() {
 #ifdef WAPMAP_ENABLE_IMGUI
-    const auto* viewport = ImGui::GetMainViewport();
     const auto title = std::string(winLoad->getCaption()) + "###WapMapLoadMap";
-    ImGui::SetNextWindowViewport(viewport->ID);
-    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
+    GV->editState->MDI->PlaceDialog(420, 205);
     ImGui::SetNextWindowSize({420, 205}, ImGuiCond_Always);
     if (WapMapImGui::BeginFixedWindow(title.c_str(), nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse, false)) {
         WapMapImGui::WindowChrome(*hge, *GV->fntMyriad16, nullptr, winLoad->getCaption().c_str());

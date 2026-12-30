@@ -67,6 +67,9 @@ namespace Platform {
 
     void RaiseWindow(unsigned id, bool activate);
 
+    // File dialogs belong to this window, or to the main one when it's 0.
+    void SetDialogParent(unsigned id);
+
     // A maximized window has no borders to resize it with.
     void SetWindowResizable(unsigned id, bool resizable);
 

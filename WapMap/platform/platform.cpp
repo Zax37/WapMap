@@ -33,6 +33,13 @@ namespace {
         return hge ? hge->System_GetWindow() : nullptr;
     }
 
+    unsigned dialogParent = 0;
+
+    SDL_Window *DialogParent() {
+        auto *window = dialogParent ? SDL_GetWindowFromID(dialogParent) : nullptr;
+        return window ? window : MainWindow();
+    }
+
     struct DialogResult {
         std::vector<fs::path> files;
         std::string error;
@@ -76,7 +83,7 @@ namespace {
         const auto properties = SDL_CreateProperties();
         SDL_SetPointerProperty(properties, SDL_PROP_FILE_DIALOG_FILTERS_POINTER, sdlFilters.data());
         SDL_SetNumberProperty(properties, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, static_cast<Sint64>(sdlFilters.size()));
-        SDL_SetPointerProperty(properties, SDL_PROP_FILE_DIALOG_WINDOW_POINTER, MainWindow());
+        SDL_SetPointerProperty(properties, SDL_PROP_FILE_DIALOG_WINDOW_POINTER, DialogParent());
         SDL_SetBooleanProperty(properties, SDL_PROP_FILE_DIALOG_MANY_BOOLEAN, multiple);
         if (!location.empty())
             SDL_SetStringProperty(properties, SDL_PROP_FILE_DIALOG_LOCATION_STRING, location.c_str());
@@ -327,6 +334,10 @@ void Platform::SetCursor(const Cursor cursor) {
     auto &entry = cursors[static_cast<size_t>(cursor)];
     if (!entry) entry = CreateCursor(cursor);
     if (entry && SDL_GetCursor() != entry) SDL_SetCursor(entry);
+}
+
+void Platform::SetDialogParent(const unsigned id) {
+    dialogParent = id;
 }
 
 void Platform::MinimizeWindow(const unsigned id) {

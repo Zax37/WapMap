@@ -114,6 +114,7 @@ struct DocumentData {
     bool bImGuiOpen = true;
     bool bTakeFocus = false; // the window of the map gets the focus, which also shows its tab
     bool bImGuiDocked = false;
+    unsigned int iWindowId = 0;
 
     WWD::Parser *hParser;
     std::shared_ptr<cRoomScene> scene; // made when it's first drawn
@@ -196,6 +197,11 @@ private:
     std::map<ImGuiID, FloatingWindow> m_vFloating;
     int m_iMainWindowOnTop = 0; // for how many frames
     bool NeedsMainWindowOnTop(bool interactive) const;
+    const DocumentData *m_pQuestionDoc = nullptr; // the one that is asked about
+    const DocumentData *m_pDialogDoc = nullptr;   // the one used before the dialog; none means the main window
+    const ImGuiViewport *m_pRaisedForDialog = nullptr;
+    ImGuiViewport *GetMapViewport(const DocumentData *doc) const;
+    void UpdateDialogPlace(bool interactive);
     void DrawFloatingFrame(ImGuiWindow *window, bool active, bool interactive, bool &open);
 #endif
     int m_iMainViewportDockedDocCount = 0;
@@ -280,6 +286,10 @@ public:
 
 #ifdef WAPMAP_ENABLE_IMGUI
     void DrawImGuiViews(unsigned int dockspaceId);
+    // The window of the map to show a dialog over, or null when it belongs to the main one.
+    ImGuiViewport *GetDialogViewport() const;
+    // Puts the next ImGui window in the middle of it.
+    void PlaceDialog(float width, float height) const;
     void ProcessImGuiActions();
     void RouteImGuiInput();
     // The mouse position is given in the coordinates of a map, not of the main window.

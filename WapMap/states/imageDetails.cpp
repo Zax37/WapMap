@@ -137,8 +137,7 @@ namespace State {
         const auto* viewport = ImGui::GetMainViewport();
         const ImVec2 size{std::min(600.f, viewport->WorkSize.x - 16.f),
                           std::min(585.f, viewport->WorkSize.y - 16.f)};
-        ImGui::SetNextWindowViewport(viewport->ID);
-        ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
+        GV->editState->MDI->PlaceDialog(size.x, size.y);
         ImGui::SetNextWindowSize(size, ImGuiCond_Always);
         ImGui::SetNextWindowScroll({0, 0});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
