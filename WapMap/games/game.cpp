@@ -330,7 +330,7 @@ namespace Games {
         const Context *context = nullptr;     // only during a call
         const MapInfo *map = nullptr;         // only during a call that has one
         int toolbarItems = -1, toolbar = -1, items = -1, launch = -1, editors = -1, movedArea = -1,
-            assets = -1, roomName = -1, isStart = -1, isEnd = -1, scene = -1;
+            assets = -1, roomName = -1, objectName = -1, isStart = -1, isEnd = -1, scene = -1;
 
         ~Host() { if (L) lua_close(L); }
 
@@ -925,7 +925,7 @@ namespace Games {
             "api", "name", "wwdGame", "levelPrefix", "archive", "executable", "extension", "levels", "packages",
             "transparent", "teamColors", "startMarker", "logics", "types", "toolbar", "toolbarItems", "items", "launch", "editors",
             "offered", "levelName", "newMap", "brushPrefix", "brushConstant", "folders", "defaultDirection", "treasures",
-            "installKeys", "movedArea", "properties", "collisions", "assets", "roomName", "roomLinks", "startLogic", "startPlace", "icons", "isStart", "isEnd", "scene",
+            "installKeys", "movedArea", "properties", "collisions", "assets", "roomName", "objectName", "roomLinks", "startLogic", "startPlace", "icons", "isStart", "isEnd", "scene",
             "mapBundles", "links"
         });
 
@@ -1050,7 +1050,7 @@ namespace Games {
         GetRaw(L, -1, "collisions");
         ForEach(L, -1, [&] {
             if (!lua_istable(L, -1)) return;
-            h.CheckKeys("collisions", {"value", "label", "color", "left", "right"});
+            h.CheckKeys("collisions", {"value", "label", "color", "left", "right", "hangs", "parts", "group", "hint", "offered"});
             Collision collision{GetInt(L, -1, "value"), GetString(L, -1, "label")};
             if (GetRaw(L, -1, "color") == LUA_TNUMBER) {
                 const lua_Number color = lua_tonumber(L, -1);
@@ -1059,6 +1059,17 @@ namespace Games {
             lua_pop(L, 1);
             collision.left = std::clamp(GetInt(L, -1, "left"), 0, 100);
             collision.right = std::clamp(GetInt(L, -1, "right"), 0, 100);
+            collision.hangs = GetBool(L, -1, "hangs", false);
+            collision.group = GetString(L, -1, "group");
+            collision.hint = GetString(L, -1, "hint");
+            collision.offered = GetBool(L, -1, "offered", true);
+            GetRaw(L, -1, "parts");
+            ForEach(L, -1, [&] {
+                if (!lua_istable(L, -1)) return;
+                const auto place = [&](const char *key) { return std::clamp(GetInt(L, -1, key), 0, 100); };
+                collision.parts.push_back({place("x1"), place("y1"), place("x2"), place("y2")});
+            });
+            lua_pop(L, 1);
             info.collisions.push_back(std::move(collision));
         });
         lua_pop(L, 1);
@@ -1160,12 +1171,23 @@ namespace Games {
         h.editors = h.GetReference("editors");
         h.assets = GetFunction(L, -1, "assets");
         h.roomName = GetFunction(L, -1, "roomName");
+        h.objectName = GetFunction(L, -1, "objectName");
         h.isStart = GetFunction(L, -1, "isStart");
         h.isEnd = GetFunction(L, -1, "isEnd");
         h.scene = GetFunction(L, -1, "scene");
         info.describesAssets = h.assets >= 0;
         lua_settop(L, 0);
         return game;
+    }
+
+    std::vector<Collision::Shape> Collision::GetShapes() const {
+        std::vector<Shape> result;
+        for (const auto &part : parts)
+            result.push_back({part.x1 / 100.f, part.x2 / 100.f, part.y1 / 100.f, part.y1 / 100.f, part.y2 / 100.f, part.y2 / 100.f});
+        if (!parts.empty() || (!left && !right)) return result;
+        if (hangs) result.push_back({0, 1, 0, 0, right / 100.f, left / 100.f});
+        else result.push_back({0, 1, 1 - left / 100.f, 1 - right / 100.f, 1, 1});
+        return result;
     }
 
     const Collision *Info::GetCollision(int value) const {
@@ -1368,6 +1390,18 @@ namespace Games {
             lua_settop(L, 0);
         }
         return result.empty() ? room.name : result;
+    }
+
+    std::string Game::GetObjectLabel(const Object &object, bool kind) {
+        Host &h = *host;
+        lua_State *L = h.L;
+        std::string result;
+        if (h.objectName >= 0) {
+            Object copy = object;
+            if (h.CallWithObject(h.objectName, copy, false, {}, 1, -1, kind ? "kind" : nullptr)) result = ToString(L, -1);
+            lua_settop(L, 0);
+        }
+        return result.empty() ? object.logic : result;
     }
 
     const ObjectType *Game::GetType(const std::string &logic, const std::string &imageSet) const {

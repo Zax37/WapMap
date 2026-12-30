@@ -438,6 +438,11 @@ Games::Context State::EditingWW::GetScriptContext(int x, int y) {
     return context;
 }
 
+std::string State::EditingWW::GetObjectLabel(WWD::Object *object) {
+    auto *game = GetGameScript();
+    return game ? Games::GetText(game->GetObjectLabel(Games::ToScript(*object))) : object->GetLogic();
+}
+
 bool State::EditingWW::IsEditableObject(WWD::Object *obj, ObjEdit::cObjEdit **hEdit) {
     auto *game = GetGameScript();
     if (!game || !game->HasEditor(Games::ToScript(*obj))) return false;

@@ -47,7 +47,7 @@ windows. The file returns a table:
 | `icons` | Paths of the game's `*.ico` files, as seen from the map. The first one that is there is shown on the tab of the map in place of `icon.png`. |
 | `scene` | `function(map)`: what the game shows behind a room, below. |
 | `isStart` | `function(obj)`, for games where the logic alone doesn't tell that the player starts there. Needs `startLogic` too. |
-| `properties`, `collisions`, `assets`, `roomName`, `roomLinks` | For maps in the common format, below. |
+| `properties`, `collisions`, `assets`, `roomName`, `objectName`, `roomLinks` | For maps in the common format, below. |
 
 Everything except `api` is optional. `toolbar` and `items` can also be functions that take the level number and return the
 list. Mistakes, unknown fields included, are logged; a game whose `game.lua` fails isn't available.
@@ -105,9 +105,20 @@ Other properties go by the names from Objects below.
 The fields only matter to scripts and drawing. The object properties window of such maps shows everything that the object has in the
 file, under its own names, and suggests what objects of the same type have in the map and what `properties` lists for this type.
 
-`collisions` is a list of `{ value, label, color, left, right }`: the kinds of ground of the game, in place of clear, solid,
-ground, climb and death. `color` is `0xAARRGGBB`. `left` and `right` tell how high the ground reaches at both edges of the tile, in
-hundredths of it.
+`collisions` is the list of kinds of ground of the game, in place of clear, solid, ground, climb and death. `label`, `group` and `hint`
+are texts like in the windows, so also `"{Section.Key} 2"`. Each kind is a table with:
+
+| Field | Meaning |
+| --- | --- |
+| `value` | Its number in the map. |
+| `label` | What it's called on the list in the tile properties. The number is only in the tooltip. |
+| `hint` | What it does in the game, for the tooltip. |
+| `color` | `0xAARRGGBB`. The legend on the map has one line for each color. |
+| `group` | What that line says, `label` by default. Give it to all kinds of the same color. |
+| `left`, `right` | How high the ground reaches at both edges of the tile, in hundredths of it. |
+| `hangs` | `true` when these are counted from the top, for ceilings. |
+| `parts` | In place of the heights: a list of `{ x1, y1, x2, y2 }`, the parts to color, in hundredths of the tile. |
+| `offered` | `false` when the list shows it only for a tile that already has it, for example the second number of the same thing. |
 
 `assets(map)` lists the graphics of a map, for games that don't have an archive. `map` holds `name`, `resources` (as in the
 file), `room`, `tileSets` (names of the sheets of tiles) and `readJson(name)`, which reads a file from the directory of the map and
@@ -125,6 +136,10 @@ what is more than half transparent in a PNG without a palette.
 
 `roomName(room)` returns how a room is called in the menu. A room has `name`, `number` (from 0), `width` and `height` in tiles, and
 `map` (the name of the map) and `logics`, a list of those that its objects have.
+
+`objectName(obj, ctx, kind)` returns what an object is called on the map, in the search and on lists of linked objects, when its logic
+isn't a name. With `kind` equal to `"kind"` it's asked about all objects of this logic, and `obj` has nothing else. Without the function,
+or when it returns nothing, it's the logic.
 
 `scene(map)` tells how the game shows a room together with others. It's only a picture in the editor: nothing of it is saved. `map` is
 the same as for `assets`, and `map.objects(number)` gives copies of the objects of a room. The function returns nothing, or a table with:

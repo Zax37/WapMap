@@ -9,8 +9,10 @@ local maxParameters = 8
 
 -- Every object can wait until another one brings it to life, and has a place among the layers.
 local function openCommon(obj, v)
-    v.dormant = flags.has(obj.smarts, flags.dormant)
-    v.fromStart = flags.has(obj.smarts, flags.fromStart)
+    -- Made at the start the object doesn't wait, whatever else is set. With both it doesn't come back by itself.
+    local dormant, fromStart = flags.has(obj.smarts, flags.dormant), flags.has(obj.smarts, flags.fromStart)
+    v.appears = dormant and fromStart and "once" or fromStart and "start" or dormant and "woken" or "near"
+    v.hadBoth = v.appears == "once"
     v.special = flags.has(obj.smarts, flags.special)
     v.zone = flags.get(obj.smarts, flags.zone, 4)
     v.depth = flags.get(obj.smarts, flags.depth, 8)
@@ -18,8 +20,8 @@ end
 
 local function saveCommon(obj, v)
     local value = obj.smarts
-    value = flags.set(value, flags.dormant, v.dormant)
-    value = flags.set(value, flags.fromStart, v.fromStart)
+    value = flags.set(value, flags.dormant, v.appears == "woken" or v.appears == "once")
+    value = flags.set(value, flags.fromStart, v.appears == "start" or v.appears == "once")
     value = flags.set(value, flags.special, v.special)
     value = flags.put(value, flags.zone, 4, v.zone)
     value = flags.put(value, flags.depth, 8, v.depth)
@@ -29,18 +31,27 @@ end
 local zones = {}
 for i = 0, 3 do zones[i + 1] = { value = i, label = text("Zone" .. i) } end
 
-local function common(fields)
-    fields[#fields + 1] = { kind = "separator" }
-    fields[#fields + 1] = { kind = "checkbox", id = "dormant", label = text("Dormant"), hint = text("DormantHint") }
-    fields[#fields + 1] = { kind = "checkbox", id = "fromStart", label = text("FromStart") }
-    fields[#fields + 1] = {
-        kind = "choice", id = "zone", label = text("Zone"), options = zones, hint = text("ZoneHint")
+-- From the back to the front, as the game draws them; the player is at the depth 6.
+local depths = {}
+for i, value in ipairs({ 7, 0, 1, 6, 2, 3, 4, 5 }) do depths[i] = { value = value, label = text("Depth" .. value) } end
+
+local function common(obj, v, fields)
+    local function add(field) fields[#fields + 1] = field end
+    local waker = kinds.categoryOf(obj.logic) == "waker"
+    add({ kind = "separator" })
+    local appears = {
+        { value = "near", label = text("AppearsNear") }, { value = "start", label = text("AppearsStart") },
+        { value = "woken", label = text("AppearsWoken") }
     }
-    fields[#fields + 1] = {
-        kind = "number", id = "depth", label = text("Depth"), min = 0, max = 7, hint = text("DepthHint")
-    }
-    fields[#fields + 1] = { kind = "links", link = "link", hint = text("LinkHint") }
-    fields[#fields + 1] = { kind = "links", link = "link", incoming = true, label = text("LinkedBy"), rows = 2 }
+    if v.hadBoth then appears[4] = { value = "once", label = text("AppearsOnce") } end
+    add({ kind = "choice", id = "appears", label = text("Appears"), options = appears, hint = text("AppearsHint") })
+    add({ kind = "choice", id = "zone", label = text("Zone"), options = zones, hint = text("ZoneHint") })
+    add({ kind = "choice", id = "depth", label = text("Depth"), options = depths, hint = text("DepthHint") })
+    add({
+        kind = "links", link = "link", label = text(waker and "Wakes" or "WakesNext"),
+        hint = text(waker and "WakesHint" or "WakesNextHint")
+    })
+    add({ kind = "links", link = "link", incoming = true, label = text("LinkedBy"), rows = 2 })
     return fields
 end
 
@@ -51,7 +62,7 @@ local function editor(title, open, layout, save)
             openCommon(obj, v)
             open(obj, v)
         end,
-        layout = function(obj, v, ctx) return common(layout(obj, v, ctx)) end,
+        layout = function(obj, v, ctx) return common(obj, v, layout(obj, v, ctx)) end,
         save = function(obj, v)
             saveCommon(obj, v)
             save(obj, v)
@@ -118,7 +129,18 @@ local function countParameters(obj, v)
 end
 
 local function openFlags(obj, v)
-    for _, flag in ipairs(kinds.get(obj.logic).flags or {}) do v["flag" .. flag[1]] = flags.has(obj.smarts, flag[1]) end
+    local kind = kinds.get(obj.logic)
+    for _, flag in ipairs(kind.flags or {}) do v["flag" .. flag[1]] = flags.has(obj.smarts, flag[1]) end
+    v.chosen = {}
+    for i, choice in ipairs(kind.choices or {}) do
+        local bits = flags.get(obj.smarts, 1, choice[2] + 1)
+        for _, option in ipairs(choice[3]) do
+            local same = option[1] == bits
+            for _, other in ipairs(option[3] or {}) do same = same or other == bits end
+            if same then v["choice" .. i] = option[1] end
+        end
+        v.chosen[i] = v["choice" .. i] -- what the map has can be another number that works the same, and stays then
+    end
 end
 
 -- Kinds of the same category that the map can have, or all of them when the object has none yet or nothing is known
@@ -146,6 +168,11 @@ end, function(obj, v, ctx)
     if v.kind == "" then return fields end
     local kind = kinds.get(obj.logic)
     fields[#fields + 1] = { kind = "label", label = text("Category_" .. kind[1]) }
+    for i, choice in ipairs(kind.choices or {}) do
+        local options = {}
+        for at, option in ipairs(choice[3]) do options[at] = { value = option[1], label = text(option[2]) } end
+        fields[#fields + 1] = { kind = "choice", id = "choice" .. i, label = text(choice[1]), options = options }
+    end
     local names = kind.parameters or {}
     for i = 1, v.count do
         fields[#fields + 1] = {
@@ -164,8 +191,16 @@ end, function(obj, v, ctx)
     return fields
 end, function(obj, v)
     for i = 1, v.count do obj["user" .. i] = v["parameter" .. i] end
-    for _, flag in ipairs(kinds.get(obj.logic).flags or {}) do
+    local kind = kinds.get(obj.logic)
+    for _, flag in ipairs(kind.flags or {}) do
         obj.smarts = flags.set(obj.smarts, flag[1], v["flag" .. flag[1]])
+    end
+    for i, choice in ipairs(kind.choices or {}) do
+        local value = v["choice" .. i]
+        if value ~= v.chosen[i] then
+            obj.smarts = flags.put(obj.smarts, 1, choice[2] + 1, value)
+            v.chosen[i] = value
+        end
     end
 end)
 
@@ -174,6 +209,10 @@ local function showChange(obj, v, field)
     local parameter, flag = field:match("^parameter(%d+)$"), field:match("^flag(%d+)$")
     if parameter then obj["user" .. parameter] = v[field] end
     if flag then obj.smarts = flags.set(obj.smarts, tonumber(flag), v[field]) end
+    local choice = field:match("^choice(%d+)$")
+    if choice then
+        obj.smarts = flags.put(obj.smarts, 1, kinds.get(obj.logic).choices[tonumber(choice)][2] + 1, v[field])
+    end
 end
 
 object.changed = function(obj, v, ctx, field)

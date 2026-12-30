@@ -201,10 +201,14 @@ void winTileProperties::DrawImGui() {
         if (valid && resizeRequested && (*w != draft->getWidth() || *h != draft->getHeight())) resize(*w, *h, type);
         label((std::string(GETL(Lang_Width)) + ':').c_str(), 145, 66);
         label((std::string(GETL(Lang_Height)) + ':').c_str(), 145, 91);
-        label((std::string(GETL(Lang_Type)) + ':').c_str(), 145, 114);
+        const auto* game = e.GetGameScript();
+        const bool ownKinds = game && !game->GetInfo().collisions.empty();
+        // Games with their own kinds have one for the whole tile, so there's nothing to choose here.
+        const bool wholeTile = ownKinds && type == WWD::AttribType_Single;
+        if (!wholeTile) label((std::string(GETL(Lang_Type)) + ':').c_str(), 145, 114);
         SHR::RadBut* types[] = {e.rbtpSingle, e.rbtpDouble, e.rbtpMask};
         ImGui::BeginDisabled(!valid);
-        for (int i = 0; i < 3; ++i) {
+        for (int i = 0; i < 3 && !wholeTile; ++i) {
             ImGui::PushID(i + 20); position(145, 120.f + i * 20);
             if (WapMapImGui::BitmapRadio(*hge, *GV->fntMyriad16, *GV->hGfxInterface, types[i]->getCaption().c_str(), type, i + 1))
                 resize(*w, *h, type);
@@ -212,28 +216,54 @@ void winTileProperties::DrawImGui() {
         }
         ImGui::EndDisabled();
         type = draft->getType();
-        const auto* game = e.GetGameScript();
-        const bool ownKinds = game && !game->GetInfo().collisions.empty();
         const auto kindLabel = [&](int value) {
             const auto* kind = game->GetInfo().GetCollision(value);
-            return std::to_string(value) + (kind ? ": " + Games::GetText(kind->label) : "");
+            return kind ? Games::GetText(kind->label) : std::to_string(value);
+        };
+        const auto describeKind = [&](int value) { // while the mouse is over it
+            const auto* kind = game->GetInfo().GetCollision(value);
+            if (!kind || !ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) return;
+            ImGui::BeginTooltip();
+            ImGui::PushTextWrapPos(400);
+            ImGui::TextUnformatted((Games::GetText(kind->label) + " (" + std::to_string(value) + ")").c_str());
+            if (!kind->hint.empty()) ImGui::TextUnformatted(Games::GetText(kind->hint).c_str());
+            ImGui::PopTextWrapPos();
+            ImGui::EndTooltip();
         };
         const int captions[] = {Lang_PropClear, Lang_PropSolid, Lang_PropGround, Lang_PropClimb, Lang_PropDeath};
         for (int group = 0; group < (type == WWD::AttribType_Double ? 2 : 1); ++group) {
-            label((std::string(GETL(group ? Lang_AttribOutside : (type == WWD::AttribType_Mask ? Lang_AttribMaskType : Lang_AttribInside))) + ':').c_str(), 8, 208.f + group * 60);
+            label((std::string(GETL(wholeTile ? Lang_Type : group ? Lang_AttribOutside : (type == WWD::AttribType_Mask ? Lang_AttribMaskType : Lang_AttribInside))) + ':').c_str(), 8, (ownKinds ? 230.f : 208.f) + group * 60);
             if (ownKinds) {
                 int& value = group ? outside : inside;
                 ImGui::PushID(40 + group); position(107, 204.f + group * 60);
                 ImGui::SetNextItemWidth(185);
-                ImGui::SetNextWindowSizeConstraints({185, 0}, {420, 400});
+                ImGui::SetNextWindowSizeConstraints({185, 0}, {520, 400});
                 if (WapMapImGui::BeginCombo(*hge, GV->hGfxInterface->sprDropDownBarArrow, "##kind", kindLabel(value).c_str())) {
-                    for (const auto& kind : game->GetInfo().collisions) {
+                    const auto& kinds = game->GetInfo().collisions;
+                    const std::string* group = nullptr;
+                    for (const auto& kind : kinds) {
                         const bool selected = kind.value == value;
+                        if (!kind.offered && !selected) continue;
+                        // A long list gets headings.
+                        if (kinds.size() > 20 && !kind.group.empty() && (!group || *group != kind.group)) {
+                            ImGui::Spacing();
+                            ImGui::TextDisabled("%s", Games::GetText(kind.group).c_str());
+                        }
+                        group = &kind.group;
+                        ImGui::PushID(kind.value);
+                        const float side = ImGui::GetTextLineHeight();
+                        const ImVec2 corner = ImGui::GetCursorScreenPos();
+                        WapMapImGui::Ground(ImGui::GetWindowDrawList(), corner, side, kind, 255);
+                        ImGui::GetWindowDrawList()->AddRect(corner, {corner.x + side, corner.y + side}, IM_COL32(110, 110, 110, 255));
+                        ImGui::Dummy({side, side});
+                        ImGui::SameLine();
                         if (ImGui::Selectable(kindLabel(kind.value).c_str(), selected)) value = kind.value;
+                        describeKind(kind.value);
                         if (selected && ImGui::IsWindowAppearing()) ImGui::SetScrollHereY();
+                        ImGui::PopID();
                     }
                     ImGui::EndCombo();
-                }
+                } else describeKind(value);
                 ImGui::PopID();
                 continue;
             }
@@ -307,7 +337,7 @@ void winTileProperties::DrawImGui() {
         };
         const int dw = draft->getWidth(), dh = draft->getHeight();
         const auto* kind = ownKinds && type == WWD::AttribType_Single ? game->GetInfo().GetCollision(inside) : nullptr;
-        if (kind) WapMapImGui::Ground(draw, p, size, kind->color, kind->left, kind->right);
+        if (kind) WapMapImGui::Ground(draw, p, size, *kind);
         else if (type == WWD::AttribType_Single) paint(0, 0, dw, dh, static_cast<WWD::SingleTileAttrib*>(draft.get())->getAttrib());
         else if (type == WWD::AttribType_Double) {
             auto* a = static_cast<WWD::DoubleTileAttrib*>(draft.get()); const auto r = a->getMask();

@@ -1076,6 +1076,7 @@ namespace State {
 
 
         Games::Game *GetGameScript(); // null when the map's game isn't supported
+        std::string GetObjectLabel(WWD::Object *object); // its logic, or what the game's script calls it
 
         const Games::ObjectType *GetObjectType(WWD::Object *obj); // null for objects the game script doesn't describe
 

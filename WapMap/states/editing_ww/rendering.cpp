@@ -84,10 +84,16 @@ void State::EditingWW::DrawTileAttributes(WWD::TileAttrib *attrib, float posX, f
         const auto *game = GetGameScript();
         if (const auto *collision = game ? game->GetInfo().GetCollision(a->getAttrib()) : nullptr) {
             for (auto &vertex : q.v) vertex.col = SETA(collision->color, alpha);
-            q.v[0].y = q.v[3].y - h * collision->left / 100;
-            q.v[1].y = q.v[2].y - h * collision->right / 100;
-        }
-        hge->Gfx_RenderQuad(&q);
+            for (const auto &shape : collision->GetShapes()) {
+                q.v[0].x = q.v[3].x = posX + w * shape.left;
+                q.v[1].x = q.v[2].x = posX + w * shape.right;
+                q.v[0].y = posY + h * shape.topLeft;
+                q.v[1].y = posY + h * shape.topRight;
+                q.v[2].y = posY + h * shape.bottomRight;
+                q.v[3].y = posY + h * shape.bottomLeft;
+                hge->Gfx_RenderQuad(&q);
+            }
+        } else hge->Gfx_RenderQuad(&q);
     } else if (attrib->getType() == WWD::AttribType_Double) {
         auto a = (WWD::DoubleTileAttrib*)attrib;
         if (a->getInsideAttrib() == WWD::Attrib_Clear && a->getOutsideAttrib() == WWD::Attrib_Clear) return;
@@ -1112,8 +1118,8 @@ void State::EditingWW::DrawViewport() {
 
                     if (obj->GetLogic()[0] != '\0') {
                         bool customlogic = !strcmp(obj->GetLogic(), "CustomLogic");
-                        const char *logicval = (customlogic ? obj->GetName()
-                                                            : obj->GetLogic());
+                        const std::string objectLabel = customlogic ? obj->GetName() : GetObjectLabel(obj);
+                        const char *logicval = objectLabel.c_str();
                         if (customlogic) {
                             GV->sprIcons16[Icon16_CrazyHook]->SetColor(0xFFFFFFFF);
                             GV->sprIcons16[Icon16_CrazyHook]->Render(
@@ -1397,10 +1403,10 @@ void State::EditingWW::DrawViewport() {
 
         const auto *game = GetGameScript();
         if (bDrawTileProperties && game && !game->GetInfo().collisions.empty()) {
-            // One line for each color, with the name of the first kind that has it.
+            // One line for each color, with what its first kind says about all of them.
             std::vector<const Games::Collision *> kinds;
             for (const auto &kind : game->GetInfo().collisions)
-                if ((kind.left || kind.right) && std::none_of(kinds.begin(), kinds.end(), [&](auto *k) { return k->color == kind.color; }))
+                if ((kind.left || kind.right || !kind.parts.empty()) && std::none_of(kinds.begin(), kinds.end(), [&](auto *k) { return k->color == kind.color; }))
                     kinds.push_back(&kind);
             const float left = vPort->GetX() + 10;
             float top = vPort->GetY() + vPort->GetHeight() - 20 * (kinds.size() + 1);
@@ -1413,7 +1419,7 @@ void State::EditingWW::DrawViewport() {
             text(left, GETL(Lang_Legend));
             for (const auto *kind : kinds) {
                 top += 20;
-                text(left + 50, Games::GetText(kind->label).c_str());
+                text(left + 50, Games::GetText(kind->group.empty() ? kind->label : kind->group).c_str());
                 SHR::SetQuad(&q, SETA(kind->color, 0x77), left, top, left + 40, top + 15);
                 hge->Gfx_RenderQuad(&q);
             }
@@ -1897,7 +1903,7 @@ void State::EditingWW::DrawObjSearch() {
         }
         if (strlen(obj->GetLogic()) > 0) {
             GV->fntMyriad16->printf(fx + 135, fy + i * 140 - fSliVal + yoffset, HGETEXT_LEFT, "%s: ~y~%s~w~", 0,
-                                    GETL2S("ObjectSearch", "Logic"), obj->GetLogic());
+                                    GETL2S("ObjectSearch", "Logic"), GetObjectLabel(obj).c_str());
             yoffset += 20;
         }
         if (strlen(obj->GetImageSet()) > 0) {

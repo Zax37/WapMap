@@ -1454,7 +1454,7 @@ namespace {
         Check(info.describesAssets && info.startLogic == "Start" && info.properties.size() == 3, "lomax: manifest");
         Equal(info.properties[1].fields.size(), size_t(8), "lomax: parameters");
         const std::vector<std::tuple<int, int, int>> grounds = {
-            {0, 0, 0}, {128, 100, 100}, {184, 100, 100}, {161, 100, 100}, {192, 20, 20}, {201, 20, 20}, {208, 50, 0}, {218, 0, 50},
+            {0, 0, 0}, {128, 20, 20}, {184, 100, 100}, {161, 100, 100}, {192, 20, 20}, {201, 20, 20}, {208, 50, 0}, {218, 0, 50},
             {224, 100, 50}, {232, 50, 100}, {240, 100, 0}, {248, 0, 100}
         };
         for (const auto &[value, left, right] : grounds) {
@@ -1462,6 +1462,10 @@ namespace {
             Check(ground && ground->left == left && ground->right == right, "lomax: ground " + std::to_string(value));
         }
         Check(!info.GetCollision(1) && !info.GetCollision(127), "lomax: numbers that aren't ground");
+        // The game treats these like 193, so only a tile that already has one shows it.
+        Check(info.GetCollision(193)->offered && !info.GetCollision(195)->offered, "lomax: ground that isn't offered");
+        Check(info.GetCollision(128)->color != info.GetCollision(160)->color, "lomax: a wall that stops nobody");
+        Check(!info.GetCollision(192)->group.empty() && !info.GetCollision(192)->hint.empty(), "lomax: texts of the legend");
 
         MapInfo map;
         map.name = "TEST";
@@ -1540,11 +1544,25 @@ namespace {
             };
             Check(value("parameter2") && !value("parameter3"), "lomax: number of parameters");
             Check(value("depth") && value("depth")->value == Value(6), "lomax: depth");
-            Check(form->Set("depth", 1) && form->Set("dormant", true) && form->Set("parameter2", -7) && form->Save(), "lomax: saves");
+            Check(form->Set("depth", 1) && form->Set("appears", Value("woken")) && form->Set("parameter2", -7) && form->Save(), "lomax: saves");
             const auto &saved = form->GetObject();
             Equal(saved.params[ParamSmarts], 1024 + 512 + 32768 + 8192, "lomax: flags");
             Check(saved.userValues[0] == 11 && saved.userValues[1] == -7 && saved.params[ParamPowerup] == 5, "lomax: parameters are kept");
         } else Check(false, "lomax: window");
+        // Numbers that exclude each other are one choice, and another number for the same thing isn't changed by itself.
+        const auto chooses = [&](const char *logic, int flags, int option, int expected) {
+            Object thing;
+            thing.logic = logic;
+            thing.params[ParamSmarts] = 512 + flags;
+            auto form = game.OpenEditor(thing, context);
+            const std::string what = std::string("lomax: choice of ") + logic + " " + std::to_string(flags);
+            Check(form && FindField(*form, "choice1") && form->Save() && form->GetObject().params[ParamSmarts] == 512 + flags, what);
+            Check(form && form->Set("choice1", option) && form->Save() && form->GetObject().params[ParamSmarts] == 512 + expected,
+                  what + " changed");
+        };
+        chooses("Magic", 6, 4, 4);
+        chooses("Magic", 1, 0, 0);
+        chooses("Mega", 24 + 2, 6, 24 + 6);
 
         // Paths of platforms. The places were found by running the formulas of the game.
         const auto ends = [&](const char *logic, const std::vector<int> &numbers, int smarts = 0) {
@@ -1572,7 +1590,8 @@ namespace {
         edited.logic = "Mega platform";
         if (auto form = game.OpenEditor(edited, context)) {
             Check(form->Set("parameter1", 50) && form->GetObject().userValues[0] == 50, "lomax: number shown while editing");
-            Check(form->Set("flag4", true) && form->GetObject().params[ParamSmarts] == 4, "lomax: flag shown while editing");
+            Check(form->Set("flag8", true) && form->GetObject().params[ParamSmarts] == 8, "lomax: flag shown while editing");
+            Check(form->Set("choice1", 4) && form->GetObject().params[ParamSmarts] == 12, "lomax: choice shown while editing");
         } else Check(false, "lomax: window of a platform");
 
         // How rooms are put together comes from the script.
@@ -1788,6 +1807,12 @@ namespace {
     void Gex(Game &game) {
         const auto &info = game.GetInfo();
         Check(info.describesAssets && info.collisions.size() == 125 && info.properties.size() == 5, "gex: manifest");
+        const auto shaped = [&](auto accepts) { return std::ranges::any_of(info.collisions, [&](const auto &kind) { return accepts(kind); }); };
+        Check(shaped([](const auto &kind) { return kind.GetShapes().size() == 2 && kind.parts.size() == 2; }), "gex: ground in two parts");
+        Check(shaped([](const auto &kind) {
+            const auto shapes = kind.GetShapes();
+            return kind.hangs && shapes.size() == 1 && shapes[0].topLeft == 0 && shapes[0].bottomLeft != shapes[0].bottomRight;
+        }), "gex: sloped ceiling");
         MapInfo map;
         map.name = "TEST";
         map.resources = R"({"tiles": "TEST_TILES.png", "objects": "TEST_OBJECTS.png", "types": "TEST.json"})";
@@ -1800,6 +1825,9 @@ namespace {
             if (name == "TEST.map.json") return R"({"layers": [{"objects": [
                 {"type": "2", "properties": {"value": 16697, "flags": 33280, "registers": [[13, 7]]}},
                 {"type": "1", "properties": {"value": 115, "flags": 256, "registers": [[18, 4], [6, -1]]}}]}]})";
+            if (name == "../GAME.json") return R"({"levels": [["Map"], ["Caves"]], "values": [
+                {"act": "none", "hit": "none", "group": 0}, {}, {"act": "decor", "hit": "none", "group": 0},
+                {}, {}, {"act": "script", "hit": "enemy", "group": 10}, {"act": "script", "hit": "enemy", "group": 10}]})";
             if (name == "../HERO.json") return R"({"pictures": [[1, 2, 3, 4]], "animations": [[{"parts": [[0]]}]]})";
             return {};
         };
@@ -1850,9 +1878,39 @@ namespace {
         if (auto form = game.OpenEditor(object, context)) {
             const auto *link = FindField(*form, "with");
             Check(link && link->value == Value(std::vector<int>{5}) && link->max == 8, "gex: links");
-            Check(form->Set("fromStart", false) && form->Set("layer", 3) && form->Save(), "gex: saves");
+            Check(form->Set("fromStart", false) && form->Set("layer", 2) && form->Save(), "gex: saves");
             Check(form->GetObject().params[ParamSmarts] == 1 && form->GetObject().params[ParamZ] == 2, "gex: value and layer");
         } else Check(false, "gex: window");
+
+        // Numbers of the game's program get names, see objects.lua; "kind": what most objects of a type are.
+        const auto label = [&](const char *logic, int value, bool kind = false) {
+            Object thing;
+            thing.logic = logic;
+            thing.params[ParamSmarts] = value;
+            return game.GetObjectLabel(thing, kind);
+        };
+        Equal(label("2", 0x4137), std::string("EditObj_Gex.Fly"), "gex: name of a fly");
+        Equal(label("2", 5), std::string("EditObj_Gex.Enemy"), "gex: name by the game's table");
+        Equal(label("2", 2), std::string("EditObj_Gex.Decoration"), "gex: name of a decoration");
+        Equal(label("2", 6), std::string("EditObj_Gex.Axeman"), "gex: name by looks");
+        Equal(label("1", 0, true), std::string("EditObj_Gex.Door"), "gex: name of a type");
+
+        const auto window = [&](int value) {
+            Object thing;
+            thing.logic = "2";
+            thing.params[ParamSmarts] = value;
+            return game.OpenEditor(thing, context);
+        };
+        if (auto form = window(0x78)) {
+            Check(form->Set("register19flag16", true) && form->Set("register19flag1", true) && form->Set("register13", 30) && form->Save(),
+                  "gex: a platform");
+            const auto &saved = form->GetObject();
+            Check(saved.params[ParamTweakY] == 17 && saved.params[ParamPoints] == 65536, "gex: flags and speed of the path");
+        } else Check(false, "gex: window of a platform");
+        if (auto form = window(0x73)) {
+            const auto *level = FindField(*form, "register6");
+            Check(level && level->options.size() == 3 && form->Set("register6", 1) && form->Save(), "gex: levels by name");
+        } else Check(false, "gex: window of a door");
 
         for (const auto &item : game.GetToolbar(AtLevel(1))) {
             const auto made = game.CreateObject(item.id, context);
