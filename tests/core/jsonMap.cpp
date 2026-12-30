@@ -253,7 +253,7 @@ static void TestRegisters(const std::string &text) {
     CHECK(look["properties"]["flags"] == 16384 + 8 * 256);
     const auto alone = change(1, [](auto &map) { map.GetMainPlane()->DeleteObject(Find(map, 2)); });
     CHECK(alone["properties"]["with"] == Json({3}));
-    CHECK(change(0, [](auto &map) { map.GetMainPlane()->DeleteObject(Find(map, 3)); })["properties"]["with"] == Json({0}));
+    CHECK(change(0, [](auto &map) { map.GetMainPlane()->DeleteObject(Find(map, 3)); })["properties"]["with"] == Json::parse("[0]"));
     // What the new type doesn't have goes away, and nothing is added.
     const auto other = change(2, [](auto &map) { Find(map, 2)->SetLogic("7"); });
     CHECK(other["type"] == "7" && !(other.contains("properties") && other["properties"].contains("width")));
