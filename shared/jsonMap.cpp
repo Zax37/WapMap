@@ -24,12 +24,15 @@ struct WWD::JsonSource {
     engine::map::Object object;
     Layer layer; // without its tiles and objects
     int index = 0; // of the layer in its room, or of the object in its layer
+    int id = 0; // that the object has in the editor
+    int room = -1; // of an object, when all rooms are open
 };
 
 namespace {
     std::function<std::vector<WWD::ObjectProperty>(WWD::GAME)> objectProperties;
     std::function<std::string(WWD::GAME)> imagePrefixes;
     std::function<LevelSets::Rules(WWD::GAME)> levelRules;
+    std::function<WWD::RoomLinks(WWD::GAME)> roomLinks;
 
     [[noreturn]] void Fail(const std::string &what) { throw engine::map::Error("Map: " + what); }
 
@@ -213,8 +216,11 @@ namespace WWD {
         JsonMapInfo info;
 
         JsonMap(Map source, int room, const std::set<int> &extraLevels = {})
-            : map(std::move(source)), room(std::clamp(room, 0, static_cast<int>(map.rooms.size()) - 1)) {
+            : map(std::move(source)) {
             FindGameAndLevel();
+            JoinRooms();
+            const int rooms = static_cast<int>(map.rooms.size());
+            this->room = room < 0 ? (joined ? rooms : 0) : std::min(room, joined ? rooms : rooms - 1);
             levels = LevelSets::Used(map, rules);
             if (!rules.prefix.empty())
                 for (int level : extraLevels)
@@ -245,10 +251,35 @@ namespace WWD {
                 info.logics.assign(logics.begin(), logics.end());
                 result.push_back(std::move(info));
             }
+            if (joined) {
+                MapFormat::Room all{"", joined->columns * joined->size.width, joined->rows * joined->size.height};
+                std::set<std::string> logics;
+                for (const auto &each : result) logics.insert(each.logics.begin(), each.logics.end());
+                all.logics.assign(logics.begin(), logics.end());
+                result.push_back(std::move(all));
+            }
             return result;
         }
 
         int GetRoom() const override { return room; }
+
+        std::vector<RoomArea> GetRoomAreas() const override {
+            std::vector<RoomArea> result;
+            if (ShowsAll())
+                for (int i = 0; i < static_cast<int>(map.rooms.size()); ++i) {
+                    const auto [x, y] = PlaceOf(i);
+                    result.push_back({map.rooms[i].name, x, y, x + RoomWidth(), y + RoomHeight()});
+                }
+            return result;
+        }
+
+        void Tidy(Parser &parser) override {
+            if (!ShowsAll() || !parser.mainPlane) return;
+            auto &plane = *parser.mainPlane;
+            for (int y = 0; y < plane.m_Header.m_iH; ++y)
+                for (int x = 0; x < plane.m_Header.m_iW; ++x)
+                    if (RoomInCell(x / joined->size.width, y / joined->size.height) < 0) plane.m_hTiles[y * plane.m_Header.m_iW + x].SetInvisible();
+        }
 
         Parser *OpenRoom(Parser &parser, int next, CustomMetaSerializer *serializer) override {
             Store(parser);
@@ -268,6 +299,7 @@ namespace WWD {
         }
 
         bool KeepsFillColor(const Plane &plane) const override {
+            if (ShowsAll()) return false; // every room has its own
             if (!plane.m_hSource || plane.m_hSource->layer.kind == Layer::Kind::Tiles) return true;
             // It becomes a layer of tiles with the first one, see WriteLayer.
             const int count = plane.m_Header.m_iW * plane.m_Header.m_iH;
@@ -331,7 +363,115 @@ namespace WWD {
         std::string imagePrefix;
         std::map<std::pair<std::string, std::string>, size_t> listLengths; // by type and property
 
-        engine::map::Room &CurrentRoom() { return map.rooms[room]; }
+        // How rooms lie next to each other, when they make up one map. All of them have the same size.
+        struct Joined {
+            Size size; // of a room, in tiles
+            int columns = 0, rows = 0; // of rooms
+            std::vector<std::pair<int, int>> cells; // of each room
+            std::map<std::pair<int, int>, int> rooms; // in each cell
+        };
+        std::optional<Joined> joined;
+
+        bool ShowsAll() const { return room == static_cast<int>(map.rooms.size()); }
+
+        // When all are open, the first one stands for them, because they differ only in tiles and objects.
+        engine::map::Room &CurrentRoom() { return map.rooms[ShowsAll() ? 0 : room]; }
+
+        int RoomWidth() const { return joined->size.width * tileSize.width; }
+
+        int RoomHeight() const { return joined->size.height * tileSize.height; }
+
+        std::pair<int, int> PlaceOf(int number) const {
+            const auto [x, y] = joined->cells[number];
+            return {x * RoomWidth(), y * RoomHeight()};
+        }
+
+        // -1 when there is no room.
+        int RoomInCell(int x, int y) const {
+            const auto found = joined->rooms.find({x, y});
+            return found == joined->rooms.end() ? -1 : found->second;
+        }
+
+        int RoomAt(int x, int y) const { return x < 0 || y < 0 ? -1 : RoomInCell(x / RoomWidth(), y / RoomHeight()); }
+
+        int NearestRoom(int x, int y) const {
+            int best = 0;
+            std::int64_t shortest = -1;
+            for (int i = 0; i < static_cast<int>(map.rooms.size()); ++i) {
+                const auto [left, top] = PlaceOf(i);
+                const std::int64_t dx = std::max({left - x, x - left - RoomWidth() + 1, 0});
+                const std::int64_t dy = std::max({top - y, y - top - RoomHeight() + 1, 0});
+                if (const auto distance = dx * dx + dy * dy; shortest < 0 || distance < shortest) best = i, shortest = distance;
+            }
+            return best;
+        }
+
+        // Rooms that lead to each other are put next to each other. Those that can't be reached this way from the first one
+        // come below, apart from the others.
+        void JoinRooms() {
+            if (map.rooms.size() < 2 || !roomLinks) return;
+            const auto links = roomLinks(game);
+            if (links.IsEmpty()) return;
+            if (objectProperties)
+                for (const auto &property : objectProperties(game))
+                    if (property.reference) return; // IDs repeat between rooms, so these would have to be changed too
+            const auto &first = map.rooms[0].layers;
+            for (const auto &each : map.rooms)
+                if (each.layers.size() != 1 || each.layers[0].kind != Layer::Kind::Tiles || each.layers[0].size != first[0].size ||
+                    each.layers[0].tileSize != first[0].tileSize || each.layers[0].tileSets != first[0].tileSets) return;
+            Joined result{first[0].size};
+            if (result.size.width <= 0 || result.size.height <= 0) return;
+
+            struct Way { const std::string &there, &back; int x, y; };
+            const Way ways[] = {{links.left, links.right, -1, 0}, {links.right, links.left, 1, 0}, {links.up, links.down, 0, -1}, {links.down, links.up, 0, 1}};
+            std::map<std::string, int> numbers;
+            const int count = static_cast<int>(map.rooms.size());
+            for (int i = 0; i < count; ++i)
+                if (!numbers.emplace(map.rooms[i].name, i).second) return;
+            const auto next = [&](int from, const std::string &property) {
+                const auto *name = property.empty() ? nullptr : Find(map.rooms[from].properties, property.c_str());
+                const auto found = name && name->is_string() ? numbers.find(name->get<std::string>()) : numbers.end();
+                return found == numbers.end() ? -1 : found->second;
+            };
+            result.cells.resize(count);
+            std::vector<bool> placed(count);
+            int row = 0; // of the first free cell for the next group
+            int column = 0, height = 0;
+            for (int start = 0; start < count; ++start) {
+                if (placed[start]) continue;
+                std::map<std::pair<int, int>, int> group{{{0, 0}, start}};
+                std::vector<std::pair<int, std::pair<int, int>>> queue{{start, {0, 0}}};
+                placed[start] = true;
+                for (size_t i = 0; i < queue.size(); ++i) {
+                    const auto [from, cell] = queue[i];
+                    for (const auto &way : ways) {
+                        const int to = next(from, way.there);
+                        const std::pair place{cell.first + way.x, cell.second + way.y};
+                        if (to < 0 || placed[to] || next(to, way.back) != from || !group.emplace(place, to).second) continue;
+                        placed[to] = true;
+                        queue.push_back({to, place});
+                    }
+                }
+                int left = 0, right = 0, top = 0, bottom = 0;
+                for (const auto &[place, number] : group) {
+                    left = std::min(left, place.first), right = std::max(right, place.first);
+                    top = std::min(top, place.second), bottom = std::max(bottom, place.second);
+                }
+                const int width = right - left + 1;
+                if (column && column + width > result.columns) row += height + 1, column = height = 0;
+                for (const auto &[place, number] : group) {
+                    const std::pair cell{place.first - left + column, place.second - top + row};
+                    result.cells[number] = cell;
+                    result.rooms[cell] = number;
+                }
+                result.columns = std::max(result.columns, column + width);
+                height = std::max(height, bottom - top + 1);
+                result.rows = std::max(result.rows, row + height);
+                column += width + 1;
+            }
+            if (std::int64_t(result.columns) * result.size.width * result.rows * result.size.height > engine::map::MaxTiles) return;
+            joined = std::move(result);
+        }
 
         void FindGameAndLevel() {
             if (const auto path = Resource("tiles"); !path.empty()) game = DetectGameByTilesPath(path, baseLevel);
@@ -446,9 +586,10 @@ namespace WWD {
             parser.m_strTilesPath = Resource("tiles");
             parser.m_strPalPath = Resource("palette");
             if (map.start && StartsHere()) {
-                parser.m_Header.m_iStartX = ToInt(map.start->x);
-                parser.m_Header.m_iStartY = ToInt(map.start->y);
-            }
+                const auto shown = ShownStart({map.start, map.startRoom});
+                parser.m_Header.m_iStartX = shown.first;
+                parser.m_Header.m_iStartY = shown.second;
+            } else std::tie(parser.m_Header.m_iStartX, parser.m_Header.m_iStartY) = UnknownStart();
             parser.m_iBaseLevel = baseLevel;
             parser.m_iGame = game;
             if (objectProperties) properties = objectProperties(parser.m_iGame);
@@ -465,8 +606,9 @@ namespace WWD {
                             }
                     }
 
+            if (ShowsAll()) ReadAllRooms(parser);
             const auto &layers = CurrentRoom().layers;
-            for (int i = 0; i < static_cast<int>(layers.size()); ++i) {
+            for (int i = 0; !ShowsAll() && i < static_cast<int>(layers.size()); ++i) {
                 if (layers[i].kind == Layer::Kind::Picture) continue;
                 auto *plane = ReadLayer(layers[i], i);
                 plane->m_iFirstFreeID = nextId;
@@ -493,7 +635,7 @@ namespace WWD {
             if (!serializer) return;
             Json data = map.editor;
             data.erase("rooms");
-            if (HasRooms()) {
+            if (HasRooms() && !ShowsAll()) { // what belongs to the whole map is only shown with all rooms
                 for (const char *key : RoomEditorKeys) data.erase(key);
                 if (const auto *own = EditorOfRoom())
                     for (const auto &[key, value] : own->items()) data[key] = value;
@@ -509,8 +651,8 @@ namespace WWD {
             };
             Json editor = map.editor.is_object() ? map.editor : Json::object();
             for (const char *key : {"version", "build", "description"}) take(editor, &from, key);
-            if (!HasRooms()) take(editor, &from, "guides");
-            else {
+            take(editor, &from, "guides");
+            if (HasRooms()) {
                 const auto *theirs = Find(from, "rooms"), *ours = Find(map.editor, "rooms");
                 Json rooms = ours ? *ours : Json::object();
                 for (const auto &each : map.rooms) {
@@ -532,7 +674,7 @@ namespace WWD {
 
         const Json *EditorOfRoom() const {
             const auto *rooms = Find(map.editor, "rooms");
-            const auto *own = rooms ? Find(*rooms, map.rooms[room].name.c_str()) : nullptr;
+            const auto *own = rooms && !ShowsAll() ? Find(*rooms, map.rooms[room].name.c_str()) : nullptr;
             return own && own->is_object() ? own : nullptr;
         }
 
@@ -543,8 +685,144 @@ namespace WWD {
 
         bool StartsHere() const { return IsHere(map.startRoom); }
 
+        // The room that a start is in.
+        int NumberOf(const std::string &startRoom) const {
+            for (int i = 0; i < static_cast<int>(map.rooms.size()); ++i)
+                if (map.rooms[i].name == startRoom) return i;
+            return 0;
+        }
+
+        std::pair<int, int> ShownStart(const Start &start) const {
+            const auto [x, y] = ShowsAll() ? PlaceOf(NumberOf(start.room)) : std::pair(0, 0);
+            return {ToInt(start.place->x) + x, ToInt(start.place->y) + y};
+        }
+
+        // Where the editor goes in a map that doesn't tell its start.
+        std::pair<int, int> UnknownStart() const {
+            if (!ShowsAll()) return {0, 0};
+            const auto [x, y] = PlaceOf(0);
+            return {x + RoomWidth() / 2, y + RoomHeight() / 2};
+        }
+
         bool IsHere(const std::string &startRoom) const {
+            if (ShowsAll()) return true;
             return startRoom.empty() ? room == 0 : startRoom == map.rooms[room].name;
+        }
+
+        // One plane with the tiles and objects of all rooms. Objects get new IDs, because those in the file repeat.
+        void ReadAllRooms(Parser &parser) {
+            Layer all = map.rooms[0].layers[0];
+            all.objects.clear();
+            const auto [width, height] = joined->size;
+            all.size = {joined->columns * width, joined->rows * height};
+            all.tiles.assign(all.size.width * all.size.height, EmptyTile);
+            for (int i = 0; i < static_cast<int>(map.rooms.size()); ++i) {
+                const auto &tiles = map.rooms[i].layers[0].tiles;
+                const auto [column, row] = joined->cells[i];
+                for (int y = 0; y < height; ++y)
+                    std::copy_n(tiles.begin() + y * width, width, all.tiles.begin() + (row * height + y) * all.size.width + column * width);
+            }
+            auto *plane = ReadLayer(all, 0);
+            parser.m_hPlanes.push_back(plane);
+            parser.mainPlane = plane;
+            plane->m_Header.m_iFlags |= Flag_p_MainPlane;
+            int id = 0;
+            for (int i = 0; i < static_cast<int>(map.rooms.size()); ++i)
+                for (const auto &source : map.rooms[i].layers[0].objects) {
+                    auto *object = new Object();
+                    plane->m_vObjects.push_back(object);
+                    ReadObject(source, *object);
+                    Move(*object, PlaceOf(i), 1);
+                    object->SetParam(Param_ID, ++id);
+                    object->m_hSource = std::make_shared<const JsonSource>(JsonSource{source, {}, id, id, i});
+                }
+            plane->m_iFirstFreeID = id + 1;
+        }
+
+        static bool IsAcross(const ObjectProperty &property, Object &object) {
+            const int direction = object.GetParam(Param_Direction); // as on the numeric keypad
+            return property.axis == "x" || (property.axis == "direction" && (direction == 4 || direction == 6));
+        }
+
+        // From places in a room to places on the map with all of them, or back with -1.
+        void Move(Object &object, std::pair<int, int> room, int way) const {
+            object.SetParam(Param_LocationX, object.GetParam(Param_LocationX) + way * room.first);
+            object.SetParam(Param_LocationY, object.GetParam(Param_LocationY) + way * room.second);
+            for (const auto &property : properties) {
+                if (property.axis.empty() || !property.IsFor(object.GetLogic())) continue;
+                const int value = GetField(object, property.fields[0]);
+                if (property.special && value == property.special->second) continue;
+                if (!value && way < 0 && !object.m_hSource) continue; // it wasn't set
+                SetField(object, property.fields[0], value + way * (IsAcross(property, object) ? room.first : room.second));
+            }
+        }
+
+        static int ToShown(const ObjectProperty &property, int value) {
+            return property.special && value == property.special->first ? property.special->second : value;
+        }
+
+        static int ToSaved(const ObjectProperty &property, int value) {
+            return property.special && value == property.special->second ? property.special->first : value;
+        }
+
+        // Some objects are placed outside of their room, for example to come from there, so they stay in it as long as they
+        // aren't taken further away.
+        int RoomOf(Object &object) const {
+            constexpr int margin = 64;
+            const int x = object.GetParam(Param_LocationX), y = object.GetParam(Param_LocationY);
+            if (const auto &source = object.m_hSource; source && source->room >= 0 && source->id == object.GetParam(Param_ID)) {
+                const auto [left, top] = PlaceOf(source->room);
+                const int oldX = ToInt(source->object.x), oldY = ToInt(source->object.y);
+                if (x == left + oldX && y == top + oldY) return source->room;
+                const bool wasInside = oldX >= 0 && oldY >= 0 && oldX < RoomWidth() && oldY < RoomHeight();
+                if (!wasInside && x >= left - margin && y >= top - margin && x < left + RoomWidth() + margin && y < top + RoomHeight() + margin)
+                    return source->room;
+                if (RoomAt(x, y) < 0 && x >= left - margin && y >= top - margin && x < left + RoomWidth() + margin && y < top + RoomHeight() + margin)
+                    return source->room;
+            }
+            const int number = RoomAt(x, y);
+            return number < 0 ? NearestRoom(x, y) : number;
+        }
+
+        void StoreAllRooms(Parser &parser) {
+            auto &plane = *parser.mainPlane;
+            const auto [width, height] = joined->size;
+            const int across = plane.m_Header.m_iW, down = plane.m_Header.m_iH;
+            for (int i = 0; i < static_cast<int>(map.rooms.size()); ++i) {
+                auto &tiles = map.rooms[i].layers[0].tiles;
+                const auto [column, row] = joined->cells[i];
+                for (int y = 0; y < height; ++y)
+                    for (int x = 0; x < width; ++x) {
+                        const int left = column * width + x, top = row * height + y;
+                        if (left < across && top < down) tiles[y * width + x] = SavedTile(plane.m_hTiles[top * across + left]);
+                    }
+            }
+
+            std::vector<std::vector<Object *>> objects(map.rooms.size());
+            for (auto *object : plane.m_vObjects) objects[RoomOf(*object)].push_back(object);
+            for (int i = 0; i < static_cast<int>(objects.size()); ++i) {
+                const auto place = [&](Object *object) {
+                    const auto &source = object->m_hSource;
+                    return source && source->room == i && source->id == object->GetParam(Param_ID) ? source->index : INT_MAX;
+                };
+                std::stable_sort(objects[i].begin(), objects[i].end(), [&](auto *a, auto *b) { return place(a) < place(b); });
+                int lastId = 0;
+                for (auto *object : objects[i])
+                    if (place(object) != INT_MAX) lastId = std::max(lastId, object->m_hSource->object.id);
+                std::vector<engine::map::Object> written;
+                for (auto *object : objects[i]) {
+                    Object own(object);
+                    own.m_hSource = object->m_hSource;
+                    own.SetParam(Param_ID, place(object) != INT_MAX ? object->m_hSource->object.id : ++lastId);
+                    Move(own, PlaceOf(i), -1);
+                    written.push_back(WriteObject(own, {}));
+                }
+                map.rooms[i].layers[0].objects = std::move(written);
+            }
+        }
+
+        int SavedTile(Tile &tile) const {
+            return tile.IsInvisible() ? EmptyTile : tile.IsFilled() ? FillTile : info.numbers.ToNumber(tile.GetID());
         }
 
         Plane *ReadLayer(const Layer &layer, int index) {
@@ -591,7 +869,7 @@ namespace WWD {
                 auto *object = new Object();
                 plane->m_vObjects.push_back(object);
                 ReadObject(source, *object);
-                object->m_hSource = std::make_shared<const JsonSource>(JsonSource{source, {}, static_cast<int>(plane->m_vObjects.size())});
+                object->m_hSource = std::make_shared<const JsonSource>(JsonSource{source, {}, static_cast<int>(plane->m_vObjects.size()), source.id});
             }
             JsonSource source{{}, layer, index};
             source.layer.tiles.clear();
@@ -643,8 +921,8 @@ namespace WWD {
                     continue;
                 }
                 for (size_t i = 0; i < property.fields.size(); ++i)
-                    SetField(object, property.fields[i],
-                             !value->is_array() ? Number(i ? nullptr : value) : Number(i < value->size() ? &(*value)[i] : nullptr));
+                    SetField(object, property.fields[i], ToShown(property,
+                             !value->is_array() ? Number(i ? nullptr : value) : Number(i < value->size() ? &(*value)[i] : nullptr)));
             }
             for (const auto &field : NumberFields())
                 if (!PropertyOfField(field, source.type))
@@ -668,6 +946,11 @@ namespace WWD {
             resource("palette", parser.m_strPalPath);
             StoreStart(parser);
             StoreTiles(parser);
+            if (ShowsAll()) {
+                StoreAllRooms(parser);
+                if (auto *serializer = parser.hMetaSerializer) StoreEditorData(serializer->GetEditorData());
+                return;
+            }
 
             std::set<int> ids;
             for (auto *plane : parser.m_hPlanes)
@@ -695,7 +978,7 @@ namespace WWD {
         void StoreStart(Parser &parser) {
             const int x = parser.m_Header.m_iStartX, y = parser.m_Header.m_iStartY;
             const auto isShown = [&](const std::optional<Pair> &start, const std::string &startRoom) {
-                return start && IsHere(startRoom) ? x == ToInt(start->x) && y == ToInt(start->y) : !x && !y;
+                return start && IsHere(startRoom) ? ShownStart({start, startRoom}) == std::pair(x, y) : UnknownStart() == std::pair(x, y);
             };
             // Not compared with the one stored last, which isn't what it was before a change that is undone now.
             for (const auto *before : {&opened.start, &fileStart})
@@ -704,19 +987,22 @@ namespace WWD {
                     map.startRoom = before->room;
                     return;
                 }
-            map.start = Pair{double(x), double(y)};
-            map.startRoom = HasRooms() ? CurrentRoom().name : "";
+            const int number = ShowsAll() ? NearestRoom(x, y) : room;
+            const auto [left, top] = ShowsAll() ? PlaceOf(number) : std::pair(0, 0);
+            map.start = Pair{double(x - left), double(y - top)};
+            map.startRoom = HasRooms() ? map.rooms[number].name : "";
         }
 
         void StoreEditorData(const std::string &text) {
             map.editor = opened.editor;
             const Json data = text.empty() ? Json::object() : Json::parse(text);
-            Json own = HasRooms() && EditorOfRoom() ? *EditorOfRoom() : HasRooms() ? Json::object() : map.editor;
+            const bool ofRoom = HasRooms() && !ShowsAll();
+            Json own = ofRoom && EditorOfRoom() ? *EditorOfRoom() : ofRoom ? Json::object() : map.editor;
             for (const char *key : RoomEditorKeys) {
                 if (const auto *value = Find(data, key)) own[key] = *value;
                 else own.erase(key);
             }
-            if (HasRooms()) {
+            if (ofRoom) {
                 const auto &name = CurrentRoom().name;
                 if (!own.empty()) map.editor["rooms"][name] = std::move(own);
                 else if (EditorOfRoom()) {
@@ -785,8 +1071,7 @@ namespace WWD {
                 }
                 layer.tiles.reserve(count);
                 for (int i = 0; i < count; ++i) {
-                    auto &tile = plane.m_hTiles[i];
-                    layer.tiles.push_back(tile.IsInvisible() ? EmptyTile : tile.IsFilled() ? FillTile : info.numbers.ToNumber(tile.GetID()));
+                    layer.tiles.push_back(SavedTile(plane.m_hTiles[i]));
                 }
             }
             // Windows of the editor put a changed object at the end of the list; the file keeps the order.
@@ -906,12 +1191,12 @@ namespace WWD {
                     continue;
                 }
                 if (!property.list && !object.m_hSource && !property.optional) { // the game's own objects say it also when it's 0
-                    own[property.name] = GetField(object, property.fields[0]);
+                    own[property.name] = ToSaved(property, GetField(object, property.fields[0]));
                     continue;
                 }
                 if (same && !(property.list && changedType)) continue;
                 if (!property.list) {
-                    put(property.name, GetField(object, property.fields[0]));
+                    put(property.name, ToSaved(property, GetField(object, property.fields[0])));
                     continue;
                 }
                 std::vector<int> values;
@@ -955,6 +1240,10 @@ void WWD::SetObjectProperties(std::function<std::vector<ObjectProperty>(GAME)> g
 
 void WWD::SetImagePrefix(std::function<std::string(GAME)> getter) {
     imagePrefixes = std::move(getter);
+}
+
+void WWD::SetRoomLinks(std::function<RoomLinks(GAME)> getter) {
+    roomLinks = std::move(getter);
 }
 
 void WWD::SetLevelRules(std::function<LevelSets::Rules(GAME)> getter) {

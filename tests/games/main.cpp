@@ -1230,6 +1230,7 @@ namespace {
         Check(elevator != assets->images.end() && elevator->second.at(1)[0].offsetX == -20 && elevator->second.at(1)[0].offsetY == -1,
               "microman: pictures are around the place");
         Check(game.GetRoomLabel(map.room).find("(") != std::string::npos, "microman: name of a room");
+        Check(!game.GetRoomLabel({}).empty() && info.roomLinks.left == "left" && info.roomLinks.down == "down", "microman: whole map");
 
         const auto context = ContextOf(*assets);
         for (const auto &item : game.GetToolbar(1)) {
@@ -1260,7 +1261,7 @@ namespace {
         object.userValues[0] = 40;
         if (auto form = game.OpenEditor(object, context)) {
             Check(FindField(*form, "target") && form->Set("finishes", true) && !FindField(*form, "target") && form->Save(), "microman: end");
-            Check(form->GetObject().userValues[0] == 999 && form->GetObject().userValues[1] == 999, "microman: end of the adventure");
+            Check(form->GetObject().userValues[0] == -999 && form->GetObject().userValues[1] == -999, "microman: end of the adventure");
         } else Check(false, "microman: transporter");
     }
 

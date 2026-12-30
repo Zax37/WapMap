@@ -21,8 +21,10 @@ return {
     collisions = include("collisions"),
     assets = assets.list,
 
-    -- Rooms are numbered, and all of them have the same size.
+    -- Rooms are numbered, and all of them have the same size. The one without a name is all of them as one map.
+    roomLinks = { left = "left", right = "right", up = "up", down = "down" },
     roomName = function(room)
+        if room.name == "" then return "{EditObj_MicroMan.WholeMap}" end
         local notes = {}
         if room.name == "1" then notes[1] = "{EditObj_MicroMan.FirstRoom}" end
         for _, kind in ipairs({ "SaveDisk", "Transporter", "RobotBoss", "ShipBoss" }) do

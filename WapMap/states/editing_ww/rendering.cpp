@@ -924,6 +924,23 @@ void State::EditingWW::DrawViewport() {
             }
         }
 
+        if (const auto *format = hParser->GetFormat())
+            for (const auto &room : format->GetRoomAreas()) {
+                const int x1 = Wrd2ScrX(hParser->GetMainPlane(), room.x1), y1 = Wrd2ScrY(hParser->GetMainPlane(), room.y1);
+                const int x2 = Wrd2ScrX(hParser->GetMainPlane(), room.x2), y2 = Wrd2ScrY(hParser->GetMainPlane(), room.y2);
+                if (x2 < vPort->GetX() || y2 < vPort->GetY() || x1 > vPort->GetX() + vPort->GetWidth() || y1 > vPort->GetY() + vPort->GetHeight()) continue;
+                constexpr DWORD color = 0x99FFFFFF;
+                hge->Gfx_RenderLine(x1, y1, x2, y1, color);
+                hge->Gfx_RenderLine(x2, y1, x2, y2, color);
+                hge->Gfx_RenderLine(x2, y2, x1, y2, color);
+                hge->Gfx_RenderLine(x1, y2, x1, y1, color);
+                if (x2 - x1 < 48) continue; // no place for the name
+                GV->fntMyriad16->SetColor(0xFF000000);
+                GV->fntMyriad16->Render(x1 + 5, y1 + 4, HGETEXT_LEFT, room.name.c_str(), 0);
+                GV->fntMyriad16->SetColor(0xFFFFFFFF);
+                GV->fntMyriad16->Render(x1 + 4, y1 + 3, HGETEXT_LEFT, room.name.c_str(), 0);
+            }
+
         //if (!bDragSelection) {
             for (auto obj : vObjectsHL) {
                 WWD::Rect box = SprBank->GetObjectRenderRect(obj);

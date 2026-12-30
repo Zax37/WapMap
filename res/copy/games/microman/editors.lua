@@ -110,9 +110,6 @@ local function layoutOf(obj, v)
             options[i] = { value = weapon.value, imageSet = "GAME_SET" .. weapon.set, index = 0, hint = text(weapon.name) }
         end
         add({ kind = "imageChoice", id = "weapon", options = options, columns = 5 })
-        for _, weapon in ipairs(kinds.weapons) do
-            if weapon.value == v.weapon then add({ kind = "label", label = text(weapon.name) }) end
-        end
     end
     if has.size then
         local options = {}
@@ -222,7 +219,7 @@ local function editor(title)
         layout = function(obj, v)
             local fields = v.new and { kindField(v) } or {}
             if not kinds[obj.logic] then return fields end
-            if title == "Enemy" then fields[#fields + 1] = { kind = "label", label = text(obj.logic) } end
+            if title == "Enemy" and not v.new then fields[#fields + 1] = { kind = "label", label = text(obj.logic) } end
             for _, field in ipairs(layoutOf(obj, v)) do fields[#fields + 1] = field end
             return fields
         end,

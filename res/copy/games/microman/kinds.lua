@@ -7,7 +7,7 @@ local wholeOnly = 1
 local onlyOnce, staysAsLeft = 1, 2
 local mirror = 2 -- of drawFlags
 
-kinds.theEnd = 999 -- as the target of a transporter
+kinds.theEnd = -999 -- as the target of a transporter; 999 in the file, which is a real place when all rooms are shown
 kinds.onlyOnce, kinds.staysAsLeft, kinds.mirror = onlyOnce, staysAsLeft, mirror
 
 -- Objects live in pools with a limited number of places; the second one is drawn before the others.
@@ -93,15 +93,18 @@ kinds.energies = {
 }
 kinds.blocks = { { set = 27, width = 32 }, { set = 28, width = 16 }, { set = 29, width = 16 } }
 
+local roomWidth, roomHeight = 16 * 32, 16 * 20 -- rooms are next to each other when all of them are shown
+
 function kinds.create(obj, name)
     local kind = kinds[name]
     obj.logic = name
     if kind.set then obj.imageSet = kind.set end
     for field, value in pairs(kind.start) do obj[field] = value end
     if kind.fields.range then
-        obj.minX, obj.maxX = math.max(obj.x - 80, 0), obj.x + 80
+        local left = math.floor(obj.x / roomWidth) * roomWidth
+        obj.minX, obj.maxX = math.max(obj.x - 80, left), math.min(obj.x + 80, left + roomWidth)
     end
-    if kind.fields.target then obj.user1, obj.user2 = obj.x, math.max(obj.y - 80, 0) end
+    if kind.fields.target then obj.user1, obj.user2 = obj.x, math.max(obj.y - 80, math.floor(obj.y / roomHeight) * roomHeight) end
     if kind.fields.hidden then obj.user2 = obj.y + math.floor(kind.start.height / 2) end
 end
 

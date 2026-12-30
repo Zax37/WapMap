@@ -1413,7 +1413,8 @@ std::string cMDI::GetDocName(WWD::Parser &parser) {
     delete[] file;
     name.resize(name.size() - WWD::GetExtensionLength(name));
     if (auto *format = parser.GetFormat())
-        if (const auto rooms = format->GetRooms(); rooms.size() > 1) name += " [" + rooms[format->GetRoom()].name + ']';
+        if (const auto rooms = format->GetRooms(); rooms.size() > 1 && !rooms[format->GetRoom()].name.empty())
+            name += " [" + rooms[format->GetRoom()].name + ']';
     return name;
 }
 

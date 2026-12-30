@@ -112,6 +112,8 @@ namespace Games {
         bool text = false; // shown as the name of the object
         // Bits that the editor shows in other ways: turned over, and the layer, whose lowest bit "layer" is.
         int mirror = 0, invert = 0, layer = 0, layers = 0;
+        std::string axis; // "x" or "y" when it's a place in the room, "direction" when the direction of the object tells which
+        std::optional<std::pair<int, int>> special; // a number that isn't a place, in the file and in the editor
     };
 
     // One of the kinds of ground the game has in place of clear, solid, ground, climb and death.
@@ -171,6 +173,8 @@ namespace Games {
         int transparentIndex = -1;              // palette index, or
         std::optional<std::uint32_t> transparentColor; // 0xRRGGBB
         StartMarker startMarker;
+        // Names of the properties of a room that tell which rooms are next to it, when all of them make up one map.
+        struct { std::string left, right, up, down; } roomLinks;
         std::string startLogic; // the player starts where this object is, and not at the place from the map's header
         std::vector<std::string> logics; // suggestions for object properties
         std::string levelName; // "%d" stands for the level number

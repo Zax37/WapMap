@@ -727,7 +727,7 @@ namespace Games {
             "api", "name", "wwdGame", "levelPrefix", "archive", "executable", "extension", "levels", "packages",
             "transparent", "startMarker", "logics", "types", "toolbar", "toolbarItems", "items", "launch", "editors",
             "offered", "levelName", "newMap", "brushPrefix", "brushConstant", "folders", "defaultDirection", "treasures",
-            "installKeys", "movedArea", "properties", "collisions", "assets", "roomName", "startLogic", "isStart", "mapBundles"
+            "installKeys", "movedArea", "properties", "collisions", "assets", "roomName", "roomLinks", "startLogic", "isStart", "mapBundles"
         });
 
         Info &info = game->info;
@@ -767,6 +767,12 @@ namespace Games {
         lua_pop(L, 1);
 
         info.startLogic = GetString(L, -1, "startLogic");
+        GetRaw(L, -1, "roomLinks");
+        if (lua_istable(L, -1)) {
+            h.CheckKeys("roomLinks", {"left", "right", "up", "down"});
+            info.roomLinks = {GetString(L, -1, "left"), GetString(L, -1, "right"), GetString(L, -1, "up"), GetString(L, -1, "down")};
+        }
+        lua_pop(L, 1);
         info.offered = GetBool(L, -1, "offered", true);
         info.levelName = GetString(L, -1, "levelName");
         info.brushPrefix = GetString(L, -1, "brushPrefix");
@@ -810,7 +816,7 @@ namespace Games {
         ForEach(L, -1, [&] {
             if (!lua_istable(L, -1)) return;
             h.CheckKeys("properties", {"name", "field", "fields", "reference", "flagProperty", "flag", "types", "optional", "numbers",
-                                        "text", "mirror", "invert", "layer", "layers"});
+                                        "text", "mirror", "invert", "layer", "layers", "axis", "special"});
             Property property{GetString(L, -1, "name"), GetStrings(L, -1, "fields")};
             property.list = !property.fields.empty();
             if (auto field = GetString(L, -1, "field"); !field.empty()) property.fields.push_back(std::move(field));
@@ -825,6 +831,8 @@ namespace Games {
             property.invert = GetInt(L, -1, "invert");
             property.layer = GetInt(L, -1, "layer");
             property.layers = GetInt(L, -1, "layers");
+            property.axis = GetString(L, -1, "axis");
+            if (const auto special = GetInts(L, -1, "special"); special.size() == 2) property.special = {special[0], special[1]};
             Object object;
             const bool known = std::all_of(property.fields.begin(), property.fields.end(), [&](const auto &field) {
                 return property.text ? field == "name" : IntField(object, field.c_str()) != nullptr;

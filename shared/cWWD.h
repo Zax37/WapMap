@@ -248,11 +248,23 @@ namespace WWD {
             std::vector<std::string> logics; // of its objects, each one once
         };
 
+        struct RoomArea {
+            std::string name;
+            int x1, y1, x2, y2; // in pixels
+        };
+
         // The parser shows one room at a time. Maps without rooms have none. What was changed in the parser since the
         // map was opened or saved isn't taken into account.
         virtual std::vector<Room> GetRooms() const = 0;
 
         virtual int GetRoom() const = 0;
+
+        // Rooms that make up one map can be opened all at once, as one more room at the end of the list, without a name.
+        // These are their places then; there are none when a single room is open. Nothing outside of them is saved.
+        virtual std::vector<RoomArea> GetRoomAreas() const { return {}; }
+
+        // Removes the tiles that wouldn't be saved.
+        virtual void Tidy(Parser &parser) {}
 
         // The same file with another room in a new parser, together with the unsaved changes of the given one.
         virtual Parser *OpenRoom(Parser &parser, int room, CustomMetaSerializer *serializer) = 0;

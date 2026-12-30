@@ -117,12 +117,20 @@ namespace Games {
             if (const Game *game = registry.FindByWwdGame(id))
                 for (const auto &p : game->GetInfo().properties)
                     result.push_back({p.name, p.fields, p.list, p.reference, p.flagProperty, p.flag, p.types, p.optional, p.numbers, p.text,
-                                      p.mirror, p.invert, p.layer, p.layers});
+                                      p.mirror, p.invert, p.layer, p.layers, p.axis, p.special});
             return result;
         });
         WWD::SetImagePrefix([&registry](WWD::GAME id) {
             const Game *game = registry.FindByWwdGame(id);
             return std::string(game && game->GetInfo().describesAssets ? "GAME_" : "");
+        });
+        WWD::SetRoomLinks([&registry](WWD::GAME id) {
+            WWD::RoomLinks result;
+            if (const Game *game = registry.FindByWwdGame(id)) {
+                const auto &links = game->GetInfo().roomLinks;
+                result = {links.left, links.right, links.up, links.down};
+            }
+            return result;
         });
         WWD::SetLevelRules([&registry](WWD::GAME id) {
             LevelSets::Rules rules;

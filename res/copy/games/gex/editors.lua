@@ -81,9 +81,13 @@ return { object = {
             if v.kind == "" then return fields end
         end
         local known = objects.known[v.value]
-        if known and known.power then powerFields(v, fields) end
-        add({ kind = "label", label = (known and "{EditObj_Gex." .. known.name .. "}" or "{EditObj_Gex.Object}") ..
-            (obj.logic ~= objects.markType and "  ({EditObj_Gex.Type} " .. obj.logic .. ")" or "") })
+        if known and known.power then
+            powerFields(v, fields)
+        else
+            local name = known and "{EditObj_Gex." .. known.name .. "}" or "{EditObj_Gex.Object}"
+            local kind = obj.logic ~= objects.markType and "  ({EditObj_Gex.Type} " .. obj.logic .. ")" or ""
+            add({ kind = "label", label = name .. kind })
+        end
         if known and known.text or v.text ~= "" then
             add({ kind = "text", id = "text", label = text("Text"), rows = 4 })
         end

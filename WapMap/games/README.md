@@ -41,7 +41,8 @@ windows. The file returns a table:
 | `installKeys` | List of `{ key, prefix, subkey, value }`: where in `HKEY_LOCAL_MACHINE` the installation directory is written. With `prefix` the first subkey of `key` that begins with it is searched. |
 | `launch` | Parameters for testing a map, below. |
 | `startLogic` | Logic of the object where the player starts, for games that don't use the place from the map's header. The menu has no item for that place then. |
-| `properties`, `collisions`, `assets`, `roomName` | For maps in the common format, below. |
+| `isStart` | `function(obj)`, for games where the logic alone doesn't tell that the player starts there. Needs `startLogic` too. |
+| `properties`, `collisions`, `assets`, `roomName`, `roomLinks` | For maps in the common format, below. |
 
 Everything except `api` is optional. `toolbar` and `items` can also be functions that take the level number and return the
 list. Mistakes, unknown fields included, are logged; a game whose `game.lua` fails isn't available.
@@ -85,6 +86,14 @@ A `*.map.json` belongs to the game whose directory is named in its `game`. What 
 | `fields` | The same for a list of numbers, in place of `field`. Numbers that don't fit are kept. |
 | `reference` | `true` when it's the `id` of another object. It's removed together with that object. |
 | `flagProperty`, `flag` | A property with a bit that is set when there is a reference. |
+| `types` | Logics that have this property, all by default. The same field can show other properties of other logics. |
+| `optional` | `true` when new objects don't have to say it when it's 0. |
+| `numbers` | For a list of `{ number, value }` pairs: the number whose value each of `fields` shows. Other pairs are kept. |
+| `text` | `true` for a text, shown in the field `name`. |
+| `mirror`, `invert` | Bits of the number that turn the object over; the editor shows them in its own way. |
+| `layer`, `layers` | The lowest bit and the number of values of a part of the number that is shown as `z`. |
+| `axis` | `"x"` or `"y"` when it's a place in the room, `"direction"` when the direction of the object tells which one. |
+| `special` | `{ inFile, inEditor }`: a number that isn't a place, and what the editor shows for it. |
 
 Other properties go by the names from Objects below.
 
@@ -96,17 +105,22 @@ hundredths of it.
 file), `room`, `tileSets` (names of the sheets of tiles) and `readJson(name)`, which reads a file from the directory of the map and
 returns `nil` when there's none. The function returns a table with:
 
-- `tileSets`: a part (below) for the name of each sheet;
+- `tileSets`: a part (below) for the name of each sheet, or `{ tiles = { [number] = list of parts } }` when tiles aren't in rows;
 - `images`: for the name of each image set, a table of images by their ids. An image is a list of parts drawn one over another.
-  The editor puts `GAME_` before these names;
+  The editor puts `GAME_` before these names, and before those that objects have in the file;
 - `logics`: what the objects of this map can be, in place of `logics` of the game.
 
-A part is a table with `file`, an 8-bit PNG next to the map, or in the directory of the script with `own = true`; `palette` and
+A part is a table with `file`, a PNG next to the map or one directory above it (`../name.png`), or in the directory of the script with `own = true`; `palette` and
 `row`, another PNG with colors in rows (the file's own colors without it); `x`, `y`, `width`, `height` in the file (all of it by default);
-`offsetX`, `offsetY` of its upper left corner from the object; `flipX` and `flipY`. Color 0 is transparent.
+`offsetX`, `offsetY` of its upper left corner from the object; `flipX` and `flipY`. Color 0 is transparent, or
+what is more than half transparent in a PNG without a palette.
 
 `roomName(room)` returns how a room is called in the menu. A room has `name`, `number` (from 0), `width` and `height` in tiles, and
 `logics`, a list of those that its objects have.
+
+`roomLinks` is for games whose rooms make up one map: `{ left, right, up, down }` are the names of the properties of a room that
+tell the names of the rooms next to it. The editor then opens all rooms at once, as one more room with an empty `name`, and
+puts everything back in its room when saving. All rooms have to have the same size, and one layer.
 
 ## Objects
 

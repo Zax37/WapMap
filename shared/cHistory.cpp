@@ -314,6 +314,7 @@ std::unique_ptr<WWD::History::Step> WWD::History::TakePending() {
 
 bool WWD::History::End() {
     if (m_session || !m_pending) return false;
+    if (auto *format = m_parser->GetFormat(); format && !m_pending->tiles.empty()) format->Tidy(*m_parser);
     auto step = TakePending();
     if (step->IsEmpty()) return false;
 

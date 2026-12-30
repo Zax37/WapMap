@@ -330,7 +330,10 @@ void cAppMenu::SyncRooms() {
     auto *game = GV->games.FindByWwdGame(parser->GetGame());
     if (auto *format = parser->GetFormat()) {
         const auto rooms = format->GetRooms();
-        for (int i = 0; i < static_cast<int>(rooms.size()); ++i) {
+        const int count = static_cast<int>(rooms.size());
+        const int first = count && rooms.back().name.empty() ? count - 1 : 0; // the one with the whole map
+        for (int place = 0; place < count; ++place) {
+            const int i = (first + place) % count;
             const auto label = game ? Games::GetText(game->GetRoomLabel(Games::ToScript(rooms[i], i))) : rooms[i].name;
             conRooms->AddElement(i, label.c_str());
             if (i == format->GetRoom()) conRooms->GetElementByID(i)->SetIcon(GV->sprIcons16[Icon16_Applied], 1);
