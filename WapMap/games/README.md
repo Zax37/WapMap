@@ -137,7 +137,8 @@ the same as for `assets`, and `map.objects(number)` gives copies of the objects 
 
 `roomLinks` is for games whose rooms make up one map: `{ left, right, up, down }` are the names of the properties of a room that
 tell the names of the rooms next to it. The editor then opens all rooms at once, as one more room with an empty `name`, and
-puts everything back in its room when saving. All rooms have to have the same size, and one layer.
+puts everything back in its room when saving. All rooms have to have the same size, and one layer. Ways to rooms that can't be
+put next to each other are shown as arrows, and rooms that can't be reached from the first one are marked.
 
 ## Objects
 

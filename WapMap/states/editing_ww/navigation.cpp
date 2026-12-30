@@ -162,3 +162,34 @@ bool State::EditingWW::FinishNavigation()
     }
     return true;
 }
+
+void State::EditingWW::AddRoomsToContext(SHR::Context *context, int x, int y)
+{
+    const auto *format = hParser->GetFormat();
+    if (!format) return;
+    const auto areas = format->GetRoomAreas();
+    const auto here = std::find_if(areas.begin(), areas.end(), [&](const auto &area) {
+        return x >= area.x1 && x < area.x2 && y >= area.y1 && y < area.y2;
+    });
+    if (here == areas.end()) return;
+    const int number = static_cast<int>(here - areas.begin());
+    const auto add = [&](int room) {
+        if (context->GetElementByID(OBJMENU::ROOM_GOTO + room)) return;
+        const auto caption = std::string(GETL2S("Win_Rooms", "GoTo")) + " " + areas[room].name;
+        context->AddElement(OBJMENU::ROOM_GOTO + room, caption.c_str(), GV->sprIcons16[Icon16_Warp]);
+    };
+    const auto exits = format->GetRoomExits();
+    for (const auto &exit : exits) if (exit.from == number) add(exit.to);
+    for (const auto &exit : exits) if (exit.to == number) add(exit.from);
+}
+
+bool State::EditingWW::GoToRoomFromContext(int id)
+{
+    const auto *format = hParser->GetFormat();
+    const auto areas = format ? format->GetRoomAreas() : std::vector<WWD::MapFormat::RoomArea>();
+    const int room = id - OBJMENU::ROOM_GOTO;
+    if (room < 0 || room >= static_cast<int>(areas.size())) return false;
+    NavigateTo({room, (areas[room].x2 - areas[room].x1) / 2, (areas[room].y2 - areas[room].y1) / 2});
+    vPort->MarkToRedraw();
+    return true;
+}
