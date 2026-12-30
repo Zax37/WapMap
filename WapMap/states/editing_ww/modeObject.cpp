@@ -410,6 +410,23 @@ Games::Context State::EditingWW::GetScriptContext(int x, int y) {
                 return Games::ToScriptAsDrawn(*object);
         return {};
     };
+    context.find = [this](const std::function<bool(const std::string &, const std::string &)> &accepts) {
+        std::vector<Games::Object> result;
+        auto *plane = hParser->GetMainPlane();
+        for (int i = 0; i < plane->GetObjectsCount(); ++i)
+            if (auto *object = plane->GetObjectByIterator(i); object != hStartingPosObj && accepts(object->GetLogic(), object->GetImageSet()))
+                result.push_back(Games::ToScriptAsDrawn(*object));
+        return result;
+    };
+    context.tile = [this](int x, int y) -> std::optional<Games::Tile> {
+        auto *plane = hParser->GetMainPlane();
+        if (x < 0 || y < 0 || !plane->GetTileWidth() || !plane->GetTileHeight()) return {};
+        auto *tile = plane->GetTile(x / plane->GetTileWidth(), y / plane->GetTileHeight());
+        if (!tile || tile->IsInvisible() || tile->IsFilled()) return {};
+        auto *attributes = hParser->GetTileAttribs(tile->GetID());
+        const auto summary = attributes ? attributes->getAttribSummary() : std::vector<WWD::TILE_ATTRIB>();
+        return Games::Tile{tile->GetID(), summary.empty() ? 0 : static_cast<int>(summary.front())};
+    };
     context.objects = [this](const std::string &logic) {
         std::vector<Games::Object> result;
         auto *plane = hParser->GetMainPlane();

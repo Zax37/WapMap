@@ -3,7 +3,6 @@ return function(assets, objects)
 
 local text = function(key) return "EditObj_Gex." .. key end
 local smallest, biggest = -2147483647, 2147483647
-local maxLinks = 8
 
 -- Registers in the window: those that mean something, and those that this object or its type has.
 local function findRegisters(obj, v)
@@ -22,11 +21,6 @@ local function read(obj, v)
     v.value, v.fromStart = objects.valueOf(obj), objects.isFromStart(obj)
     v.power = v.value
     v.layer, v.text = obj.z + 1, obj.name
-    v.links = 0
-    for i = 1, maxLinks do
-        v["link" .. i] = obj["user" .. i]
-        if v["link" .. i] ~= 0 then v.links = i end
-    end
     findRegisters(obj, v)
 end
 
@@ -35,9 +29,6 @@ local function write(obj, v)
     if obj.smarts ~= smarts then obj.smarts = smarts end
     if obj.z ~= v.layer - 1 then obj.z = v.layer - 1 end
     if obj.name ~= v.text then obj.name = v.text end
-    for i = 1, maxLinks do
-        if obj["user" .. i] ~= v["link" .. i] then obj["user" .. i] = v["link" .. i] end
-    end
     for _, number in ipairs(objects.registers) do
         local field, value = objects.fieldOf[number], v["register" .. number]
         if obj[field] ~= value then obj[field] = value end
@@ -114,12 +105,7 @@ return { object = {
             sameRow = not (known and known.power)
         })
         add({ kind = "checkbox", id = "fromStart", label = text("FromStart"), hint = text("FromStartHint") })
-        for i = 1, math.min(v.links + 1, maxLinks) do
-            add({
-                kind = "number", id = "link" .. i, label = text("With"), min = 0, max = biggest, hint = text("WithHint"),
-                sameRow = i % 2 == 0
-            })
-        end
+        add({ kind = "links", link = "with", hint = text("WithHint"), rows = 3 })
         return fields
     end,
     changed = function(obj, v, ctx, field)

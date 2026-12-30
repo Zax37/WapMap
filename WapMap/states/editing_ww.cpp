@@ -2548,6 +2548,10 @@ void State::EditingWW::OpenTool(int iNewTool) {
         bEditObjDelete = false;
     } else if (iNewTool == EWW_TOOL_ALIGNOBJ) {
 
+    } else if (iNewTool == EWW_TOOL_LINKOBJ) {
+        vObjectsHL.clear();
+        GV->SetCursor(DEFAULT);
+        vPort->MarkToRedraw();
     } else if (iNewTool == EWW_TOOL_MOVEOBJECT) {
         bEditObjDelete = false;
         bPlacingOwnObject = false;
@@ -2631,6 +2635,9 @@ void State::EditingWW::CloseTool(int iNewTool) {
         hEditObj = NULL;
         MaximizeWindows();
     } else if (iActiveTool == EWW_TOOL_ALIGNOBJ) {
+    } else if (iActiveTool == EWW_TOOL_LINKOBJ) {
+        hLinkHovered = nullptr;
+        vPort->MarkToRedraw();
     } else if (iActiveTool == EWW_TOOL_NONE) {
         hmbTile->butIconSelect->setHighlight(false);
         iTileSelectX1 = iTileSelectY1 = iTileSelectX2 = iTileSelectY2 = -1;
@@ -3873,6 +3880,9 @@ void State::EditingWW::showObjectModeContextMenu(MouseEvent& mouseEvent) {
                                            GV->sprIcons16[Icon16_Code],
                                            objContext->GetElementByID(OBJMENU_PROPERTIES));
                 }
+                if (CanBeLinked(vObjectsPicked[0]))
+                    objContext->AddElement(OBJMENU_LINK, GETL2S("Various", "ContextLink"), Games::GetEditorIcon("link"),
+                                           objContext->GetElementByID(OBJMENU_PROPERTIES));
                 if (spec) {
                     objContext->AddElement(OBJMENU_SPECIFICPROP, GETL2S("Various", "ContextAdv"),
                                            GV->sprIcons16[Icon16_PropertyTree],
@@ -4058,10 +4068,12 @@ bool State::EditingWW::CanUseHistory() {
 }
 
 void State::EditingWW::PerformUndo() {
+    if (iActiveTool == EWW_TOOL_LINKOBJ) SetTool(EWW_TOOL_NONE);
     if (auto *history = GetHistory(); history && history->CanUndo()) GoToHistoryStep(int(history->GetPosition()) - 1);
 }
 
 void State::EditingWW::PerformRedo() {
+    if (iActiveTool == EWW_TOOL_LINKOBJ) SetTool(EWW_TOOL_NONE);
     if (auto *history = GetHistory(); history && history->CanRedo()) GoToHistoryStep(int(history->GetPosition()) + 1);
 }
 

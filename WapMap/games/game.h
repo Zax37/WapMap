@@ -31,8 +31,14 @@ namespace Games {
         std::string map; // name of the map
     };
 
+    // What a tile of the map is.
+    struct Tile {
+        int id = 0, attribute = 0;
+    };
+
     // Where a script is called: the map being edited and a place in it.
     struct Context {
+        int id = 0; // that the edited object has in the map, when the form works on a copy with another one
         Room room;
         int level = 0;
         int x = 0, y = 0;
@@ -50,7 +56,37 @@ namespace Games {
         std::function<std::optional<Object>(int)> object; // of the map, by its id
         std::function<std::vector<Object>(const std::string &)> objects; // of the map, by their logic
         std::function<std::vector<std::string>()> logics; // what objects of the map can be
+        // Objects of the map whose logic and image set are accepted.
+        std::function<std::vector<Object>(const std::function<bool(const std::string &, const std::string &)> &)> find;
+        std::function<std::optional<Tile>(int, int)> tile; // at a place in pixels
     };
+
+    // A way in which one object keeps the ids of others: a trigger the switches that work it, a pot what comes out of it.
+    struct LinkKind {
+        std::string id, label;
+        std::vector<std::string> from, to; // ids of the types that keep the ids and that can be linked, any when empty
+        std::vector<std::string> fields; // numbers of the object, or rectangles with four places each; 0 is an empty place
+        bool reversed = false; // the arrow leads to the object that keeps the id
+        bool keepPlaces = false; // the places mean something, otherwise the list ends with the first empty one
+        std::optional<std::uint32_t> color; // of the arrow, ARGB
+
+        size_t GetPlaces() const;
+    };
+
+    // Ids by the kind of the link.
+    using LinkMap = std::map<std::string, std::vector<int>>;
+
+    // Without repetitions, in the order of the fields.
+    std::vector<int> GetLinks(const LinkKind &kind, const Object &object);
+
+    // Adds the id. With only one place it replaces what was there. Fails when there's no free place.
+    bool Link(const LinkKind &kind, Object &object, int id);
+
+    // Returns whether there was such a link.
+    bool Unlink(const LinkKind &kind, Object &object, int id);
+
+    // Puts other ids in the same places. Those replaced with 0 are removed.
+    void ReplaceLinks(const LinkKind &kind, Object &object, const std::function<int(int)> &replace);
 
     struct Package {
         std::string source, mount;
@@ -229,11 +265,13 @@ namespace Games {
         std::vector<InstallKey> installKeys;
         std::vector<Property> properties;
         std::vector<Collision> collisions;
+        std::vector<LinkKind> links;
         bool mapBundles = false; // maps in the common format have their own files in shared/assetBundle.h's bundles
         std::vector<std::string> bundlesWithoutImages; // whose pictures the game doesn't take from a map
         bool describesAssets = false; // the script lists the graphics of each map
 
         const Collision *GetCollision(int value) const;
+        const LinkKind *GetLinkKind(const std::string &id) const;
         std::string GetLevelName(int level) const;
         std::string GetTilesPath(int level) const;
         const Package *GetPackageOfOtherLevels() const; // null when maps can only use their base level
@@ -344,10 +382,11 @@ namespace Games {
         // slot. A Vector is {x, y} from the object, shown as an arrow that can be dragged. A Sound is a name in the
         // sound bank, an Animation in the animation bank. A List is a Choice that shows a few rows at once. A Handle is
         // a point that can be dragged on the map, and isn't in the window. An Image is picked from all that are loaded;
-        // its value is the name of the set, with ":" and the id of a single image if it's in "separate".
+        // its value is the name of the set, with ":" and the id of a single image if it's in "separate". Links are ids of
+        // other objects, clicked on the map.
         enum Kind {
             Label, Separator, Checkbox, Number, Text, Choice, List, ImageChoice, Image, Point, Area, Vector, Handle, Items,
-            Sound, Animation, Button
+            Sound, Animation, Button, Links
         } kind = Label;
 
         struct Option {
@@ -372,6 +411,9 @@ namespace Games {
         bool invalid = false; // marked, and the object can't be saved
         bool forNext = false; // used by "add next", shown next to its button
         bool pickHeight = false; // a number that can be picked on the map, as the height above the object
+        bool pickTile = false; // the same, as the number of a tile
+        std::string link; // kind of the links
+        bool incoming = false; // the other objects keep the id of this one
         bool mirrored = false; // a vector pointing right for a negative x
         // The image a point is marked with on the map, or drawn next to the first "count" slots of Items.
         std::string imageSet;
@@ -414,6 +456,20 @@ namespace Games {
         bool HasOverlay() const { return overlay >= 0; }
         std::vector<DrawCommand> GetOverlay();
 
+        // Between the edited object and those it's linked with now.
+        std::vector<DrawCommand> GetLinkArrows();
+
+        // Whether the object can be put in a field with links. Also true for one that is there already.
+        bool CanLink(const Field &field, const Object &other) const;
+
+        // What saving changes in other objects, which keep the id of this one.
+        struct LinkChange {
+            const LinkKind *kind;
+            int holder;
+            bool linked;
+        };
+        std::vector<LinkChange> GetLinkChanges() const;
+
         // Fails when there is no such field or the value has a wrong type or range.
         bool Set(const std::string &field, const Value &value);
 
@@ -426,6 +482,7 @@ namespace Games {
 
         // The form is used for another object, prepared with PrepareNext.
         void Place(int objectId, int x, int y);
+        void SetMapId(int id) { context.id = id; } // see Context::id
 
         // Whether the script knows how to prepare an object placed right after this one ("add next").
         bool CanAddNext() const { return next >= 0; }
@@ -437,6 +494,8 @@ namespace Games {
         bool Open(const std::string &editor);
         bool Layout();
         bool MakeOthers();
+        int GetMapId() const;
+        bool SetLinks(const Field &field, const std::vector<int> &ids);
 
         Game &game;
         Object object;
@@ -444,6 +503,7 @@ namespace Games {
         std::string title, question;
         std::vector<Field> fields;
         std::vector<Object> others;
+        LinkMap incoming, savedIncoming; // objects that keep the id of this one
         int values = -1, open = -1, layout = -1, changed = -1, save = -1, next = -1, moved = -1, overlay = -1,
             makeOthers = -1; // registry references
         bool single = false;
@@ -474,6 +534,16 @@ namespace Games {
         Contents GetContents(const Object &object);
         bool HasOverlay(const Object &object) const;
         std::vector<DrawCommand> GetOverlay(const Object &object, const Context &context);
+
+        // Whether objects like this can keep ids of others, and whether others can keep theirs.
+        bool CanHold(const LinkKind &kind, const std::string &logic, const std::string &imageSet) const;
+        bool CanBeHeld(const LinkKind &kind, const std::string &logic, const std::string &imageSet) const;
+
+        // Objects that keep this id. Needs Context::find.
+        LinkMap GetHolders(const Object &object, int id, const Context &context) const;
+
+        // Drawn for a selected object besides its overlay.
+        std::vector<DrawCommand> GetLinkArrows(const Object &object, const Context &context) const;
 
         bool HasEditor(const Object &object) const;
         std::unique_ptr<Form> OpenEditor(const Object &object, const Context &context); // the form must not outlive the game
@@ -509,6 +579,8 @@ namespace Games {
         friend class Registry;
         struct Host;
         Game();
+
+        std::vector<DrawCommand> GetLinkArrows(const Object &object, const Context &context, const LinkMap &holders) const;
 
         std::unique_ptr<Host> host;
         Info info;

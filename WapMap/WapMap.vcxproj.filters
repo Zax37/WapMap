@@ -186,6 +186,9 @@
     <ClCompile Include="states\editing_ww\cLayerRenderBuffer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="states\editing_ww\links.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="states\editing_ww\lmListModel.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

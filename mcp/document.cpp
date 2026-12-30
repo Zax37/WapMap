@@ -1,5 +1,6 @@
 #include "document.h"
 #include "../WapMap/legacyText.h"
+#include "../WapMap/games/wwdObject.h"
 #include "../shared/fileUtils.h"
 #include <algorithm>
 #include <climits>
@@ -299,6 +300,20 @@ Games::Context Document::GetContext(int x, int y) {
         return image ? image->width : 0;
     };
     context.text = [this](const std::string &text) { return workspace.GetText(text); };
+    const auto find = [plane](const std::function<bool(WWD::Object &)> &accepts) {
+        std::vector<Games::Object> result;
+        for (int i = 0; i < plane->GetObjectsCount(); ++i)
+            if (auto *object = plane->GetObjectByIterator(i); accepts(*object)) result.push_back(Games::ToScript(*object));
+        return result;
+    };
+    context.object = [find](int id) -> std::optional<Games::Object> {
+        const auto found = find([&](WWD::Object &object) { return object.GetParam(WWD::Param_ID) == id; });
+        return found.empty() ? std::nullopt : std::optional(found.front());
+    };
+    context.objects = [find](const std::string &logic) { return find([&](WWD::Object &object) { return logic == object.GetLogic(); }); };
+    context.find = [find](const std::function<bool(const std::string &, const std::string &)> &accepts) {
+        return find([&](WWD::Object &object) { return accepts(object.GetLogic(), object.GetImageSet()); });
+    };
     return context;
 }
 

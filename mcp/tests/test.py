@@ -306,6 +306,25 @@ def objects():
         assert c("list_objects", map=map, fields=["all"]) == kept
 
 
+def links():
+    map = (work / "links.wwd").as_posix()
+    with start() as c:
+        c("new_map", map=map, game="gruntz", level=1, columns=20, rows=20)
+        triggers = lambda: [o["moveRect"] for o in c("list_objects", map=map, logic="TileTrigger", fields=["moveRect"])["objects"]]
+        first, second = (o["id"] for o in c("add_objects", map=map, objects=[{"kind": "trigger", "x": 48, "y": 48}, {"kind": "trigger", "x": 80, "y": 48}])["added"])
+        switch = c("add_objects", map=map, objects=[{"kind": "switch", "x": 48, "y": 80, "form": {"switchesBy": [first]}}])["added"][0]["id"]
+        assert triggers() == [[switch, 0, 0, 0], [0, 0, 0, 0]], triggers()
+        field = c("get_object", map=map, id=first)["form"]["fields"][0]
+        assert (field["id"], field["kind"], field["value"], field["slots"]) == ("switches", "links", [switch], 24), field
+        c("update_objects", map=map, changes=[{"ids": [switch], "form": {"switchesBy": [second]}}, {"ids": [first], "form": {"points": 5}}])
+        assert triggers() == [[0, 0, 0, 0], [switch, 0, 0, 0]], triggers()
+        fails(f"object {second} can't be in", c, "update_objects", map=map, changes=[{"ids": [first], "form": {"switches": [second]}}])
+        fails("no object with the id 77", c, "update_objects", map=map, changes=[{"ids": [first], "form": {"switches": [77]}}])
+        c("delete_objects", map=map, ids=[switch])
+        assert triggers() == [[0, 0, 0, 0], [0, 0, 0, 0]], triggers()
+        c("close_map", map=map, discard=True)
+
+
 def pictures():
     """A little game: one tile, one image, in its Assets directory."""
     game = work / "game" / "Assets"
@@ -349,7 +368,7 @@ def pictures():
         assert [view[110][x] == colors[2] for x in range(190, 206)] == [False] * 7 + [True] * 5 + [False] * 4, view[110][190:206]
         assert view[96][198] == empty and view[97][198] == colors[2] and view[102][198] == colors[2] and view[103][198] == empty
 
-        small = pixels(c.picture("render_map", map=map, maxSize=100, grid=True, objectIds=True, attributes=True, tileNumbers=True, details=[0, 1]))
+        small = pixels(c.picture("render_map", map=map, maxSize=100, grid=True, objectIds=True, attributes=True, tileNumbers=True, details=[1, 2]))
         assert (len(small), len(small[0])) == (100, 100)
         sheet = c.picture("view_assets", map=map, kind="tiles", set="ACTION")
         assert any(colors[1] in row for row in pixels(sheet))
@@ -384,7 +403,7 @@ def brushes():
         assert used > 20, used
 
 
-for test in (protocol, files, tiles, objects, pictures, brushes):
+for test in (protocol, files, tiles, objects, links, pictures, brushes):
     test()
     print(test.__name__, "ok", flush=True)
 shutil.rmtree(work)
