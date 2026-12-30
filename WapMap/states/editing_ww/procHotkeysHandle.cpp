@@ -18,6 +18,7 @@ void State::EditingWW::HandleHotkeys() {
     bool bCtrl = hge->Input_GetKeyState(HGEK_CTRL),
         bShift = hge->Input_GetKeyState(HGEK_SHIFT),
         bAlt = hge->Input_GetKeyState(HGEK_ALT);
+    if (hge->Input_KeyDown(HGEK_Z)) bZPressedWithCtrl = bCtrl;
     // Undoing works also after a click on a toolbar or in a window, just not while a text is edited.
     auto *focused = conMain->_getFocusHandler()->getFocused();
     const bool bTyping = dynamic_cast<SHR::TextField *>(focused) || dynamic_cast<SHR::TextBox *>(focused);

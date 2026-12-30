@@ -1,6 +1,7 @@
 -- Brushes of level 1. brush/README.md describes the fields.
 return include("brushes") {
     tiles = include("level1tiles"),
+    shapes = include("level1shapes"),
     groups = {
         wall = { 12, 74, 302, 303, 304, 305, 307, 308, 309, 920 },
         spikes = { { 319, 323 }, { 326, 328 }, 925 },

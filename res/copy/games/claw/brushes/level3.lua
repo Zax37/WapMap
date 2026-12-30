@@ -1,6 +1,7 @@
 -- Brushes of level 3. brush/README.md describes the fields.
 return include("brushes") {
     tiles = include("level3tiles"),
+    shapes = include("level3shapes"),
     groups = {
         inside = { 613, 617, 618, 619, 625, 629, 630, { 632, 635 }, 643 },
         rock = { "inside", { 620, 624 }, 628, 631, 638, 642 },

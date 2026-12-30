@@ -1,6 +1,7 @@
 -- Turns the description of a level into brushes of the editor. See brush/README.md.
 
 local autotile = include("autotile")
+local material = include("material")
 
 local KEEP = -9 -- a place in a stamp that leaves what's on the map
 local SIZES = 5
@@ -40,7 +41,7 @@ local function updateObjects(objects, get, x1, y1, x2, y2)
 end
 
 return function(level)
-    local model
+    local model, materials
     local keep = {} -- what brushes paint, as opposed to what they add around
     local groups = level.groups or {}
     local stamps = level.tiles.stamps or {}
@@ -55,6 +56,7 @@ return function(level)
             -- The middle of the bottom row is under the cursor, because most of them stand on something.
             local left = math.floor((#rows[1] - 1) / 2)
             local up = brush.hangs and 0 or #rows - 1
+            entry.step = { #rows[1], #rows } -- so that dragging puts them side by side
             function entry.placed(plane, x, y)
                 for j, row in ipairs(rows) do
                     for i, tile in ipairs(row) do
@@ -110,8 +112,40 @@ return function(level)
                     end
                 end
                 if own[wmEMPTY] and not something then return end -- nothing to remove
-                for _, change in ipairs(autotile.solve(model, get, fixed, use, reach, n > 1, own)) do
-                    cache[change[2] * 65536 + change[1]] = change[3]
+                local function apply(changes)
+                    for _, change in ipairs(changes) do
+                        cache[change[2] * 65536 + change[1]] = change[3]
+                    end
+                end
+                if level.shapes and not materials then materials = material.learn(level) end
+                if own[wmEMPTY] then
+                    local cells, others = {}, nil
+                    for key in pairs(fixed) do
+                        local cell = { key % 65536, math.floor(key / 65536) }
+                        local tile = get(cell[1], cell[2])
+                        if materials then cells[key] = cell end
+                        if tile ~= wmEMPTY and not (materials and (materials.class[tile] or materials.edges[tile])) then
+                            others = others or {}
+                            others[key] = fixed[key]
+                        end
+                    end
+                    if others then
+                        -- What isn't a material, for example a plank, gets a new end. Nothing appears where it was empty.
+                        local ends = {}
+                        for tile in pairs(use) do
+                            if not (materials and (materials.class[tile] or materials.edges[tile])) then ends[tile] = true end
+                        end
+                        for _, change in ipairs(autotile.solve(model, get, others, ends, reach, n > 1, own)) do
+                            if get(change[1], change[2]) ~= wmEMPTY then apply({ change }) end
+                        end
+                    end
+                    if materials then apply(material.paint(materials, get, cells, 0)) end
+                elseif brush.sizes and materials then
+                    local cells = {}
+                    for key in pairs(fixed) do cells[key] = { key % 65536, math.floor(key / 65536) } end
+                    apply(material.paint(materials, get, cells, materials.of[brush]))
+                else
+                    apply(autotile.solve(model, get, fixed, use, reach, n > 1, own))
                 end
                 for key, tile in pairs(cache) do
                     local tileX, tileY = key % 65536, math.floor(key / 65536)

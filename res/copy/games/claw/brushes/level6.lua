@@ -1,6 +1,8 @@
 -- Brushes of level 6. brush/README.md describes the fields.
 return include("brushes") {
     tiles = include("level6tiles"),
+    shapes = include("level6shapes"),
+    edges = { { "[01][01][01][01]00[01]00", -2 }, { "001000000", -2 }, { ".1.001...", 109 }, { ".0.001.0.", 109 } },
     groups = {
         bricks = { { 102, 106 }, 108, 109, 110, 111, { 114, 117 }, 125, 132, 141, 203 },
         sewer = { 118, 121, 126, 128, 129, 133, 134, 137 },

@@ -1,6 +1,11 @@
 -- Brushes of level 7. brush/README.md describes the fields.
 return include("brushes") {
     tiles = include("level7tiles"),
+    shapes = include("level7shapes"),
+    edges = {
+        { "111000000", 349 }, { "001000000", 352 }, { "100000000", 351 }, { "001001000", 342 }, { "100100000", 341 },
+        { "011000000", 353 }, { "110000000", 350 },
+    },
     groups = {
         rock = { { 316, 328 }, { 331, 335 }, { 338, 343 }, 344, { 347, 354 }, 367, 372, 389, 390, 392, 393 },
         shore = { 345, 346, { 355, 363 } },

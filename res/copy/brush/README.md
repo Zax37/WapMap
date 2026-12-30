@@ -10,7 +10,12 @@ A brush places tiles that fit what's already on the map. There are two places fo
 
 ## Brushes of a level
 
-`level<N>tiles.lua` knows which tiles lie next to each other in the original map, and how often. A brush only says which
+`level<N>shapes.lua` is for what fills an area: rock, walls, caves, in other words brushes with `sizes`. It lists what the
+original map has inside and around every shape. The editor looks only at where the inside of a material is, so the same
+shape gets the same edges no matter in what order it was painted, and "Remove" leaves neat edges around a hole. Such a
+material may grow by one tile to every side, for its edges.
+
+For all the other brushes `level<N>tiles.lua` knows which tiles lie next to each other in the original map, and how often. A brush only says which
 tiles it paints. Edges, corners and variants around them are chosen so that neighbours look like in the original.
 
 ```lua
@@ -36,13 +41,21 @@ Lists of tiles hold numbers, ranges `{ from, to }` and names from `groups`. An e
 | `sizes` | `true` lets the user paint from 1 x 1 to 5 x 5 tiles at once. |
 | `stamp` | Instead of all the above, places a fixed picture: rows of tiles, or a name from `stamps` of the tiles file. -9 leaves what's on the map. The cursor is in the middle of the bottom row, or of the top one with `hangs = true`. |
 
+Two more fields matter for materials:
+
+| Field | Meaning |
+| --- | --- |
+| `inside` of a brush | Tiles from the inside, if it's not enough to take those of the same kind as `paint` from the first list of `use`. Edges can't be among them. |
+| `edges` of a level | Tiles for shapes that the original has unfinished: `{ shape, tile }`, the first match counts. A shape has nine digits, for a tile and its neighbours, row by row: 0 for nothing, 1 for the first material of the level and so on. `.` and `[01]` work like in patterns of Lua. |
+
 `objects` of a level keeps objects in step with tiles, such as the surface of tar in level 2: `logic`, `x` and `y` from the
 corner of the tile, `z`, and `imageSets` by tile.
 
 What a brush has painted stays when the next tile is painted with it. A tile that was painted, solid, climbable or deadly isn't erased to make a better match, only the "Remove" brush does that.
 When a shape never appears in the original there may be no matching corner; place it by hand.
 
-Tile files are made by `tools/brushes/claw.py` in the source code. For another game write `level<N>tiles.lua` with the
+Tile files are made by `tools/brushes/claw.py` in the source code, and shapes by `tools/brushes/shapes.py`; make them again
+after a change of materials in a level file. For another game write `level<N>tiles.lua` with the
 same fields: `kinds` (`solid`, `edge`, `back`, `fringe`, `climb`, `death`), `right` and `below` (`[tile] = { neighbour,
 count, ... }`).
 
@@ -76,7 +89,8 @@ The script sets `gameID` (`wmCLAW`, `wmGRUNTZ`, `wmGETMEDIEVAL`), `levelID`, `la
 optionally `brushName_PL`, and `brushIcon`. The editor calls `cbBrushPlaced(plane, x, y)`, also to show a preview.
 
 `wmGetTile(plane, x, y)` returns a tile, `wmEMPTY`, `wmFILLED` or `wmOUTOFBOUND`, and `wmPlaceTile(plane, x, y, tile)`
-changes it. With `enableSettings = 1` the editor calls `cbInitSettings()`, which can add settings with `wmAddSetting(type,
+changes it. `brushStepX` and `brushStepY` say how far the mouse has to be dragged before the brush is used again, for
+brushes that place a whole house. With `enableSettings = 1` the editor calls `cbInitSettings()`, which can add settings with `wmAddSetting(type,
 label)` and read them later with `wmGetSettingValue(setting)`. `include("name")` returns the result of `name.lua` from
 `brush` or `brush/lib`.
 

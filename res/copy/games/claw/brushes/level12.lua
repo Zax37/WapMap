@@ -1,6 +1,8 @@
 -- Brushes of level 12. brush/README.md describes the fields.
 return include("brushes") {
     tiles = include("level12tiles"),
+    shapes = include("level12shapes"),
+    edges = { { ".1.100.0.", 10 }, { ".1.001.0.", 13 }, { ".0.100.1.", 29 }, { ".0.001.1.", 30 } },
     groups = {
         rock = { { 1, 3 }, { 6, 10 }, { 12, 22 }, { 24, 39 }, { 41, 46 }, 48, 49, 51, 52, 56, 57, 58, 59, 60, 61, 62, 63, 64, 66, 67,
             { 69, 73 } },

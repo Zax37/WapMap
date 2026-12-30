@@ -66,6 +66,7 @@ private:
     cTileImageSet *m_hOwner;
     enBrushStatus m_enStatus;
     char *m_szLayerName;
+    int m_iStepX = 1, m_iStepY = 1;
 
     friend class cTileImageSet;
 
@@ -86,6 +87,11 @@ public:
     void RemoveSettingsFromContainer(SHR::Container *con);
 
     int GetSettingsHeight();
+
+    // While the button is held, the brush is used again after moving at least this many tiles in one of the directions.
+    int GetStepX() { return m_iStepX; };
+
+    int GetStepY() { return m_iStepY; };
 
     bool Apply(WWD::Plane *phPlane, int piX, int piY);
 

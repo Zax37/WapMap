@@ -722,6 +722,7 @@ namespace State {
         float fade_fTimer;
         byte fade_iAction;
 
+        bool bZPressedWithCtrl = false; // it was for undoing, so letting it go doesn't choose the zoom tool
         int lastbrushx, lastbrushy, iLastBrushPlacedX, iLastBrushPlacedY;
 
         friend class EditingWWMainListener;

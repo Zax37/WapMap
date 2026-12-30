@@ -1,6 +1,8 @@
 -- Brushes of level 2. brush/README.md describes the fields.
 return include("brushes") {
     tiles = include("level2tiles"),
+    shapes = include("level2shapes"),
+    edges = { { "[01]0[01][01]0[01][01]0[01]", -2 } },
     groups = {
         palisade = { 48, 52, 113 },
         posts = { 1, 14, 17, 18, 20, 23 },

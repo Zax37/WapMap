@@ -51,8 +51,13 @@ bool State::EditingWW::TileThink(bool pbConsumed) {
         wintpFillColor->setVisible(showsFill);
 #endif
 
+    // Every click starts a new stroke, and so does coming back over the map with the button held.
+    if (iActiveTool == EWW_TOOL_BRUSH && (!bVPfocused || !hge->Input_GetKeyState(HGEK_LBUTTON)))
+        iLastBrushPlacedX = iLastBrushPlacedY = -1;
+
     if ((iActiveTool == EWW_TOOL_BRUSH && !bVPfocused)) {
         vTileGhosting.clear();
+        lastbrushx = lastbrushy = -1;
         return 0;
     }
 
@@ -76,6 +81,12 @@ bool State::EditingWW::TileThink(bool pbConsumed) {
                 hy = hy % GetActivePlane()->GetPlaneHeight();
             }
         }
+
+        // Dividing rounds towards zero, so half a tile before the map would be a part of it.
+        if (iActiveTool == EWW_TOOL_BRUSH &&
+            (Scr2WrdX(GetActivePlane(), mx) < 0 || Scr2WrdY(GetActivePlane(), my) < 0))
+            hx = hy = -1;
+        const bool brushOverMap = hx >= 0 && hy >= 0;
 
         if (iActiveTool == EWW_TOOL_BRUSH && (hx != lastbrushx || hy != lastbrushy))
             vTileGhosting.clear();
@@ -102,7 +113,7 @@ bool State::EditingWW::TileThink(bool pbConsumed) {
                 }
             }
         } else if (iActiveTool == EWW_TOOL_BRUSH) {
-            if ((hx != lastbrushx || hy != lastbrushy) && brushPicked >= 0) {
+            if (brushOverMap && (hx != lastbrushx || hy != lastbrushy) && brushPicked >= 0) {
                 cBrush *brush = hTileset->GetSet(GetActivePlane()->GetImageSet(0))->GetBrushByIterator(
                         brushPicked);
                 if (brush)
@@ -134,23 +145,51 @@ bool State::EditingWW::TileThink(bool pbConsumed) {
                 hPlaneData[GetActivePlaneID()]->bUpdateBuffer = 1;
                 vPort->MarkToRedraw();
             } else if (iActiveTool == EWW_TOOL_BRUSH && brushPicked >= 0) {
-                if (iLastBrushPlacedX != hx || iLastBrushPlacedY != hy) {
+                if (!brushOverMap) {
+                    iLastBrushPlacedX = iLastBrushPlacedY = -1;
+                } else if (iLastBrushPlacedX != hx || iLastBrushPlacedY != hy) {
                     vTileGhosting.clear();
                     cBrush *brush = hTileset->GetSet(GetActivePlane()->GetImageSet(0))->GetBrushByIterator(
                             brushPicked);
+                    if (!brush) return 0;
                     // the brush says itself which planes it is going to change, see wmPlaceTile
                     UndoBeginStroke("Brush");
-                    if (brush->Apply(GetActivePlane(), hx, hy)) {
+                    // A fast mouse skips tiles, so the brush goes through all of them, side by side.
+                    int x = iLastBrushPlacedX, y = iLastBrushPlacedY;
+                    const bool first = x < 0 || y < 0 ||
+                        GetActivePlane()->GetFlag(WWD::Flag_p_XWrapping) && abs(hx - x) > GetActivePlane()->GetPlaneWidth() / 2 ||
+                        GetActivePlane()->GetFlag(WWD::Flag_p_YWrapping) && abs(hy - y) > GetActivePlane()->GetPlaneHeight() / 2;
+                    if (first) {
+                        x = hx;
+                        y = hy;
+                    }
+                    const int dx = abs(hx - x), dy = abs(hy - y), stepX = hx > x ? 1 : -1, stepY = hy > y ? 1 : -1;
+                    bool changed = false;
+                    for (int doneX = 0, doneY = 0;;) {
+                        if (first || abs(x - iLastBrushPlacedX) >= brush->GetStepX() ||
+                            abs(y - iLastBrushPlacedY) >= brush->GetStepY()) {
+                            changed |= brush->Apply(GetActivePlane(), x, y);
+                            iLastBrushPlacedX = x;
+                            iLastBrushPlacedY = y;
+                        }
+                        if (doneX == dx && doneY == dy) break;
+                        if (doneY == dy || doneX < dx && (2 * doneX + 1) * dy < (2 * doneY + 1) * dx) {
+                            x += stepX;
+                            ++doneX;
+                        } else {
+                            y += stepY;
+                            ++doneY;
+                        }
+                    }
+                    if (changed) {
                         MarkUnsaved();
                         vPort->MarkToRedraw();
                     }
-                    iLastBrushPlacedX = hx;
-                    iLastBrushPlacedY = hy;
                 }
             }
         }
 
-        if (iActiveTool == EWW_TOOL_BRUSH && hx != -1 && hy != -1) {
+        if (iActiveTool == EWW_TOOL_BRUSH) {
             lastbrushx = hx;
             lastbrushy = hy;
         }

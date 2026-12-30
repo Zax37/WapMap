@@ -4,6 +4,7 @@
 #include "globlua.h"
 #include "langID.h"
 #include "cDataController.h"
+#include <algorithm>
 
 #include "states/editing_ww.h"
 
@@ -205,7 +206,7 @@ int wmPlaceTile(lua_State *L) {
     if (hGhostingBank != 0) {
         if (t->IsInvisible() && tile == BRUSH_EMPTY) return 0;
         if (t->IsFilled() && tile == BRUSH_FILLED) return 0;
-        if (t->GetID() == tile) return 0;
+        if (!t->IsInvisible() && !t->IsFilled() && t->GetID() == tile) return 0;
         TileGhost tg;
         tg.x = x;
         tg.y = y;
@@ -438,6 +439,13 @@ cBrush::cBrush(const char *pszName, cDataController *hDC, std::vector<std::strin
 
     lua_getglobal(m_L, "brushIcon");
     m_iIconTile = lua_tointeger(m_L, 1);
+    lua_pop(m_L, 1);
+
+    lua_getglobal(m_L, "brushStepX");
+    m_iStepX = std::max(1, int(lua_tointeger(m_L, 1)));
+    lua_pop(m_L, 1);
+    lua_getglobal(m_L, "brushStepY");
+    m_iStepY = std::max(1, int(lua_tointeger(m_L, 1)));
     lua_pop(m_L, 1);
 
     char tmp[64];

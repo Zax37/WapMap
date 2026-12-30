@@ -6,5 +6,6 @@ return function(level, index, game, number)
     gameID, levelID, layerName = game, number, brush.layer
     brushName, brushName_PL, brushIcon = brush.name, brush.name_PL, brush.icon
     enableSettings = brush.settings and 1 or 0
+    if brush.step then brushStepX, brushStepY = brush.step[1], brush.step[2] end
     cbInitSettings, cbBrushPlaced = brush.settings, brush.placed
 end
