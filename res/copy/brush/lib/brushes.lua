@@ -239,6 +239,8 @@ return function(level)
             if cells and (not only or stamp.brush == only) and (not best or most < best[1].count or #cells > most) then
                 return cells, stamp, left, top
             end
+            -- When it's only next to a picture that looks similar, it isn't a part of it.
+            if best and most < best[1].count then return end
         end
         if not best then return end
         local cells = {}
@@ -255,6 +257,28 @@ return function(level)
         return (stampsWith[tile] ~= nil or varied ~= nil and varied.has(tile)) and findStamp(map, x, y) ~= nil
     end
 
+    local change, letterAt
+
+    -- Is it only another tile for a shape of the terrain, alone or in a picture of such tiles?
+    local function isVariant(map, x, y)
+        local tile = map.get(x, y)
+        if not model.corners[tile] or thingOf[tile] or lineOf[tile] then return false end
+        for _, k in ipairs(findStamp(map, x, y) or {}) do
+            if not model.corners[map.get(split(k))] then return false end
+        end
+        return true
+    end
+
+    -- Is it only another look of a wall, like a hole or a crystal in it? Such tiles come and go with the wall.
+    local function isInWall(map, x, y)
+        local tile = map.get(x, y)
+        local own = lineOf[tile]
+        if own then return #own.letter == 1 and own.letter ~= AIR and not own.line.variants[AIR] end
+        local corners = letterAt(map, x, y) == "x" and model.corners[tile] or AIR
+        local letter = corners:sub(1, 1)
+        return letter ~= AIR and letter ~= "?" and corners == letter:rep(4)
+    end
+
     -- Tiles that belong to something else than the terrain.
     local function isBlocked(map)
         return function(x, y)
@@ -262,7 +286,7 @@ return function(level)
             if tile == wmEMPTY or tile == wmOUTOFBOUND or model.plain[tile] then return false end
             local letter = thingOf[tile]
             if letter and things.yields and things.yields:find(letter, 1, true) then return false end
-            return stampsWith[tile] ~= nil or lineOf[tile] ~= nil or letter ~= nil or not model.corners[tile]
+            return stampsWith[tile] ~= nil or lineOf[tile] ~= nil or letter ~= nil or not isVariant(map, x, y)
         end
     end
 
@@ -276,8 +300,6 @@ return function(level)
         return true
     end
 
-    local change
-
     -- The tile of the terrain that belongs in a place. When there's none, what is around it changes too.
     local function plain(map, x, y)
         local choice, corners = terrain.choose(model, terrain.reader(model, map.get), x, y)
@@ -290,7 +312,7 @@ return function(level)
 
     -- What stands in a place: a letter of a thing, "." for nothing, "?" outside of the map, "#" for the terrain, "|" for a line,
     -- "x" for the rest.
-    local function letterAt(map, x, y)
+    function letterAt(map, x, y)
         local tile = map.get(x, y)
         if tile == wmEMPTY then return AIR end
         if tile == wmOUTOFBOUND then return "?" end
@@ -322,10 +344,12 @@ return function(level)
     -- Is there a floor right under this place?
     local function isOnFloor(map, x, y)
         local at = terrain.reader(model, map.get)
+        local count = 0
         for i = x, x + 1 do
-            if not model.open[at(i, y + 1)] or model.base[at(i, y + 2)] ~= model.main then return false end
+            if not model.open[at(i, y + 1)] then return false end
+            if model.base[at(i, y + 2)] == model.main then count = count + 1 elseif not model.open[at(i, y + 2)] then return false end
         end
-        return true
+        return count > 0 -- it reaches the end of a rock
     end
 
     -- Which variant of a line fits in a place: a letter of the background, four letters for a place on an edge, or nil.
@@ -610,7 +634,7 @@ return function(level)
         if keepLines then
             for k in pairs(painted) do
                 local x, y = split(k)
-                local own = not ofPicture[k] and lineOf[map.get(x, y)]
+                local own = not ofPicture[k] and (keepLines == true or keepLines(k)) and lineOf[map.get(x, y)]
                 if own then
                     local corners = terrain.cornersOf(now, x, y)
                     local variant = own.line.variants[corners:sub(1, 1)]
@@ -1149,6 +1173,7 @@ return function(level)
         return true
     end
     tools.cornersOf, tools.chance, tools.letter = terrain.cornersOf, terrain.chance, letterAt
+    tools.isVariant, tools.isInWall = isVariant, isInWall
     -- Empties tiles for something new, with edges of what was cut around.
     function tools.clear(map, wanted, painted)
         if not next(painted) then return end

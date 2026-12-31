@@ -891,17 +891,18 @@ end
 local function findPavement(tools, map, x, y)
     local at = read(tools, map)
     local function isStreet(i)
-        return i >= 0 and i < map.width and tools.letter(map, i, y) == "#" and at(i, y) == "." and at(i + 1, y) == "."
+        return i >= 0 and i < map.width and (tools.letter(map, i, y) == "#" or tools.footOf[map.get(i, y)] ~= nil)
+            and at(i, y) == "." and at(i + 1, y) == "."
             and (at(i, y + 1) == "k" or at(i + 1, y + 1) == "k")
     end
     if not isStreet(x) then return end
     local x1, x2 = x, x
     while isStreet(x1 - 1) do x1 = x1 - 1 end
     while isStreet(x2 + 1) do x2 = x2 + 1 end
-    -- Over a sewer it has to stay, together with its ends on the ground.
+    -- Over a sewer it has to stay, together with its ends on the ground, and also where it ends at a house.
     local function isHollow(i) return at(i, y + 1) == "k" and at(i, y + 2) ~= "r" end
     local canGo = false
-    for i = x1, x2 + 1 do canGo = canGo or at(i, y + 1) == "k" and not isHollow(i - 1) and not isHollow(i) and not isHollow(i + 1) end
+    for i = x1 + 1, x2 do canGo = canGo or at(i, y + 1) == "k" and not isHollow(i - 1) and not isHollow(i) and not isHollow(i + 1) end
     if not canGo then return end
     local found = { x1 = x1, y1 = y, x2 = x2, y2 = y, sides = "lr" }
     function found.draw(left, _, right)
@@ -1054,7 +1055,7 @@ end
 
 local structures = {
     { brush = "White house", letters = "h", cells = wholeHouse, build = moveHouse, always = true, behind = { x = { F = "F", G = "G" } } },
-    { brush = "Fence", letters = "FG", sides = "lr", base = function(_, row) return row == 0 and "F" or "G" end },
+    { brush = "Fence", letters = "FG", sides = "lr", pieces = true, base = function(_, row) return row == 0 and "F" or "G" end },
 }
 
 -- Houses that can be stretched, see brush/lib/varied.lua.
@@ -1147,11 +1148,11 @@ end
 
 return include("brushes") {
     terrain = {
-        single = true, open = "kp", tiles = tiles, like = like, complete = complete, costs = costs, cost = cost, keepsGaps = true,
+        single = true, open = "kp", tiles = tiles, like = like, complete = complete, costs = costs, cost = cost, keepsGaps = true, cover = "k",
         floors = { o = { own = true }, b = { own = true }, w = { own = true }, t = { walls = true } },
         also = {
-            ["..kk"] = { 25 }, kkkk = { 119, 120, 122, 123, 127 }, rrrr = { 123 }, kkrk = { 103 }, kkkr = { 104 }, krkr = { 117, 125 },
-            krkk = { 201 }, kkoo = { 129, 131, 133, 134, 135, 136 }, kror = { 132 },
+            kkkk = { 119, 120, 122, 123, 127 }, rrrr = { 123 }, kkrk = { 103 }, kkkr = { 104 }, krkr = { 117, 125 },
+            krkk = { 201 }, kkoo = { 129, 131, 133, 134, 135, 136 }, kkok = { 129, 131, 133, 134, 135, 136 }, kror = { 132 },
         },
     },
     things = {
@@ -1178,7 +1179,7 @@ return include("brushes") {
         { name = "White house", name_PL = "Biały dom", icon = 51, place = house(STYLES.white) },
         { name = "Red house", name_PL = "Czerwony dom", icon = 81, place = house(STYLES.red) },
         { name = "Ladder", name_PL = "Drabina", icon = 18, place = ladder, find = findLadder,
-            line = { 16, 18, 20, on = { k = { 164, 165, 166 } }, pure = true, from = "l" } },
+            line = { 16, 18, 20, on = { k = { 164, 165, 166 } }, foot = { [101] = 25 }, pure = true, from = "l" } },
         { name = "Grating", name_PL = "Krata", icon = 123, place = onWall(123, "rrrr", "kkkk"), find = findOnWall(123) },
         { name = "Valve", name_PL = "Zawór", icon = 122, place = onWall(122, "kkkk"), find = findOnWall(122) },
     },

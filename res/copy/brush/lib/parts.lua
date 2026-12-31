@@ -6,7 +6,7 @@
 --     along = "x" or "y"       only one row or one column, otherwise everything that is joined
 --     cells = function(parts, map, x, y)   for others: returns a list of places { x, y }, maybe a second list of what goes with it,
 --                              and maybe a table with `brush`, `sides`, `moves` and others that are different for this one; or
---                              nothing when it isn't such a thing
+--                              nothing when it isn't such a thing. A place can also have a letter for when it's outside the map
 --     sides, moves             as in selecting.lua, "lrtb" and "xy" when they are missing
 --     largest = 40             the most tiles in a row or a column
 --     edges = true             what isn't a rectangle can be stretched by its straight edges
@@ -28,6 +28,7 @@
 --     loses = "R"              letters that may go away because of it, everything else has to stay
 --     heals = true             when it's removed, what is left is finished as after painting, not as after erasing
 --     after = function(parts, map, found, dx, dy)   called when it was moved, before everything around is finished
+--     pieces = true            every column stands on its own, so when a part of the ground goes up or down, only those above it go along
 local floor, min, max, abs = math.floor, math.min, math.max, math.abs
 local LARGEST, NEAR = 40, 3
 local STEPS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
@@ -199,10 +200,11 @@ return function(tools, things)
         }
         local own, all, isMine, isNew = found.cells, {}, {}, {}
         local function add(cell, list)
-            local x, y = cell[1], cell[2]
-            if isMine[key(x, y)] then return end
+            local x, y, tile, letter = cell[1], cell[2], map.get(cell[1], cell[2]), letterAt(map, cell[1], cell[2])
+            if letter == "?" and cell[3] then tile, letter = letters[cell[3]][1], cell[3] end
+            if isMine[key(x, y)] or letter == "?" then return end
             isMine[key(x, y)] = true
-            local new = { x, y, map.get(x, y), letterAt(map, x, y) }
+            local new = { x, y, tile, letter }
             all[#all + 1] = new
             if list then list[#list + 1] = new end
         end

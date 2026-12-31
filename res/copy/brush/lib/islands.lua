@@ -9,6 +9,7 @@ local min, max = math.min, math.max
 local key, split, AIR = terrain.key, terrain.split, "."
 local LARGEST = 60 -- corners in a row or in a column
 local REACH = 2 -- objects from `decorations` of its brush stand up to so many tiles over it
+local MOST = 200 -- things on a rock
 local STRAIGHT = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
 
 -- Fits columns or rows of corners from `first` to `last` to another number of them. `isSame(i)` tells if i and i + 1 are alike.
@@ -62,8 +63,10 @@ local function fit(first, last, count, isEndDragged, isSame, isTaken, isJoined)
     return tiles, corners
 end
 
--- `findThing(map, x, y)` returns what stands in a place, as for selecting.lua, and a list of its tiles { x, y, tile }.
-return function(tools, findThing)
+-- `findThing(map, x, y, onEdge)` returns what stands in a place, as for selecting.lua, and a list of its tiles { x, y, tile }.
+-- `isInWall(map, x, y)` tells if it's only another look of a wall. Returns a function that finds a rock in a place, and `findGuests`,
+-- which finds what stands on a part of one.
+return function(tools, findThing, isInWall)
     local isEmpty, isPlain, AROUND = tools.isEmpty, tools.isPlain, tools.AROUND
     local yields = tools.things and tools.things.yields or "" -- letters of what gives way to a rock
 
@@ -132,51 +135,79 @@ return function(tools, findThing)
         return letters, x1, y1, x2, y2
     end
 
-    -- What stands on the rock or hangs from it. What something else holds too stays where it is.
-    local function findGuests(map, at, isOwn, x1, y1, x2, y2)
-        local model, guests, seen = tools.model(), {}, {}
-        local function isHeld(cells, isPart)
+    -- What stands on the rock or hangs from it, or stands on such things: a list of { things =, cells =, contacts =, isPart = }, one for
+    -- all that is joined, and a list of things next to them that something else holds, so they stay. `isOwn` has tiles of the rock by
+    -- keys, the area is that of its corners. What `leaves(x, y)` tells to stay isn't in any list. `onEdge` is for `findThing`.
+    local function findGuests(map, at, isOwn, x1, y1, x2, y2, leaves, onEdge)
+        local model, count, owner, guests, held = tools.model(), 0, {}, {}, {}
+        local function isRock(x, y)
+            for n = 1, 4 do
+                if model.base[at(x + AROUND[n][1], y + AROUND[n][2])] == model.main then return true end
+            end
+            return false
+        end
+        -- What is in this place, false when there's nothing that could be moved.
+        local function read(x, y)
+            local known = owner[key(x, y)]
+            if known ~= nil then return known end
+            local thing, cells = nil, nil
+            if not leaves(x, y) and count < MOST then thing, cells = findThing(map, x, y, onEdge) end
+            local one = thing and { thing = thing, cells = cells, contacts = {}, isPart = {}, near = {}, isHeld = thing.stays or false } or false
+            owner[key(x, y)] = one
+            if not one then return false end
+            count = count + 1
             for _, cell in ipairs(cells) do
-                for side = -1, 1, 2 do
-                    local x, y = cell[1], cell[2] + side
-                    if not isOwn[key(x, y)] and not isPart[key(x, y)] then
-                        if not isPlain(map.get(x, y)) then return true end
-                        local row = side < 0 and y + 1 or y
-                        for column = x, x + 1 do
-                            if not isOwn[key(cell[1], cell[2])] and model.base[at(column, row)] == model.main then return true end
+                local k = key(cell[1], cell[2])
+                one.isPart[k], owner[k] = true, owner[k] or one
+            end
+            for _, cell in ipairs(cells) do
+                local column, isInside = cell[1], isOwn[key(cell[1], cell[2])]
+                for row = cell[2] - 1, cell[2] + 1 do
+                    local k = key(column, row)
+                    if isOwn[k] and (row == cell[2] or not one.isPart[k]) then
+                        one.contacts[#one.contacts + 1] = { column, row }
+                    elseif row ~= cell[2] and not isInside and not one.isPart[k] then
+                        if not isPlain(map.get(column, row)) then one.near[#one.near + 1] = { column, row } end
+                        one.isHeld = one.isHeld or isRock(column, row)
+                    end
+                end
+            end
+            return one
+        end
+        local function add(first)
+            local group, list = { things = {}, cells = {}, contacts = {}, isPart = {} }, { first }
+            first.isDone = true
+            for _, one in ipairs(list) do -- it grows on the way
+                if one.isHeld then
+                    held[#held + 1] = one
+                else
+                    group.things[#group.things + 1] = one.thing
+                    for _, name in ipairs({ "cells", "contacts" }) do
+                        for _, cell in ipairs(one[name]) do group[name][#group[name] + 1] = cell end
+                    end
+                    for k in pairs(one.isPart) do group.isPart[k] = true end
+                    for _, place in ipairs(one.near) do
+                        local other = read(place[1], place[2])
+                        if other and not other.isDone then
+                            other.isDone = true
+                            list[#list + 1] = other
                         end
                     end
                 end
             end
-            return false
+            if #group.contacts > 0 then guests[#guests + 1] = group end
         end
         for y = y1 - 2, y2 + 1 do
             for x = x1 - 1, x2 do
                 local isNear = isOwn[key(x, y)] or isOwn[key(x, y + 1)] or isOwn[key(x, y - 1)]
-                if isNear and not seen[key(x, y)] and not isPlain(map.get(x, y)) and not yields:find(tools.letter(map, x, y), 1, true) then
-                    local thing, cells = findThing(map, x, y)
-                    if thing then
-                        local isPart, contacts = {}, {}
-                        for _, cell in ipairs(cells) do isPart[key(cell[1], cell[2])] = true end
-                        for _, cell in ipairs(cells) do
-                            seen[key(cell[1], cell[2])] = true
-                            for row = cell[2] - 1, cell[2] + 1 do
-                                if isOwn[key(cell[1], row)] and (row == cell[2] or not isPart[key(cell[1], row)]) then
-                                    contacts[#contacts + 1] = { cell[1], row }
-                                end
-                            end
-                        end
-                        if not isHeld(cells, isPart) then
-                            guests[#guests + 1] = { thing = thing, cells = cells, contacts = contacts, isPart = isPart }
-                        end
-                    end
-                end
+                local one = isNear and not isPlain(map.get(x, y)) and read(x, y)
+                if one and not one.isDone then add(one) end
             end
         end
-        return guests
+        return guests, held
     end
 
-    return function(map, x, y)
+    local function find(map, x, y)
         local tile = map.get(x, y)
         if tile == wmEMPTY or tile == wmOUTOFBOUND then return end
         local model, at = tools.model(), tools.reader(map)
@@ -195,8 +226,10 @@ return function(tools, findThing)
         for _, one in ipairs(tools.brushes) do brush = brush or one.fill == main and one end
         local found = {
             brush = brush, x1 = x1 - 1, y1 = y1 - 1, x2 = x2, y2 = y2, moves = "xy", sides = "lrtb",
-            guests = findGuests(map, at, isOwn, x1, y1, x2, y2),
         }
+        found.guests = findGuests(map, at, isOwn, x1, y1, x2, y2, function(i, j)
+            return yields:find(tools.letter(map, i, j), 1, true) ~= nil or not isOwn[key(i, j)] and isInWall(map, i, j)
+        end)
         function found.has(i, j) return isOwn[key(i, j)] == true end
         function found.holds(i, j)
             for row = j, j + REACH do if isOwn[key(i, row)] then return true end end
@@ -398,4 +431,5 @@ return function(tools, findThing)
         end
         return found
     end
+    return find, findGuests
 end

@@ -194,12 +194,12 @@ local planks = include("planks") {
 -- Houses have more or fewer floors, wider or narrower walls. Examples are a house that stands in spikes and one with a ladder in front
 -- of it, then clay houses with a wide door, with many windows, without a ladder and the smallest one.
 local varied = {
-    { brushes = { "Wooden house", "Wooden house with a door" }, alike = { [255] = 259, [261] = 266, [283] = 289, [296] = 295 }, examples = {
+    { brushes = { "Wooden house", "Wooden house with a door" }, strict = true, alike = { [255] = 259, [261] = 266, [283] = 289, [296] = 295 }, examples = {
         { { 264, 265, 266, 266, 266, 281 }, { 264, 265, 266, 266, 266, 281 }, { 520, 521, 522, 522, 522, 523 } },
         { { 284, 285, 517, 287, 277, 279, 291, 283, 282, 290 } },
     } },
     planks.varied,
-    { brushes = { "Clay house", "Clay tower", "Clay tower with an arch" }, alike = { [245] = 225, [252] = 237, [242] = 237 }, examples = {
+    { brushes = { "Clay house", "Clay tower", "Clay tower with an arch" }, strict = true, alike = { [245] = 225, [252] = 237, [242] = 237 }, examples = {
         {
             { -9, 201, 202, 203, 203, 203, 203, 203, 203, 204, 205, 206, -9 },
             { -9, -9, 208, 209, 209, 210, 211, 212, 213, 215, 219, 222, -9 },
@@ -224,8 +224,8 @@ local varied = {
             { 233, 235, 236, 238, 239, 240, 241, 243, 244 },
             { -9, -9, -9, 247, 248, 249, 303, -9, -9 },
         }, {
-            { 224, 245, 245, 245, -9 },
-            { 236, 252, 252, 252, 244 },
+            { -9, 224, 245, 245, 245, -9 },
+            { 233, 236, 252, 252, 252, 244 },
         },
         { { 233, 234, 234, 235, 236 } }, { { 240, 241, 243, 234, 234, 244 } }, { { 237, 243, 234 } },
         { { 201, 202, 204, 203, 204, 205, 206 }, { -9, 207, 221, 219, 219, 219, 222 } }, { { 201, 202, 205, 206 }, { -9, 207, 219, 222 } },

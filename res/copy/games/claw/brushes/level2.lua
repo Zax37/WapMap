@@ -1161,9 +1161,15 @@ local function pit(parts, map, x, y)
             if has(BODY .. "?", m.at(column, row)) then last = first - 1 end
             while last >= first and last < row + DEPTH + 2 and m.at(column, last + 1) == "P" do last = last + 1 end
         end
-        for line = first, last do list[#list + 1] = { column, line } end
+        for line = first, last do
+            list[#list + 1] = { column, line, line > row and (isSide and "P" or ("WDP"):sub(line - row, line - row)) or nil }
+        end
     end
     return list
+end
+-- Its bottom can be below the map, but not its sides beside it.
+local function pitFits(_, map, left, _, found)
+    return left >= 0 and left + found.x2 - found.x1 < map.width
 end
 
 -- A small platform in the air goes whole.
@@ -1220,8 +1226,8 @@ local structures = {
         fits = towerFits, shape = towerShape },
     { brush = { name = "Small platform", name_PL = "Mała platforma" }, letters = "WFPTD", sides = "lr", middle = true, avoids = "P",
         cells = platform },
-    { brush = "Tar pit", letters = "TDWPF", sides = "lr", middle = true, over = "WF", adapts = true, cells = pit,
-        behind = { x = { W = "W", F = "F" }, y = { W = "W" } } },
+    { brush = "Tar pit", letters = "TDWPF", sides = "lr", middle = true, over = "WF", adapts = true, cuts = "WDP", cells = pit,
+        fits = pitFits, behind = WOOD },
     { brush = "Floor", letters = "F", along = "x", sides = "lr", over = "W", leaves = function(map, x, y)
         return kindOf[map.get(x, y - 1)] == "W" and kindOf[map.get(x, y + 1)] == "W" and "W" or nil
     end },

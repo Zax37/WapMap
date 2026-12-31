@@ -110,7 +110,10 @@ local function deck(tools, map, x1, y1, x2, y2, removing, isArea)
                 end
                 if not isAny and level and part.x1 <= to and part.x2 >= from then
                     for x = part.x1, part.x2 do there.tops[x] = level end
+                    -- Both together, because the end of a ship can't be at any level.
                     from, to, isAny = part.x1, part.x2, true
+                    while there.tops[from - 1] == level do from = from - 1 end
+                    while there.tops[to + 1] == level do to = to + 1 end
                 end
             end
             there.isNew = true

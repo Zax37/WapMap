@@ -18,8 +18,9 @@ local NAME, IMAGE = "Breaking planks", "LEVEL_BREAKPLANK"
 return function(level)
     local isFixed = { [level.gap] = true, [level.plank or level.gap] = true, [level.edge or level.gap] = true }
 
-    -- A picture from the tile x1 to x2, without what holds it. `left` and `right` are ends in the ground, if there are any.
-    local function draw(row, x1, x2, left, right)
+    -- A picture from the tile x1 to x2, without what holds it. `left` and `right` are ends in the ground, if there are any. `isHeld`
+    -- tells if there's ground on both sides.
+    local function draw(row, x1, x2, left, right, isHeld)
         local list = {}
         local function add(x, tile) list[#list + 1] = { x, row, tile } end
         local from, to = left and {} or level.from, right and {} or level.to
@@ -28,9 +29,9 @@ return function(level)
         x1, x2 = x1 + #from, x2 - #to
         local count = x2 - x1 + 1
         if count < 1 then return end
-        local more = left and right and count > LONGEST and count - 5 or 0 -- planks that don't break
-        local before = left and left.planks and (right.planks and floor(more / 2) or more) or 0
-        local after = right and right.planks and more - before or 0
+        local more = isHeld and count > LONGEST and count - 5 or 0 -- planks that don't break
+        local after = right and right.planks and (left and left.planks and more - floor(more / 2) or more) or 0
+        local before = left and left.planks and more - after or 0
         for i = 0, before - 1 do add(x1 + i, level.plank) end
         for i = 0, after - 1 do add(x2 - i, i == after - 1 and level.edge or level.plank) end
         x1, x2 = x1 + before, x2 - after
@@ -85,17 +86,22 @@ return function(level)
             to = to or max(isWide and x2 or from, from + shortest - 1)
         end
         for i = from, to do if not isFree(i, row) then return end end
-        local list, first, last = draw(row, from, to, left, right)
-        if not list then return end
-        -- The ground gets its ends where they fit.
-        for i, tiles in ipairs({ left or {}, right or {} }) do
-            for _, cell in ipairs(tiles) do
-                local column, line = (i == 1 and from or to) + cell[1], row + cell[2]
-                if tools.isEmpty(map, column, line) and model.fits(cell[3], tools.cornersOf(at, column, line)) then
-                    list[#list + 1] = { column, line, cell[3] }
-                end
+        -- The ground gets its ends where all of their tiles fit.
+        local isHeld, ends = left and right and true, {}
+        local function fits(tiles, column)
+            local own = {}
+            for i, cell in ipairs(tiles or {}) do
+                local x, y = column + cell[1], row + cell[2]
+                if not tools.isEmpty(map, x, y) or not model.fits(cell[3], tools.cornersOf(at, x, y)) then return end
+                own[i] = { x, y, cell[3] }
             end
+            for _, cell in ipairs(own) do ends[#ends + 1] = cell end
+            return tiles
         end
+        left, right = fits(left, from), fits(right, to)
+        local list, first, last = draw(row, from, to, left, right, isHeld)
+        if not list then return end
+        for _, cell in ipairs(ends) do list[#list + 1] = cell end
         local stamp, top, bottom = {}, row, row
         for _, cell in ipairs(list) do
             from, to, top, bottom = min(from, cell[1]), max(to, cell[1]), min(top, cell[2]), max(bottom, cell[2])

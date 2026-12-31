@@ -159,12 +159,16 @@ local function readPart(get, x, y)
         if not tops[column] then return end
     end
     -- The rest can be under planks of a pier.
+    local function isUnderPier(column, row)
+        repeat row = row - 1 until not isHull[get(column, row)] or seen[key(column, row)]
+        return isPlank[get(column, row)] or isLeg[get(column, row)]
+    end
     local row = ship.bottom
     while row <= ship.bottom + 1 do
         row = row + 1
         local left, right = sides(ship, row)
         for column = left, right do
-            if isHull[get(column, row)] and (isPlank[get(column, row - 1)] or isLeg[get(column, row - 1)]) then ship.bottom = row end
+            if isHull[get(column, row)] and isUnderPier(column, row) then ship.bottom = row end
         end
     end
     for column = ship.x1, ship.x2 do

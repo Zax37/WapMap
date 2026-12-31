@@ -3,6 +3,7 @@
 -- A waterfall: T is where it begins, in the wall under a ceiling, F the water, G where it falls on a floor and C where it falls
 -- on crystals.
 local LONGEST = 60
+local NEAR = 3 -- how far below the place where it was moved a waterfall can begin
 local draw = {}
 local function pick(near, letter, first, middle, last)
     return near(-1, 0) ~= letter and first or near(1, 0) ~= letter and last or middle
@@ -19,12 +20,14 @@ function draw.C(near, tile)
 end
 
 local function isOpen(letter) return letter == "." or letter == "w" end
+-- Water covers crystals and cracks in the wall.
+local function isEmpty(tools, map, x, y) return tools.isEmpty(map, x, y) or tools.isInWall(map, x, y) end
 
 -- Where water that falls from a place ends: the row and the letter of its end, or nil when there's something in the way.
 local function findEnd(tools, map, at, x, y)
     for row = y, y + LONGEST do
-        local letter, corners = tools.letter(map, x, row), tools.cornersOf(at, x, row)
-        if letter ~= "." and letter ~= "#" or not isOpen(corners:sub(1, 1)) or not isOpen(corners:sub(2, 2)) then return end
+        local corners = tools.cornersOf(at, x, row)
+        if not isEmpty(tools, map, x, row) or not isOpen(corners:sub(1, 1)) or not isOpen(corners:sub(2, 2)) then return end
         if corners:sub(3, 4) == "rr" then return row, "G" end
         if not isOpen(corners:sub(3, 3)) or not isOpen(corners:sub(4, 4)) then return end
         if at(x, row + 2) == "s" and at(x + 1, row + 2) == "s" then return row, "C" end
@@ -48,7 +51,8 @@ local function flow(tools, map, x, y)
     end
 end
 
-local function waterfall(tools, map, x1, y1, x2, y2, removing)
+-- With `isMoved` it begins exactly where it was put, or right below a ceiling that is there.
+local function waterfall(tools, map, x1, y1, x2, y2, removing, isMoved)
     if removing then
         for y = y1, y2 do
             for x = x1, x2 do tools.removeWhole(map, x, y) end
@@ -58,8 +62,8 @@ local function waterfall(tools, map, x1, y1, x2, y2, removing)
     if x2 - x1 < 2 then x1, x2 = math.floor((x1 + x2) / 2) - 1, math.floor((x1 + x2) / 2) + 1 end
     local at = tools.reader(map)
     local function isFree(x, y)
-        local letter, corners = tools.letter(map, x, y), tools.cornersOf(at, x, y)
-        if letter ~= "." and letter ~= "#" then return false end
+        local corners = tools.cornersOf(at, x, y)
+        if not isEmpty(tools, map, x, y) then return false end
         for i = 1, 4 do if not isOpen(corners:sub(i, i)) then return false end end
         return true
     end
@@ -67,9 +71,10 @@ local function waterfall(tools, map, x1, y1, x2, y2, removing)
     local top
     for x = x1, x2 do
         local y = y1
-        if not isFree(x, y) or not tools.isAllowed(map.plane, x, y) then return end
-        while y1 - y < LONGEST and isFree(x, y - 1) do y = y - 1 end
-        local hasCeiling = at(x, y - 1) == "r" and at(x + 1, y - 1) == "r"
+        while isMoved and y < y1 + NEAR and not isFree(x, y) do y = y + 1 end
+        if not isFree(x, y) or not isMoved and not tools.isAllowed(map.plane, x, y) then return end
+        while not isMoved and y1 - y < LONGEST and isFree(x, y - 1) do y = y - 1 end
+        local hasCeiling = isMoved or at(x, y - 1) == "r" and at(x + 1, y - 1) == "r"
         top = math.max(top or 0, hasCeiling and y or 0)
     end
     if top == 0 then top = y1 end
@@ -90,6 +95,34 @@ local function waterfall(tools, map, x1, y1, x2, y2, removing)
         map.set(x, ends[x][1], ends[x][2] == "G" and 109 or 152)
     end
     tools.finishLines(map)
+    return top
+end
+
+-- All of a waterfall, for selecting. It always falls down to the nearest floor.
+local function findWaterfall(tools, map, x, y)
+    local function has(column, row, letters) return letters:find(tools.letter(map, column, row), 1, true) ~= nil end
+    if not has(x, y, "TFGC") then return end
+    local x1, y1, x2, y2 = x, y, x, y
+    while has(x1 - 1, y, "TFGC") do x1 = x1 - 1 end
+    while has(x2 + 1, y, "TFGC") do x2 = x2 + 1 end
+    while has(x, y1 - 1, "TF") do y1 = y1 - 1 end
+    for column = x1, x2 do
+        while has(column, y2 + 1, "FGC") do y2 = y2 + 1 end
+    end
+    -- One that comes right out of a rock can only be removed.
+    local isWhole = has(x1, y1, "T")
+    local found = {
+        x1 = x1, y1 = y1, x2 = x2, y2 = y2, sides = isWhole and "lrt" or "", moves = isWhole and "xy" or "",
+        adapts = true, stays = true,
+    }
+    function found.has(column, row) return has(column, row, "TFGC") end
+    function found.draw(left, top, right)
+        waterfall(tools, map, x1, y1, x2, y2, true)
+        top = right - left >= 2 and waterfall(tools, map, left, top, right, top, false, true)
+        if not top then return false end
+        return math.floor((left + right) / 2), top
+    end
+    return found
 end
 
 -- Objects: what moves in a waterfall and the water over crystals.
@@ -186,7 +219,7 @@ return include("brushes") {
     objects = objects,
     brushes = {
         { name = "Rock", name_PL = "Skała", icon = 33, fill = "r",
-            decorations = { "LEVEL_CRYSTALIGHT", "LEVEL_WATERPUDDLE", "LEVEL_WATERTOP" } },
+            decorations = { "LEVEL_CRYSTALIGHT", "LEVEL_WATERPUDDLE" } },
         { name = "Wall in the background", name_PL = "Ściana w tle", icon = 86, fill = "w" },
         { name = "Sharp crystals", name_PL = "Ostre kryształy", icon = 118, pit = "s" },
         { name = "Large crystal", name_PL = "Duży kryształ", icon = 143, stamp = { { 143, 144 }, { 145, 146 } } },
@@ -196,7 +229,7 @@ return include("brushes") {
             line = { across = true, on = { w = { 149, 150, 151 } } } },
         { name = "Crack in the wall", name_PL = "Pęknięcie w ścianie", icon = 100,
             line = { across = true, on = { w = { 99, 100, 101 } } } },
-        { name = "Waterfall", name_PL = "Wodospad", icon = 103, place = waterfall },
+        { name = "Waterfall", name_PL = "Wodospad", icon = 103, place = waterfall, find = findWaterfall },
         { name = "Stone pillar", name_PL = "Kamienny słup", icon = 128, line = { 128, 129, 130, foot = {
             [2] = 131, [3] = 131, [4] = 131, [5] = 131, [6] = 131, [7] = 131,
             [41] = 131, [42] = 131, [43] = 131, [44] = 131, [45] = 131, [46] = 131,

@@ -68,10 +68,14 @@ things.mast = {
     end,
     stretch = function(mast, _, by)
         local function first() return mast.nest and mast.nest + 2 or mast.top + 1 end
-        local before = first()
+        local before, rungs = first(), {}
         mast.top, mast.nest = mast.top + by, mast.nest and mast.nest + by
+        for row in pairs(mast.rungs) do
+            if row < before - 1 then rungs[row + by] = true elseif row >= first() then rungs[row] = true end
+        end
         -- A ladder that goes all the way up still does.
-        if mast.rungs[before] then for row = first(), before do mast.rungs[row] = true end end
+        if mast.rungs[before] then for row = first(), before do rungs[row] = true end end
+        mast.rungs = rungs
         return mast.foot - mast.top >= 2
     end,
 }
@@ -395,15 +399,31 @@ return function(tools)
     -- What is only a part of something bigger: a level of the deck, a ladder on a mast.
     local function findSections(s, object, x, y, list)
         if object.kind == "ship" and x >= object.x1 and x <= object.x2 and (y == object.tops[x] or y == object.tops[x] - 1) then
-            for _, level in ipairs(rules.parts(object)) do
-                if x >= level.x1 and x <= level.x2 then
+            local levels = rules.parts(object)
+            for i, level in ipairs(levels) do
+                if #levels > 1 and x >= level.x1 and x <= level.x2 then
                     local found = part(s, brushes.Deck, { level.x1, level.y - 1, level.x2, level.y }, "", "y", function(_, dy)
                         if not dy then return end
                         for column = level.x1, level.x2 do object.tops[column] = level.y + dy end
                         object.isNew = true
                         if rules.fixDeck(object, level.x1, level.x2, dy < 0 and -1 or 1) then return level.x1, object.tops[level.x1] end
                     end)
-                    function found.remove() brushes.Deck.place(tools, s.map, level.x1, level.y, level.x2, level.y, true, true) end
+                    -- It gets as low as what is next to it. When all of that is higher, it gets as high, or the other one as low.
+                    function found.remove()
+                        local next
+                        for _, other in ipairs({ levels[i - 1] or false, levels[i + 1] or false }) do
+                            if other and (not next or other.y > next.y) then next = other end
+                        end
+                        if next.y > level.y then return brushes.Deck.place(tools, s.map, level.x1, level.y, level.x2, level.y, true, true) end
+                        local function change(part, y)
+                            return s.try(function()
+                                for column = part.x1, part.x2 do object.tops[column] = y end
+                                object.isNew = true
+                                return rules.fixDeck(object, part.x1, part.x2, y < part.y and -1 or 1)
+                            end)
+                        end
+                        return change(level, next.y) or change(next, level.y)
+                    end
                     list[#list + 1] = found
                 end
             end
@@ -430,6 +450,11 @@ return function(tools)
         found.sides, found.adapts = kind.sides, kind.adapts
         function found.remove()
             s.lost = {}
+            -- What stands on a deck goes with it and doesn't fall on another ship.
+            for column, row in pairs(object.tops or {}) do
+                local other = s.find(column, row)
+                if other and other ~= object and other.foot == row then s.lost[tools.key(column, row)] = 0 end
+            end
             s.remove(object)
             s.commit()
         end

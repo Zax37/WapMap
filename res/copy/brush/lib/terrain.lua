@@ -79,6 +79,7 @@ function terrain.learn(level)
         maybe = { {}, {}, {}, {} }, base = {},
         whole = level.whole or "", costs = level.costs or {}, single = level.single, main = level.main or "r", names = {}, floors = level.floors or {},
         open = { [AIR] = true }, hasBack = level.open ~= nil and not level.keepsGaps, cost = level.cost, least = level.least, complete = level.complete, flat = {},
+        cover = level.cover,
     }
     for letter in (level.open or ""):gmatch(".") do model.open[letter] = true end
     for letter in (level.flat or ""):gmatch(".") do model.flat[letter] = true end
