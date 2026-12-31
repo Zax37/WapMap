@@ -19,6 +19,7 @@ for letter, tiles in pairs(letters) do
 end
 local min = math.min
 local LONGEST = 40 -- how far ropes and nets look for something to hang from
+local ROOM = 2 -- so many rows are at least between two floors in a wall
 local PLANKS, BOARDS = "DHVKL", "WKLM"
 local function has(list, letter) return list:find(letter, 1, true) ~= nil end
 
@@ -442,12 +443,12 @@ local function painter(own, choose)
         for y = y1, y2 do
             for x = x1, x2 do
                 local letter = tools.letter(map, x, y)
-                local new = letter ~= "?" and tools.isAllowed(map.plane, x, y) and choose(letter, tools, map, x, y, isArea)
+                local new = letter ~= "?" and tools.isAllowed(map.plane, x, y) and choose(letter, tools, map, x, y, isArea, y1)
                 if new and new ~= letter then list[#list + 1] = { x, y, new, letter } end
             end
         end
         clear(tools, map, x1, y1, x2, y2, function(letter, x, y)
-            return letter == "x" and tools.isAllowed(map.plane, x, y) and choose(letter, tools, map, x, y, isArea)
+            return letter == "x" and tools.isAllowed(map.plane, x, y) and choose(letter, tools, map, x, y, isArea, y1)
         end)
         for _, one in ipairs(list) do put(map, one[1], one[2], one[3]) end
         tools.finishLines(map)
@@ -507,7 +508,14 @@ end
 local boards = painter(BOARDS, function(letter) return not has("TUSIJO", letter) and "W" or nil end)
 local rock = painter("X", function(letter) return not has("SIJO", letter) and "X" or nil end)
 local belt = painter("C", function(letter) return has(".DHVPRgNx", letter) and "C" or nil end)
-local deck = painter("DHVKL", function(letter)
+local deck = painter("DHVKL", function(letter, tools, map, x, y, _, y1)
+    if has("WM", letter) then
+        -- One of several rows lies on a wall, and not right above or below another one.
+        if y > y1 and has("WM", tools.letter(map, x, y - 1)) then return end
+        for dy = -ROOM, ROOM do
+            if has("KL", tools.letter(map, x, y + dy)) then return end
+        end
+    end
     if has(".RgxC", letter) then return "D" end
     return letter == "P" and "H" or letter == "W" and "K" or letter == "M" and "L" or letter == "N" and "V" or nil
 end)
@@ -717,7 +725,7 @@ local structures = {
 }
 
 return include("brushes") {
-    things = { letters = letters, draw = draw, complete = finish, columns = "SIJO", structures = structures },
+    things = { letters = letters, draw = draw, complete = finish, columns = "SIJO", walls = "WMKLSIJOX", structures = structures },
     varied = { masts.varied },
     brushes = {
         { name = "Thick post", name_PL = "Gruby pal", icon = 62, place = thickPost },

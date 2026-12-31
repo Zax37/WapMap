@@ -91,6 +91,13 @@ local function complete(shape, list)
         return false
     end
 
+    -- The sea at the end of the original map has neither banks nor a bottom. There's nothing to finish in it.
+    local function isSea(x, y) return shape.before(x, y) == "a" and shape.bare(x, y) end
+    local function hasSea(x1, x2, y)
+        for x = x1, x2 do if isSea(x, y) then return true end end
+        return false
+    end
+
     local function isPuddle(x, y) return at(x, y) == "a" and at(x, y - 1) == "c" and at(x, y + 1) ~= "a" end
     -- A cave that was dug deeper: what was at its old bottom goes to the new one.
     local function drain(x, y)
@@ -136,7 +143,7 @@ local function complete(shape, list)
             if above == "." or above == "w" and top ~= "." or above == "c" and top == "r" then top = above end
             isPainted = isPainted or wanted(i, y) == "a"
         end
-        if not isAnyTouched(x1, x2, y) then return end
+        if not isAnyTouched(x1, x2, y) or hasSea(x1, x2, y) then return end
         -- Only the part next to what was painted.
         local function fillTouched()
             local list = {}
@@ -238,6 +245,7 @@ local function complete(shape, list)
             end
             isNew = isNew or wanted(i, y - 1) == "c" or notes[key(i, y - 1)]
         end
+        if hasSea(x1, x2, y - 1) then return end
         -- Water that stands next to it covers all of it.
         if isDry and (x1 > 0 and at(x1 - 1, y - 1) == "a" or x2 < right and at(x2 + 1, y - 1) == "a") then
             for i = x1, x2 do if at(i, y - 1) == "c" then put(i, y - 1, "a") end end
@@ -314,7 +322,7 @@ local function complete(shape, list)
                     elseif isFloor(x, y) then
                         finishFloor(x, y)
                     end
-                    if at(x, y) == "a" then
+                    if at(x, y) == "a" and not isSea(x, y) then
                         finishWidth(x, y)
                         if at(x, y + 1) == "c" then flow(x, y) end
                     elseif at(x, y) == "c" then

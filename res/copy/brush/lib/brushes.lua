@@ -9,6 +9,7 @@ local SIZES = 10
 local REACH = 12 -- how far down things look for the ground
 local SNAP = 3 -- how far from a click a picture looks for a place where it fits exactly
 local LONGEST = 40 -- how far from a click a column looks for the floor and the ceiling
+local ABOVE = 8 -- so many rows above water there can't be any other water in the air
 local HEADROOM = 3 -- how much of a rock is dug out above spikes that are painted in it
 local SHALLOW = 4 -- so many rows below the surface of water the eraser still takes all of it
 local FAR = 2 -- how much more the eraser takes when it can't take only what is under the cursor
@@ -779,10 +780,10 @@ return function(level)
         end
         local isTaken = isBlocked(map)
         local function blocked(x, y) return isTaken(x, y) and not isCut(x, y) end
-        map.chain = map.chain or {}
+        map.chain, map.first = map.chain or {}, map.first or terrain.reader(model, map.original)
         local changes, now, refused = terrain.edit(model, map.get, wanted, painted, blocked, erasing, needsFloor and function(x, y)
             return findNeeded(map, x, y, painted)
-        end, map.chain)
+        end, map.chain, map.first)
         for k, letter in pairs(refused) do map.held[k] = letter end
         local kept = {}
         if keepLines then
@@ -922,6 +923,12 @@ return function(level)
             for y = column.top, column.bottom + 1 do
                 if model.base[at(x, y)] == model.main then column.ground = column.ground or y end
             end
+            -- There's no room for a pool in the air right above another one.
+            local y = column.bottom
+            while not column.ground and y < column.bottom + ABOVE and model.open[at(x, y)] do
+                y = y + 1
+                if at(x, y) == wanted[key(x, column.top)] then column.ground = y end
+            end
             hasGround = hasGround or column.ground and open:find(at(x, column.top), 1, true)
         end
         if not hasGround then return end
@@ -994,18 +1001,25 @@ return function(level)
     -- the tile was a part of it.
     local function markWithAll(map, at, wanted, painted, x, y)
         local tile = map.get(x, y)
-        if tile == wmEMPTY or tile == wmOUTOFBOUND or not next(model.floors) then return false end
+        if tile == wmEMPTY or tile == wmOUTOFBOUND or thingOf[tile] or not next(model.floors) then return false end
         local function isInside(i, j) return i >= 0 and j >= 0 and i <= model.right and j <= model.bottom end
         local isTip = model.plain[tile] == "...." -- of spikes in the next row
-        for row = y, y + 2 do
+        for row = y - 2, y + 2 do
             for column = x, x + 1 do
                 local letter = at(column, row)
                 local kind = model.floors[letter]
-                if kind and kind.walls and (row < y + 2 or kind.tall or isTip) then
+                -- A lake is as deep as its `depth`.
+                if kind and kind.walls and (row < y + 2 or kind.tall or isTip) and row + (kind.depth or 1) > y then
                     for side = -1, 1, 2 do
                         local i = column
                         while isInside(i, row) and at(i, row) == letter do
                             wanted[key(i, row)] = model.main
+                            -- What can't be without it goes too, such as lava that falls into a lake.
+                            for cellX = i - 1, i do
+                                local other = map.get(cellX, row - 1)
+                                local lower = thingOf[other] and model.corners[other]
+                                if lower and lower:sub(i - cellX + 3, i - cellX + 3) == letter then painted[key(cellX, row - 1)] = true end
+                            end
                             i = i + side
                         end
                     end
@@ -1223,12 +1237,16 @@ return function(level)
                 end
             end
         end
+        local isFront, isWhole, isUnder = false, false, {}
         for y = y1, y2 do
             for x = x1, x2 do
-                isBehind[key(x, y)] = markColumns(map, at, was, wanted, painted, x, y) or markWithAll(map, at, wanted, painted, x, y)
+                local k = key(x, y)
+                local isColumn, isRow = markColumns(map, at, was, wanted, painted, x, y), markWithAll(map, at, wanted, painted, x, y)
+                -- The rock under spikes stays until the button is pressed again.
+                isUnder[k] = isRow or markWithAll(map, was, {}, {}, x, y) or isUnder[key(x, y - 1)]
+                isBehind[k], isWhole = isColumn or isUnder[k], isWhole or isRow
             end
         end
-        local isFront = false
         for y = y1, y2 do
             for x = x1, x2 do
                 local tile = before(map.plane, x, y)
@@ -1245,7 +1263,7 @@ return function(level)
                 end
             end
         end
-        return isFront
+        return isFront, isWhole
     end
 
     -- A rectangle is the whole pit, so the main material inside of it opens.
@@ -1557,12 +1575,13 @@ return function(level)
     -- The nearest place where a new picture doesn't dig into a rock and has room for its ground above spikes. It rather takes free
     -- places than those of other things, unless one of them was clicked (`isOver`).
     local function findRoom(map, brush, stamp, left, top, isOver)
-        local at = terrain.reader(model, map.get)
+        local at, walls = terrain.reader(model, map.get), things and things.walls or ""
         local function countTaken(newLeft, newTop)
             local taken = 0
             for _, cell in ipairs(stamp) do
                 local x, y = newLeft + cell[1], newTop + cell[2]
                 if not isEmpty(map, x, y) then taken = 1 end
+                if walls:find(letterAt(map, x, y), 1, true) then return end
                 local corners = cell.own and (cell[3] ~= wmEMPTY and model.corners[cell[3]] or "....") or ""
                 for i = 1, #corners do
                     if model.open[corners:sub(i, i)] and not model.open[at(x + AROUND[i][1], y + AROUND[i][2])] then return end
@@ -1620,9 +1639,9 @@ return function(level)
         return max(1, line.shortest or 1, least)
     end
     -- Puts all changes on the real map, if there's a tile for every place and `isRight` returns true. Otherwise the map stays as
-    -- it was, because half of a change would be worse than none.
-    function tools.close(map, isRight)
-        if not settle(map) or isRight and not isRight() then return false end
+    -- it was, because half of a change would be worse than none. With `asIs` nothing is checked.
+    function tools.close(map, isRight, asIs)
+        if not asIs and not settle(map) or isRight and not isRight() then return false end
         local left, top, right, bottom = map.place()
         if left and level.objects then updateObjects(level.objects, map, left, top, right, bottom) end
         return true
@@ -1708,10 +1727,9 @@ return function(level)
     -- if a house would fall because of that.
     local stroke -- { plane, x, y, mode }: a tile that the last use of the eraser has changed, and what `uncover` was doing then
     local function erase(plane, x1, y1, x2, y2, isArea)
-        local mode
-        if stroke and wmGetTileBefore and stroke[1] == plane and wmGetTileBefore(plane, stroke[2], stroke[3]) ~= wmGetTile(plane, stroke[2], stroke[3]) then
-            mode = stroke[4]
-        end
+        local isBegun = stroke and wmGetTileBefore and stroke[1] == plane
+            and wmGetTileBefore(plane, stroke[2], stroke[3]) ~= wmGetTile(plane, stroke[2], stroke[3])
+        local mode = isBegun and stroke[4] or nil
         local list = {} -- what this use of the eraser hasn't changed yet
         for y = y1, y2 do
             for x = x1, x2 do
@@ -1721,38 +1739,72 @@ return function(level)
                 end
             end
         end
-        for far = 0, #list > 0 and FAR or 0 do
+        local first, isBehind = terrain.reader(model, function(x, y) return wmGetTile(plane, x, y) end), false
+        local function lettersOf(at, x, y) return single and at(x, y) or terrain.cornersOf(at, x, y) end
+        -- In a sea without a bottom nothing can be finished, and sometimes in one without banks. Only what was clicked goes there.
+        local bare, sea, isBottomless = terrain.bare(model, first), {}, #list > 0
+        for _, place in ipairs(list) do
+            local found = {}
+            for i = 1, 4 do
+                local x, y = place[1] + AROUND[i][1], place[2] + AROUND[i][2]
+                if first(x, y) ~= AIR and model.whole:find(first(x, y), 1, true) then found[bare(x, y)] = true end
+            end
+            if found.under or found.beside then sea[#sea + 1] = place end
+            isBottomless = isBottomless and found.under
+        end
+        local function drain()
+            local map = tools.open(plane)
+            for _, place in ipairs(sea) do map.set(place[1], place[2], wmEMPTY) end
+            return tools.close(map, nil, true)
+        end
+        if isBottomless then return drain() end
+        for try = 0, #list > 0 and 2 * FAR + 1 or 0 do
+            -- When what is behind a rock can't be there, the second round only makes a hole.
+            local far, isHole = try % (FAR + 1), try > FAR
+            if isHole and (isArea or mode or not isBehind) then break end
             local map, wanted, painted = tools.open(plane), {}, {}
             map.erasing, map.isArea = true, isArea
             if things and things.prepare then things.prepare(tools, map, x1 - far, y1 - far, x2 + far, y2 + far) end
-            local gone, now, isHeld, isFront = {}, nil, false, false
+            local gone, now, isHeld, isFront, isWhole = {}, nil, false, false, false
             if isArea then
                 markEmpty(map, wanted, painted, x1, y1, x2, y2)
             elseif far > 0 then
                 markEmpty(map, wanted, painted, x1 - far, y1 - far, x2 + far, y2 + far, gone)
             else
-                isFront = markErased(map, wanted, painted, x1, y1, x2, y2, gone)
+                isFront, isWhole = markErased(map, wanted, painted, x1, y1, x2, y2, gone)
             end
-            if not isArea then now, isHeld = uncover(map, wanted, painted, gone, mode, isFront) end
+            if not isArea and not isHole then now, isHeld = uncover(map, wanted, painted, gone, mode, isFront) end
+            isBehind = isBehind or now == "behind"
+            -- A sea goes as a whole, so a stroke that began with something else leaves it.
+            for k in pairs(isBegun and next(model.flat) and wanted or {}) do
+                if model.flat[first(split(k))] then wanted[k] = nil end
+            end
             change(map, wanted, painted, true)
             finishLines(map)
             local isDone = tools.close(map, function()
-                local count, isAny = 0, #list == 0
-                for k in pairs(far > 0 and map.touched or {}) do
+                local count, isAny = 0, #list == 0 or isWhole
+                for k in pairs((far > 0 or isHole) and map.touched or {}) do
                     local x, y = split(k)
                     if map.get(x, y) ~= map.original(x, y) then count = count + 1 end
                 end
-                for _, place in ipairs(list) do isAny = isAny or map.get(place[1], place[2]) ~= place[3] end
-                return isAny and count <= (x2 - x1 + 2 * far + 4) * (y2 - y1 + 2 * far + 4)
+                -- A tile may stay when it's only now what it looks like, such as the wall of a cave in the middle of a rock.
+                local at = terrain.reader(model, map.get)
+                for _, place in ipairs(list) do
+                    local x, y = place[1], place[2]
+                    isAny = isAny or map.get(x, y) ~= place[3] or lettersOf(at, x, y) ~= lettersOf(first, x, y)
+                end
+                local more = isHole and 4 or 2 * far + 4
+                return isAny and count <= (x2 - x1 + more) * (y2 - y1 + more)
             end)
             if isDone then
-                for k in pairs(now and wmGetTileBefore and map.touched or {}) do
+                for k in pairs(wmGetTileBefore and map.touched or {}) do
                     local x, y = split(k)
-                    if map.get(x, y) ~= wmGetTileBefore(plane, x, y) then stroke = { plane, x, y, now } end
+                    if map.get(x, y) ~= wmGetTileBefore(plane, x, y) then stroke = { plane, x, y, now or mode } end
                 end
             end
             if isDone or isHeld then return end
         end
+        if #sea > 0 then drain() end
     end
 
     local brushes = {}

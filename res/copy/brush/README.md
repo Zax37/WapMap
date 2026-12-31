@@ -25,6 +25,8 @@ A brush places tiles that fit what's already on the map. There are two places fo
   door or spikes, goes as a whole. A click takes what stands in front first: spikes leave the floor, a ladder leaves the wall
   behind it, and a rock leaves the inside of the cave or the water that is around it. Only when there's nothing in front, the
   background itself goes, and a cave under the ground is filled with rock. A rectangle makes everything inside of it empty.
+  Spikes, a lake of lava and a sea go as a whole, but a stroke that began on something else leaves the sea. In a sea without a
+  bottom, as at the ends of some original maps, only the tiles under the mouse go.
 * **The right mouse button** removes what the chosen brush paints and leaves the rest. A door goes as a whole.
 * When something can't be built or erased in a place without leaving a hole, the brush does nothing there.
 * **The select button** selects a whole construction: a ladder, a platform, a house, a rock with everything on it, or a straight
@@ -82,7 +84,7 @@ tile repeats in the original in many variants, list only the usual one; doors an
 | `also` | Tiles by corners that are never chosen, but may be there, such as a window in a wall. |
 | `like` | Which corners to use when there are no tiles for some. |
 | `open` | Letters of what's in the background, so that rocks can stand in front of it. In the corners of `tiles` a `*` means the air or any of them. |
-| `flat` | Letters of what has a flat top, like water. Anything can be right above it. |
+| `flat` | Letters of what has a flat top and goes as a whole, like a sea. Anything can be right above it. |
 | `floors` | Letters for the top of the main material: grass, or spikes with `walls = true`. |
 | `inside` | Those letters of `open` that can't be right next to the air, such as the inside of a cave. The eraser fills them with rock. |
 | `flatBottom` | Letters of water that's in the background. It comes to an erased place from the side, and nothing is dug out from under it. |
@@ -119,7 +121,8 @@ What can't be told by corners has rules in the level file. There are three ways,
 * `things` gives letters to tiles that aren't terrain. `draw[letter]` returns the tile for a place by what's around it, or
   nothing when it can't be there without something else. `complete` puts there what is missing, and `prepare` changes what
   original maps draw in another way, before it's moved or erased. `needs` says what has to lie on the ground under a letter, such as
-  grass under a trunk, and `lines` which letters are lines that a rock can cut. Trees of level 3 are made so.
+  grass under a trunk, `lines` which letters are lines that a rock can cut, and `walls` which ones a picture is never put into.
+  Trees of level 3 are made so.
 * `lib/grid.lua` reads the whole neighbourhood as letters and has a rule for each of them that says what it has to stand on
   and how it ends. Towers and tar pits of level 2 are made so, and platforms and trees of level 4.
 * `lib/scene.lua` reads tiles as objects, such as a ship with its deck and masts. A brush changes the objects, and all of them are

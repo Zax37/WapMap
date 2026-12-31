@@ -380,6 +380,37 @@ local function testLevel()
         local left, _, right = difference(river)
         assert(left and right - left < 12, "level " .. level .. ": too much of a river was erased")
     end
+    -- A lake goes with the lava that falls into it.
+    if names["Falling lava"] then
+        clear()
+        use(brushes[1], 3, 26, WIDTH - 4, HEIGHT - 3)
+        local rock = copy()
+        use(names["Falling lava"], 24, 20)
+        local left, _, _, bottom = difference(rock)
+        assert(left, "level " .. level .. ": no falling lava")
+        size = 1
+        strokeOfEraser(left + 1, bottom - 1, left + 1, bottom - 1)
+        for y = 0, HEIGHT - 1 do
+            for x = 0, WIDTH - 1 do
+                assert(tools.letter({ get = function(i, j) return wmGetTile(nil, i, j) end }, x, y) ~= "W",
+                    "level " .. level .. ": lava is still falling where its lake was erased")
+            end
+        end
+    end
+    -- A sea goes as a whole, but not when the eraser only slides off a rock.
+    if names["Water"] and level == 7 then
+        clear()
+        use(names["Water"], 10, 30)
+        local sea = copy()
+        use(brushes[1], 20, 12, 28, 32)
+        size = 1
+        before = copy()
+        for y = 12, 31 do eraser.placed(nil, 28, y) end
+        check("the eraser along a rock in the sea")
+        assert(map[30][2] == sea[30][2] and map[30][2] ~= wmEMPTY, "level 7: the sea has gone with a rock")
+        strokeOfEraser(4, 31, 4, 31)
+        assert(map[31][2] == wmEMPTY and map[31][WIDTH - 2] == wmEMPTY, "level 7: a part of the sea is left")
+    end
 
     for step = 0, STEPS - 1 do
         if step % 30 == 0 then

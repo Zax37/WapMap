@@ -141,7 +141,7 @@ local function complete(shape, list)
             for _, k in ipairs(list) do
                 local x, y = split(k)
                 -- What is right above the water shares its first corners, so they don't count.
-                if y > own.top and y <= own.last and before(x, y) == "a" then isTouched = true end
+                if y > own.top and y <= own.last and before(x, y) == "a" and shape.wanted(x, y) == "." then isTouched = true end
                 if before(x, y) == "r" then isOther = true end
             end
             if isTouched and not isOther or shape.wanted(own.from, own.last) == "." then
@@ -390,15 +390,14 @@ local function findHut(tools, map, x, y)
     end
     return list, x1, y1, x2, y2
 end
--- A hut without some of its parts goes away.
+-- Huts that were painted over each other in one row become a wider one. One without some of its parts goes away.
 local function completeHut(tools, map, x, y)
     local list, x1, y1, x2, y2 = findHut(tools, map, x, y)
     local width, height = x2 - x1, y2 - y1 + 1
-    if width >= 5 and height >= 4 and #list == width * height + 1 and map.get(x1, y1) == 1 and map.get(x1 + 1, y1) == 2
-        and map.get(x2, y1) == 6 and map.get(x2, y2) == 35 then
-        return
-    end
-    for _, place in ipairs(list) do empty(map, place[1], place[2]) end
+    local isWhole = width >= (height == 4 and 6 or 5) and height >= 4 and #list == width * height + 1
+    local function find(place) return hutTile(place[1] - x1 - 1, place[2] - y1, width, height) end
+    for _, place in ipairs(list) do isWhole = isWhole and find(place) ~= nil end
+    for _, place in ipairs(list) do map.set(place[1], place[2], isWhole and find(place) or wmEMPTY) end
 end
 
 -- Legs of a pier far above.
@@ -558,11 +557,26 @@ local function hut(tools, map, x1, y1, x2, y2, removing, isArea)
     end
     if height == 4 then width = max(width, 6) end
     x1, y2 = max(0, min(map.width - width - 3, x1)), max(height - 1, min(map.height - 3, y2))
+    -- A place without any rock in the way. A hut that isn't on a rock with all of its columns stands on a pier, maybe right on it.
+    local function findRoom()
+        for _, dx in ipairs({ 0, -1, 1, -2, 2, -3, 3 }) do
+            for dy = 0, -2, -1 do
+                local left, bottom, isOnRock, isFree = x1 + dx, y2 + dy, true, true
+                for x = left + 1, left + width do
+                    isOnRock = isOnRock and isStand(x, bottom + 1) and tools.letter(map, x, bottom + 1) ~= "B"
+                end
+                for y = bottom - height + 1, isOnRock and bottom + 1 or bottom + 3 do
+                    for x = left, left + width + (isOnRock and 1 or 3) do isFree = isFree and at(x, y) ~= "r" end
+                end
+                if isFree and left >= 0 and left + width + 2 < map.width and bottom - height + 1 >= 0 then return left, bottom, isOnRock end
+            end
+        end
+    end
+    local left, bottom, isOnRock = findRoom()
+    if not left then return false end
+    x1, y2 = left, bottom
     local y1 = y2 - height + 1
-    if x1 + width + 2 >= map.width or y1 < 0 then return end
     local wanted, painted = {}, {}
-    local isOnRock = true
-    for x = x1 + 1, x1 + width do isOnRock = isOnRock and isStand(x, y2 + 1) and tools.letter(map, x, y2 + 1) ~= "B" end
     for y = y1, y2 do
         for x = x1, x1 + width do
             if x > x1 or y == y1 then
