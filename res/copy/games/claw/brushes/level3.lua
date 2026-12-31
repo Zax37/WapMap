@@ -6,8 +6,10 @@ local LEAVES = "BKG"
 local function has(letters, letter) return letters:find(letter, 1, true) ~= nil end
 
 local draw = {}
+-- When leaves on one side of a trunk that goes through them are gone, the others are a branch of it.
 function draw.F(near)
     local below, left, right = near(0, 1), near(-1, 0), near(1, 0)
+    if near(0, -1) == "T" and has("TK", below) and (left == "F") ~= (right == "F") then return right == "F" and 659 or 663 end
     if not has(LEAVES, below) then return end
     if left ~= "F" and right ~= "F" then return end
     if below == "G" then return 660 end
@@ -32,7 +34,9 @@ function draw.B(near)
     return { 651, 655 }
 end
 function draw.K(near)
-    if near(0, -1) == "F" and near(0, 1) == "T" and has(LEAVES, near(-1, 0)) and has(LEAVES, near(1, 0)) then return 653 end
+    local above, left, right = near(0, -1), has(LEAVES, near(-1, 0)), has(LEAVES, near(1, 0))
+    if near(0, 1) == "T" and above == "F" and left and right then return 653 end
+    if near(0, 1) == "T" and (above == "T" or above == "F" and near(0, -2) == "T") and left ~= right then return right and 661 or 665 end
     return draw.B(near)
 end
 function draw.G(near)

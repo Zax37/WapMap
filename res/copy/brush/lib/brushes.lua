@@ -285,9 +285,30 @@ return function(level)
         return count == all or ground == model.main and count * 2 >= all
     end
 
+    -- Would a picture stand right in spikes? Only one that brings a whole row of its own stones can.
+    local function isInSpikes(at, brush, stamp, left, top)
+        if not stamp.lowest then
+            local stones = 0
+            for _, cell in ipairs(stamp) do
+                local corners = cell[2] == stamp.height - 1 and cell[3] ~= wmEMPTY and model.corners[cell[3]]
+                if corners and corners:sub(3) ~= ".." then stones = stones + 1 end
+            end
+            stamp.lowest = model.floors[brush.ground] and 2 or brush.ground and stones < stamp.width and 1 or 0
+        end
+        local bottom = top + stamp.height - (brush.sink or 0)
+        for x = left, left + stamp.width do
+            for y = bottom + 1, bottom + stamp.lowest do
+                local kind = model.floors[at(x, y)]
+                if kind and kind.walls and model.open[at(x, y - 1)] then return true end
+            end
+        end
+        return false
+    end
+
     -- Is there ground on which a picture can stand? Grass can still grow there.
     local function canStand(map, brush, stamp, left, top)
         local at = terrain.reader(model, map.get)
+        if isInSpikes(at, brush, stamp, left, top) then return false end
         if not model.floors[brush.ground] then return isOnGround(at, brush, stamp, left, top) end
         return terrain.canCover(model, at, left, left + stamp.width, top + stamp.height + 1 - sinkOf(brush, stamp))
     end
@@ -417,12 +438,13 @@ return function(level)
         for _, k in ipairs(cells) do plain(map, split(k)) end
     end
 
-    -- Is there a floor right under this place?
+    -- Is there a floor right under this place, without spikes?
     local function isOnFloor(map, x, y)
         local at = terrain.reader(model, map.get)
         local count = 0
         for i = x, x + 1 do
-            if not model.open[at(i, y + 1)] then return false end
+            local kind = model.floors[at(i, y + 2)]
+            if not model.open[at(i, y + 1)] or kind and kind.walls then return false end
             if model.base[at(i, y + 2)] == model.main then count = count + 1 elseif not model.open[at(i, y + 2)] then return false end
         end
         return count > 0 -- it reaches the end of a rock
@@ -1299,17 +1321,6 @@ return function(level)
     -- places than those of other things, unless one of them was clicked (`isOver`).
     local function findRoom(map, brush, stamp, left, top, isOver)
         local at = terrain.reader(model, map.get)
-        local isGrass, sink, stones = model.floors[brush.ground] ~= nil, brush.sink or 0, 0
-        for _, cell in ipairs(stamp) do
-            local corners = cell[2] == stamp.height - 1 and cell[3] ~= wmEMPTY and model.corners[cell[3]]
-            if corners and corners:sub(3) ~= ".." then stones = stones + 1 end
-        end
-        -- Only what brings a whole row of its own stones can stand right in spikes.
-        local lowest = isGrass and 2 or brush.ground and stones < stamp.width and 1 or 0
-        local function isSpiky(x, y)
-            local kind = model.floors[at(x, y)]
-            return kind ~= nil and kind.walls and model.open[at(x, y - 1)]
-        end
         local function countTaken(newLeft, newTop)
             local taken = 0
             for _, cell in ipairs(stamp) do
@@ -1321,12 +1332,7 @@ return function(level)
                 end
                 if not brush.ground and model.tips[map.get(x, y)] then return end
             end
-            for x = newLeft, newLeft + stamp.width do
-                for y = 1, lowest do
-                    if isSpiky(x, newTop + stamp.height - sink + y) then return end
-                end
-            end
-            return taken
+            return not isInSpikes(at, brush, stamp, newLeft, newTop) and taken or nil
         end
         local bestX, bestY, least
         for dy = -SNAP, SNAP do
@@ -1600,6 +1606,10 @@ return function(level)
                     else
                         x, y = findRoom(map, brush, stamp, x, y, letterAt(map, x2, y2) ~= AIR and letterAt(map, x2, y2) ~= "#")
                         if not x then lines = 0 end
+                        -- From there it falls, too, for example when a ceiling was clicked.
+                        local row = x and brush.ground and findGround(map, x + floor((width - 1) / 2), y + height - 1)
+                        if row then exactX, exactY = findStand(stamp, x, row + (brush.sink or 0) - height + 1) end
+                        if exactX then x, y, isExact = exactX, exactY, true end
                     end
                 end
                 for line = 0, lines - 1 do

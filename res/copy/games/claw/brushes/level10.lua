@@ -38,7 +38,7 @@ return include("brushes") {
         { name = "Boards on rocks", name_PL = "Deski na skałach", icon = 125,
             decorations = { "LEVEL_ARROWSIGN", "LEVEL_SKULLCANDLE" },
             line = { first = { 163, 124 }, middle = 125, last = { 126, 164 }, across = true, ground = true, byWall = true } },
-        { name = "Ship's wheel", name_PL = "Ster", icon = 120, stamp = { { 120, 121 } } },
+        { name = "Ship's wheel", name_PL = "Ster", icon = 120, ground = "r", stamp = { { 120, 121 } } },
         { name = "Upper part of a skull", name_PL = "Górna część czaszki", icon = 83, hangs = true,
             decorations = { "LEVEL_VINES" }, stamp = {
             { 67, 68, 69, 70, 71, 72, 73 },
