@@ -170,7 +170,8 @@ below it reaches other ground or ends in the air, and slopes lead from one heigh
 from that.
 
 * One stroke is enough for an island. It follows the mouse up and down with slopes, which need a few columns, and joins ground
-  that is near. A stroke a few rows above or below old ground moves this ground there.
+  that is near. A stroke a few rows above or below old ground moves this ground there. When too much would change, for example
+  rocks with trees, it makes ground of its own instead, and only takes the old one out of these columns.
 * Trees, stones, chests and other things change the ground under them and fit only in some places of it. A click puts them in a
   place that fits next to the mouse. When there's none, the ground changes a bit to make room, and where there's no ground they
   bring their own.

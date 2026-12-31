@@ -1,5 +1,5 @@
 return include("chains") {
-    layer = "MEDIEVAL-TILES-1", tiles = include("medievaltiles"), near = 5, reach = 40,
+    layer = "MEDIEVAL-TILES-1", tiles = include("medievaltiles"), near = 5, reach = 40, split = { w = 15 },
     brushes = {
         { name = "Ground", name_PL = "Ziemia", icon = 29, ground = "g" },
         { name = "White rocks", name_PL = "Białe skały", icon = 1061, ground = "w" },
