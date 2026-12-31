@@ -61,6 +61,7 @@ local AWAY_FROM = 100
 local BEFORE = 6 -- as FAR, for places where the mouse was before in the same move
 local UNLIKE = 8 -- for each row that ground goes up or down where the mouse didn't
 local CROSSED = 25 -- and for a column of earth to go through a thing below
+local EXACT = 20 -- how many times worse it is for an island than for a new thing to be farther from the place where it should go
 local LOOSE, COVERED = 60, 5 -- and for a column of ground under a thing to get another shape, or for a tile of a thing to be covered
 local MOST_CHANGES = 300 -- how bad it can be, for the first column that was painted
 local SPLIT = 120 -- and for ground of its own in the place of a part of other ground, when the level doesn't tell
@@ -1387,6 +1388,9 @@ return function(level)
                     or owner == ceiling
                 -- What was like that on the map stays, for example leaves of two trees or a tree that touches ground above it.
                 local isSame = s.sources and s.sources[key(x, y)] == idOf(thing) .. " " .. (sources[key(x, y)] or "")
+                -- The same goes for what has moved together with it.
+                local range = owner and thing.was and owner == thing.chain and owner.shift
+                isSame = isSame or owner and thing.was and owner.was or range and (not range[3] or x >= range[3] and x <= range[4])
                 if owner and not cell.isSoft and not isBase and not isSame
                     and (thing.isMoved or owner.isNew or owner.isMoved or grown[key(x, y)]) then
                     return false
@@ -1747,7 +1751,8 @@ return function(level)
         for k, tile in pairs(cells) do
             if old[k] ~= tile or sources[k] ~= s.sources[k] then
                 local ground, x, y = groundAt(owners, k), split(k)
-                local shift = ground.shift or { 0, 0 }
+                local shift = owners[k].shift or ground.shift or { 0, 0 }
+                if shift[3] and (x < shift[3] or x > shift[4]) then shift = { 0, 0 } end -- only this part of the ground has moved
                 local from = x >= shift[1] and x - shift[1] < map.width and key(x - shift[1], y - shift[2])
                 local was = from and from ~= k and old[from] == tile and not s.seams[from] and groundAt(s.owners, from)
                 changes[k] = was and ground.from[was] and map.get(x - shift[1], y - shift[2]) or tile
@@ -1826,10 +1831,12 @@ return function(level)
     --     ground               ground that has to be among these, with all its columns and everything that stands on it. The thing
     --                          has to be near to the column x
     --     gone                 { [ground] = true } of other ground that goes
+    --     isExact              the thing has to be as near to its place as it can
     --     taken                { [key] = ground } of places that belong to other ground, which isn't on the map yet
     --     isUsual              all its ends have to be usual ones, see `kept`
     --     isJoined             it can't be ground of its own beside what is there
     --     isErasing            the rest of the ground should stay like it is, rather than reach these columns
+    --     fixed                { [column] = true } where nothing may change, such as other islands
     -- Returns the new ground and how good it is, less is better. `place` of the ground is where the thing stands.
     function search(s, want)
         local map, x1, x2, bases, right, isCareful = s.map, want.x1, want.x2, want.bases, want.right, want.ground ~= nil
@@ -1847,7 +1854,7 @@ return function(level)
         end
         local from, to = max(x1 - reach, -period), min(x2 + reach, map.width + period)
         local mouseFrom, mouseTo = want.from or x1, want.to or x2
-        local isErasing = want.isErasing
+        local isErasing, fixed = want.isErasing, want.fixed
         -- How bad it is to remove a column of ground.
         local function removing(x, column)
             if isErasing then return TAKEN + TAKEN_FAR * max(x1 - x, x - x2) + (isBusy[x] and LOOSE or 0) end
@@ -1940,6 +1947,8 @@ return function(level)
             for i = 1, piece.width do
                 local column, row = x + i - 1, piece.rows[i]
                 row = row and y + row
+                -- An island doesn't join other ones on the way, so there's always something between them.
+                if not isOld and fixed and (fixed[column] or piece.kind ~= spans and (fixed[column - 1] or fixed[column + 1])) then return end
                 if row and not isOld and not isBearing(column, row, piece.tops[i]) then return end
                 local isAsBefore = isOld or was[column] and was[column][1] == row
                 if column < 0 or column >= map.width then
@@ -2016,7 +2025,8 @@ return function(level)
         -- The same for all pieces under a thing.
         local function priceOfBase(base, x, y)
             local left, row = x + base.skip, y + base.row
-            local cost = base.cost + abs(left - (x1 + x2 - #base.variant.on + 1) / 2) * 1.5 + abs(row - want.rows[x1]) * 2
+            local far = abs(left - (x1 + x2 - #base.variant.on + 1) / 2) * 1.5 + abs(row - want.rows[x1]) * 2
+            local cost = base.cost + far * (want.isExact and EXACT or 1)
             if left < 0 or left + #base.variant.on > map.width or not isInside(map, base.variant, left, row) then return end
             if want.ground and abs(left + (#base.variant.on - 1) / 2 - want.x) > AWAY then return end
             if abs(row - want.rows[x1]) > near then return end
@@ -2389,6 +2399,38 @@ return function(level)
         if want.x2 >= want.x1 then return make(s, want) end
     end
 
+    -- Puts a part of ground that goes from edge to edge of the map, such as an island between clouds, in another place of it. `fixed` are
+    -- columns that stay as they are. Returns the list of all ground, the new one, and how far that part went.
+    local function carry(s, chain, part, dx, dy, fixed)
+        local columns, first, last, rows = columnsOf(part), part[1], part[#part], {}
+        for x = part.x1, part.x2 do rows[x] = columns[x][1] or first[3] end
+        local _, rest = paint(s, spans, part.x1, part.x2, rows, { isErasing = true, fixed = fixed })
+        if not rest then return end
+        local width = part.x2 - part.x1 + 1
+        local base = {
+            variant = { on = {}, cells = {}, strips = {}, foot = { 0, width - 1, 0 }, index = 0 }, width = width, skip = 0, cost = 0,
+            rise = last[3] + last[1].rise - first[3], row = first[1].rows[1] or 0, from = first[1].from, before = first[1].before,
+            to = last[1].to,
+        }
+        for i, one in ipairs(part) do base[i] = { one[1], one[2] - first[2], one[3] - first[3] } end
+        for i = 1, width do base.variant.on[i] = columns[part.x1 + i - 1][3] end
+        local want = {
+            x1 = part.x1 + dx, x2 = part.x2 + dx, rows = {}, bases = { base }, left = rest, right = rest, chains = { rest },
+            gone = { [chain] = true }, ground = rest, x = part.x1 + dx + (width - 1) / 2, fixed = fixed, isExact = true,
+        }
+        for x = want.x1, want.x2 do want.rows[x] = first[3] + base.row + dy end
+        -- What stands on it goes with it, so only the rest of the things are in the way.
+        local others = {}
+        for _, thing in ipairs(s.things) do
+            if thing.chain ~= chain or thing.x < part.x1 or thing.x > part.x2 then others[#others + 1] = thing end
+        end
+        local new = search(setmetatable({ things = others }, { __index = s }), want)
+        if not new then return end
+        local farX, farY = new.place.x - part.x1, new.place.y - first[3] - base.row
+        new.from, new.place, new.shift = { [chain] = true }, nil, { farX, farY, part.x1 + farX, part.x2 + farX }
+        return replace(s, { chain }, { new }), new, farX, farY
+    end
+
     -- Makes ground for a thing with one of these names. When there's ground already, it only changes a bit. Returns the list of all
     -- ground and the thing.
     local function found(s, names, x, y, ground)
@@ -2451,7 +2493,7 @@ return function(level)
 
     return {
         open = open, paint = paint, cut = cut, commit = commit, draw = draw, replace = replace, findVariant = findVariant,
-        otherHalf = otherHalf, hasRest = hasRest,
+        otherHalf = otherHalf, hasRest = hasRest, carry = carry,
         isInside = isInside, show = show, columnsOf = columnsOf, found = found, things = things, tall = data.tall or {}, talls = talls,
         period = period, near = near, highest = HIGHEST, least = LEAST,
     }

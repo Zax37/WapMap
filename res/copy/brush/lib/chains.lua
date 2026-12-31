@@ -406,12 +406,50 @@ return function(level)
         if (isAny or #hit > 0) and take(s, gone, hit, isArea) or #unknown > 0 then s.map.place() end
     end
 
-    -- Selecting: a thing, or ground that has an end. The one that goes from edge to edge of the map can only be painted.
+    -- What lies in ground that goes from edge to edge of the map, such as islands between clouds: lists of its parts, like ground of their
+    -- own, with the whole ground in `chain`.
+    local function islandsOf(chain)
+        if chain.islands then return chain.islands end
+        local list, own = {}, nil
+        for i, part in ipairs(chain) do
+            if part[1].kind == spans then
+                if own then own.last = "end" end
+                own = nil
+            else
+                if not own then
+                    own = { chain = chain, first = i > 1 and "end" or chain.first, last = chain.last }
+                    list[#list + 1] = own
+                end
+                own[#own + 1] = part
+            end
+        end
+        for _, island in ipairs(list) do columnsOf(island) end
+        chain.islands = list
+        return list
+    end
+
+    -- Columns of all other islands. They stay as they are when one is moved or stretched.
+    local function othersOf(island)
+        local fixed = {}
+        for _, other in ipairs(islandsOf(island.chain)) do
+            for x in pairs(other ~= island and other.columns or {}) do fixed[x] = true end
+        end
+        return fixed
+    end
+
+    -- Selecting: a thing, an island between clouds, or ground that stops with an end or at the edge of the map.
     local function findWhole(s, x, y)
         local object, ground = s.find(x, y)
         if object and object.variant then return object end
-        for _, column in pairs(ground and columnsOf(ground) or {}) do if column[2] == spans then return end end
-        return ground and (ground.first == "end" or ground.last == "end") and ground or nil
+        if spans and ground then
+            local column, isMixed = s.columnAt(x, y), false
+            for _, one in pairs(columnsOf(ground)) do isMixed = isMixed or one[2] == spans end
+            for _, island in ipairs(isMixed and islandsOf(ground) or {}) do
+                if column and column >= island.x1 and column <= island.x2 then return island end
+            end
+            if isMixed then return end
+        end
+        return ground and (ground.first ~= "rest" or ground.last ~= "rest") and ground or nil
     end
 
     -- Its place: { x1, y1, x2, y2 }.
@@ -470,7 +508,9 @@ return function(level)
             for _, cell in ipairs(variant.cells) do try(object.x + cell[1], object.y + cell[2]) end
         else
             sides = (object.first == "end" and "l" or "") .. (object.last == "end" and "r" or "")
-            moves = #sides == 2 and not object.isClosed and "xy" or ""
+            -- Nobody knows what is behind the edge of the map, so ground that goes on there can only move up and down.
+            local isWhole = object.first ~= "rest" and object.last ~= "rest" and not object.isClosed
+            moves = isWhole and (#sides == 2 and "xy" or not object.chain and "y") or ""
             for _, part in ipairs(object) do
                 for _, cell in ipairs(part[1].cells) do try(part[2] + cell[1], part[3] + cell[2]) end
             end
@@ -505,6 +545,7 @@ return function(level)
 
     local function moveGround(s, chain, dx, dy)
         local talls, map = pieces.talls, s.map
+        if dx ~= 0 and (chain.first ~= "end" or chain.last ~= "end") then return end
         local new = { from = { [chain] = true }, shift = { dx, dy }, isNew = true, first = chain.first, last = chain.last }
         for i, part in ipairs(chain) do new[i] = { part[1], part[2] + dx, part[3] + dy } end
         -- At the upper and the lower edge of the map enough of it has to stay to be recognized.
@@ -522,7 +563,9 @@ return function(level)
             things[i] = thing
             if isOn and (isStuck(s, thing, dx, dy) or not pieces.isInside(map, variant, thing.x + dx, thing.y + dy)) then return end
             if isOn then
-                things[i] = { variant = variant, x = thing.x + dx, y = thing.y + dy, chain = new, isMoved = true, isNew = not variant.tall }
+                things[i] = {
+                    variant = variant, x = thing.x + dx, y = thing.y + dy, chain = new, isMoved = true, isNew = not variant.tall, was = thing,
+                }
             elseif isUnder then
                 things[i] = { variant = variant, x = thing.x, y = thing.y, chain = thing.chain, isMoved = true }
             end
@@ -536,6 +579,49 @@ return function(level)
             end
         end
         return commit(s, list, things, true) and (new.mended and new.mended.mended or new.mended or new) or nil
+    end
+
+    local function moveIsland(s, island, dx, dy)
+        local list, new, farX, farY = pieces.carry(s, island.chain, island, dx, dy, othersOf(island))
+        if not list or abs(farX - dx) > BESIDE or abs(farY - dy) > BESIDE or farX == 0 and farY == 0 then return end
+        local things = { known = #s.things }
+        for i, thing in ipairs(s.things) do
+            local isOn = thing.chain == island.chain and thing.x >= island.x1 and thing.x <= island.x2
+            things[i] = thing
+            if isOn then
+                local x, y = thing.x + farX, thing.y + farY
+                if thing.variant.tall or isStuck(s, thing, farX, farY) or not pieces.isInside(s.map, thing.variant, x, y) then return end
+                things[i] = {
+                    variant = thing.variant, x = x, y = y, chain = new, isMoved = true, isNew = true, was = thing, shift = { farX, farY },
+                }
+            end
+        end
+        if not commit(s, list, things, true) then return end
+        for _, one in ipairs(islandsOf(new)) do if one.x1 == island.x1 + farX then return one end end
+    end
+
+    -- Puts an end of an island in another column.
+    local function stretchIsland(s, island, x1, x2)
+        local columns, box = island.columns, boxOf(s, island)
+        local isRight = x2 ~= box[3]
+        local from, to, side = isRight and box[3] or box[1], isRight and x2 or x1, isRight and 1 or -1
+        local last, rows, more = from, {}, { fixed = othersOf(island) }
+        while columns[last] == nil or not columns[last][1] do last = last - side end
+        to = to - (from - last)
+        if to == last then return end
+        for x = min(last, to), max(last, to) do rows[x] = columns[x] and columns[x][1] or columns[last][1] end
+        local isLess = (to - last) * side < 0
+        more[isLess and "isErasing" or "isJoined"] = true
+        local first, final = isLess and to + side or last + side, isLess and last or to
+        local list, new = pieces.paint(s, isLess and spans or columns[last][2], min(first, final), max(first, final), rows, more)
+        -- The other end stays where it is.
+        local own = isRight and island[1] or island[#island]
+        for _, one in ipairs(new and islandsOf(new) or {}) do
+            local other = isRight and one[1] or one[#one]
+            if other[1] == own[1] and other[2] == own[2] and other[3] == own[3] then
+                return commit(s, list, s.things, true) and one or nil
+            end
+        end
     end
 
     -- Puts an end of ground in another column. Returns the new ground.
@@ -596,6 +682,7 @@ return function(level)
         if not object then return end
         if not x1 then
             local gone, hit = object.variant and { [object] = true } or {}, object.variant and {} or { { object, -huge, huge } }
+            if object.chain and not object.variant then hit = { { object.chain, object.x1, object.x2 } } end
             if take(s, gone, hit) then s.map.place() end
             return
         end
@@ -605,7 +692,9 @@ return function(level)
         local isMoved = dx == x2 - box[3] and dy == y2 - box[4]
         if isMoved and dx == 0 and dy == 0 then return describe(s, object) end
         if isMoved then
-            new = (object.variant and moveThing or moveGround)(s, object, dx, dy)
+            new = (object.variant and moveThing or object.chain and moveIsland or moveGround)(s, object, dx, dy)
+        elseif not object.variant and object.chain then
+            new = stretchIsland(s, object, x1, x2)
         elseif not object.variant then
             new = stretchGround(s, object, x1, x2)
         elseif object.variant.tall and object.variant.stands then

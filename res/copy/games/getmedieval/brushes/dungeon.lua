@@ -5,7 +5,7 @@
 -- two tiles, its ends, and leaves the way through a door free. When something changes around them, they get shorter or go.
 local tiles = include("dungeontiles")
 local open, selecting = include("map"), include("selecting")
-local floor, min, max = math.floor, math.min, math.max
+local abs, floor, min, max = math.abs, math.floor, math.min, math.max
 
 local WALL, FLOOR, EMPTY = "W", "F", "E"
 local IS_DOOR, IS_TABLE = { H = true, V = true }, { T = true, U = true } -- the first of both is the horizontal one
@@ -542,20 +542,23 @@ local function find(map, x, y)
             if first then return draw(t, isVertical, { from = first, to = last }, row) end
             return
         end
-        -- The nearest wall or passage, also one that goes the other way.
+        -- The nearest wall or passage. The door turns only when it was dragged right onto one that goes the other way, or when there's no
+        -- other place for it, and then it keeps its length, more or less.
         local x, y = floor((left + right) / 2), floor((top + bottom) / 2)
-        for _, place in ipairs(NEAR) do
-            for n = 1, 2 do
-                local isTall = isVertical == (n == 1)
-                local way, middle, line = turn(map, isTall), along(isTall, x + place[1], y + place[2])
-                local start = middle - floor(length / 2)
-                if fits(way, start, start + length, line) then
-                    return draw(way, isTall, { from = start, to = start + length }, line)
-                end
-                local plan = planInPassage(way, middle, line)
-                if plan and plan.to - plan.from <= length + 2 then return draw(way, isTall, plan, line) end
-            end
+        local newX, newY
+        local function put(place, isTurned)
+            local isTall = isVertical ~= isTurned
+            local way, middle, line = turn(map, isTall), along(isTall, x + place[1], y + place[2])
+            local start = middle - floor(length / 2)
+            local plan = fits(way, start, start + length, line) and { from = start, to = start + length } or planInPassage(way, middle, line)
+            local longer = plan and plan.to - plan.from - length
+            if not plan or longer > 2 or isTurned and abs(longer) > 1 then return false end
+            newX, newY = draw(way, isTall, plan, line)
+            return true
         end
+        local isDone = put(NEAR[1], false) or put(NEAR[1], true)
+        for i = 1, 2 * #NEAR do isDone = isDone or put(NEAR[(i - 1) % #NEAR + 1], i > #NEAR) end
+        return newX, newY, newX, newY
     end
     return found
 end
