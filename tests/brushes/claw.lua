@@ -6,7 +6,11 @@ local root = assert(arg[1], "path of res/copy expected")
 local ONLY, SEED, STEPS = tonumber(arg[2]), tonumber(arg[3]) or 1, tonumber(arg[4]) or 60
 
 wmEMPTY, wmFILLED, wmOUTOFBOUND, wmDropDown, wmSlider = -2, -1, -3, 3, 5
-wmobjPosX, wmobjPosY = 1, 2
+for id, name in ipairs({ "PosX", "PosY", "PosZ", "PosI", "Score", "Points", "Powerup", "Damage", "Smarts", "Health", "MinX", "MinY", "MaxX",
+    "MaxY", "SpeedX", "SpeedY", "TweakX", "TweakY", "Counter", "Speed", "Width", "Height", "Direction", "FaceDir", "TimeDelay", "FrameDelay",
+    "MoveResX", "MoveResY" }) do
+    _G["wmobj" .. name] = id
+end
 local WIDTH, HEIGHT = 56, 40
 local WATER = 184 -- the surface on level 8
 local EVERYWHERE, ON_EMPTY, ON_TILES = 0, 1, 2 -- where a brush paints
@@ -44,10 +48,14 @@ function wmGetObjectsInArea(x1, y1, x2, y2)
 end
 function wmGetObjectLogic(object) return object.logic end
 function wmGetObjectImageSet(object) return object.imageSet end
-function wmGetObjectParam(object, parameter) return parameter == wmobjPosX and object.x or object.y end
+function wmGetObjectParam(object, id) return id == wmobjPosX and object.x or id == wmobjPosY and object.y or object.params[id] or 0 end
 function wmMoveObject(object, x, y) object.x, object.y = x, y end
 function wmDeleteObject(object) objects[object] = nil end
-function wmCreateObject(logic, imageSet, x, y) objects[{ logic = logic, imageSet = imageSet, x = x, y = y }] = true end
+function wmCreateObject(logic, imageSet, x, y, _, _, params)
+    local own = {}
+    for id, value in pairs(params or {}) do own[id] = value end
+    objects[{ logic = logic, imageSet = imageSet, x = x, y = y, params = own }] = true
+end
 
 function include(name)
     if loaded[name] == nil then
@@ -111,7 +119,8 @@ local function findFault()
                 if not choice or not choice.set[tile] then return ("%d at %d, %d doesn't fit %s"):format(tile, x, y, corners) end
             else
                 local cells, stamp = tools.findStamp(own, x, y)
-                if cells and #cells < stamp.count then return ("%d at %d, %d belongs to a picture that isn't whole"):format(tile, x, y) end
+                local isWhole = not cells or #cells == stamp.count and (not stamp.varied or tools.varied.isWhole(stamp))
+                if not isWhole then return ("%d at %d, %d belongs to a picture that isn't whole"):format(tile, x, y) end
             end
         end
     end
@@ -146,6 +155,36 @@ local function findFault()
     end
 end
 
+-- Objects that belong to tiles are there, each once, and there are no others.
+local function findFaultOfObjects()
+    local count = 0
+    for _, rule in ipairs(tools.objects or {}) do
+        for y = 0, HEIGHT - 1 do
+            for x = 0, WIDTH - 1 do
+                local function get(i, j) return wmGetTile(nil, i, j) end
+                local imageSet = type(rule.imageSets) == "table" and rule.imageSets[map[y][x]]
+                    or type(rule.imageSets) == "function" and rule.imageSets(get, x, y)
+                if imageSet then
+                    count = count + 1
+                    local found = 0
+                    for object in pairs(objects) do
+                        local isHere = object.imageSet == imageSet and object.x == x * 64 + rule.x and object.y == y * 64 + rule.y
+                        for id, value in pairs(isHere and rule.params and rule.params(get, x, y) or {}) do
+                            isHere = isHere and object.params[id] == value
+                        end
+                        if isHere then found = found + 1 end
+                    end
+                    if found ~= 1 then return ("%d objects %s at %d, %d"):format(found, imageSet, x, y) end
+                end
+            end
+        end
+    end
+    for object in pairs(objects) do
+        count = count - 1
+        if count < 0 then return ("an object %s too much, maybe at %d, %d"):format(object.imageSet, floor(object.x / 64), floor(object.y / 64)) end
+    end
+end
+
 -- On level 8 each tile belongs to a ship, a mast or something else that can be read from the map and drawn anew.
 local function findFaultOnShips()
     local objectsOf = include("level8objects")
@@ -170,7 +209,7 @@ local function findFaultOnShips()
 end
 
 local function check(what)
-    local fault = findFault() or level == 8 and findFaultOnShips()
+    local fault = findFault() or level == 8 and findFaultOnShips() or level ~= 8 and findFaultOfObjects()
     if fault then error(("level %d, seed %d, after %s: %s"):format(level, SEED, what, fault), 0) end
 end
 

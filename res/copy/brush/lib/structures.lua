@@ -169,34 +169,75 @@ return function(tools)
             cells, stamp, left, top = { key(x, y) }, tools.windows[map.get(x, y)], x, y
             if not stamp then return end
         end
-        local model, brush = tools.model(), stamp.brush or {}
+        local model, varied, brush = tools.model(), tools.varied, stamp.brush or {}
         local found = {
-            brush = brush, x1 = left, y1 = top, x2 = left + stamp.width - 1, y2 = top + stamp.height - 1, moves = "xy", sides = "",
+            brush = brush, x1 = left, y1 = top, x2 = left + stamp.width - 1, y2 = top + stamp.height - 1, moves = "xy",
+            sides = varied and varied.sides(stamp) or "", family = varied and varied.familyOf(stamp), adapts = brush.refit ~= nil,
         }
         -- The picture as it is on the map, because someone could have changed it a little.
-        local copy = { width = stamp.width, height = stamp.height }
+        local copy, at = { width = stamp.width, height = stamp.height, brush = stamp.brush, varied = stamp.varied }, tools.reader(map)
+        local sink = stamp.varied and 0 or brush.sink -- is its last row in the ground?
         for i, cell in ipairs(stamp) do
             local tile = map.get(left + cell[1], top + cell[2])
             local isOther = tile == wmEMPTY or tile == wmOUTOFBOUND or model.plain[tile]
             copy[i] = { cell[1], cell[2], isOther and cell[3] or tile, own = cell.own }
+            if cell[2] == stamp.height - 1 and (model.corners[tile] or "...."):sub(3) ~= ".." then sink = brush.sink end
         end
         local belongs = {}
         for _, k in ipairs(cells) do belongs[k] = true end
         for _, cell in ipairs(copy) do
             if cell.own then belongs[key(left + cell[1], top + cell[2])] = true end
         end
+        -- What it stands on: the letter of the rock or of a floor, such as spikes, or nothing when it isn't on the ground.
+        local function findBase(at, picture, left, top)
+            local row, count, all, kind = top + picture.height + 1 - (sink or 0), 0, 0, nil
+            for _, cell in ipairs(picture) do
+                if cell.own and cell[2] == picture.height - 1 then
+                    all = all + 1
+                    local letter = at(left + cell[1], row)
+                    if model.base[letter] == model.main then count, kind = count + 1, model.floors[letter] and letter or kind end
+                end
+            end
+            return count * 2 >= all and (kind or model.main) or nil
+        end
+        local base = brush.ground and findBase(at, copy, left, top)
         function found.has(i, j) return belongs[key(i, j)] end
         function found.remove() erase(map, found.x1, found.y1, found.x2, found.y2, found.has) end
-        function found.place(newLeft, newTop)
+        function found.place(newLeft, newTop, newRight, newBottom)
+            local width, height, picture = newRight - newLeft + 1, newBottom - newTop + 1, copy
+            local isStretched = width ~= copy.width or height ~= copy.height
+            if isStretched then
+                local isFromLeft, isFromTop = newLeft ~= found.x1, newTop ~= found.y1
+                local shift
+                picture, shift = varied.resize(copy, width, height, isFromLeft, isFromTop)
+                if not picture or picture.width == copy.width and picture.height == copy.height then return end
+                newLeft = isFromLeft and found.x2 - picture.width + 1 or found.x1
+                newTop = isFromTop and found.y2 - picture.height + 1 or found.y1
+                function found.follow(i, j) return shift(i - found.x1, j - found.y1) end
+            end
             found.remove()
-            local exactX, exactY = tools.findPlace(map, copy, newLeft, newTop, true)
+            -- A house from the ground doesn't stand in the air or in spikes.
+            local now = tools.reader(map)
+            local function isRight(i, j) return not base or findBase(now, picture, i, j) == base end
+            local exactX, exactY
+            if not isStretched then
+                exactX, exactY = tools.findPlace(map, picture, newLeft, newTop, true, isRight)
+            elseif select(2, tools.checkPlace(map, now, picture, newLeft, newTop)) and isRight(newLeft, newTop) then
+                exactX, exactY = newLeft, newTop
+            end
             if exactX then
                 newLeft, newTop = exactX, exactY
-            elseif not brush.ground or not tools.checkPlace(map, tools.reader(map), copy, newLeft, newTop) then
+            elseif brush.refit and not isStretched then
+                -- It gets the size that it needs there.
+                local newX, newY = brush.refit(tools, map, newLeft + floor((picture.width - 1) / 2), newTop, newLeft + floor((picture.width - 1) / 2), newTop)
+                if not newX then return end
+                local _, _, exactLeft, exactTop = tools.findStamp(map, newX, newY)
+                return newX, newY, exactLeft, exactTop
+            elseif not base or base ~= brush.ground or not tools.checkPlace(map, now, picture, newLeft, newTop) then
                 return -- only what stands on the ground takes the ground along
             end
-            tools.placeStamp(map, copy, newLeft, newTop, not exactX and brush.ground, brush.sink)
-            for _, cell in ipairs(stamp) do
+            tools.placeStamp(map, picture, newLeft, newTop, not exactX and brush.ground, sink)
+            for _, cell in ipairs(picture) do
                 if cell.own then return newLeft + cell[1], newTop + cell[2], newLeft, newTop end
             end
         end
@@ -206,16 +247,23 @@ return function(tools)
     -- Spikes at the bottom of a pit. They always reach from wall to wall, so they can only be removed.
     local function findPit(map, x, y)
         local model, at = tools.model(), tools.reader(map)
+        -- Tips of spikes can be in the row above.
+        local function isTip(i, j)
+            local tile = map.get(i, j)
+            return tile ~= wmEMPTY and model.plain[tile] == "...."
+        end
         for _, row in ipairs({ y + 1, y + 2, y }) do
             local letter = at(x, row)
             local kind = model.floors[letter]
             if not kind then letter = at(x + 1, row) kind = model.floors[letter] end
-            if kind and kind.walls and (row ~= y + 2 or kind.tall) then
+            if kind and kind.walls and (row ~= y + 2 or kind.tall or isTip(x, y)) then
                 local x1 = at(x, row) == letter and x or x + 1
                 local x2 = x1
                 while at(x1 - 1, row) == letter and x1 > 0 do x1 = x1 - 1 end
                 while at(x2 + 1, row) == letter and x2 < map.width do x2 = x2 + 1 end
-                local found = { x1 = x1 - 1, y1 = row - (kind.tall and 2 or 1), x2 = x2, y2 = row - 1, moves = "", sides = "" }
+                local isTall = kind.tall
+                for i = x1 - 1, x2 do isTall = isTall or isTip(i, row - 2) end
+                local found = { x1 = x1 - 1, y1 = row - (isTall and 2 or 1), x2 = x2, y2 = row - 1, moves = "", sides = "" }
                 for _, brush in ipairs(tools.brushes) do if brush.pit == letter then found.brush = brush end end
                 if y >= found.y1 and y <= found.y2 then
                     function found.remove()
@@ -256,22 +304,26 @@ return function(tools)
         return level
     end
 
-    -- Straight edges of a rock that are in this place, at most one on each side: first from above and below, then from the sides.
+    -- Straight edges that are in this place, at most one on each side: first from above and below, then from the sides. Edges of a rock
+    -- go first, then those of a wall in the background, water and whatever else is painted. What is behind a rock has no edge there.
     local function findEdges(map, x, y)
         local model, at = tools.model(), tools.reader(map)
         local tile = map.get(x, y)
         if tile == wmEMPTY or tile == wmOUTOFBOUND or not model.corners[tile] then return {} end
         local main, base, right, bottom = model.main, model.base, model.right, model.bottom
-        local function solid(i, j) return base[at(max(0, min(right, i)), max(0, min(bottom, j)))] == main end
-        local brush
-        for _, one in ipairs(tools.brushes) do brush = brush or one.fill == main and one end
+        local function material(i, j) return base[at(max(0, min(right, i)), max(0, min(bottom, j)))] end
 
-        local function findEdge(i, j, dx, dy)
-            if not solid(i, j) or solid(i + dx, j + dy) then return end
-            local alongX, alongY = dx == 0 and 1 or 0, dy == 0 and 1 or 0
-            local function goesOn(a, b)
-                return a >= 0 and b >= 0 and a <= right and b <= bottom and solid(a, b) and not solid(a + dx, b + dy)
+        local function findEdge(brush, i, j, dx, dy)
+            local own = base[brush.fill]
+            local isMain = own == main
+            local function isEdge(a, b)
+                if material(a, b) ~= own then return false end
+                local other = material(a + dx, b + dy)
+                return other ~= own and (isMain or other ~= main)
             end
+            if not isEdge(i, j) then return end
+            local alongX, alongY = dx == 0 and 1 or 0, dy == 0 and 1 or 0
+            local function goesOn(a, b) return a >= 0 and b >= 0 and a <= right and b <= bottom and isEdge(a, b) end
             if not goesOn(i, j) then return end
             local fromX, fromY, toX, toY = i, j, i, j
             while goesOn(fromX - alongX, fromY - alongY) do fromX, fromY = fromX - alongX, fromY - alongY end
@@ -288,7 +340,7 @@ return function(tools)
                 found.x2 = found.x1
             end
             function found.place(newLeft, newTop)
-                local far = dx == 0 and (newTop - found.y1) * dy or (newLeft - found.x1) * dx -- positive when the rock grows
+                local far = dx == 0 and (newTop - found.y1) * dy or (newLeft - found.x1) * dx -- positive when it grows
                 local wanted, painted, levels = {}, {}, {}
                 -- What is behind the edge comes after it, but water doesn't go up.
                 local function findBack(a, row)
@@ -301,10 +353,11 @@ return function(tools)
                 for step = far > 0 and 1 or 0, far > 0 and far or far + 1, far > 0 and 1 or -1 do
                     for a = 0, max(toX - fromX, toY - fromY) do
                         local cornerX, cornerY = fromX + a * alongX + step * dx, fromY + a * alongY + step * dy
-                        if cornerX >= 0 and cornerY >= 0 and cornerX <= right and cornerY <= bottom then
-                            wanted[key(cornerX, cornerY)] = far > 0 and main or findBack(a, cornerY)
+                        local isInside = cornerX >= 0 and cornerY >= 0 and cornerX <= right and cornerY <= bottom
+                        if isInside and (isMain or material(cornerX, cornerY) ~= main) then
+                            wanted[key(cornerX, cornerY)] = far > 0 and brush.fill or findBack(a, cornerY)
                             -- What stands in the way goes, as when it's painted over.
-                            for n = 1, 4 do painted[key(cornerX - tools.AROUND[n][1], cornerY - tools.AROUND[n][2])] = true end
+                            for n = 1, isMain and 4 or 0 do painted[key(cornerX - tools.AROUND[n][1], cornerY - tools.AROUND[n][2])] = true end
                         end
                     end
                 end
@@ -316,26 +369,33 @@ return function(tools)
             end
             return found
         end
-        local list = {}
-        for _, way in ipairs({ { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } }) do
-            for n = 1, 4 do
-                local i, j = x + tools.AROUND[n][1], y + tools.AROUND[n][2]
-                local otherX, otherY = i + way[1], j + way[2]
-                -- Both ends of the step have to belong to this tile.
-                if otherX >= x and otherX <= x + 1 and otherY >= y and otherY <= y + 1 then
-                    local found = findEdge(i, j, way[1], way[2])
-                    if found then
-                        list[#list + 1] = found
-                        break
+
+        local list, seen = {}, {}
+        local function look(brush)
+            if not brush.fill or seen[base[brush.fill]] then return end
+            seen[base[brush.fill]] = true
+            for _, way in ipairs({ { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } }) do
+                for n = 1, 4 do
+                    local i, j = x + tools.AROUND[n][1], y + tools.AROUND[n][2]
+                    local otherX, otherY = i + way[1], j + way[2]
+                    -- Both ends of the step have to belong to this tile.
+                    if otherX >= x and otherX <= x + 1 and otherY >= y and otherY <= y + 1 then
+                        local found = findEdge(brush, i, j, way[1], way[2])
+                        if found then
+                            list[#list + 1] = found
+                            break
+                        end
                     end
                 end
             end
         end
+        for _, brush in ipairs(tools.brushes) do if brush.fill and base[brush.fill] == main then look(brush) end end
+        for _, brush in ipairs(tools.brushes) do look(brush) end
         return list
     end
 
     local function findThing(map, x, y)
-        return findPicture(map, x, y) or findLine(map, x, y) or parts and parts.find(map, x, y)
+        return findPicture(map, x, y) or parts and parts.find(map, x, y, true) or findLine(map, x, y) or parts and parts.find(map, x, y)
     end
     -- What stands on a rock: a thing that can be selected, or everything that is joined there and has rules of its own.
     local findIsland = islandsOf(tools, function(map, x, y)

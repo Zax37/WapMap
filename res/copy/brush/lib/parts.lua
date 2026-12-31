@@ -10,7 +10,8 @@
 --     sides, moves             as in selecting.lua, "lrtb" and "xy" when they are missing
 --     largest = 40             the most tiles in a row or a column
 --     edges = true             what isn't a rectangle can be stretched by its straight edges
---     base = "F"               the letter of new places when it's stretched, or a function(column, row, columns, rows)
+--     base = "F"               the letter of new places when it's stretched, or a function(column, row, columns, rows), which returns
+--                              nothing where there's no tile
 --     middle = true            its middle is repeated when it's stretched, both ends stay as they are
 --     avoids = "P"             what a repeated column shouldn't have, if there's another one
 --     shape = function(parts, map, left, top, right, bottom, found)   returns { { x, y, tile }, ... } for another size
@@ -269,23 +270,24 @@ return function(tools, things)
 
         -- Only what is different: places that it loses and gets.
         local function stretch(left, top, right, bottom)
-            local lost, added = {}, {}
+            local lost, added, isOwn = {}, {}, {}
+            local base = kind.base or kind.letters:sub(1, 1)
+            local function letterFor(x, y)
+                if x < left or x > right or y < top or y > bottom then return end
+                return type(base) == "string" and base or base(x - left, y - top, right - left + 1, bottom - top + 1)
+            end
             for _, cell in ipairs(own) do
-                if cell[1] < left or cell[1] > right or cell[2] < top or cell[2] > bottom then
-                    lost[#lost + 1] = cell
-                else
-                    isNew[key(cell[1], cell[2])] = cell[4]
-                end
+                local k = key(cell[1], cell[2])
+                if letterFor(cell[1], cell[2]) then isNew[k] = cell[4] else lost[#lost + 1] = cell end
+                isOwn[k] = true
             end
             take(map, lost, kind.leaves)
             fillBehind(map, kind, lost, isNew)
             for y = top, bottom do
                 for x = left, right do
-                    if x < x1 or x > x2 or y < y1 or y > y2 then
-                        local letter = kind.base or kind.letters:sub(1, 1)
-                        if type(letter) == "function" then letter = letter(x - left, y - top, right - left + 1, bottom - top + 1) end
-                        added[#added + 1] = { x, y, letters[letter][1] }
-                    end
+                    local isInside = x >= x1 and x <= x2 and y >= y1 and y <= y2
+                    local letter = not isOwn[key(x, y)] and (not isInside or type(base) ~= "string") and letterFor(x, y)
+                    if letter then added[#added + 1] = { x, y, letters[letter][1] } end
                 end
             end
             return put(map, kind, added, 0, 0, isNew)
@@ -419,10 +421,11 @@ return function(tools, things)
         end
     end
 
-    function parts.find(map, x, y)
+    -- What this place is a part of. With `onLines` it's only something that begins or ends with a line, such as a bridge.
+    function parts.find(map, x, y, onLines)
         local letter = letterAt(map, x, y)
         for _, kind in ipairs(kinds) do
-            if has(kind.letters, letter) then
+            if has(kind.letters, letter) and (not onLines or letter == "|") then
                 if kind.cells then
                     local cells, others, options = kind.cells(parts, map, x, y)
                     if cells then return describe(map, kind, cells, others, options) end

@@ -129,6 +129,15 @@ local objects = {
     { logic = water, x = 60, y = 4, z = 5000, near = 14, imageSets = { [119] = cover .. 1 } },
 }
 
+-- Planks that break, between rocks or in the air.
+local planks = include("planks") {
+    gap = 39, from = {}, to = {}, x = 32, y = 88, z = 0, icon = 120,
+    left = { ["..r."] = { { -1, 0, 120 }, { -1, 1, 124 } }, ["r.r."] = {} },
+    right = { ["...r"] = { { 1, 0, 123 }, { 1, 1, 127 } }, [".r.r"] = {} },
+    examples = { { { 120, 39, 39, 123 }, { 124, -9, -9, 127 } }, { { 39, 39 } } },
+}
+objects[#objects + 1] = planks.objects
+
 return include("brushes") {
     terrain = {
         open = "w", -- the wall in the background
@@ -192,6 +201,8 @@ return include("brushes") {
             [2] = 131, [3] = 131, [4] = 131, [5] = 131, [6] = 131, [7] = 131,
             [41] = 131, [42] = 131, [43] = 131, [44] = 131, [45] = 131, [46] = 131,
         } } },
+        planks.brush,
         { name = "Ladder", name_PL = "Drabina", icon = 95, line = { 93, 95, 97, on = { w = { 94, 96, 98 } } } },
     },
+    varied = { planks.varied },
 }

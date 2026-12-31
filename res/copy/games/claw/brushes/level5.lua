@@ -2,6 +2,7 @@
 
 -- R is the upper row of a roof and U the lower one, one tile to the right.
 local draw = {}
+local function has(list, letter) return list:find(letter, 1, true) ~= nil end
 function draw.R(near)
     local left, right = 0, 0
     while left < 3 and near(-left - 1, 0) == "R" do left = left + 1 end
@@ -68,44 +69,20 @@ function draw.P(near, tile, corner)
 end
 
 local LONGEST, DEEPEST = 40, 14
-local function bridge(tools, map, x1, y1, x2, y2, removing)
-    if removing then return tools.remove(map, x1, y1, x2, y2, "DKP") end
+-- Is there room for a tile of a bridge?
+local function isRoom(tools, map, at, x, y)
+    return tools.cornersOf(at, x, y) == "...." and has(".#DK", tools.letter(map, x, y))
+end
+
+-- Draws a bridge with its ends in two columns. Its posts go down to the bottom, if it isn't too far.
+local function drawBridge(tools, map, left, right, row)
     local at = tools.reader(map)
-    local function isFree(x, y)
-        local letter = tools.letter(map, x, y)
-        return tools.cornersOf(at, x, y) == "...." and (letter == "." or letter == "#" or letter == "D" or letter == "K")
-    end
-    local function findBank(x, y, side)
-        for i = x, x + side * LONGEST, side do
-            if not isFree(i, y) then return end
-            if tools.isGround(map, at, i, y + 1) then return i end
-        end
-    end
-    local middle, left, right, row = math.floor((x1 + x2) / 2), nil, nil, nil
-    for _, dy in ipairs({ 0, 1, -1, 2, -2, 3, 4, 5, 6 }) do
-        if not tools.isGround(map, at, middle, y1 + dy + 1) then
-            left, right = findBank(middle, y1 + dy, -1), findBank(middle, y1 + dy, 1)
-            if left and right then
-                row = y1 + dy
-                break
-            end
-        end
-    end
-    if not row then
-        if tools.isGround(map, at, middle, y1 + 1) then return end
-        left, right, row = x1, math.max(x2, x1 + 4), y1
-        for x = left, right do if not isFree(x, row) then return end end
-    end
-    if right - left < 3 or not tools.isAllowed(map.plane, middle, row) then return end
     -- How many tiles there are down to the bottom.
     local function measure(x)
         for depth = 0, DEEPEST do
-            if tools.cornersOf(at, x, row + 1 + depth) ~= "...." then
-                local bottom = tools.cornersOf(at, x, row + 1 + depth)
-                return bottom:sub(3, 3) ~= "." and bottom:sub(4, 4) ~= "." and depth or 0
-            end
-            local letter = tools.letter(map, x, row + 1 + depth)
-            if letter ~= "." and letter ~= "#" and letter ~= "P" then return 0 end
+            local bottom = tools.cornersOf(at, x, row + 1 + depth)
+            if bottom ~= "...." then return bottom:sub(3, 3) ~= "." and bottom:sub(4, 4) ~= "." and depth or 0 end
+            if not has(".#P", tools.letter(map, x, row + 1 + depth)) then return 0 end
         end
         return 0
     end
@@ -134,6 +111,128 @@ local function bridge(tools, map, x1, y1, x2, y2, removing)
     tools.finishLines(map)
 end
 
+local function bridge(tools, map, x1, y1, x2, y2, removing)
+    if removing then return tools.remove(map, x1, y1, x2, y2, "DKP") end
+    local at = tools.reader(map)
+    local function isFree(x, y) return isRoom(tools, map, at, x, y) end
+    local function findBank(x, y, side)
+        for i = x, x + side * LONGEST, side do
+            if not isFree(i, y) then return end
+            if tools.isGround(map, at, i, y + 1) then return i end
+        end
+    end
+    local middle, left, right, row = math.floor((x1 + x2) / 2), nil, nil, nil
+    for _, dy in ipairs({ 0, 1, -1, 2, -2, 3, 4, 5, 6 }) do
+        if not tools.isGround(map, at, middle, y1 + dy + 1) then
+            left, right = findBank(middle, y1 + dy, -1), findBank(middle, y1 + dy, 1)
+            if left and right then
+                row = y1 + dy
+                break
+            end
+        end
+    end
+    if not row then
+        if tools.isGround(map, at, middle, y1 + 1) then return end
+        left, right, row = x1, math.max(x2, x1 + 4), y1
+        for x = left, right do if not isFree(x, row) then return end end
+    end
+    if right - left < 3 or not tools.isAllowed(map.plane, middle, row) then return end
+    drawBridge(tools, map, left, right, row)
+end
+
+-- For selecting: a bridge with its ends and posts, and a roof with the ladder that hangs from it.
+local function wholeBridge(parts, map, x, y)
+    local function letter(i, j) return parts.tools.letter(map, i, j) end
+    while letter(x, y) == "P" do y = y - 1 end
+    if letter(x, y) == "|" then x = has("DK", letter(x + 1, y)) and x + 1 or x - 1 end
+    if not has("DK", letter(x, y)) then return end
+    local list, x1, x2 = {}, parts.row(map, x, y, "DK")
+    for column = x1 - 1, x2 + 1 do
+        if has("DK|", letter(column, y)) then list[#list + 1] = { column, y } end
+        for row = y + 1, select(2, parts.column(map, column, y, "KP")) do list[#list + 1] = { column, row } end
+    end
+    return list
+end
+local function wholeRoof(parts, map, x, y)
+    local function letter(i, j) return parts.tools.letter(map, i, j) end
+    if letter(x, y) == "U" then y = y - 1 end
+    local list, ladders, x1, x2 = {}, {}, parts.row(map, x, y, "R")
+    for column = x1, x2 do
+        list[#list + 1] = { column, y }
+        if letter(column, y + 1) == "U" then
+            list[#list + 1] = { column, y + 1 }
+            for row = y + 2, select(2, parts.column(map, column, y + 2, "|")) do
+                if letter(column, row) == "|" then ladders[#ladders + 1] = { column, row } end
+            end
+        end
+    end
+    return list, ladders
+end
+local structures = {
+    { brush = "Clay bridge", letters = "DKP|", sides = "lr", cells = wholeBridge, always = true,
+        build = function(parts, map, left, top, right)
+            local tools, at = parts.tools, parts.tools.reader(map)
+            for x = left, right do if not isRoom(tools, map, at, x, top) then return end end
+            drawBridge(tools, map, left, right, top)
+        end },
+    { brush = "Roof to walk on", letters = "RU", sides = "lr", cells = wholeRoof,
+        base = function(column, row) return row == 0 and "R" or column > 0 and "U" or nil end },
+}
+
+-- 500 are planks that don't break, 502 begins them on the right, 506 and 505 are their ends in the air.
+local planks = include("planks") {
+    icon = 500, gap = 509, plank = 500, edge = 502, from = { 506, 500 }, to = { 502, 505 }, x = 40, y = 88, z = 1010,
+    holds = { [518] = true, [519] = true, [500] = true, [502] = true, [503] = true, [507] = true },
+    left = { ["r.r."] = { { -1, 0, 518 } }, ["..r."] = { { -1, 0, 503 }, planks = true } },
+    right = { [".r.r"] = { { 1, 0, 519 } }, ["...r"] = { { 1, 0, 507 }, { 2, 0, 508 }, planks = true } },
+    examples = {
+        { { 518, 509, 509, 519 } }, { { 503, 509, 507, 508 } }, { { 506, 500, 509, 502, 505 } }, { { 503, 500, 500, 509 } },
+        { { 509, 502, 500, 500, 507, 508 } }, { { 502, 507 } },
+    },
+}
+
+-- Houses have more or fewer floors, wider or narrower walls. Examples are a house that stands in spikes and one with a ladder in front
+-- of it, then clay houses with a wide door, with many windows, without a ladder and the smallest one.
+local varied = {
+    { brushes = { "Wooden house", "Wooden house with a door" }, alike = { [255] = 259, [261] = 266, [283] = 289, [296] = 295 }, examples = {
+        { { 264, 265, 266, 266, 266, 281 }, { 264, 265, 266, 266, 266, 281 }, { 520, 521, 522, 522, 522, 523 } },
+        { { 284, 285, 517, 287, 277, 279, 291, 283, 282, 290 } },
+    } },
+    planks.varied,
+    { brushes = { "Clay house", "Clay tower", "Clay tower with an arch" }, alike = { [245] = 225, [252] = 237, [242] = 237 }, examples = {
+        {
+            { -9, 201, 202, 203, 203, 203, 203, 203, 203, 204, 205, 206, -9 },
+            { -9, -9, 208, 209, 209, 210, 211, 212, 213, 215, 219, 222, -9 },
+            { -9, 223, 224, 246, 245, 226, 227, 227, 228, 229, -9, -9, -9 },
+            { 233, 234, 236, 253, 252, 238, 239, 239, 240, 241, 243, 244, -9 },
+            { -9, -9, -9, -9, -9, 247, 248, 248, 249, 303, -9, -9, -9 },
+        }, {
+            { 201, 202, 203, 203, 203, 203, 203, 203, 203, 203, 204, 205, 206 },
+            { -9, 208, 209, 209, 209, 209, 209, 210, 212, 213, 215, 219, 222 },
+            { -9, 224, 245, 246, 245, 246, 245, 226, 227, 228, 229, -9, -9 },
+            { 235, 236, 237, 253, 252, 253, 252, 238, 239, 240, 241, -9, -9 },
+        }, {
+            { -9, 201, 202, 203, 203, 203, 205, 206, -9 },
+            { -9, -9, 208, 209, 210, 211, 538, 222, -9 },
+            { -9, 223, 224, 246, 226, 227, 250, -9, -9 },
+            { 233, 235, 236, 253, 238, 239, 254, 243, 244 },
+            { -9, -9, -9, -9, 247, 248, 249, -9, -9 },
+        }, {
+            { -9, 201, 202, 203, 203, 203, 204, 205, 206 },
+            { -9, -9, 208, 210, 212, 213, 215, 219, 222 },
+            { -9, 223, 224, 226, 227, 228, 229, -9, -9 },
+            { 233, 235, 236, 238, 239, 240, 241, 243, 244 },
+            { -9, -9, -9, 247, 248, 249, 303, -9, -9 },
+        }, {
+            { 224, 245, 245, 245, -9 },
+            { 236, 252, 252, 252, 244 },
+        },
+        { { 233, 234, 234, 235, 236 } }, { { 240, 241, 243, 234, 234, 244 } }, { { 237, 243, 234 } },
+        { { 201, 202, 204, 203, 204, 205, 206 }, { -9, 207, 221, 219, 219, 219, 222 } }, { { 201, 202, 205, 206 }, { -9, 207, 219, 222 } },
+        { { 203, 204, 203 }, { 219, 221, 219 } },
+    } },
+}
+
 -- What hangs or stands on houses and goes with them.
 local ON_HOUSES = { "LEVEL_MOSS", "LEVEL_POSTBOTTOM", "LEVEL_SIGN", "LEVEL_VINE", "LEVEL_WANTED" }
 
@@ -157,7 +256,8 @@ return include("brushes") {
         },
         like = { ["rrr."] = "rrrr", ["rr.r"] = "rrrr" },
         also = {
-            ["..rr"] = { 247, 248, 249, 293, 294, 295, 296, 297, 298, 503, 508 }, ["r.r."] = { 518 }, [".r.r"] = { 519 },
+            ["..rr"] = { 247, 248, 249, 293, 294, 295, 296, 297, 298, 508 }, ["..r."] = { 503 }, ["...r"] = { 507 },
+            ["r.r."] = { 518 }, [".r.r"] = { 519 },
         },
     },
     things = {
@@ -165,14 +265,17 @@ return include("brushes") {
             R = { 203, 201, 202, 204, 205, 206 }, U = { 219, 207, 221, 222 },
             D = { 527, 526, 524 }, K = { 525 }, P = { 528, 529 },
         },
-        draw = draw,
+        draw = draw, structures = structures,
     },
+    varied = varied,
+    objects = { planks.objects },
     brushes = {
         { name = "Stones", name_PL = "Kamienie", icon = 307, fill = "r", decorations = { "LEVEL_BUSH", "LEVEL_SIGNPOST" } },
         { name = "Spikes in the ground", name_PL = "Kolce w ziemi", icon = 405, pit = "s" },
         { name = "Roof to walk on", name_PL = "Dach do chodzenia", icon = 203, place = roof },
         { name = "Ladder", name_PL = "Drabina", icon = 231,
             line = { 516, 231, 498, from = "U", foot = { [300] = 303, [301] = 303, [309] = 303, [310] = 303 } } },
+        planks.brush,
         { name = "Clay fence", name_PL = "Gliniany mur", icon = 234, line = { FIRST, MIDDLE, LAST, across = true, joins = "DK" } },
         { name = "Clay bridge", name_PL = "Gliniany most", icon = 526, place = bridge },
         { name = "Clay house", name_PL = "Gliniany dom", icon = 246,
@@ -181,7 +284,7 @@ return include("brushes") {
             { -9, -9, -9, -9, 208, 209, 209, 210, 212, 213, 215, 219, 222 },
             { -9, -9, -9, 223, 224, 246, 225, 226, 227, 228, 229, -9, -9 },
             { 233, 234, 234, 235, 236, 253, 237, 238, 239, 240, 241, 243, 244 },
-            { -9, -9, -9, -9, -9, -9, -9, 247, 248, 249, -9, -9, -9 },
+            { -9, -9, -9, -9, -9, -9, -9, 247, 248, 249, 303, -9, -9 },
         } },
         { name = "Clay tower", name_PL = "Gliniana wieża", icon = 511,
             ground = "r", decorations = ON_HOUSES, stamp = {
@@ -195,6 +298,20 @@ return include("brushes") {
             { -9, -9, 224, 225, 225, 225, -9, -9 },
             { -9, 223, 224, 246, 246, 225, -9, -9 },
             { 233, 235, 236, 253, 253, 237, 243, 244 },
+        } },
+        { name = "Clay tower with an arch", name_PL = "Gliniana wieża z łukiem", icon = 532,
+            ground = "r", decorations = ON_HOUSES, stamp = {
+            { -9, -9, 217, 218, 218, 220, -9, -9 },
+            { -9, -9, 224, 532, 533, 245, -9, -9 },
+            { -9, -9, 224, 537, 534, 245, -9, -9 },
+            { -9, -9, 224, 245, 245, 245, -9, -9 },
+            { -9, -9, 224, 245, 245, 245, -9, -9 },
+            { -9, -9, 224, 510, 511, 245, -9, -9 },
+            { -9, -9, 224, 512, 513, 245, -9, -9 },
+            { -9, -9, 224, 514, 515, 245, -9, -9 },
+            { -9, -9, 224, 245, 245, 245, -9, -9 },
+            { -9, 223, 224, 246, 246, 245, -9, -9 },
+            { 233, 235, 236, 253, 253, 252, 243, 244 },
         } },
         { name = "Wooden house", name_PL = "Drewniany dom", icon = 261,
             ground = "r", sink = 1, decorations = ON_HOUSES, stamp = {

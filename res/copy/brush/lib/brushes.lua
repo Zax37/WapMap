@@ -2,6 +2,7 @@
 
 local terrain = include("terrain")
 local open = include("map")
+local variedOf = include("varied")
 
 local KEEP = -9 -- a place in a stamp that leaves what's on the map
 local SIZES = 10
@@ -29,31 +30,57 @@ end
 -- { logic =, x =, y =, z =, imageSets = }, where x and y are counted from the corner of the tile, and `imageSets` is a table by
 -- tiles or a function that gets `get`, x, y. Only places where the image set has changed are touched. `near` tells how far from
 -- the place such an object may be on maps that weren't made with brushes.
+--
+-- When an object also depends on what is next to its tile, `params(get, x, y)` returns its parameters, { [wmobjWidth] = 3 }, and
+-- `wide` tells how many tiles to the right this can be. `usual` are parameters of new objects only. An object whose tiles are moved
+-- or stretched keeps all other parameters that it had.
 local function updateObjects(objects, map, x1, y1, x2, y2)
     for _, one in ipairs(objects) do
-        local near = one.near or 8
+        local near, gone, new = one.near or 8, {}, {}
         local function find(get, x, y)
             if type(one.imageSets) == "function" then return one.imageSets(get, x, y) end
             return one.imageSets[get(x, y)]
         end
+        local function hasAll(object, params)
+            for id, value in pairs(params or {}) do
+                if wmGetObjectParam(object, id) ~= value then return false end
+            end
+            return true
+        end
         for y = y1 - 1, y2 + 1 do
-            for x = x1 - 1, x2 + 1 do
+            for x = x1 - 1 - (one.wide or 0), x2 + 1 do
                 local before, after = find(map.before, x, y), find(map.get, x, y)
-                if before ~= after then
+                local params = after and one.params and one.params(map.get, x, y)
+                local isOther = before ~= after
+                for id, value in pairs(params and before and one.params(map.before, x, y) or {}) do isOther = isOther or params[id] ~= value end
+                if isOther then
                     local objectX, objectY = x * 64 + one.x, y * 64 + one.y
                     local present
                     local found = wmGetObjectsInArea(objectX - near, objectY - near, objectX + near, objectY + near)
                     for _, object in pairs(found or {}) do
                         local imageSet = wmGetObjectImageSet(object) -- original maps have some of them with other logics
-                        if imageSet == after and not present then
+                        if imageSet == after and not present and hasAll(object, params) then
                             present = true
                         elseif imageSet == before or imageSet == after then
+                            if one.params then
+                                local old = {}
+                                for id = wmobjScore, wmobjMoveResY do old[id] = wmGetObjectParam(object, id) end
+                                gone[#gone + 1] = old
+                            end
                             wmDeleteObject(object)
                         end
                     end
-                    if after and not present then wmCreateObject(one.logic, after, objectX, objectY, one.z) end
+                    if after and not present then new[#new + 1] = { after, objectX, objectY, params } end
                 end
             end
+        end
+        for i, object in ipairs(new) do
+            local params
+            if one.params then
+                params = gone[i] or gone[#gone] or one.usual or {}
+                for id, value in pairs(object[4]) do params[id] = value end
+            end
+            wmCreateObject(one.logic, object[1], object[2], object[3], one.z, -1, params)
         end
     end
 end
@@ -67,6 +94,7 @@ return function(level)
     local windows = {} -- [tile] = stamp, for single things on a wall
     local things = level.things -- what follows rules of its own: trees, bridges
     local thingOf = {} -- [tile] = letter
+    local varied -- pictures of many sizes, see varied.lua
     local result, tools = {}, {}
 
     -- Lines: ladders, posts, planks. Each has a beginning, a middle and an end, and maybe others for a different background.
@@ -90,6 +118,17 @@ return function(level)
         end
         for tile, foot in pairs(line.foot or {}) do footOf[foot] = { line = line, plain = tile } end
         line.dx, line.dy = line.across and 1 or 0, line.across and 0 or 1
+    end
+
+    -- A stamp as a list of { x, y, tile }.
+    local function readStamp(rows)
+        local stamp = { width = #rows[1], height = #rows }
+        for j, row in ipairs(rows) do
+            for i, tile in ipairs(row) do
+                if tile ~= KEEP then stamp[#stamp + 1] = { i - 1, j - 1, tile } end
+            end
+        end
+        return stamp
     end
 
     local function learn()
@@ -161,30 +200,44 @@ return function(level)
             end
         end
         for _, stamp in ipairs(level.pictures or {}) do addStamp(stamp) end
-    end
-
-    -- A stamp as a list of { x, y, tile }.
-    local function readStamp(rows)
-        local stamp = { width = #rows[1], height = #rows }
-        for j, row in ipairs(rows) do
-            for i, tile in ipairs(row) do
-                if tile ~= KEEP then stamp[#stamp + 1] = { i - 1, j - 1, tile } end
-            end
+        if level.varied then
+            varied = variedOf(level.varied, {
+                stamps = function(name)
+                    for _, brush in ipairs(level.brushes) do if brush.name == name then return brush.pictures or {}, brush end end
+                end,
+                read = function(rows)
+                    local stamp = readStamp(rows)
+                    for _, cell in ipairs(stamp) do cell.own = not model.plain[cell[3]] and cell[3] ~= wmEMPTY end
+                    return stamp
+                end,
+                isOther = function(tile)
+                    return thingOf[tile] ~= nil or lineOf[tile] ~= nil or footOf[tile] ~= nil
+                        or (model.corners[tile] or "...."):find("[^.?]") ~= nil
+                end,
+            })
+            tools.varied = varied
         end
-        return stamp
     end
 
-    -- The picture that a tile is a part of: all of its places that are still there, the picture and its upper left corner.
+    -- The picture that a tile is a part of: all of its places that are still there, the picture and its upper left corner. With `only`
+    -- it has to be one of those of this brush.
     local function findStamp(map, x, y, only)
         local best, most
         for _, place in ipairs(stampsWith[map.get(x, y)] or {}) do
             local stamp = place.stamp
-            if not only or only[stamp] then
+            if not only or stamp.brush == only then
                 local left, top, count = x - place.x, y - place.y, 0
                 for _, cell in ipairs(stamp) do
                     if cell.own and map.get(left + cell[1], top + cell[2]) == cell[3] then count = count + 1 end
                 end
                 if count * 2 >= stamp.count and (not most or count > most) then best, most = { stamp, left, top }, count end
+            end
+        end
+        -- One of another size than those of the brushes.
+        if varied and varied.has(map.get(x, y)) then
+            local cells, stamp, left, top = varied.find(map, x, y)
+            if cells and (not only or stamp.brush == only) and (not best or most < best[1].count or #cells > most) then
+                return cells, stamp, left, top
             end
         end
         if not best then return end
@@ -194,6 +247,12 @@ return function(level)
             if cell.own and map.get(cellX, cellY) == cell[3] then cells[#cells + 1] = key(cellX, cellY) end
         end
         return cells, best[1], best[2], best[3]
+    end
+
+    -- Does a tile of a thing or a line belong to a picture here, such as the fence next to a house?
+    local function isInPicture(map, x, y)
+        local tile = map.get(x, y)
+        return (stampsWith[tile] ~= nil or varied ~= nil and varied.has(tile)) and findStamp(map, x, y) ~= nil
     end
 
     -- Tiles that belong to something else than the terrain.
@@ -235,14 +294,14 @@ return function(level)
         local tile = map.get(x, y)
         if tile == wmEMPTY then return AIR end
         if tile == wmOUTOFBOUND then return "?" end
-        if thingOf[tile] then return stampsWith[tile] and findStamp(map, x, y) and "x" or thingOf[tile] end
+        if thingOf[tile] then return isInPicture(map, x, y) and "x" or thingOf[tile] end
         return lineOf[tile] and "|" or model.plain[tile] and "#" or "x"
     end
 
     -- Draws a thing by what's around it. A thing that can't be there without something else goes away.
     local function finishThing(map, x, y)
         local letter = thingOf[map.get(x, y)]
-        if not letter or stampsWith[map.get(x, y)] and findStamp(map, x, y) then return end
+        if not letter or isInPicture(map, x, y) then return end
         local function near(dx, dy) return letterAt(map, x + dx, y + dy) end
         local at
         local function corner(dx, dy)
@@ -333,6 +392,7 @@ return function(level)
             local tile = map.get(x, y)
             local foot = footOf[tile]
             if foot then
+                if isInPicture(map, x, y) then return end
                 local above = lineOf[map.get(x, y - 1)]
                 if not (above and above.line == foot.line) then
                     done[k] = true
@@ -341,13 +401,12 @@ return function(level)
                 return
             end
             local own = lineOf[tile]
-            if not own or stampsWith[tile] and findStamp(map, x, y) then return end
+            if not own or isInPicture(map, x, y) then return end
             local line = own.line
             local dx, dy = line.dx, line.dy
             local function isSame(i, j)
-                local tile = map.get(i, j)
-                local other = lineOf[tile]
-                return other and other.line == line and not (stampsWith[tile] and findStamp(map, i, j))
+                local other = lineOf[map.get(i, j)]
+                return other and other.line == line and not isInPicture(map, i, j)
             end
             local x1, y1, x2, y2 = x, y, x, y
             while isSame(x1 - dx, y1 - dy) do x1, y1 = x1 - dx, y1 - dy end
@@ -703,11 +762,12 @@ return function(level)
         local tile = map.get(x, y)
         if tile == wmEMPTY or tile == wmOUTOFBOUND or not next(model.floors) and model.whole == "" then return false end
         local function isInside(i, j) return i >= 0 and j >= 0 and i <= model.right and j <= model.bottom end
+        local isTip = model.plain[tile] == "...." -- of spikes in the next row
         for row = y, y + 2 do
             for column = x, x + 1 do
                 local letter = at(column, row)
                 local kind = model.floors[letter]
-                if kind and kind.walls and (row < y + 2 or kind.tall) then
+                if kind and kind.walls and (row < y + 2 or kind.tall or isTip) then
                     for side = -1, 1, 2 do
                         local i = column
                         while isInside(i, row) and at(i, row) == letter do
@@ -1039,8 +1099,9 @@ return function(level)
         return fits, fits and exact
     end
 
-    -- The nearest place where a picture fits without any change to the terrain. What is only moved stays in its columns.
-    local function findPlace(map, stamp, left, top, inColumns)
+    -- The nearest place where a picture fits without any change to the terrain, and isRight(left, top) is true if it's there. What
+    -- is only moved stays in its columns.
+    local function findPlace(map, stamp, left, top, inColumns, isRight)
         local at = terrain.reader(model, map.get)
         local bestX, bestY, least
         local wide = inColumns and 0 or SNAP
@@ -1049,7 +1110,7 @@ return function(level)
                 local far = math.abs(dx) + math.abs(dy) + (dx ~= 0 and 0.5 or 0)
                 if not least or far < least then
                     local _, exact = checkPlace(map, at, stamp, left + dx, top + dy)
-                    if exact then bestX, bestY, least = left + dx, top + dy, far end
+                    if exact and (not isRight or isRight(left + dx, top + dy)) then bestX, bestY, least = left + dx, top + dy, far end
                 end
             end
         end
@@ -1063,6 +1124,7 @@ return function(level)
     tools.markFill, tools.markEmpty, tools.placeStamp, tools.paintLine = markFill, markEmpty, placeStamp, paintLine
     tools.markPit, tools.plain = markPit, plain
     tools.lineOf, tools.footOf, tools.lineFits, tools.brushes, tools.things = lineOf, footOf, lineFits, level.brushes, things
+    tools.objects = level.objects
     function tools.isPlain(tile) return tile == wmEMPTY or tile == wmOUTOFBOUND or model.plain[tile] ~= nil end
     function tools.open(plane)
         learn()
@@ -1207,13 +1269,10 @@ return function(level)
         }
         entry.step = brush.step
         local isStamp, size = brush.stamp ~= nil, nil
-        local stamps, mine = {}, {}
+        local stamps = {}
         if isStamp then
             local list = type(brush.stamp[1][1]) == "table" and brush.stamp or { brush.stamp }
-            for i, rows in ipairs(list) do
-                stamps[i] = readStamp(rows)
-                mine[stamps[i]] = true
-            end
+            for i, rows in ipairs(list) do stamps[i] = readStamp(rows) end
             brush.pictures = stamps
             entry.step = { stamps[1].width, stamps[1].height } -- so that dragging puts them side by side
         end
@@ -1243,7 +1302,7 @@ return function(level)
             elseif isStamp and removing then
                 for j = y, y2 do
                     for i = x, x2 do
-                        for _, k in ipairs(findStamp(map, i, j, mine) or {}) do painted[k] = true end
+                        for _, k in ipairs(findStamp(map, i, j, brush) or {}) do painted[k] = true end
                         if #stamps[1] == 1 and map.get(i, j) == stamps[1][1][3] then painted[key(i, j)] = true end
                     end
                 end
@@ -1275,7 +1334,7 @@ return function(level)
                     end
                 end
                 local cells, there = findStamp(map, x2, y2)
-                if not isArea and cells and mine[there] then
+                if not isArea and cells and there.brush == brush then
                     lines = 0 -- it's already here
                 elseif not isArea and lines > 0 then
                     columns, lines = 1, 1

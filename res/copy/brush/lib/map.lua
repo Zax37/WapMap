@@ -17,7 +17,7 @@ local function measure(plane, dx, dy)
 end
 
 return function(plane)
-    local map = { width = measure(plane, 1, 0), height = measure(plane, 0, 1), plane = plane }
+    local map = { width = measure(plane, 1, 0), height = measure(plane, 0, 1), plane = plane, version = 0 }
     local tiles, dirty, touched, old, last = {}, {}, {}, {}, {}
     function map.get(x, y)
         if x < 0 or y < 0 or x >= map.width or y >= map.height then return wmOUTOFBOUND end
@@ -33,6 +33,7 @@ return function(plane)
         if map.get(x, y) == wmOUTOFBOUND or map.get(x, y) == tile then return end
         tiles[key(x, y)] = tile
         dirty[key(x, y)], touched[key(x, y)] = true, true
+        map.version = map.version + 1
     end
     -- What is still on the real map.
     function map.original(x, y)

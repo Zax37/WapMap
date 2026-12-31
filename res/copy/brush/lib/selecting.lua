@@ -2,6 +2,7 @@
 -- there are and returns nil or a table:
 --
 --     brush = { name =, name_PL = }, x1, y1, x2, y2: its name and place
+--     family = anything: the same for things that can become each other when they are stretched
 --     sides = "lrtb", moves = "xy": which sides can be dragged and in which directions all of it can be moved
 --     edge = true: it's only an edge of something bigger
 --     adapts = true: it can have another size in another place
@@ -53,7 +54,7 @@ return function(tools, find)
         local isMoved = x2 - x1 == width and y2 - y1 == height
         -- Is it the same thing? Something else could have come out of it, when there's no floor under a column for example.
         local function isSame(new)
-            if new.brush ~= found.brush or new.edge ~= found.edge then return false end
+            if (new.family or new.brush) ~= (found.family or found.brush) or new.edge ~= found.edge then return false end
             if not isMoved or new.edge or new.adapts then return true end
             return new.x1 == left and new.y1 == top and new.x2 == left + width and new.y2 == top + height
         end
