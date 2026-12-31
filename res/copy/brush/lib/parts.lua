@@ -5,8 +5,8 @@
 --     letters = "F"            what it consists of
 --     along = "x" or "y"       only one row or one column, otherwise everything that is joined
 --     cells = function(parts, map, x, y)   for others: returns a list of places { x, y }, maybe a second list of what goes with it,
---                              and maybe a table with `sides`, `moves` and others that are different for this one; or nothing
---                              when it isn't such a thing
+--                              and maybe a table with `brush`, `sides`, `moves` and others that are different for this one; or
+--                              nothing when it isn't such a thing
 --     sides, moves             as in selecting.lua, "lrtb" and "xy" when they are missing
 --     largest = 40             the most tiles in a row or a column
 --     edges = true             what isn't a rectangle can be stretched by its straight edges
@@ -108,8 +108,15 @@ return function(tools, things)
     -- What was behind goes on where the thing stood: from the left to the right, or from above to below.
     local function fillBehind(map, kind, cells, isNew)
         if not kind.behind then return end
-        local isOld, list = {}, {}
-        for _, cell in ipairs(cells) do isOld[key(cell[1], cell[2])] = letterAt(map, cell[1], cell[2]) == "." or nil end
+        local isOld, list, at = {}, {}, tools.reader(map)
+        for _, cell in ipairs(cells) do isOld[key(cell[1], cell[2])] = tools.isEmpty(map, cell[1], cell[2]) or nil end
+        -- At an edge of the terrain only a tile that has this edge can stand.
+        local function fits(x, y, letter)
+            local corners = tools.cornersOf(at, x, y)
+            if corners == "...." then return true end
+            for _, tile in ipairs(letters[letter]) do if tools.model().corners[tile] == corners then return true end end
+            return false
+        end
         local function look(x, y, dx, dy, along)
             while isOld[key(x, y)] and not isNew[key(x, y)] do x, y = x + dx, y + dy end
             return isNew[key(x, y)] and ITSELF or along[letterAt(map, x, y)]
@@ -121,7 +128,7 @@ return function(tools, things)
                     local dx, dy, along = way == 1 and 1 or 0, way == 1 and 0 or 1, kind.behind[way == 1 and "x" or "y"] or {}
                     local one, other = look(x, y, -dx, -dy, along), look(x, y, dx, dy, along)
                     local letter = one == ITSELF and other or one
-                    if one and other and letter ~= ITSELF and (one == other or one == ITSELF or other == ITSELF) then
+                    if one and other and letter ~= ITSELF and (one == other or one == ITSELF or other == ITSELF) and fits(x, y, letter) then
                         list[#list + 1] = { x, y, letter }
                         break
                     end
@@ -187,7 +194,7 @@ return function(tools, things)
     local function describe(map, kind, cells, others, options)
         options = options or kind
         local found = {
-            brush = brushOf(kind), kind = kind, sides = options.sides or kind.sides or "lrtb", moves = options.moves or kind.moves or "xy",
+            brush = brushOf(options.brush and options or kind), kind = kind, sides = options.sides or kind.sides or "lrtb", moves = options.moves or kind.moves or "xy",
             adapts = kind.adapts, cells = {}, options = options,
         }
         local own, all, isMine, isNew = found.cells, {}, {}, {}
@@ -348,8 +355,11 @@ return function(tools, things)
                 return x, y, x1 + dx, y1 + dy
             elseif kind.build then
                 take(map, all, kind.leaves)
+                local x, y, newLeft, newTop = build(left, top, right, bottom)
+                if not x then return end
                 fillBehind(map, kind, all, isNew)
-                return build(left, top, right, bottom)
+                tools.finishLines(map)
+                return x, y, newLeft, newTop
             elseif kind.shape or kind.middle then
                 local list = (kind.shape or repeatMiddle)(parts, map, left, top, right, bottom, found)
                 take(map, all, kind.leaves)

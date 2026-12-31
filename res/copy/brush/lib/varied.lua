@@ -5,10 +5,11 @@
 --     alike = { [261] = 266 }   tiles that can take each other's place
 --     free = { [509] = true }   tiles that aren't such a picture when nothing else is there
 --     strict = true             tiles are only joined when they are next to each other in a stamp or an example
+--     hidden = true             other rules of the level find such pictures, here they are only stretched
 --
 -- All tiles that are joined are one picture then, whatever its size is. Things and lines from a stamp, like a roof or a fence at a
 -- wall, belong to it when they stand next to it as they do in a stamp. It's stretched by repeating rows or columns, or by leaving some
--- out, but only so that no tiles meet that don't do so somewhere in the stamps and examples.
+-- out, but only so that no tiles meet that don't do so in the picture itself or somewhere in the stamps and examples.
 
 local terrain = include("terrain")
 local key = terrain.key
@@ -46,13 +47,14 @@ return function(families, tools)
         function family.link(pairsOf, one, other)
             one, other = one and (alike[one] or one) or NOTHING, other and (alike[other] or other) or NOTHING
             pairsOf[one] = pairsOf[one] or {}
-            pairsOf[one][other] = true
+            pairsOf[one][other] = (pairsOf[one][other] or 0) + 1
         end
+        -- How often this is somewhere, or nothing.
         function family.meets(pairsOf, one, other)
             local list = pairsOf[one and (alike[one] or one) or NOTHING]
-            return list ~= nil and list[other and (alike[other] or other) or NOTHING] == true
+            return list and list[other and (alike[other] or other) or NOTHING]
         end
-        for _, name in ipairs(family.brushes) do
+        for _, name in ipairs(family.brushes or {}) do
             local stamps, brush = tools.stamps(name)
             local tiles = {}
             for _, stamp in ipairs(stamps) do
@@ -110,7 +112,7 @@ return function(families, tools)
 
     function result.find(map, x, y)
         local family = familyOf[map.get(x, y)]
-        if not family then return end
+        if not family or family.hidden then return end
         local known = map.pictures
         if not known or known.version ~= map.version then
             known = { version = map.version }
@@ -128,7 +130,7 @@ return function(families, tools)
         end
         if one then return one.cells, one.stamp, one.left, one.top end
     end
-    function result.has(tile) return familyOf[tile] ~= nil end
+    function result.has(tile) return familyOf[tile] ~= nil and not familyOf[tile].hidden end
     -- Does everything stand next to what it can in a picture?
     function result.isWhole(stamp)
         local family, at = stamp.varied, {}
@@ -145,7 +147,7 @@ return function(families, tools)
 
     function result.familyOf(stamp)
         if stamp.varied then return stamp.varied end
-        for _, cell in ipairs(stamp) do if cell.own then return familyOf[cell[3]] end end
+        for _, cell in ipairs(stamp) do if cell.own and familyOf[cell[3]] then return familyOf[cell[3]] end end
     end
     local function readTiles(stamp)
         local at = {}
@@ -174,16 +176,71 @@ return function(families, tools)
     -- the last one stay. What is repeated, added or left out is as near as it can be to the end that is dragged.
     local function repeatLines(family, stamp, isRows, wanted, fromStart)
         local lines, count, width = readLines(family, stamp, isRows)
-        local pairsOf, jumps = isRows and family.down or family.across, {}
+        local jumps, along, across = {}, {}, {} -- the last two are pairs of neighbours in the picture itself
+        local alongAll, acrossAll = isRows and family.down or family.across, isRows and family.across or family.down
+        for i = 1, count do
+            for n = 0, width - 1 do
+                family.link(along, lines[i][n], i < count and lines[i + 1][n])
+                family.link(across, lines[i][n], n < width - 1 and lines[i][n + 1])
+            end
+        end
+        local function goesAlong(one, other) return family.meets(along, one, other) or family.meets(alongAll, one, other) end
+        local function goesAcross(one, other) return family.meets(across, one, other) or family.meets(acrossAll, one, other) end
         -- Can a line follow another one? They have to touch somewhere.
         local function follows(one, other)
             local isJoined = false
             for n = 0, width - 1 do
-                if (one[n] or other[n]) and not family.meets(pairsOf, one[n], other[n]) then return false end
+                if (one[n] or other[n]) and not goesAlong(one[n], other[n]) then return false end
                 isJoined = isJoined or one[n] ~= nil and other[n] ~= nil
             end
             return isJoined
         end
+        -- A new line that fits between two others and, if possible, next to itself, from the most common tiles.
+        local function between(one, other)
+            local best = { { false, 0 } } -- tiles in a place: { tile, cost, the one before it }
+            for n = 0, width - 1 do
+                local new, isEmpty = {}, not one[n] and not other[n]
+                local function add(tile)
+                    local own = tile ~= NOTHING and tile or nil
+                    if not isEmpty and not goesAlong(own, other[n]) then return end
+                    local often = own and goesAlong(own, own)
+                    local cost = isEmpty and 0 or 1 / (1 + (often or 0)) + (own and not often and 1 or 0)
+                    local least
+                    for _, last in ipairs(best) do
+                        local before = last[1] or nil
+                        if (not before and not own) or goesAcross(before, own) then
+                            if not least or last[2] + cost < least[2] then least = { own or false, last[2] + cost, last } end
+                        end
+                    end
+                    new[#new + 1] = least
+                end
+                if isEmpty then
+                    add(NOTHING)
+                else
+                    local list, seen = {}, {}
+                    for _, pairsOf in ipairs({ along, alongAll }) do
+                        for tile in pairs(pairsOf[one[n] and ((family.alike or {})[one[n]] or one[n]) or NOTHING] or {}) do
+                            if not seen[tile] then list[#list + 1], seen[tile] = tile, true end
+                        end
+                    end
+                    table.sort(list)
+                    for _, tile in ipairs(list) do add(tile) end
+                end
+                best = new
+            end
+            local least
+            for _, last in ipairs(best) do
+                if (not last[1] or goesAcross(last[1], nil)) and (not least or last[2] < least[2]) then least = last end
+            end
+            if not least then return end
+            local line = { isFirst = true }
+            for n = width - 1, 0, -1 do
+                line[n] = least[1] or nil
+                least = least[3]
+            end
+            return line
+        end
+        for i = 1, count - 1 do lines[#lines + 1] = wanted > count and between(lines[i], lines[i + 1]) or nil end
         for i, line in ipairs(lines) do
             jumps[i] = {}
             local far = (fromStart and i or count + 1 - i) / 100

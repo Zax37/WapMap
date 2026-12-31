@@ -6,6 +6,8 @@ local terrain, selecting, partsOf, islandsOf = include("terrain"), include("sele
 local floor, min, max = math.floor, math.min, math.max
 local key, AIR = terrain.key, "."
 local BIG = 24 -- of a rock that has so many tiles in a row or in a column first an edge is selected
+local NEAR = 3 -- how far from where they are dropped other tiles look for a place that fits
+local OTHER = { name = "Other tiles", name_PL = "Inne kafelki" }
 
 return function(tools)
     local lineOf, footOf, isEmpty = tools.lineOf, tools.footOf, tools.isEmpty
@@ -265,7 +267,7 @@ return function(tools)
                 for i = x1 - 1, x2 do isTall = isTall or isTip(i, row - 2) end
                 local found = { x1 = x1 - 1, y1 = row - (isTall and 2 or 1), x2 = x2, y2 = row - 1, moves = "", sides = "" }
                 for _, brush in ipairs(tools.brushes) do if brush.pit == letter then found.brush = brush end end
-                if y >= found.y1 and y <= found.y2 then
+                if found.brush and y >= found.y1 and y <= found.y2 then
                     function found.remove()
                         local wanted = {}
                         for i = x1, x2 do wanted[key(i, row)] = model.main end
@@ -284,6 +286,62 @@ return function(tools)
                 end
             end
         end
+    end
+
+    -- Did any thing go away because of a change, apart from what `isMine`?
+    local function hasLoss(map, isMine)
+        local before = { get = map.original }
+        for k in pairs(map.touched) do
+            local x, y = terrain.split(k)
+            if not isMine(x, y) and isEmpty(map, x, y) then
+                local letter = tools.letter(before, x, y)
+                -- Other tiles for a shape of the terrain go when this shape goes.
+                local isTerrain = letter == "x" and tools.model().corners[map.original(x, y)] and not tools.findStamp(before, x, y)
+                if not isTerrain and not (".#?"):find(letter, 1, true) then return true end
+            end
+        end
+        return false
+    end
+
+    -- What a brush with rules of its own can find again. Its function `find(tools, map, x, y)` returns { x1 =, y1 =, x2 =, y2 =,
+    -- sides =, moves = }, maybe with functions `remove()` and `draw(left, top, right, bottom)`, which may return one of its new tiles or
+    -- false when there's no room. Without them the brush removes it and paints it. `belongs(x, y)` tells what goes with it outside of
+    -- this area. When there are more such things in a place, the smallest one goes first.
+    local function findPainted(map, x, y)
+        local list = {}
+        for i, brush in ipairs(tools.brushes) do
+            local found = brush.find and brush.find(tools, map, x, y)
+            if found then
+                found.order = (found.x2 - found.x1 + 1) * (found.y2 - found.y1 + 1) + i / 1000
+                found.brush, found.sides, found.moves = brush, found.sides or "", found.moves or ""
+                local x1, y1, x2, y2 = found.x1, found.y1, found.x2, found.y2
+                local remove, draw = found.remove, found.draw
+                function found.remove()
+                    map.erasing = true
+                    if remove then remove() else brush.place(tools, map, x1, y1, x2, y2, true, true) end
+                    map.erasing = nil
+                end
+                function found.place(left, top, right, bottom)
+                    if not draw then
+                        found.remove()
+                        brush.place(tools, map, left, top, right, bottom, false, true)
+                    else
+                        local newX, newY = draw(left, top, right, bottom)
+                        if newX then return newX, newY end
+                        if newX == false then return end
+                    end
+                    return min(max(x + left - x1, left), right), min(max(y + top - y1, top), bottom)
+                end
+                function found.check()
+                    return not hasLoss(map, function(i, j)
+                        return i >= x1 and i <= x2 and j >= y1 and j <= y2 or found.belongs ~= nil and found.belongs(i, j)
+                    end)
+                end
+                list[#list + 1] = found
+            end
+        end
+        table.sort(list, function(a, b) return a.order < b.order end)
+        return list
     end
 
     -- The top row of water, or of something else that is flat, in the nearest place where there's no rock above it.
@@ -421,15 +479,61 @@ return function(tools)
         return list
     end
 
+    -- Joined tiles that no brush draws, such as a hole in a wall. They can be moved to a place of the same shape and removed.
+    local function findOther(map, x, y)
+        local function isOther(i, j) return map.get(i, j) ~= wmOUTOFBOUND and not isEmpty(map, i, j) and tools.letter(map, i, j) == "x" end
+        if not isOther(x, y) then return end
+        local list, seen, at = { { x, y } }, { [key(x, y)] = true }, tools.reader(map)
+        local x1, y1, x2, y2 = x, y, x, y
+        for _, cell in ipairs(list) do -- it grows on the way
+            cell[3], cell[4] = map.get(cell[1], cell[2]), tools.cornersOf(at, cell[1], cell[2])
+            for _, step in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+                local i, j = cell[1] + step[1], cell[2] + step[2]
+                if not seen[key(i, j)] and isOther(i, j) then
+                    seen[key(i, j)] = true
+                    list[#list + 1] = { i, j }
+                    x1, y1, x2, y2 = min(x1, i), min(y1, j), max(x2, i), max(y2, j)
+                    if x2 - x1 >= BIG or y2 - y1 >= BIG then return end
+                end
+            end
+        end
+        local found = { brush = OTHER, x1 = x1, y1 = y1, x2 = x2, y2 = y2, sides = "", moves = "xy" }
+        function found.has(i, j) return seen[key(i, j)] == true end
+        function found.remove() erase(map, x1, y1, x2, y2, found.has) end
+        function found.place(left, top)
+            found.remove()
+            local now, best, bestX, bestY = tools.reader(map), nil, nil, nil
+            local function fits(dx, dy)
+                for _, cell in ipairs(list) do
+                    local i, j = cell[1] + dx, cell[2] + dy
+                    if not isEmpty(map, i, j) or tools.cornersOf(now, i, j) ~= cell[4] then return false end
+                end
+                return true
+            end
+            for dy = -NEAR, NEAR do
+                for dx = -NEAR, NEAR do
+                    local far = math.abs(dx) + math.abs(dy)
+                    if (not best or far < best) and fits(left - x1 + dx, top - y1 + dy) then best, bestX, bestY = far, left + dx, top + dy end
+                end
+            end
+            if not best then return end
+            for _, cell in ipairs(list) do map.set(cell[1] + bestX - x1, cell[2] + bestY - y1, cell[3]) end
+            tools.finishLines(map)
+            return x + bestX - x1, y + bestY - y1, bestX, bestY
+        end
+        function found.check() return not hasLoss(map, found.has) end
+        return found
+    end
+
     -- What is in a place. There can be more: a ladder, the rock behind it and an edge of this rock. `level` says which one, 0 is what
     -- stands in front; after the last one comes the first one again.
     local function find(map, x, y, level)
         if map.get(x, y) == wmOUTOFBOUND then return end
         level = level or 0
         local count = 0
-        for _, look in ipairs(findOwn and { findOwn } or { findThing, findPit, findRocks }) do
+        for _, look in ipairs(findOwn and { findOwn } or { findThing, findPainted, findPit, findRocks, findOther }) do
             local found = look(map, x, y)
-            for _, one in ipairs((look == findRocks or look == findOwn) and found or { found }) do
+            for _, one in ipairs((look == findRocks or look == findOwn or look == findPainted) and found or { found }) do
                 if count == level then
                     one.level = level
                     return one
