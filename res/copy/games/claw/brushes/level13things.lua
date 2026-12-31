@@ -13,7 +13,16 @@ for tile = 138, 165 do wall[tile] = "wwww" end
 
 local ALL = "BMLTPSs"
 local function isBush(letter) return letter == "B" or letter == "M" end
-local function isOnWall(corner) return corner(0, 0) == "w" and corner(1, 0) == "w" and corner(0, 1) == "w" and corner(1, 1) == "w" end
+-- Is it in front of the wall? Not all of it has to be, because original maps have palms in niches as narrow as their bushes.
+local function isOnWall(corner)
+    local isAny = false
+    for i = 0, 3 do
+        local letter = corner(i % 2, floor(i / 2))
+        if letter == "." then return false end
+        isAny = isAny or letter == "w"
+    end
+    return isAny
+end
 
 -- Which half of a bush is in the row `dy`: "L", "R", or "M".
 local function findHalf(near, dy)

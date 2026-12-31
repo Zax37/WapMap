@@ -23,7 +23,8 @@ A brush places tiles that fit what's already on the map. There are two places fo
   it ends there and goes on behind.
 * **The eraser** has a button of its own. What is left gets new edges. A thing that can't be without the erased part, like a
   door or spikes, goes as a whole. A click takes what stands in front first: spikes leave the floor, a ladder leaves the wall
-  behind it. A rectangle makes everything inside of it empty.
+  behind it, and a rock leaves the inside of the cave or the water that is around it. Only when there's nothing in front, the
+  background itself goes, and a cave under the ground is filled with rock. A rectangle makes everything inside of it empty.
 * **The right mouse button** removes what the chosen brush paints and leaves the rest. A door goes as a whole.
 * When something can't be built or erased in a place without leaving a hole, the brush does nothing there.
 * **The select button** selects a whole construction: a ladder, a platform, a house, a rock with everything on it, or a straight
@@ -83,6 +84,8 @@ tile repeats in the original in many variants, list only the usual one; doors an
 | `open` | Letters of what's in the background, so that rocks can stand in front of it. In the corners of `tiles` a `*` means the air or any of them. |
 | `flat` | Letters of what has a flat top, like water. Anything can be right above it. |
 | `floors` | Letters for the top of the main material: grass, or spikes with `walls = true`. |
+| `inside` | Those letters of `open` that can't be right next to the air, such as the inside of a cave. The eraser fills them with rock. |
+| `flatBottom` | Letters of water that's in the background. It comes to an erased place from the side, and nothing is dug out from under it. |
 | `whole` | Letters of what has to reach from rock to rock, such as a river. The eraser takes whole columns of it and leaves banks of rock at both sides. |
 | `least` | What a shape can't have: `thin`, `steps`, `narrow`. |
 | `costs`, `cost` | How bad it is to change one letter into another when something doesn't fit. |

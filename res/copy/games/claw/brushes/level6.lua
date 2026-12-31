@@ -1259,7 +1259,7 @@ end
 
 return include("brushes") {
     terrain = {
-        single = true, open = "kp", tiles = tiles, like = like, complete = complete, costs = costs, cost = cost, keepsGaps = true, cover = "k",
+        single = true, open = "kp", inside = "kp", tiles = tiles, like = like, complete = complete, costs = costs, cost = cost, keepsGaps = true, cover = "k",
         floors = { o = { own = true }, b = { own = true }, w = { own = true }, t = { walls = true } },
         also = {
             kkkk = { 119, 120, 122, 123, 127 }, rrrr = { 123 }, kkrk = { 103 }, kkkr = { 104 }, krkr = { 117, 125 },

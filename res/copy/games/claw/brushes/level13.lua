@@ -102,13 +102,15 @@ local function complete(shape, list)
         end
     end
 
-    -- Water goes down and sideways.
+    -- Water goes down, and sideways on the bottom and at its surface.
     local function flow(x, y)
         local stack = { { x, y } }
         while #stack > 0 do
             local place = table.remove(stack)
-            for _, side in ipairs({ { 0, 1 }, { -1, 0 }, { 1, 0 } }) do
-                local i, row = place[1] + side[1], place[2] + side[2]
+            local column, line = place[1], place[2]
+            local isWide = line == bottom or at(column, line + 1) == "r" or line > 0 and at(column, line - 1) == "c"
+            for _, side in ipairs({ { 0, 1 }, isWide and { -1, 0 } or nil, isWide and { 1, 0 } or nil }) do
+                local i, row = column + side[1], line + side[2]
                 if i >= 0 and i <= right and row <= bottom and at(i, row) == "c" and put(i, row, "a") then
                     stack[#stack + 1] = { i, row }
                 end
@@ -192,7 +194,9 @@ local function complete(shape, list)
             for i = x1, x2 do flow(i, y) end
             if x1 == x2 then
                 -- Too narrow.
-                if x2 + 1 < right and at(x2 + 1, y - 1) == top and at(x2 + 2, y - 1) == top then
+                if shape.erasing or shape.material == "r" then
+                    fill(x1, y)
+                elseif x2 + 1 < right and at(x2 + 1, y - 1) == top and at(x2 + 2, y - 1) == top then
                     put(x2 + 1, y, "a")
                 elseif x1 > 1 and at(x1 - 1, y - 1) == top and at(x1 - 2, y - 1) == top then
                     put(x1 - 1, y, "a")
@@ -207,10 +211,17 @@ local function complete(shape, list)
         local x1, x2 = findRow(x, y, function(i, row) return at(i, row) == "a" end)
         if x1 == x2 and x > 0 and x < right and at(x - 1, y) == "r" and at(x + 1, y) == "r" then
             local side = at(x + 2, y) == "r" and 1 or -1
-            if isStuck then
+            if isStuck or shape.erasing or shape.material == "r" then
                 fill(x, y)
             elseif not put(x + side, y, "a") then put(x - side, y, "a") end
         end
+    end
+
+    -- What is left of a cave between two rocks that came too close to each other: it's never that narrow.
+    local function closeGap(x, y)
+        if wanted(x, y) == "c" or shape.before(x, y) == "c" and not isTouched(x, y) then return end
+        local isNarrow = x > 0 and x < right and at(x - 1, y) == "r" and at(x + 1, y) == "r"
+        if isNarrow or y > 0 and y < bottom and at(x, y - 1) == "r" and at(x, y + 1) == "r" then put(x, y, "r") end
     end
 
     local function isFloor(x, y) return at(x, y) == "r" and isInside(at(x, y - 1)) end
@@ -306,6 +317,8 @@ local function complete(shape, list)
                     if at(x, y) == "a" then
                         finishWidth(x, y)
                         if at(x, y + 1) == "c" then flow(x, y) end
+                    elseif at(x, y) == "c" then
+                        closeGap(x, y)
                     end
                 end
             end
@@ -322,7 +335,7 @@ end
 
 return include("brushes") {
     terrain = {
-        open = "wca",
+        open = "wca", inside = "c", whole = "a", flatBottom = "a",
         costs = { ["+.c"] = 50, ["+.a"] = 50, ["-a."] = 50, ["-c."] = 50, ["-ar"] = 1, ["-cr"] = 1 },
         tiles = tiles,
         like = like,

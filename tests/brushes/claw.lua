@@ -351,6 +351,36 @@ local function testLevel()
         end
     end
 
+    -- A rock in front of a background, such as the inside of a cave, leaves the background when it's erased, and a river is erased
+    -- only next to the cursor.
+    local function strokeOfEraser(x1, y1, x2, y2)
+        before = copy()
+        for y = y1, y2 do for x = x1, x2 do eraser.placed(nil, x, y) end end
+        check("the eraser over a background")
+    end
+    local background = names["Sewer"] or names["Cave"] or names["Rock in the background"] or names["Wall in the background"]
+    if background then
+        clear()
+        use(brushes[1], 3, 6, WIDTH - 4, HEIGHT - 4)
+        use(background, 10, 12, 44, 30)
+        local empty = copy()
+        use(brushes[1], 22, 17, 30, 23)
+        assert(difference(empty), "level " .. level .. ": no rock in the background")
+        size = 3
+        strokeOfEraser(21, 16, 31, 24)
+        assert(not difference(empty), "level " .. level .. ": a rock in the background hasn't left it as it was")
+    end
+    if names["Deadly river"] then
+        clear()
+        use(brushes[1], 0, 20, WIDTH - 1, HEIGHT - 1)
+        use(names["Deadly river"], 6, 20, WIDTH - 7, 24)
+        local river = copy()
+        size = 1
+        strokeOfEraser(28, 22, 28, 22)
+        local left, _, right = difference(river)
+        assert(left and right - left < 12, "level " .. level .. ": too much of a river was erased")
+    end
+
     for step = 0, STEPS - 1 do
         if step % 30 == 0 then
             clear()
