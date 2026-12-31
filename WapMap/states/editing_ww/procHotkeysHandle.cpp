@@ -89,7 +89,8 @@ void State::EditingWW::HandleHotkeys() {
 
     } else if (bFocus && iMode == EWW_MODE_TILE && iActiveTool == EWW_TOOL_BRUSH && hge->Input_KeyDown(HGEK_DELETE) && structurePicked) {
         DeletePickedStructure();
-    } else if (iMode == EWW_MODE_TILE && (iActiveTool == EWW_TOOL_BRUSH || iActiveTool == EWW_TOOL_PENCIL || iActiveTool == EWW_TOOL_FILL || iActiveTool == EWW_TOOL_PIPETTE)) {
+    } else if (iMode == EWW_MODE_TILE && !bTyping &&
+               (iActiveTool == EWW_TOOL_BRUSH || iActiveTool == EWW_TOOL_PENCIL || iActiveTool == EWW_TOOL_FILL || iActiveTool == EWW_TOOL_PIPETTE)) {
         auto *dd = MDI->GetActiveDoc();
         if (hge->Input_KeyDown(HGEK_E)) {
             SetTool(EWW_TOOL_PENCIL);
