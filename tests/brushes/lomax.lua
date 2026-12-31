@@ -60,8 +60,35 @@ end
 -- Tiles with the same picture differ in how one walks on them.
 local function picture(tile) return level.tiles.same and level.tiles.same[tile] or tile end
 
+-- A few tiles that touch nothing else, away from the edges of the map.
+local function findLost()
+    local seen = {}
+    for y = 0, HEIGHT - 1 do
+        for x = 0, WIDTH - 1 do
+            if map[y][x] ~= wmEMPTY and not seen[y * WIDTH + x] then
+                local list, isEdge = { { x, y } }, false
+                seen[y * WIDTH + x] = true
+                for _, cell in ipairs(list) do -- it gets longer meanwhile
+                    isEdge = isEdge or cell[1] == 0 or cell[2] == 0 or cell[1] == WIDTH - 1 or cell[2] == HEIGHT - 1
+                    for row = max(0, cell[2] - 1), min(HEIGHT - 1, cell[2] + 1) do
+                        for column = max(0, cell[1] - 1), min(WIDTH - 1, cell[1] + 1) do
+                            if map[row][column] ~= wmEMPTY and not seen[row * WIDTH + column] then
+                                seen[row * WIDTH + column] = true
+                                list[#list + 1] = { column, row }
+                            end
+                        end
+                    end
+                end
+                if #list < 8 and not isEdge then return string.format("%d tiles alone at %d,%d", #list, x, y) end
+            end
+        end
+    end
+end
+
 -- Is everything on the map something whole?
 local function check()
+    local lost = findLost()
+    if lost then return lost end
     local s = pieces.open(0)
     s.look(0, 0, WIDTH - 1, HEIGHT - 1)
     local cells = pieces.draw(s, s.chains, s.things, true)

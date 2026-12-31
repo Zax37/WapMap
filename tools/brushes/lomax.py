@@ -153,7 +153,7 @@ class World:
                         raws[self.picture_of(raw)][raw] += 1
                 if not pictures:
                     continue
-                tile = pictures.most_common(1)[0][0]
+                tile = max(pictures, key=lambda one: (pictures[one], one == EMPTY))
                 if y == at + dy and floor is not None:
                     tile = floor
                 elif y in known and known[y][i] is not None:
