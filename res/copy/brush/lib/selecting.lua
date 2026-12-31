@@ -16,8 +16,8 @@
 -- one again. The editor asks for the next one when someone clicks what is already selected.
 --
 -- tools.open(plane) returns a map from map.lua, tools.close(map, isRight) finishes everything around and puts it on the real map if
--- isRight() returns true then, and tools.attach(found), which may be missing, returns a function that moves objects to the new thing,
--- or deletes them when it's called without one.
+-- isRight() returns true then, and tools.attach(found, map), which may be missing, returns a function that moves objects to the new
+-- thing, or deletes them when it's called without one.
 local MOST = 8 -- things in one place
 
 return function(tools, find)
@@ -38,7 +38,7 @@ return function(tools, find)
         local map = tools.open(plane)
         local found = find(map, x, y, level or 0)
         if not found then return end
-        local moveObjects = tools.attach and tools.attach(found) or function() end
+        local moveObjects = tools.attach and tools.attach(found, map) or function() end
         if not x1 then
             if found.remove then
                 found.remove()

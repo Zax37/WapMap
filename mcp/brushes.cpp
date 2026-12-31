@@ -148,6 +148,11 @@ struct Script {
         return 1;
     }
 
+    static int CanStandOn(Script &script, lua_State *L) {
+        lua_pushboolean(L, Games::CanStandOn(script.GetParser().GetTileAttribs(script.GetInteger(1))));
+        return 1;
+    }
+
     static int PlaceTile(Script &script, lua_State *) {
         auto *plane = script.GetPlane(1);
         const int x = script.GetInteger(2), y = script.GetInteger(3), id = script.GetInteger(4);
@@ -252,6 +257,10 @@ struct Script {
         auto *object = plane->GetObjectByIterator(script.FindObject(1));
         const int x = script.GetInteger(2), y = script.GetInteger(3);
         if (x < 0 || y < 0 || x >= plane->GetPlaneWidthPx() || y >= plane->GetPlaneHeightPx()) return 0;
+        auto *game = script.owner->document.GetGame();
+        const auto area = game ? game->GetMovedArea(Games::ToScript(*object)) : Games::MovedArea();
+        if (area.mode != Games::MovedArea::WithOthers)
+            Games::MoveArea(*object, x - object->GetParam(WWD::Param_LocationX), y - object->GetParam(WWD::Param_LocationY), area.attackRect);
         object->SetParam(WWD::Param_LocationX, x);
         object->SetParam(WWD::Param_LocationY, y);
         return 0;
@@ -315,7 +324,8 @@ struct Script {
 
     void Register() {
         const std::pair<const char *, lua_CFunction> functions[] = {
-            {"wmGetTile", Call<GetTile>}, {"wmPlaceTile", Call<PlaceTile>}, {"wmRandInt", Call<GetRandom>}, {"wmLog", Call<Log>},
+            {"wmGetTile", Call<GetTile>}, {"wmCanStandOn", Call<CanStandOn>}, {"wmPlaceTile", Call<PlaceTile>},
+            {"wmRandInt", Call<GetRandom>}, {"wmLog", Call<Log>},
             {"wmAddSetting", Call<AddSetting>}, {"wmAddDropDownOption", Call<AddOption>}, {"wmGetSettingValue", Call<GetSettingValue>},
             {"wmGetLangCode", Call<GetLanguage>}, {"wmIsPlaneMain", Call<IsMain>}, {"wmCreateObject", Call<CreateObject>},
             {"wmDeleteObject", Call<DeleteObject>}, {"wmMoveObject", Call<MoveObject>}, {"wmGetObjectsInArea", Call<GetObjects>},

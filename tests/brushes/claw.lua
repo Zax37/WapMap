@@ -16,6 +16,7 @@ local WATER = 184 -- the surface on level 8
 local EVERYWHERE, ON_EMPTY, ON_TILES = 0, 1, 2 -- where a brush paints
 local floor, min, max = math.floor, math.min, math.max
 local map, before, objects, loaded, size, where, tools, level
+local rides = 0 -- how many coins went along with what they were over
 
 -- The same numbers in every version of Lua.
 local state
@@ -46,6 +47,7 @@ function wmGetObjectsInArea(x1, y1, x2, y2)
     end
     if count > 0 then return result end
 end
+function wmCanStandOn(tile) return tile >= 0 end
 function wmGetObjectLogic(object) return object.logic end
 function wmGetObjectImageSet(object) return object.imageSet end
 function wmGetObjectParam(object, id) return id == wmobjPosX and object.x or id == wmobjPosY and object.y or object.params[id] or 0 end
@@ -282,7 +284,9 @@ local function testLevel()
             local old = copy()
             eraser.reshape(nil, x, y, nil, nil, nil, nil, depth)
             what = ("removing %s from %d, %d..%d, %d"):format(name, x1, y1, x2, y2)
-            assert(sides == "" and moves == "" or difference(old), "level " .. level .. ", " .. what .. ": nothing has changed")
+            -- A deck at the end of a ship can't always get lower.
+            local canStay = sides == "" and moves == "" or name == "Deck"
+            assert(canStay or difference(old), "level " .. level .. ", " .. what .. ": nothing has changed")
             return what
         elseif sides == "" or moves ~= "" and random(1, 2) == 1 then
             local dx, dy = moves:find("x") and random(-6, 6) or 0, moves:find("y") and random(-5, 5) or 0
@@ -296,11 +300,29 @@ local function testLevel()
         end
         if a == x1 and b == y1 and c == x2 and d == y2 then return end
         what = ("%s%s from %d, %d..%d, %d to %d, %d..%d, %d"):format(what, name, x1, y1, x2, y2, a, b, c, d)
-        local old = copy()
+        local coin = { logic = "TreasurePowerup", imageSet = "GAME_TREASURE_COINS", x = random(x1, x2) * 64 + 32, y = y1 * 64 - 32, params = {} }
+        local coinX, coinY, old = coin.x, coin.y, copy()
+        -- How far under the coin the first tile is.
+        local function findGround()
+            local column, row = floor(coin.x / 64), floor(coin.y / 64)
+            for far = 0, 8 do
+                if wmGetTile(nil, column, row + far) >= 0 then return far end
+            end
+            return 9
+        end
+        local far = findGround()
+        objects[coin] = true
         local new = { eraser.reshape(nil, x, y, a, b, c, d, depth) }
+        objects[coin] = nil
+        local hasMoved = coin.x ~= coinX or coin.y ~= coinY
         if not new[1] then
-            assert(not difference(old), "level " .. level .. ", " .. what .. ": it was refused, but the map has changed")
+            assert(not hasMoved and not difference(old), "level " .. level .. ", " .. what .. ": it was refused, but the map has changed")
             return
+        end
+        if hasMoved then
+            -- The end of a pavement can have another shape in another place, one tile higher.
+            assert(findGround() <= far + 1, "level " .. level .. ", " .. what .. ": the coin over it has lost its ground")
+            rides = rides + 1
         end
         local again = { eraser.pick(nil, new[9], new[10], new[11]) }
         for i = 1, 11 do assert(new[i] == again[i], "level " .. level .. ", " .. what .. ": the result isn't what can be picked there") end
@@ -369,4 +391,5 @@ for number = 1, 14 do
         count = count + 1
     end
 end
-print(("brushes of Claw: ok on %d levels, %s"):format(count, _VERSION))
+assert(ONLY or rides > 0, "no coin went along")
+print(("brushes of Claw: ok on %d levels, %d coins went along, %s"):format(count, rides, _VERSION))

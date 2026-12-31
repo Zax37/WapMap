@@ -469,11 +469,15 @@ return function(tools)
                 table.insert(found.all, { x1, y1 })
                 table.insert(found.all, { x2, y2 })
             end
+            function found.bears(column, row)
+                local other = s.find(column, row)
+                return other ~= nil and goes[other] == true
+            end
             function found.holds(column, row)
                 local last = row + REACH
                 while row < last and s.get(column, row) == wmEMPTY do row = row + 1 end
-                local other = s.find(column, row)
-                return other ~= nil and goes[other] == true
+                -- On a pier in front of a ship it's the pier that holds it.
+                return found.bears(column, row) and (not s.find(column, row + 1) or found.bears(column, row + 1))
             end
         end
         function found.place(left, top, right, bottom)

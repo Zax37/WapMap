@@ -18,6 +18,9 @@ A brush places tiles that fit what's already on the map. There are two places fo
 * **Where to paint**: "Only on empty" leaves everything that's already on the map, except for edges of rocks and walls, which
   follow the shape. "Only on tiles" doesn't paint in the air. Things of many tiles, like a door, are painted whole or not at
   all.
+* **Things of many tiles**, like a house, a hill or a skull, never dig into a rock. When there's no room for one under the mouse,
+  it goes to the nearest place that has some, up to three tiles away. A rock or a wall painted across a ladder or a column cuts it:
+  it ends there and goes on behind.
 * **The eraser** has a button of its own. What is left gets new edges. A thing that can't be without the erased part, like a
   door, spikes or a river, goes as a whole. A click takes what stands in front first: spikes leave the floor, a ladder leaves
   the wall behind it. A rectangle makes everything inside of it empty.
@@ -26,7 +29,8 @@ A brush places tiles that fit what's already on the map. There are two places fo
 * **The select button** selects a whole construction: a ladder, a platform, a house, a rock with everything on it, or a straight
   edge of a big rock. It can be dragged to another place or stretched by its sides, and Delete removes it. Click the same place
   again to select what else is there: an edge, a part, or what is behind. Objects that belong to it, such as a torch in a window,
-  go with it. When there's no room, or something else would have to go, nothing changes.
+  go with it, and so do enemies, crates and treasures that stand on it or hang over it. When it's removed, only those that belong
+  to it go away. When there's no room, or something else would have to go, nothing changes.
 
 ## Brushes of a level
 
@@ -96,7 +100,10 @@ tile repeats in the original in many variants, list only the usual one; doors an
 | `place` | Whatever a function builds: `place(tools, map, x1, y1, x2, y2, removing, isArea)`. |
 
 Every brush has a `name` and `name_PL` for the window, and `icon`, the tile next to the name. `sizes` shows the slider also for
-those that don't fill anything. `decorations` lists beginnings of image sets of objects that belong to what it builds.
+those that don't fill anything. `decorations` lists beginnings of image sets of objects that belong to what it builds. When a
+`place` returns `false`, nothing changes: that's for something that can't be there whole. `settle(tools, map, picture, left, top)`
+of a brush with `stamp` is called when something under a picture has changed; the wooden houses of level 5 use it to show their
+wall in place of tips of spikes when the spikes are gone.
 
 `objects` of a level keeps objects in step with tiles, such as the surface of tar in level 2: `logic`, `x` and `y` from the
 corner of the tile, `z`, and `imageSets` by tile.
@@ -107,7 +114,8 @@ What can't be told by corners has rules in the level file. There are three ways,
 
 * `things` gives letters to tiles that aren't terrain. `draw[letter]` returns the tile for a place by what's around it, or
   nothing when it can't be there without something else. `complete` puts there what is missing, and `prepare` changes what
-  original maps draw in another way, before it's moved or erased. Trees of level 3 are made so.
+  original maps draw in another way, before it's moved or erased. `needs` says what has to lie on the ground under a letter, such as
+  grass under a trunk, and `lines` which letters are lines that a rock can cut. Trees of level 3 are made so.
 * `lib/grid.lua` reads the whole neighbourhood as letters and has a rule for each of them that says what it has to stand on
   and how it ends. Towers and tar pits of level 2 are made so, and platforms and trees of level 4.
 * `lib/scene.lua` reads tiles as objects, such as a ship with its deck and masts. A brush changes the objects, and all of them are
@@ -130,6 +138,12 @@ also takes along what is on it. Very big ones only have edges. For everything el
 `lib/selecting.lua` moves and stretches what was found; games with other rules use it too, with a function that finds their things.
 A change is only done when all of the thing is there afterwards, everything around is finished, and nothing else has gone away.
 Otherwise the map stays as it was.
+
+Objects go along when they stand on a tile of the thing, up to three tiles above it, or higher when they hang in a row or an arc with
+such ones. `wmCanStandOn(tile)` says whether anything can stand on a tile, by its properties in the map. Objects whose logic is in
+`scenery.lua` of the game, such as a torch on the wall behind a platform, only go along when they stand right on it. `decorations`
+always do, and are the only ones that are removed together with the thing. A thing made in its own way can say which tiles are its
+ground with a function `bears(x, y)`, when `has(x, y)` isn't enough.
 
 ### Tests
 

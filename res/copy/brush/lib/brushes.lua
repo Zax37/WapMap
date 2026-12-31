@@ -35,13 +35,15 @@ end
 -- When an object also depends on what is next to its tile, `params(get, x, y)` returns its parameters, { [wmobjWidth] = 3 }, and
 -- `wide` tells how many tiles to the right this can be. `usual` are parameters of new objects only. An object whose tiles are moved
 -- or stretched keeps all other parameters that it had.
+local EXACT = 8 -- pixels, when `near` is missing
+local function findImageSet(one, get, x, y)
+    if type(one.imageSets) == "function" then return one.imageSets(get, x, y) end
+    return one.imageSets[get(x, y)]
+end
 local function updateObjects(objects, map, x1, y1, x2, y2)
     for _, one in ipairs(objects) do
-        local near, gone, new = one.near or 8, {}, {}
-        local function find(get, x, y)
-            if type(one.imageSets) == "function" then return one.imageSets(get, x, y) end
-            return one.imageSets[get(x, y)]
-        end
+        local near, gone, new = one.near or EXACT, {}, {}
+        local function find(get, x, y) return findImageSet(one, get, x, y) end
         local function hasAll(object, params)
             for id, value in pairs(params or {}) do
                 if wmGetObjectParam(object, id) ~= value then return false end
@@ -1349,6 +1351,16 @@ return function(level)
     tools.markPit, tools.plain, tools.canStand, tools.canCover = markPit, plain, canStand, canCover
     tools.lineOf, tools.footOf, tools.lineFits, tools.brushes, tools.things = lineOf, footOf, lineFits, level.brushes, things
     tools.objects = level.objects
+    -- Does an object from this place belong to a tile, as `objects` tell?
+    function tools.isOfTile(map, imageSet, objectX, objectY)
+        for _, one in ipairs(level.objects or {}) do
+            local near = one.near or EXACT
+            local x, y = floor((objectX - one.x + near) / 64), floor((objectY - one.y + near) / 64)
+            local isThere = objectX - one.x - x * 64 <= near and objectY - one.y - y * 64 <= near
+            if isThere and findImageSet(one, map.get, x, y) == imageSet then return true end
+        end
+        return false
+    end
     function tools.isPlain(tile) return tile == wmEMPTY or tile == wmOUTOFBOUND or model.plain[tile] ~= nil end
     function tools.open(plane)
         learn()

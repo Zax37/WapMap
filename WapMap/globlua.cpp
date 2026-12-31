@@ -2,6 +2,7 @@
 #include "globals.h"
 #include "states/editing_ww.h"
 #include "cObjectUserData.h"
+#include "games/wwdObject.h"
 
 extern HGE *hge;
 
@@ -278,6 +279,10 @@ int gv_wmMoveObject(lua_State *L) //objptr, int x, int y; void
         return 0;
     }
     GV->editState->UndoSnapshotObjects(pl);
+    // The range of an enemy goes along. Nobody can be asked here, and it's all around that moves.
+    const auto area = GV->editState->GetGameScript() ? GV->editState->GetGameScript()->GetMovedArea(Games::ToScript(*obj)) : Games::MovedArea();
+    if (area.mode != Games::MovedArea::WithOthers)
+        Games::MoveArea(*obj, x - obj->GetParam(WWD::Param_LocationX), y - obj->GetParam(WWD::Param_LocationY), area.attackRect);
     obj->SetParam(WWD::Param_LocationX, x);
     obj->SetParam(WWD::Param_LocationY, y);
     GetUserDataFromObj(obj)->SyncToObj();

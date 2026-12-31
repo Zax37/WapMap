@@ -651,22 +651,8 @@ bool State::EditingWW::UpdateMovedObjectWithRects(std::vector<WWD::Object *>& ve
     for (size_t i = 0; i < vector.size(); ++i) {
         auto *obj = vector[i];
         if (reCalculate || areas[i].mode == Games::MovedArea::Always) {
-            const int diffX = obj->GetX() - obj->GetParam(WWD::Param_LocationX),
-                diffY = obj->GetY() - obj->GetParam(WWD::Param_LocationY);
-            auto area = getArea(obj, areas[i].attackRect);
-            // 0 means that there is no limit on that side
-            if (area.x1 != 0) area.x1 += diffX;
-            if (area.y1 != 0) area.y1 += diffY;
-            if (area.x2 != 0) area.x2 += diffX;
-            if (area.y2 != 0) area.y2 += diffY;
-            if (areas[i].attackRect) {
-                obj->SetAttackRect(area);
-            } else {
-                obj->SetParam(WWD::Param_MinX, area.x1);
-                obj->SetParam(WWD::Param_MinY, area.y1);
-                obj->SetParam(WWD::Param_MaxX, area.x2);
-                obj->SetParam(WWD::Param_MaxY, area.y2);
-            }
+            Games::MoveArea(*obj, obj->GetX() - obj->GetParam(WWD::Param_LocationX), obj->GetY() - obj->GetParam(WWD::Param_LocationY),
+                            areas[i].attackRect);
         }
         obj->SetParam(WWD::Param_LocationX, obj->GetX());
         obj->SetParam(WWD::Param_LocationY, obj->GetY());

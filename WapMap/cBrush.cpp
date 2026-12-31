@@ -12,6 +12,7 @@
 #include "states/editing_ww.h"
 
 #include "databanks/tiles.h"
+#include "games/wwdObject.h"
 
 extern HGE *hge;
 
@@ -181,6 +182,11 @@ int wmGetTile(lua_State *L) {
     return 1;
 }
 
+static int wmCanStandOn(lua_State *L) {
+    lua_pushboolean(L, Games::CanStandOn(GV->editState->hParser->GetTileAttribs(luaL_checknumber(L, 1))));
+    return 1;
+}
+
 static int wmGetTileBefore(lua_State *L) {
     luaL_checktype(L, 1, LUA_TLIGHTUSERDATA);
     WWD::Plane *plane = static_cast<WWD::Plane *>(lua_touserdata(L, 1));
@@ -316,6 +322,7 @@ cBrush::cBrush(const char *pszName, cDataController *hDC, std::vector<std::strin
     lua_register(m_L, "wmPlaceTile", wmPlaceTile);
     lua_register(m_L, "wmGetTile", wmGetTile);
     lua_register(m_L, "wmGetTileBefore", wmGetTileBefore);
+    lua_register(m_L, "wmCanStandOn", wmCanStandOn);
     lua_register(m_L, "wmGetPaintOn", wmGetPaintOn);
     lua_register(m_L, "wmGetUsesLeft", wmGetUsesLeft);
     lua_register(m_L, "wmRandInt", gv_wmRandInt);

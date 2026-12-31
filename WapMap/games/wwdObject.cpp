@@ -1,5 +1,7 @@
 #include "wwdObject.h"
 
+#include <algorithm>
+
 namespace {
     Games::Rect ToScript(const WWD::Rect &r) { return {r.x1, r.y1, r.x2, r.y2}; }
     WWD::Rect FromScript(const Games::Rect &r) { return {r.x1, r.y1, r.x2, r.y2}; }
@@ -49,5 +51,23 @@ namespace Games {
         object.SetUserFlags(static_cast<WWD::OBJ_USER_FLAGS>(source.userFlags));
         object.SetTypeFlags(static_cast<WWD::OBJ_TYPE_FLAGS>(source.typeFlags));
         object.SetHitTypeFlags(static_cast<WWD::OBJ_TYPE_FLAGS>(source.hitTypeFlags));
+    }
+
+    void MoveArea(WWD::Object &object, int dx, int dy, bool attackRect) {
+        const auto move = [](int side, int distance) { return side ? side + distance : 0; };
+        if (attackRect) {
+            const auto area = object.GetAttackRect();
+            object.SetAttackRect({move(area.x1, dx), move(area.y1, dy), move(area.x2, dx), move(area.y2, dy)});
+            return;
+        }
+        for (const auto parameter : {WWD::Param_MinX, WWD::Param_MaxX}) object.SetParam(parameter, move(object.GetParam(parameter), dx));
+        for (const auto parameter : {WWD::Param_MinY, WWD::Param_MaxY}) object.SetParam(parameter, move(object.GetParam(parameter), dy));
+    }
+
+    bool CanStandOn(WWD::TileAttrib *attributes) {
+        const auto summary = attributes ? attributes->getAttribSummary() : std::vector<WWD::TILE_ATTRIB>();
+        return std::any_of(summary.begin(), summary.end(), [](auto attribute) {
+            return attribute == WWD::Attrib_Solid || attribute == WWD::Attrib_Ground || attribute == WWD::Attrib_Death;
+        });
     }
 }

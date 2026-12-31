@@ -3,20 +3,86 @@
 -- everything around are always right. See brush/README.md.
 
 local terrain, selecting, partsOf, islandsOf = include("terrain"), include("selecting"), include("parts"), include("islands")
+local scenery = include("scenery") -- from the game's directory: parts of names of logics that only show a picture or play a sound
 local floor, min, max, abs = math.floor, math.min, math.max, math.abs
 local key, AIR = terrain.key, "."
 local BIG = 24 -- of a rock that has so many tiles in a row or in a column first an edge is selected
 local NEAR = 3 -- how far from where they are dropped other tiles look for a place that fits
 local OTHER = { name = "Other tiles", name_PL = "Inne kafelki" }
 local REACH = 2 -- how high over an edge objects from `decorations` of its brush stand
+local OVER, HIGHEST = 3, 8 -- how high over a structure objects go along with it, and those next to them in the same row or arc
+local NEXT = 96 -- pixels between two objects of a row
 
 return function(tools)
     local lineOf, footOf, isEmpty, isInWall = tools.lineOf, tools.footOf, tools.isEmpty, tools.isInWall
     local parts = tools.things and partsOf(tools, tools.things)
     local findOwn = tools.things and tools.things.find and tools.things.find(tools)
 
-    -- Objects like a torch on a wall that have their place on tiles of a structure. Which ones is told by its brush.
-    local function findDecorations(found)
+    -- Can something stand on this tile of a structure?
+    local function isGround(map, found, x, y)
+        local tile, isMine = map.get(x, y), found.bears or found.has
+        if tile ~= wmFILLED and (tile < 0 or not wmCanStandOn(tile)) then return false end
+        if isMine then if isMine(x, y) then return true end
+        elseif x >= found.x1 and x <= found.x2 and y >= found.y1 and y <= found.y2 then return true end
+        for _, guest in ipairs(found.guests or {}) do if guest.isPart[key(x, y)] then return true end end
+        return false
+    end
+
+    local function isScenery(object)
+        local logic = wmGetObjectLogic(object)
+        for _, name in ipairs(scenery) do if logic:find(name, 1, true) then return true end end
+        return false
+    end
+
+    -- Whatever else stands on a structure or hangs over it goes along too: enemies, crates, coins. Those higher up only do when they
+    -- are in one row or arc with others of the same kind.
+    local function findRiders(map, found, list, seen)
+        if not wmCanStandOn or found.edge and not found.bears then return end
+        -- The row of the structure's tile on which an object from this place stands, if nothing else is between them.
+        local function findSupport(x, y)
+            for row = y, y + HIGHEST do
+                local tile = map.get(x, row)
+                if tile == wmFILLED or tile >= 0 and wmCanStandOn(tile) then return isGround(map, found, x, row) and row or nil end
+            end
+        end
+        local x1, y1, x2, y2 = found.x1, found.y1, found.x2, found.y2
+        local function widen(cells)
+            for _, cell in ipairs(cells) do
+                x1, y1, x2, y2 = min(x1, cell[1]), min(y1, cell[2]), max(x2, cell[1]), max(y2, cell[2])
+            end
+        end
+        widen(found.all or {})
+        for _, guest in ipairs(found.guests or {}) do widen(guest.cells) end
+        local riders, others = {}, {}
+        for _, object in pairs(wmGetObjectsInArea(x1 * 64, (y1 - HIGHEST) * 64, x2 * 64 + 63, y2 * 64 + 63) or {}) do
+            local x, y = wmGetObjectParam(object, wmobjPosX), wmGetObjectParam(object, wmobjPosY)
+            local tileX, tileY = floor(x / 64), floor(y / 64)
+            local row, name = not seen[object] and findSupport(tileX, tileY), wmGetObjectImageSet(object)
+            if row and not tools.isOfTile(map, name, x, y) then
+                local one = { object = object, x = x, y = y, tileX = tileX, tileY = row, rides = true, name = name }
+                local target, far = nil, row - tileY
+                if isScenery(object) then
+                    target = far <= 1 and riders or {}
+                else
+                    target = far <= OVER and riders or others
+                end
+                target[#target + 1] = one
+            end
+        end
+        for _, one in ipairs(riders) do -- it grows on the way
+            list[#list + 1] = one
+            for i = #others, 1, -1 do
+                local other = others[i]
+                if other.name == one.name and abs(other.x - one.x) <= NEXT and abs(other.y - one.y) <= NEXT then
+                    riders[#riders + 1] = table.remove(others, i)
+                end
+            end
+        end
+    end
+
+    -- Objects that go along with a structure. Those like a torch on a wall have their place on its tiles and go away with them, too;
+    -- which ones is told by its brush.
+    local function findObjects(found, map)
         local list, seen = {}, {}
         local function add(thing)
             local names = thing.brush and thing.brush.decorations
@@ -50,11 +116,12 @@ return function(tools)
         for _, guest in ipairs(found.guests or {}) do
             for _, thing in ipairs(guest.things) do add(thing) end
         end
+        findRiders(map, found, list, seen)
         return list
     end
 
     -- They go with the structure from the place `old` to `new`, or away with it when there's no new one.
-    local function moveDecorations(list, old, new)
+    local function moveObjects(map, list, old, new)
         -- When it's stretched, what is at an end stays at this end and what is in the middle stays where it was.
         local function shift(at, first, last, newFirst, newLast)
             if at <= first or newLast - newFirst == last - first then return newFirst - first end
@@ -69,11 +136,19 @@ return function(tools)
             local dx, dy = shift(x, old.x1, old.x2, new.x1, new.x2), shift(y, old.y1, old.y2, new.y1, new.y2)
             if isIn(x + dx, y + dy) then return dx, dy end
         end
+        -- Where the tile that something stands on has gone. When a tree gets higher at its foot, all of its branches go up.
+        local function followGround(x, y)
+            if old.follow then return old.follow(x, y) end
+            local dx, dy = shift(x, old.x1, old.x2, new.x1, new.x2), shift(y, old.y1, old.y2, new.y1, new.y2)
+            for _, way in ipairs({ { dx, dy }, { new.x1 - old.x1, new.y1 - old.y1 }, { new.x2 - old.x2, new.y2 - old.y2 } }) do
+                if isGround(map, new, x + way[1], y + way[2]) then return way[1], way[2] end
+            end
+        end
         for _, one in ipairs(list) do
             local dx, dy
-            if new then dx, dy = follow(one.tileX, one.tileY) end
+            if new then dx, dy = (one.rides and followGround or follow)(one.tileX, one.tileY) end
             if not dx then
-                wmDeleteObject(one.object)
+                if not one.rides then wmDeleteObject(one.object) end
             elseif dx ~= 0 or dy ~= 0 then
                 wmMoveObject(one.object, one.x + dx * 64, one.y + dy * 64)
             end
@@ -466,6 +541,10 @@ return function(tools)
                 end
             end
             function found.follow() return dx * far, dy * far end
+            -- Is it the ground of something that stands on this tile?
+            if isMain and dy < 0 then
+                function found.bears(i, j) return i >= found.x1 and i <= found.x2 and j >= found.y1 - (cover and 1 or 0) and j <= found.y1 + 1 end
+            end
             -- All of it has to be there then, nothing else may go away, and the terrain only changes near this edge and around what is
             -- drawn anew.
             function found.check()
@@ -486,11 +565,18 @@ return function(tools)
                     if isThing and (corners[old] or "....") ~= (corners[new] or "....") then return false end
                     for _, zone in ipairs(zones) do isNear = isNear or i >= zone[1] and j >= zone[2] and i <= zone[3] and j <= zone[4] end
                     if not isNear and tools.cornersOf(before, i, j) ~= tools.cornersOf(now, i, j) then return false end
+                    -- Spikes over a cave stay when its ceiling goes up.
+                    if dy > 0 and model.floors[before(i, j)] and before(i, j) ~= now(i, j) then return false end
                 end
                 return not hasLoss(map, function(i, j) return isLoad[key(i, j)] end)
             end
             function found.place(newLeft, newTop)
                 far = dx == 0 and (newTop - found.y1) * dy or (newLeft - found.x1) * dx -- positive when it grows
+                -- It can't go through a rock to its other side.
+                for a = 0, isMain and far < 0 and max(toX - fromX, toY - fromY) or -1 do
+                    local x, y = fromX + a * alongX, fromY + a * alongY
+                    if material(x, y) == main and material(x + far * dx, y + far * dy) ~= main then return end
+                end
                 local wanted, painted, levels = {}, {}, {}
                 local tiles, longer, isTaken = {}, {}, {}
                 -- Ladders and columns have another length then, unless the other end goes along too.
@@ -751,9 +837,9 @@ return function(tools)
 
     return selecting({
         open = tools.open, close = tools.close,
-        attach = function(found)
-            local list = findDecorations(found)
-            return function(new) moveDecorations(list, found, new) end
+        attach = function(found, map)
+            local list = findObjects(found, map)
+            return function(new) moveObjects(map, list, found, new) end
         end,
     }, find)
 end
