@@ -1,3 +1,8 @@
--- Parts of names of logics that only show a picture or play a sound. When something is moved with the select button, such objects go
--- along if they stand right on it. Those that hang higher, like a torch over a platform, belong to the wall behind them.
-return { "Candy", "DoNothing", "AniCycle", "AmbientSound" }
+-- For the select button: which objects don't go along with a structure that others stand on. These are parts of names of logics.
+return {
+    -- They only show a picture or play a sound. They go along if they stand right on it; those that hang higher, like a torch over a
+    -- platform, belong to the wall behind them.
+    pictures = { "Candy", "DoNothing", "AniCycle", "AmbientSound" },
+    -- They hang in the air on their own. They always stay, and so does everything over them, like a treasure over a crumbling peg.
+    platforms = { "TogglePeg", "CrumblingPeg", "Elevator", "SteppingStone", "BreakPlank", "WaterRock", "Rope", "Hook" },
+}

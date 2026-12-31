@@ -141,9 +141,12 @@ Otherwise the map stays as it was.
 
 Objects go along when they stand on a tile of the thing, up to three tiles above it, or higher when they hang in a row or an arc with
 such ones. `wmCanStandOn(tile)` says whether anything can stand on a tile, by its properties in the map. Objects whose logic is in
-`scenery.lua` of the game, such as a torch on the wall behind a platform, only go along when they stand right on it. `decorations`
-always do, and are the only ones that are removed together with the thing. A thing made in its own way can say which tiles are its
-ground with a function `bears(x, y)`, when `has(x, y)` isn't enough.
+`pictures` of the game's `scenery.lua`, such as a torch on the wall behind a platform, only go along when they stand right on it.
+Those in `platforms`, such as crumbling pegs, hang in the air on their own, so they stay together with everything over them.
+`decorations` always go along, and are the only ones that are removed together with the thing. A thing made in its own way can say
+which tiles are its ground with a function `bears(x, y)`, when `has(x, y)` isn't enough.
+
+When a platform goes up or down, ladders that stand on it or hang from it get longer or shorter.
 
 ### Tests
 

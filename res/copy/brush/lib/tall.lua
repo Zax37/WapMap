@@ -84,6 +84,9 @@ return function(data, help)
     end
     local raise = talls.raise
 
+    -- The first row below its upper end.
+    function talls.below(variant) return variant.first + #(variant.join or variant.tall.top) end
+
     -- The row of the floor, when these columns of the ground are there and all of them are level.
     local function rowOn(columns, on, x)
         local row = columns[x] and columns[x][1]

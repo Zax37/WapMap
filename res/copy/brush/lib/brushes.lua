@@ -11,6 +11,7 @@ local SNAP = 3 -- how far from a click a picture looks for a place where it fits
 local LONGEST = 40 -- how far from a click a column looks for the floor and the ceiling
 local HEADROOM = 3 -- how much of a rock is dug out above spikes that are painted in it
 local FAR = 2 -- how much more the eraser takes when it can't take only what is under the cursor
+local AS_BEFORE = 4 -- how far around a thing everything has to stay the same for it to stay as it is, although it didn't fit there
 local EVERYWHERE, ON_EMPTY = 0, 1 -- what wmGetPaintOn returns, 2 is for only on tiles
 local AIR = "."
 local floor, min, max = math.floor, math.min, math.max
@@ -401,6 +402,19 @@ return function(level)
         return lineOf[tile] and "|" or model.plain[tile] and "#" or "x"
     end
 
+    -- Is there still the same as before in all places around this one, apart from the look of single tiles? Then something that didn't
+    -- fit there before stays like that. Otherwise the raw edge of an old map would change as far as it goes.
+    local function kindAt(tile) return thingOf[tile] or lineOf[tile] and lineOf[tile].line or model.plain[tile] or tile end
+    local function isAsBefore(map, x, y)
+        for j = max(0, y - AS_BEFORE), min(map.height - 1, y + AS_BEFORE) do
+            for i = max(0, x - AS_BEFORE), min(map.width - 1, x + AS_BEFORE) do
+                local now, was = map.get(i, j), map.original(i, j)
+                if now ~= was and kindAt(now) ~= kindAt(was) then return false end
+            end
+        end
+        return true
+    end
+
     -- Draws a thing by what's around it. A thing that can't be there without something else goes away.
     local function finishThing(map, x, y)
         local letter = thingOf[map.get(x, y)]
@@ -413,12 +427,13 @@ return function(level)
         end
         local new = things.draw[letter](near, function(dx, dy) return map.get(x + dx, y + dy) end, corner, x, y)
         if not new then return plain(map, x, y) end
+        local tile = map.get(x, y)
         if type(new) == "table" then
             -- What is there stays if it's one of them. `new.usual` is the one to use otherwise.
-            local tile = map.get(x, y)
             for _, one in ipairs(new) do if one == tile then return end end
             new = new.usual or new[terrain.chance(x, y, #new)]
         end
+        if new ~= tile and thingOf[new] == letter and tile == map.original(x, y) and isAsBefore(map, x, y) then return end
         map.set(x, y, new)
     end
 
@@ -1135,7 +1150,8 @@ return function(level)
         return findVariant(line, at, x, y) ~= nil and (not line.ground or isOnFloor(map, x, y))
     end
 
-    -- Paints a line on tiles x1, y1 to x2, y2 where there's nothing but its background.
+    -- Paints a line on tiles x1, y1 to x2, y2 where there's nothing but its background. Returns a function that tells if any of it is
+    -- still there: when something else had to take its place, nothing should change.
     local function paintLine(map, line, x1, y1, x2, y2)
         local at = terrain.reader(model, map.get)
         local wanted, painted, cells = {}, {}, {}
@@ -1203,13 +1219,21 @@ return function(level)
                 end
             end
         end
-        if #cells == 0 then return end
+        local function isThere()
+            for _, cell in ipairs(cells) do
+                local own = lineOf[map.get(cell[1], cell[2])]
+                if own and own.line == line then return true end
+            end
+            return false
+        end
+        if #cells == 0 then return isThere end
         change(map, wanted, painted)
         for _, cell in ipairs(cells) do
             local variant = line.variants[cell[3]]
             map.set(cell[1], cell[2], variant.middle[terrain.chance(cell[1], cell[2], #variant.middle)])
         end
         finishLines(map, true)
+        return isThere
     end
 
     -- Is it a tile to stand on, with nothing above?
@@ -1391,7 +1415,7 @@ return function(level)
         return true
     end
     tools.cornersOf, tools.chance, tools.letter = terrain.cornersOf, terrain.chance, letterAt
-    tools.isVariant, tools.isInWall = isVariant, isInWall
+    tools.isVariant, tools.isInWall, tools.isAsBefore = isVariant, isInWall, isAsBefore
     -- Empties tiles for something new, with edges of what was cut around.
     function tools.clear(map, wanted, painted)
         if not next(painted) then return end
@@ -1538,7 +1562,7 @@ return function(level)
                 x, y = x - floor((n - 1) / 2), y - floor((n - 1) / 2)
                 x2, y2 = x + n - 1, y + n - 1
             end
-            local wanted, painted = {}, {}
+            local wanted, painted, isRight = {}, {}, nil
             if brush.erase then
                 return erase(plane, x, y, x2, y2, isArea)
             elseif brush.place then
@@ -1648,7 +1672,7 @@ return function(level)
                 change(map, wanted, painted, true)
                 finishLines(map)
             elseif brush.line then
-                paintLine(map, brush.line, x, y, x2, y2)
+                isRight = paintLine(map, brush.line, x, y, x2, y2)
             elseif brush.pit and removing then
                 local at, main = terrain.reader(model, map.get), model.main
                 for j = y, y2 + 1 do
@@ -1711,7 +1735,7 @@ return function(level)
                 putColumnsBack(map, x, y, x2, y2)
                 finishLines(map)
             end
-            tools.close(map)
+            tools.close(map, isRight)
         end
         if brush.erase then
             local structures = include("structures")(tools)

@@ -385,9 +385,17 @@ return function(level)
         return key(part.x or part[2], part.y or part[3]) * MOST + object.index
     end
 
-    local function isInside(map, variant, x, y)
+    -- What a tile of a thing is. It's the same for all heights of one that can have any, as long as it looks the same.
+    local function sourceOf(thing, cell)
+        local foot = thing.variant.stands
+        if not foot then return idOf(thing) .. " " end
+        return thing.variant.name .. foot.index .. "=" .. cell.picture .. " " .. key(thing.x, thing.y) .. " "
+    end
+
+    -- Is enough of a thing on the map? One that was cut off by an edge in its `old` place can stay like that.
+    local function isInside(map, variant, x, y, old)
         local foot = variant.foot
-        return x + foot[1] >= 0 and x + foot[2] < map.width and y + foot[3] >= 0
+        return (x + foot[1] >= 0 and x + foot[2] < map.width or old and x == old.x) and (y + foot[3] >= 0 or old and y >= old.y)
     end
 
     -- The first variant of a thing that fits on these columns, or the thing itself when it isn't in tiles.things.
@@ -1400,7 +1408,7 @@ return function(level)
                 local isBase = owner == thing.chain and under and under[1] and (y >= under[1] or cell[1] >= 0 and cell[1] < #variant.on)
                     or owner == ceiling
                 -- What was like that on the map stays, for example leaves of two trees or a tree that touches ground above it.
-                local isSame = s.sources and s.sources[key(x, y)] == idOf(thing) .. " " .. (sources[key(x, y)] or "")
+                local isSame = s.sources and s.sources[key(x, y)] == sourceOf(thing, cell) .. (sources[key(x, y)] or "")
                 -- The same goes for what has moved together with it, unless that wasn't on the map.
                 local was = owner and thing.was
                 if was and not isSame and map.get(x - thing.x + was.x, y - thing.y + was.y) ~= wmOUTOFBOUND then
@@ -1430,7 +1438,7 @@ return function(level)
                         tile = both and not owners[k].variant and both[cell.picture]
                         isThere = tile ~= nil and tile ~= false
                     end
-                    if isThere then cells[k], owners[k], sources[k] = tile, place, idOf(place) .. " " .. (sources[k] or "") end
+                    if isThere then cells[k], owners[k], sources[k] = tile, place, sourceOf(place, cell) .. (sources[k] or "") end
                 end
             end
             if not place and thing.isNew then return end
@@ -1546,11 +1554,18 @@ return function(level)
                 end
             end
         end
-        local result, stays = { known = #s.things }, {}
-        for i, thing in ipairs(things) do stays[thing] = places[i] and idOf(places[i]) == idOf(thing) end
+        -- What belongs to another thing stays with it when that is the same there. One that got higher or lower is new only at its top.
+        local result, sameFrom = { known = #s.things }, {} -- sameFrom[thing] is a row
         for i, thing in ipairs(things) do
-            local isAlone = true
-            for other in pairs(thing.partOf or {}) do isAlone = isAlone and stays[other] end
+            local place, variant = places[i], thing.variant
+            local isSame = place and place.x == thing.x and place.y == thing.y and place.variant.stands == variant.stands
+            sameFrom[thing] = isSame and place.variant == variant and -huge
+                or isSame and variant.stands and thing.y + max(talls.below(variant), talls.below(place.variant)) or huge
+        end
+        for i, thing in ipairs(things) do
+            local isAlone, first = true, huge
+            for _, cell in ipairs(thing.partOf and thing.variant.cells or {}) do first = min(first, thing.y + cell[2]) end
+            for other in pairs(thing.partOf or {}) do isAlone = isAlone and sameFrom[other] and sameFrom[other] <= first end
             result[#result + 1] = isAlone and places[i] or nil
             isLost = isLost or not places[i] and not thing.chain.mended
         end

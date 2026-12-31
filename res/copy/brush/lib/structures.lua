@@ -3,7 +3,7 @@
 -- everything around are always right. See brush/README.md.
 
 local terrain, selecting, partsOf, islandsOf = include("terrain"), include("selecting"), include("parts"), include("islands")
-local scenery = include("scenery") -- from the game's directory: parts of names of logics that only show a picture or play a sound
+local scenery = include("scenery") -- from the game's directory: which objects don't stand on what is under them
 local floor, min, max, abs = math.floor, math.min, math.max, math.abs
 local key, AIR = terrain.key, "."
 local BIG = 24 -- of a rock that has so many tiles in a row or in a column first an edge is selected
@@ -28,14 +28,14 @@ return function(tools)
         return false
     end
 
-    local function isScenery(object)
+    local function isOneOf(object, names)
         local logic = wmGetObjectLogic(object)
-        for _, name in ipairs(scenery) do if logic:find(name, 1, true) then return true end end
+        for _, name in ipairs(names) do if logic:find(name, 1, true) then return true end end
         return false
     end
 
     -- Whatever else stands on a structure or hangs over it goes along too: enemies, crates, coins. Those higher up only do when they
-    -- are in one row or arc with others of the same kind.
+    -- are in one row or arc with others of the same kind. Other platforms and what is over them stay.
     local function findRiders(map, found, list, seen)
         if not wmCanStandOn or found.edge and not found.bears then return end
         -- The row of the structure's tile on which an object from this place stands, if nothing else is between them.
@@ -53,15 +53,28 @@ return function(tools)
         end
         widen(found.all or {})
         for _, guest in ipairs(found.guests or {}) do widen(guest.cells) end
-        local riders, others = {}, {}
-        for _, object in pairs(wmGetObjectsInArea(x1 * 64, (y1 - HIGHEST) * 64, x2 * 64 + 63, y2 * 64 + 63) or {}) do
+        local riders, others, platforms = {}, {}, {}
+        local objects = wmGetObjectsInArea((x1 - 1) * 64, (y1 - HIGHEST) * 64, x2 * 64 + 127, y2 * 64 + 63) or {}
+        for _, object in pairs(objects) do
+            if isOneOf(object, scenery.platforms) then
+                platforms[object] = { x = wmGetObjectParam(object, wmobjPosX), y = wmGetObjectParam(object, wmobjPosY) }
+            end
+        end
+        -- Is there another platform between this place and the row of the ground?
+        local function isOverPlatform(x, y, row)
+            for _, one in pairs(platforms) do
+                if abs(one.x - x) <= 64 and one.y > y and one.y < (row + 1) * 64 then return true end
+            end
+            return false
+        end
+        for _, object in pairs(objects) do
             local x, y = wmGetObjectParam(object, wmobjPosX), wmGetObjectParam(object, wmobjPosY)
             local tileX, tileY = floor(x / 64), floor(y / 64)
-            local row, name = not seen[object] and findSupport(tileX, tileY), wmGetObjectImageSet(object)
-            if row and not tools.isOfTile(map, name, x, y) then
+            local row, name = not seen[object] and not platforms[object] and findSupport(tileX, tileY), wmGetObjectImageSet(object)
+            if row and not isOverPlatform(x, y, row) and not tools.isOfTile(map, name, x, y) then
                 local one = { object = object, x = x, y = y, tileX = tileX, tileY = row, rides = true, name = name }
                 local target, far = nil, row - tileY
-                if isScenery(object) then
+                if isOneOf(object, scenery.pictures) then
                     target = far <= 1 and riders or {}
                 else
                     target = far <= OVER and riders or others
@@ -194,14 +207,57 @@ return function(tools)
         }
         if last and last.line == line and line.spans then found.y2 = y2 + 1 end
         function found.remove() erase(map, x1, y1, x2, y2) end
+        -- Ladders that stand on a platform or hang from it get longer or shorter when it goes up or down, as long as their other end is
+        -- on the same side of it. Returns nothing when there's no room, otherwise functions that make them shorter and longer.
+        local function findHeld(left, right, row)
+            local list = {}
+            for i = max(x1, left), row ~= y1 and min(x2, right) or -1 do
+                for side = -1, 1, 2 do
+                    local own = lineOf[map.get(i, y1 + side)]
+                    if own and own.line.dx == 0 and not own.line.spans and not isInWall(map, i, y1 + side) then
+                        local thing = findLine(map, i, y1 + side)
+                        local from, to = thing.y1, thing.y2
+                        if side < 0 then to = row - 1 else from = row + 1 end
+                        if side < 0 and row >= from or side > 0 and row <= to then
+                            if to - from + 1 < tools.shortest(own.line) then return end
+                            local at = tools.reader(map)
+                            for j = from, to do
+                                local isOwn = j >= thing.y1 and j <= thing.y2 or j == y1
+                                if not isOwn and not (isEmpty(map, i, j) and tools.lineFits(map, at, own.line, i, j)) then return end
+                            end
+                            list[#list + 1] = { line = own.line, x = i, from = from, to = to, y1 = thing.y1, y2 = thing.y2 }
+                        end
+                    end
+                end
+            end
+            return function()
+                for _, one in ipairs(list) do
+                    if one.from > one.y1 then erase(map, one.x, one.y1, one.x, one.from - 1) end
+                    if one.to < one.y2 then erase(map, one.x, one.to + 1, one.x, one.y2) end
+                end
+            end, function()
+                for _, one in ipairs(list) do
+                    if one.from < one.y1 then tools.paintLine(map, one.line, one.x, one.from, one.x, one.y1) end
+                    if one.to > one.y2 then tools.paintLine(map, one.line, one.x, one.y2, one.x, one.to) end
+                end
+            end
+        end
         function found.place(left, top, right, bottom)
             local length, wanted = max(x2 - x1, y2 - y1) + 1, max(1, line.across and right - left + 1 or bottom - top + 1)
             if line.spans then wanted = length end
             local old = {}
             for i = 0, length - 1 do old[i] = map.get(x1 + i * dx, y1 + i * dy) end
+            local shorten, lengthen = nil, nil
+            if line.across and not line.edge and dy == 0 then
+                shorten, lengthen = findHeld(left, right, top)
+                if not shorten then return end
+            end
             found.remove()
-            local at = tools.reader(map)
-            local function fits(i, j) return isEmpty(map, i, j) and tools.lineFits(map, at, line, i, j) end
+            if shorten then shorten() end
+            local at, tips = tools.reader(map), tools.model().tips
+            local function fits(i, j)
+                return isEmpty(map, i, j) and tools.lineFits(map, at, line, i, j) and not (line.across and tips[map.get(i, j)])
+            end
             local shift = 0 -- how far the beginning went from where it was
             if line.spans then
                 if not fits(left, y) then return end
@@ -228,6 +284,7 @@ return function(tools)
                 wanted = count
             end
             tools.paintLine(map, line, left, top, right, bottom)
+            if lengthen then lengthen() end
             -- The middle keeps the tiles that it had.
             for i = 0, wanted - 1 do
                 local now, before = lineOf[map.get(left + i * dx, top + i * dy)], lineOf[old[i + shift]]

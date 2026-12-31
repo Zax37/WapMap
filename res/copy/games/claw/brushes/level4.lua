@@ -15,6 +15,7 @@ local letters = { -- the first tile of each is only what a brush puts before it'
 }
 local SURFACE, BODY = "GS", "BD"
 local BANK = 3 -- tiles of the ground on each side of a swamp
+local SHORTEST = 3 -- tiles of vines
 local min, max, floor = math.min, math.max, math.floor
 local grid = include("grid")(letters)
 local has, kindOf, partOf, isWhole = grid.has, grid.kindOf, grid.partOf, grid.isWhole
@@ -239,10 +240,14 @@ complete.k = complete.T
 
 function complete.V(m, x, y)
     local y1, y2 = m.column(x, y, "V")
-    if y2 - y1 >= 1 then return end
-    local isHanging = has("GBD", m.at(x, y1 - 1))
+    if y2 - y1 + 1 >= SHORTEST then return end
+    local isNew, isHanging = false, has("GBD", m.at(x, y1 - 1))
+    for row = y1 - 1, y2 + 1 do isNew = isNew or (kindOf[m.map.original(x, row)] == "V") ~= (row >= y1 and row <= y2) end
+    if not isNew then return end
     if not m.map.erasing and has(".x", m.at(x, y2 + 1)) then return m.put(x, y2 + 1, "V") end
-    m.put(x, y1, isHanging and "h" or ".")
+    if not m.map.erasing and has(".x", m.at(x, y1 - 1)) then return m.put(x, y1 - 1, "V") end
+    m.fill(x, y1, y2, ".")
+    if isHanging then m.put(x, y1, "h") end
 end
 
 function complete.b(m, x, y)
@@ -346,18 +351,31 @@ local function swamp(tools, map, x1, y1, x2, y2, removing, isArea)
     if x1 == x2 and m.at(x1 - 1, y) ~= "S" and m.at(x1 + 1, y) ~= "S" then
         if x2 + 1 < map.width then x2 = x2 + 1 else x1 = x1 - 1 end
     end
-    -- All of it with its banks has to fit.
-    local list = {}
-    for x = x1, x2 do
-        local isFree = has(".VT|x" .. SURFACE, m.at(x, y)) and not has("Tk", m.at(x, y - 1))
-        for near = x - BANK, x + BANK do
-            isFree = isFree and (m.at(near, y) == "?" or fits(m, near, y, math.abs(near - x) < BANK and 2 or 1))
+    -- All of it with its banks has to fit, here or a bit further. It's at least two tiles wide.
+    local function findPlaces(first, last)
+        local list, isWide = {}, false
+        for x = first, last do
+            local isFree = has(".VT|x" .. SURFACE, m.at(x, y)) and not has("Tk", m.at(x, y - 1))
+            for near = x - BANK, x + BANK do
+                isFree = isFree and (m.at(near, y) == "?" or fits(m, near, y, math.abs(near - x) < BANK and 2 or 1))
+            end
+            if isFree then
+                isWide = isWide or list[#list] == x - 1 or m.at(x - 1, y) == "S" or m.at(x + 1, y) == "S"
+                list[#list + 1] = x
+            end
         end
-        if isFree then list[#list + 1] = x end
+        return isWide and list or nil
     end
+    local list = findPlaces(x1, x2)
+    for step = 1, isArea and 0 or BANK + 1 do
+        list = list or findPlaces(x1 - step, x2 - step) or findPlaces(x1 + step, x2 + step)
+    end
+    if not list then return false end
     for _, x in ipairs(list) do putGround(m, x - BANK, x + BANK, y, 2) end
     for _, x in ipairs(list) do if m.at(x, y) == "G" then m.put(x, y, "S") end end
     tools.finishLines(map)
+    for _, x in ipairs(list) do if m.at(x, y) == "S" then return end end
+    return false
 end
 
 -- A trunk goes down to the ground. When there's none nearby, it gets a small piece of it.
@@ -388,6 +406,7 @@ local function tree(tools, map, x1, y1, x2, y2, removing, isArea)
     local m, x = grid.open(tools, map), floor((x1 + x2) / 2)
     if has(".x", m.at(x, y1)) and tools.isAllowed(map.plane, x, y1) then putTrunk(m, x, y1, isArea and y2 or y1) end
     tools.finishLines(map)
+    return has("Tk", m.at(x, y1))
 end
 
 -- Puts leaves on a trunk, with their lowest row in this place. The trunk goes on above and below them.
@@ -445,16 +464,23 @@ local function leaves(pictures)
                 return
             end
         end
-        -- There's no trunk here yet.
+        -- There's no trunk here yet. Right above the ground the leaves have to be a bit higher.
         if not has(".x", m.at(x1, y1)) then return end
-        local isFree = true
-        for x = x1 - 1, x1 + 2 do
-            for y = y1 - rows + 1, y1 do isFree = isFree and has(".x", m.at(x, y)) end
+        for y = y1, y1 - 2, -1 do
+            for _, picture in ipairs(pictures) do
+                local isFree = has(".x", m.at(x1, y + 1)) and has(".x", m.at(x1, y - rows))
+                for j, row in ipairs(picture) do
+                    for i, tile in ipairs(row) do
+                        local cellX, cellY = x1 + i - picture.trunk, y - rows + j
+                        isFree = isFree and (tile == -9 or has(".x", m.at(cellX, cellY)) and tools.isAllowed(map.plane, cellX, cellY))
+                    end
+                end
+                if isFree then
+                    if not putTrunk(m, x1, y - rows, y + 1) or not putLeaves(m, picture, x1, y) then return false end
+                    return tools.finishLines(map)
+                end
+            end
         end
-        if isFree and has(".x", m.at(x1, y1 - rows)) and tools.isAllowed(map.plane, x1, y1) and putTrunk(m, x1, y1 - rows, y1 + 1) then
-            put(x1, y1)
-        end
-        tools.finishLines(map)
     end
 end
 
@@ -479,7 +505,7 @@ local function vines(tools, map, x1, y1, x2, y2, removing, isArea)
         -- They are at least three tiles long.
         if #list > 0 then
             local top, bottom = m.column(x, list[1][2], "V")
-            while bottom - top < 2 and has(".x", m.at(x, bottom + 1)) do
+            while bottom - top + 1 < SHORTEST and has(".x", m.at(x, bottom + 1)) do
                 bottom = bottom + 1
                 m.put(x, bottom, "V")
             end

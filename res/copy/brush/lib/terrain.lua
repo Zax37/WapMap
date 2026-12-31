@@ -405,7 +405,7 @@ end
 --   thin: a platform one row of corners high,
 --   steps: stairs with steps one tile wide (seen from above) or one tile high (seen from below),
 --   narrow: a pillar two columns of corners wide; wider ones and those of one column are fine.
-local function smooth(model, now, set, changes, wanted, locked, material, round)
+local function smooth(model, now, set, changes, wanted, locked, before, material, round)
     local rules, main, base, again = model.least, model.main, model.base, false
     local isBack = not material or model.open[material] -- something is being erased or put in the background
     local function solid(x, y) return base[now(x, y)] == main end
@@ -413,7 +413,8 @@ local function smooth(model, now, set, changes, wanted, locked, material, round)
     local function isNew(...)
         local list = { ... }
         for i = 1, #list, 2 do
-            if changes[key(list[i], list[i + 1])] then return true end
+            local letter = changes[key(list[i], list[i + 1])]
+            if letter and letter ~= before(list[i], list[i + 1]) then return true end
         end
         return false
     end
@@ -585,6 +586,7 @@ local function coverFloors(model, now, set, changes, wanted, locked, before, nee
                         for i = x1, x2 do
                             seen[key(i, y)] = true
                             local here, asked = now(i, y), wanted[key(i, y)]
+                            if asked and floors[asked] and floors[asked].own then asked = main end
                             if asked and base[asked] == main then
                                 painted = painted ~= nil and floors[painted] and painted or asked
                                 if floors[before(i, y)] then over = over + 1 else fresh = fresh + 1 end
@@ -839,7 +841,7 @@ function terrain.edit(model, get, wanted, painted, blocked, erasing, needs)
     repair(model, now, set, locked, cells, erasing, material)
     if next(model.floors) or model.least or model.complete then
         for round = 1, ROUNDS do
-            local again = model.least and smooth(model, now, set, changes, wanted, locked, material, round)
+            local again = model.least and smooth(model, now, set, changes, wanted, locked, before, material, round)
             again = coverFloors(model, now, set, changes, wanted, locked, before, needs) or again
             again = model.complete and completeShapes(model, now, set, changes, wanted, locked, material, round, notes,
                 before, erasing, allows) or again

@@ -23,7 +23,6 @@ local tiles = {
     ["kkkr"] = { 106 }, ["kkrk"] = { 105 }, ["kkrp"] = { 105 },
     ["kkoo"] = { 137 }, ["kkok"] = { 137 }, ["kkop"] = { 137 }, ["kkko"] = { 140 }, ["kror"] = { 141 }, ["kro."] = { 141 }, ["krok"] = { 141 },
     ["kktt"] = { { "<r*", 197 }, 198 }, ["krtr"] = { 199 }, ["kkww"] = { { "<r*", 148 }, 149 }, ["krwr"] = { 150 },
-    ["ttrr"] = { 145 }, ["trrr"] = { 145 }, ["wwrr"] = { 145 }, ["wrrr"] = { 145 },
     -- pipes
     ["kkpp"] = { { "<*r", 138 }, 163 }, ["kkpo"] = { 140 },
     ["pppp"] = { { "<r*", 142 }, 147 }, ["ppkk"] = { { "<r*", 142 }, 147 },
@@ -31,6 +30,10 @@ local tiles = {
 }
 for upper, list in pairs({ rr = "rr r. .r .. kk kr rk", ["r."] = "rr r. .r .. kk kr rk .k", rk = "rr kk kr rk rp", rp = "rp rk kk" }) do
     for lower in list:gmatch("%S+") do tiles[upper .. lower] = { 110 } end
+end
+-- What kills lies under toxic waste.
+for upper in ("tt tr ww wr"):gmatch("%S+") do
+    for lower in ("rr r. .r .. kk kr rk"):gmatch("%S+") do tiles[upper .. lower] = { 145 } end
 end
 
 -- Shapes that have no tiles. They are there only until `complete` below changes them.
@@ -94,7 +97,9 @@ local function finishFloor(shape, x, y, seen)
             local own, letter = kind(i), now(i, y + 1)
             if y > 0 and at(i, y - 1) == "." then isStreet = true end
             if own == "floor" then
-                if letter == "b" or letter == "o" and shape.wanted(i, y + 1) == "o" then asked = letter end
+                local isWanted = shape.wanted(i, y + 1) == "o" or shape.notes[shape.key(i, y + 1)] == "o"
+                if isWanted then letter = "o" end
+                if letter == "b" or isWanted then asked = letter end
                 isRound = isRound or letter == "o"
             else
                 local gap = gaps[#gaps]
@@ -217,23 +222,57 @@ local function finishStreet(shape, x, y, seen)
     end
 end
 
+-- What is only one corner wide or high grows to where it's wider next to it, otherwise to the right or down, so that what was
+-- clicked is open. Returns 1 or -1.
+local function findWay(shape, letter, x, y, isAcross)
+    for d = 1, -1, -2 do
+        for side = -1, 1, 2 do
+            if shape.at(isAcross and x + d or x + side, isAcross and y + side or y + d) == letter then return d end
+        end
+    end
+    return 1
+end
+
 -- A sewer is at least two tiles wide and high. When it's being dug it grows, and what is left of another one gets filled.
 local function finishSewer(shape, x, y)
-    local at, put = shape.at, shape.put
+    local at, put, notes = shape.at, shape.put, shape.notes
     if x < 1 or y < 1 or x >= shape.right or y >= shape.bottom or at(x, y) ~= "k" or at(x, y - 1) == "." then return end
-    local isDug = shape.wanted(x, y) == "k"
+    local isDug = shape.wanted(x, y) == "k" or notes[shape.key(x, y)] == "k"
     -- Together with a wall behind.
     local function grow(dx, dy)
         if not isDug or not shape.can(x + dx, y + dy, "k") then return false end
         if at(x + 2 * dx, y + 2 * dy) == "." and not put(x + 2 * dx, y + 2 * dy, "r") then return false end
-        return put(x + dx, y + dy, "k")
+        if not put(x + dx, y + dy, "k") then return false end
+        notes[shape.key(x + dx, y + dy)] = "k"
+        -- Its floor stays round.
+        local floor = shape.key(x, y + 1)
+        if dy == 1 and (shape.wanted(x, y + 1) == "o" or notes[floor] == "o") then notes[shape.key(x, y + 2)] = "o" end
+        if dx ~= 0 and (shape.wanted(x, y + 1) == "o" or notes[floor] == "o") then notes[shape.key(x + dx, y + 1)] = "o" end
+        return true
     end
     if at(x, y - 1) == "r" and at(x, y + 1) == "r" then
-        if at(x, y - 2) == "r" and grow(0, -1) or grow(0, 1) then return end
+        local d = at(x, y + 2) == "r" and findWay(shape, "k", x, y) or -1
+        if d == -1 and at(x, y - 2) == "r" and grow(0, -1) or grow(0, 1) or grow(0, -1) then return end
         put(x, y, "r")
     elseif at(x - 1, y) == "r" and at(x + 1, y) == "r" then
-        if grow(1, 0) or grow(-1, 0) then return end
+        local d = findWay(shape, "k", x, y, true)
+        if grow(d, 0) or grow(-d, 0) then return end
         put(x, y, "r")
+    end
+end
+
+-- The same goes for a hole in a wall, because only its far side would be seen. The eraser makes it wider, a gap that was left
+-- by a brush gets filled.
+local function finishHole(shape, x, y)
+    local at, put = shape.at, shape.put
+    if x < 1 or y < 1 or x >= shape.right or y >= shape.bottom or at(x, y) ~= "." then return end
+    local function grow(dx, dy) return shape.erasing and put(x + dx, y + dy, ".") end
+    if at(x, y - 1) == "r" and at(x, y + 1) == "r" then
+        local d = findWay(shape, ".", x, y)
+        if not grow(0, d) and not grow(0, -d) then put(x, y, "r") end
+    elseif at(x - 1, y) == "r" and at(x + 1, y) == "r" then
+        local d = findWay(shape, ".", x, y, true)
+        if not grow(d, 0) and not grow(-d, 0) then put(x, y, "r") end
     end
 end
 
@@ -259,6 +298,7 @@ local function complete(shape, list)
                     if at(column - 1, row) == "." or at(column + 1, row) == "." then shape.put(column, row, "r") end
                 end
                 finishSewer(shape, column, row)
+                finishHole(shape, column, row)
                 if at(column, row) == "p" and not findPipe(shape, column, row) then openPipe(shape, column, row) end
                 finishStreet(shape, column, row, seen)
             end
@@ -505,7 +545,8 @@ local function findGround(map, at, x, y)
     for row = y, min(map.height - 1, y + REACH) do if at(x, row) ~= "." then return row end end
 end
 
--- Digs a sewer. When it's open to the sky it gets a pavement, and where there's only the sky it gets its own walls.
+-- Digs a sewer. When it's open to the sky it gets a pavement, and where there's only the sky it gets its own walls. Then it returns
+-- the row of the pavement.
 local function dig(tools, map, at, wanted, x1, y1, x2, y2)
     local top, isOpen, isSky = y1, {}, false
     for x = x1, x2 do
@@ -520,6 +561,7 @@ local function dig(tools, map, at, wanted, x1, y1, x2, y2)
         if isInside(map, x, y) and tools.isAllowed(map.plane, x, y) then wanted[tools.key(x, y)] = letter end
     end
     if isSky then
+        x2, y2 = max(x2, x1 + 1), max(y2, y1 + 1) -- some of it has to be seen under the pavement
         for y = y1, y2 + 1 do
             for x = x1 - 1, x2 + 1 do
                 -- The first row is the pavement, but there's no room for it above the first row of the map.
@@ -527,12 +569,27 @@ local function dig(tools, map, at, wanted, x1, y1, x2, y2)
                 if not isWall or at(x, y) == "." then want(x, y, isWall and (y > y1 or y1 == 0) and "r" or "k") end
             end
         end
-        return
+        -- What was dug next to it a moment ago becomes one with it.
+        for side = -1, 1, 2 do
+            local x = side < 0 and x1 - 1 or x2 + 1
+            for y = y1 + 1, y2 do
+                if at(x, y1) == "k" and at(x, y) == "r" and at(x + side, y) == "k" then want(x, y, "k") end
+            end
+        end
+        return y1
     end
+    local isDone = true
+    for x = x1, x2 do
+        for y = top, y2 do isDone = isDone and at(x, y) == "k" end
+    end
+    if isDone then return end
     for x = x1 - 1, x2 + 1 do
+        -- The pavement covers walls, too.
+        local own = max(x1, min(x2, x))
+        local isStreet = at(own, top) == "k" and at(own, top - 1) == "." and at(x, top - 1) == "."
         for y = top, y2 + 1 do
             local isWall = x < x1 or x > x2 or y > y2
-            if isWall == (at(x, y) == ".") then want(x, y, isWall and "r" or "k") end
+            if isWall == (at(x, y) == ".") then want(x, y, isWall and not (isStreet and y == top) and "r" or "k") end
         end
     end
     for x = x1, x2 do
@@ -547,7 +604,7 @@ end
 
 local function sewer(letter)
     return function(tools, map, x1, y1, x2, y2, removing)
-        local at, wanted = read(tools, map), {}
+        local at, wanted, street = read(tools, map), {}, nil
         if removing then
             for y = y1, y2 do
                 for x = x1, x2 do
@@ -558,7 +615,7 @@ local function sewer(letter)
                 end
             end
         else
-            dig(tools, map, at, wanted, x1, y1, x2, y2)
+            street = dig(tools, map, at, wanted, x1, y1, x2, y2)
             for x = x1, x2 do
                 local k = tools.key(x, y2 + 1)
                 if wanted[tools.key(x, y2)] == "k" and y2 + 1 < map.height and (wanted[k] == "r" or not wanted[k] and at(x, y2 + 1) == "r") then
@@ -568,6 +625,12 @@ local function sewer(letter)
         end
         tools.change(map, wanted, {}, false, true)
         tools.finishLines(map)
+        -- In the open air it's there with its walls or not at all.
+        at = read(tools, map)
+        for k, letter in pairs(street and wanted or {}) do
+            local x, y = tools.split(k)
+            if y > street and (letter == "k") ~= (at(x, y) == "k") then return false end
+        end
     end
 end
 
@@ -614,6 +677,19 @@ local function toxic(tools, map, x1, y1, x2, y2, removing)
         pool = ground or y
         -- Right under the surface there's no room for a sewer over it, so it starts at the street.
         if not ground and pool > 2 and at(x, pool - 1) == "r" and at(x, pool - 2) == "." then pool = pool - 1 end
+        -- Next to a sewer there would be no wall for it, so it goes a bit further.
+        local function hasWalls(from, to)
+            for row = pool, pool + 2 do
+                for i = from, to do if not has(".r", at(i, row)) then return false end end
+            end
+            return from >= 0 and to < map.width
+        end
+        if not ground then
+            local best
+            for _, step in ipairs(NEARBY) do best = best or hasWalls(x1 - 1 + step, x2 + 1 + step) and step end
+            if not best then return false end
+            x1, x2 = x1 + best, x2 + best
+        end
         for i = x1 - 1, x2 + 1 do
             -- Under the open sky there's also a street over it.
             local above = at(i, pool - 1)
@@ -627,10 +703,13 @@ local function toxic(tools, map, x1, y1, x2, y2, removing)
         if at(i, pool + 2) == "." then want(i, pool + 2, "r") end
     end
     for _, i in ipairs({ x1 - 1, x2 + 1 }) do
-        for row = pool, pool + 1 do if at(i, row) == "." then want(i, row, "r") end end
+        for row = pool, pool + 2 do if at(i, row) == "." then want(i, row, "r") end end
     end
     tools.change(map, wanted, {}, false, true)
     tools.finishLines(map)
+    -- Without the waste it would be only a hollow.
+    at = read(tools, map)
+    for i = x1, x2 do if not has("tw", at(i, pool + 1)) then return false end end
 end
 
 -- For selecting: a pool with the hollow that it lies in. When there's a sewer or a street over the hollow it can be moved there.
@@ -859,12 +938,31 @@ end
 -- Rows of the street under a place, for all columns. A new street lies on the ground, and in the air it gets a wall below.
 local function layStreet(tools, map, x1, x2, y, wanted)
     local at = read(tools, map)
+    -- Is the ground around a place long enough for a street with both its ends? Steps often aren't. See `finishStreet`.
+    local function hasLength(x, row)
+        local function isAir(i) return i >= 0 and i < map.width and at(i, row - 2) == "." end
+        local function goesOn(i) return isAir(i) and at(i, row - 1) ~= "r" and at(i, row) == "r" end
+        local from, to = x, x
+        while x - from < 4 and goesOn(from - 1) do from = from - 1 end
+        while to - x < 4 and goesOn(to + 1) do to = to + 1 end
+        local openLeft, openRight = isAir(from - 1), isAir(to + 1)
+        if openLeft and at(from - 1, row - 1) == "r" then from = from + 1 end
+        if openRight and at(to + 1, row - 1) == "r" then to = to - 1 end
+        return to - from + 1 >= (openLeft and 3 or openRight and 2 or 1)
+    end
     for x = max(0, x1), min(map.width - 1, x2) do
         local row = findGround(map, at, x, y)
         if not row and at(x, y) == "." then
             row = max(1, min(map.height - 2, y))
+            -- Under a ceiling there has to be some room.
+            for above = row - 1, max(0, row - 3), -1 do
+                if at(x, above) ~= "." then
+                    row = min(map.height - 2, above + 4)
+                    break
+                end
+            end
             wanted[tools.key(x, row)], wanted[tools.key(x, row + 1)] = "k", "r"
-        elseif row and at(x, row) == "r" and row > 1 and at(x, row - 2) == "." then
+        elseif row and at(x, row) == "r" and row > 1 and at(x, row - 2) == "." and hasLength(x, row) then
             wanted[tools.key(x, row - 1)] = "k"
         end
     end
@@ -917,20 +1015,33 @@ end
 
 local function fence(tools, map, x1, y1, x2, y2, removing)
     if removing then return tools.remove(map, x1, y1, x2, y2, "FG") end
-    local wanted = {}
-    layStreet(tools, map, x1, x2, y1, wanted)
+    -- It doesn't reach the ends of a street.
+    local wanted, before = {}, read(tools, map)
+    local function groundAt(x) return x >= 0 and x < map.width and findGround(map, before, x, y1) end
+    local first, last = groundAt(x1 - 1) == groundAt(x1) and x1 - 1 or x1, x2
+    while last < x2 + 2 and groundAt(last + 1) == groundAt(x2) do last = last + 1 end
+    layStreet(tools, map, first, last, y1, wanted)
+    -- One that hangs in the air gets longer.
+    for _, side in ipairs({ -1, 1, 2 }) do
+        local near, x = groundAt(side < 0 and x1 or x2), side < 0 and x1 - 1 or x2 + side
+        if near and before(x1, near) == "k" and x >= 0 and x < map.width and not groundAt(x) then
+            wanted[tools.key(x, near)], wanted[tools.key(x, near + 1)] = "k", "r"
+        end
+    end
     if next(wanted) then tools.change(map, wanted, {}, false, true) end
     tools.finishLines(map)
-    local at = read(tools, map)
+    local at, isAny = read(tools, map), next(wanted) == nil
     for x = x1, x2 do
         local ground = x >= 0 and x < map.width and findGround(map, at, x, y1)
         if ground and ground > 2 and at(x, ground) == "k" and map.get(x, ground - 1) == 101 and map.get(x, ground - 2) == wmEMPTY
             and tools.cornersOf(at, x, ground - 2) == "...." and tools.isAllowed(map.plane, x, ground - 1) then
             map.set(x, ground - 1, 27)
             map.set(x, ground - 2, 22)
+            isAny = true
         end
     end
     tools.finishLines(map)
+    return isAny -- a new street without it isn't what was asked for
 end
 
 -- Room for a house with the edge of its roof and with a piece of the street on both sides. `bottom` is its last row. Returns corners

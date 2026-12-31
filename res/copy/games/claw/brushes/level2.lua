@@ -572,7 +572,7 @@ local function finishBottom(m, x, y)
         m.fill(x, m.column(x, y, BODY), y, ".")
     elseif m.isLost(x, y + 1) then -- the palisade was erased, so the tower ends higher
         m.fill(x, max(y - 1, (m.column(x, y, BODY))), y, "W")
-    elseif below == "." and m.map.original(x, y + 1) == wmEMPTY and has(BODY, kindOf[m.map.original(x, y)] or "-") then
+    elseif has(".|x", below) and m.map.original(x, y + 1) == wmEMPTY and has(BODY, kindOf[m.map.original(x, y)] or "-") then
         return -- it was like that, as at the bottom of original maps
     elseif has(".|x", below) then
         m.put(x, y + 1, "W")
@@ -956,6 +956,7 @@ local function room(tools, map, x1, y1, x2, y2, removing)
     end
     for _, place in ipairs(list) do m.put(place[1], place[2], "r") end
     tools.finishLines(map)
+    return grid.isAny(m, list, "r")
 end
 
 -- Tar takes the place of a floor, or lies in a palisade.
@@ -1012,6 +1013,7 @@ local function tar(tools, map, x1, y1, x2, y2, removing, isArea)
         if #list > 0 and m.at(x, y) == "F" and m.at(x, y - 1) == "." then m.put(x, y - 1, "P") end
     end
     tools.finishLines(map)
+    return grid.isAny(m, list, "T")
 end
 
 local GOO = { [313] = "LEVEL_GOOLEFT", [314] = "LEVEL_GOOCENTER", [315] = "LEVEL_GOORIGHT" }

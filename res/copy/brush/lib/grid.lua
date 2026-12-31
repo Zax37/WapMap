@@ -21,6 +21,15 @@ return function(letters)
     local function has(list, letter) return list:find(letter, 1, true) ~= nil end
     grid.has = has
 
+    -- Is any of these letters in one of the places { { x, y }, ... }? A brush returns this in the end, because when nothing of what it
+    -- was to draw is there, the map should stay as it was.
+    function grid.isAny(m, places, set)
+        for _, place in ipairs(places) do
+            if has(set, m.at(place[1], place[2])) then return true end
+        end
+        return false
+    end
+
     -- Pictures that are parts of constructions: tiles by rows, where -9 is a place that doesn't belong to it.
     local partOf = {} -- [tile] = { picture, column, row }
     grid.partOf = partOf
@@ -161,6 +170,7 @@ return function(letters)
                 end
                 if start then start(m, list) end
             end
+            if tools.isAsBefore(map, x, y) then return end
             if before then before(m, x, y) end
             for row = max(y - 1, 0), y + 1 do
                 for column = max(x - 1, 0), x + 1 do

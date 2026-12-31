@@ -226,8 +226,9 @@ local function tree(tools, map, x1, y1, x2, y2, removing, isArea)
         end
         tools.change(map, wanted, soil)
     end
-    if letter(x, bottom + 1) == "#" and map.get(x, bottom + 1) ~= wmEMPTY then putFoot(tools, map, x, bottom + 1) end
+    if has("#x", letter(x, bottom + 1)) and isSoil(tools, map, x, bottom + 1) then putFoot(tools, map, x, bottom + 1) end
     tools.finishLines(map)
+    if not has("TK", letter(x, bottom)) then return false end
 end
 
 -- A ladder begins at leaves or in the air.
@@ -352,7 +353,7 @@ local structures = {
                 local x = column + dx
                 local ground = findGround(parts, map, x, last + dy)
                 for row = last + dy + 1, ground - 1 do tools.put(map, x, row, "T") end
-                if tools.letter(map, x, ground) == "#" then putFoot(tools, map, x, ground) end
+                if has("#x", tools.letter(map, x, ground)) then putFoot(tools, map, x, ground) end
             end
         end },
 }

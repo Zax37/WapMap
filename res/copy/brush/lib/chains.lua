@@ -578,7 +578,7 @@ return function(level)
             local variant, isOn = thing.variant, thing.chain == chain
             local isUnder = not isOn and talls.ceiling(s.chains, thing) == chain
             things[i] = thing
-            if isOn and (isStuck(s, thing, dx, dy) or not pieces.isInside(map, variant, thing.x + dx, thing.y + dy)) then return end
+            if isOn and (isStuck(s, thing, dx, dy) or not pieces.isInside(map, variant, thing.x + dx, thing.y + dy, thing)) then return end
             if isOn then
                 things[i] = {
                     variant = variant, x = thing.x + dx, y = thing.y + dy, chain = new, isMoved = true, isNew = not variant.tall, was = thing,
@@ -610,7 +610,7 @@ return function(level)
             things[i] = thing
             if isOn then
                 local x, y = thing.x + farX, thing.y + farY
-                if thing.variant.tall or isStuck(s, thing, farX, farY) or not pieces.isInside(s.map, thing.variant, x, y) then return end
+                if thing.variant.tall or isStuck(s, thing, farX, farY) or not pieces.isInside(s.map, thing.variant, x, y, thing) then return end
                 things[i] = {
                     variant = thing.variant, x = x, y = y, chain = new, isMoved = true, isNew = true, was = thing, shift = { farX, farY },
                 }
