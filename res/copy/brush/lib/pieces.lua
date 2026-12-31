@@ -50,6 +50,7 @@ local EARTH, DEEP = 4, 13 -- rows of earth that tell what ground it is, and whic
 local LEAST = 3 -- rows of ground that have to be on the map, so that it can be recognized
 local SURE, ENOUGH = 0.69, 0.59 -- how much of something has to be on the map, and of ground beside what is already known
 local ODD = 12 -- how much has to be there beside a column that looks otherwise, so that it's still the same ground
+local FEW = 5 -- so many places at the edge of the map tell what other ground is there
 local SHOWN = 5 -- columns and rows of ground in the picture of a brush
 -- How bad it is when ground is a row away from where it was painted, to change or remove a column of it, one that is only a link, or
 -- to have another kind there.
@@ -542,51 +543,63 @@ return function(level)
             local k = key(x, y)
             after[state] = after[state] or {}
             if not after[state][k] then
-                local best, found = 0, nil
+                local best, found, canHide, isOpen = 0, nil, false, true
                 for _, piece in ipairs(follow[state] or {}) do
                     local own = score(piece, x, y)
                     local isHidden = own == EDGE
+                    canHide = canHide or isHidden
                     own = isHidden and EDGE[1] or own and own + goRightOf(piece, x, y)[1]
                     if own and (not found or own > best) then best, found = own, isHidden and EDGE or piece end
                 end
                 local isOne = not found
                 for _, piece in ipairs(isOne and follow[state] or {}) do
                     local next = piece.to and isOdd(piece, x, y) and goRight(x + 1, y + piece.rise, piece.to)
-                    if next and next[2] and not next.isOdd and next[1] > max(best, ODD) then best, found = next[1], piece end
+                    if next and next[2] and not next.isOdd and next[1] > max(best, ODD) then
+                        best, found, isOpen = next[1], piece, next.isOpen
+                    end
                 end
-                after[state][k] = found == EDGE and EDGE or { best, found, isOdd = isOne and found ~= nil }
+                if not isOne and found ~= EDGE then isOpen = goRightOf(found, x, y).isOpen end
+                -- When it can go on where nobody sees it, a few tiles that lead nowhere are rather from other ground.
+                if canHide and isOpen and best < FEW then found = EDGE end
+                after[state][k] = found == EDGE and EDGE or { best, found, isOdd = isOne and found ~= nil, isOpen = isOpen }
             end
             return after[state][k]
         end
         local goLeft
         local function goLeftOf(piece, x, y)
-            local result = not piece.from and (x < 0 and BEHIND or END) or x <= 0 and EDGE
+            local result, canHide = not piece.from and (x < 0 and BEHIND or END) or x <= 0 and EDGE, false
             for state in pairs(result and {} or piece.before) do
                 local one = goLeft(x, y, state)
+                canHide = canHide or one == EDGE
                 if not result or one[1] > result[1] or one[1] == result[1] and one[2] and one[2].index < (result[2] or one[2]).index then
                     result = one
                 end
             end
-            return result
+            return canHide and result.isOpen and result[1] < FEW and EDGE or result
         end
         function goLeft(x, y, state)
             local k = key(x, y)
             before[state] = before[state] or {}
             if not before[state][k] then
-                local best, found = 0, nil
+                local best, found, canHide, isOpen = 0, nil, false, true
                 for _, piece in ipairs(precede[state] or {}) do
                     local left, top = x - piece.width, y - piece.rise
                     local own = score(piece, left, top)
                     local isHidden = own == EDGE
+                    canHide = canHide or isHidden
                     own = isHidden and EDGE[1] or own and own + goLeftOf(piece, left, top)[1]
                     if own and (not found or own > best) then best, found = own, isHidden and EDGE or piece end
                 end
                 local isOne = not found
                 for _, piece in ipairs(isOne and precede[state] or {}) do
                     local next = piece.from and isOdd(piece, x - 1, y - piece.rise) and goLeftOf(piece, x - 1, y - piece.rise)
-                    if next and next[2] and not next.isOdd and next[1] > max(best, ODD) then best, found = next[1], piece end
+                    if next and next[2] and not next.isOdd and next[1] > max(best, ODD) then
+                        best, found, isOpen = next[1], piece, next.isOpen
+                    end
                 end
-                before[state][k] = found == EDGE and EDGE or { best, found, isOdd = isOne and found ~= nil }
+                if not isOne and found ~= EDGE then isOpen = goLeftOf(found, x - found.width, y - found.rise).isOpen end
+                if canHide and isOpen and best < FEW then found = EDGE end
+                before[state][k] = found == EDGE and EDGE or { best, found, isOdd = isOne and found ~= nil, isOpen = isOpen }
             end
             return before[state][k]
         end
