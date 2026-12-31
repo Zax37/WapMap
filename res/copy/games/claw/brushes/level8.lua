@@ -9,7 +9,7 @@ local key, split = include("terrain").key, include("terrain").split
 local min, max, floor, abs = math.min, math.max, math.floor, math.abs
 local WATER, DEEP = rules.WATER, rules.DEEP
 local FAR = 40 -- how far down a mast looks for a deck
-local NEAR = 12 -- how far things look for water and for what they belong to
+local NEAR = 12 -- how far things look for what they belong to, and how high above water a pier can be
 
 local function isWater(tile) return tile == WATER or tile == DEEP or tile == 216 end
 local function middle(a, b) return floor((a + b) / 2) end
@@ -46,16 +46,39 @@ local function newShip(x1, x2, y, bottom)
     return ship
 end
 
+-- Is there no other ship? They never touch.
+local function isFree(map, x1, x2, y1, y2)
+    for y = y1, y2 do
+        for x = x1, x2 do if rules.kindOf(map.get(x, y)) == "ship" then return false end end
+    end
+    return true
+end
+
+-- Piers that a new ship will be behind. They keep everything that is on them.
+local function findPiers(s, x1, x2, bottom)
+    local piers = s.findAll(x1, bottom - 2, x2, bottom, "pier")
+    local function countPosts()
+        local count = 0
+        for _, pier in ipairs(piers) do for _ in pairs(pier.posts) do count = count + 1 end end
+        return count
+    end
+    local posts = countPosts()
+    s.isStrict = true
+    s.isRight = function() return countPosts() == posts end
+end
+
 local function putShip(tools, map, x, y)
     local length = min(LENGTH, map.width - 6)
     for _, height in ipairs({ HEIGHT, HEIGHT - 2, HEIGHT - 4 }) do
         for far = 0, 8 do
             for side = -1, far == 0 and -1 or 1, 2 do
                 local x1 = max(0, min(map.width - length - 6, x - floor(length / 2) + far * side))
-                local bottom = findSurface(map, x1 - 2, x1 + length + 1, y, y - 1, y + NEAR) or min(y, map.height - 3)
-                local s = scene.open(tools, map)
-                s.findAll(x1, bottom - 2, x1 + length, bottom, "pier")
-                if s.try(function() s.add(newShip(x1, x1 + length - 1, bottom - height + 1, bottom)) end) then return true end
+                local bottom = findSurface(map, x1 - 2, x1 + length + 1, y, y - 1, map.height) or min(y, map.height - 3)
+                if isFree(map, x1 - 1, x1 + length + 6, bottom - height, bottom) then
+                    local s = scene.open(tools, map)
+                    findPiers(s, x1, x1 + length, bottom)
+                    if s.try(function() s.add(newShip(x1, x1 + length - 1, bottom - height + 1, bottom)) end) then return true end
+                end
             end
         end
     end
@@ -69,6 +92,7 @@ local function ship(tools, map, x1, y1, x2, y2, removing, isArea)
         -- It gets longer.
         local from, to = min(there.x1, x1), max(there.x2, x2 - rules.nose(there))
         if not isArea or from == there.x1 and to == there.x2 then return end
+        s.isStrict = true
         s.try(function()
             for x = from, there.x1 - 1 do there.tops[x] = there.tops[there.x1] end
             for x = there.x2 + 1, to do there.tops[x] = there.tops[there.x2] end
@@ -78,10 +102,12 @@ local function ship(tools, map, x1, y1, x2, y2, removing, isArea)
     end
     if not isArea or x2 - x1 < NEAR + 4 or y2 - y1 < 6 then return putShip(tools, map, middle(x1, x2), y2) end
     local last = min(x2, map.width - 1) - 6
-    local bottom = findSurface(map, x1 - 2, last + 2, y2, y1 + 6, y2 + 3) or min(y2, map.height - 3)
-    local rows = min(bottom - y1, last - x1)
+    local bottom = findSurface(map, x1 - 2, last + 2, y2, y1 + 6, y2 + 3)
+    local rows = min((bottom or y2) - y1, last - x1)
+    bottom = bottom or findSurface(map, x1 - 2, last + 2, y2, y2, map.height) or min(y2, map.height - 3)
     rows = max(6, rows - rows % 2)
-    s.findAll(x1, bottom - 2, last, bottom, "pier")
+    if not isFree(map, x1 - 1, last + 7, bottom - rows, bottom) then return end
+    findPiers(s, x1, last, bottom)
     s.try(function() s.add(newShip(x1, last, bottom - rows + 1, bottom)) end)
 end
 
@@ -124,6 +150,7 @@ local function deck(tools, map, x1, y1, x2, y2, removing, isArea)
     local isSame = true
     for x = from, to do isSame = isSame and there.tops[x] == y1 end
     if isSame then return end
+    s.isStrict = true
     s.try(function()
         for x = from, to do there.tops[x] = y1 end
         there.isNew = true
@@ -427,6 +454,7 @@ end
 
 local function rope(tools, map, x1, y1, x2, y2, removing, isArea)
     local x, s = middle(x1, x2), scene.open(tools, map)
+    s.isStrict = not removing
     if removing then
         local isAny = false
         s.lost = {}
@@ -463,15 +491,18 @@ local function rope(tools, map, x1, y1, x2, y2, removing, isArea)
             if from and last >= level - 1 and row >= level - 1 then
                 local length = last - level - 1
                 if length < 2 then length = 3 end
-                if there.hatches[x + dx] and there.hatches[x + dx] >= length then return end
-                local isDone = s.try(function()
-                    for near = x + dx - 2, x + dx + 2 do if near ~= x + dx and there.hatches[near] then return false end end
-                    if map.get(x + dx, level) ~= 157 and map.get(x + dx, level) ~= 536 then return false end
-                    there.hatches[x + dx] = length
-                    objects.kinds.ship.check(s, there)
-                    return there.hatches[x + dx] ~= nil
-                end)
-                if isDone then return end
+                -- It ends above a pier that is in the way.
+                for rows = length, 2, -1 do
+                    if there.hatches[x + dx] and there.hatches[x + dx] >= rows then return end
+                    local isDone = s.try(function()
+                        for near = x + dx - 2, x + dx + 2 do if near ~= x + dx and there.hatches[near] then return false end end
+                        if map.get(x + dx, level) ~= 157 and map.get(x + dx, level) ~= 536 then return false end
+                        there.hatches[x + dx] = rows
+                        objects.kinds.ship.check(s, there)
+                        return there.hatches[x + dx] ~= nil
+                    end)
+                    if isDone then return end
+                end
             end
         end
     elseif there.kind == "ship" then
@@ -485,12 +516,14 @@ local function rope(tools, map, x1, y1, x2, y2, removing, isArea)
         for _, dx in ipairs({ 0, 1, -1, 2, -2, 3, -3, 4, -4 }) do
             local column = x + dx
             if column > there.x1 and column < there.x2 and not (there.at[column]) then
-                if there.ropes[column] and there.ropes[column] >= length then return end
-                local isDone = s.try(function()
-                    if there.ropes[column - 1] or there.ropes[column + 1] then return false end
-                    there.ropes[column], there.isNew = length, true
-                end)
-                if isDone and rules.kindOf(map.get(column, there.y + 2)) == "rope" then return end
+                for rows = length, 2, -1 do
+                    if there.ropes[column] and there.ropes[column] >= rows then return end
+                    local isDone = s.try(function()
+                        if there.ropes[column - 1] or there.ropes[column + 1] then return false end
+                        there.ropes[column], there.isNew = rows, true
+                    end)
+                    if isDone and rules.kindOf(map.get(column, there.y + 2)) == "rope" then return end
+                end
             end
         end
     end
@@ -547,6 +580,7 @@ local function pier(tools, map, x1, y1, x2, y2, removing, isArea)
     -- One that is there gets longer.
     local there = s.findAll(max(0, x1 - (isArea and 0 or 3)), y1, x2 + (isArea and 0 or 3), isArea and y2 or y1 + 1, "pier")[1]
     if there then
+        s.isStrict = true
         s.try(function()
             for _, other in ipairs(s.findAll(x1, there.y, x2, there.y, "pier")) do
                 if other ~= there and other.y == there.y then
@@ -565,9 +599,9 @@ local function pier(tools, map, x1, y1, x2, y2, removing, isArea)
     while x2 - x1 + 1 < rules.SHORTEST_PIER do x2 = x2 + 1 end
     if x1 < 0 then x1, x2 = 0, x2 - x1 end
     if x2 >= map.width then x1, x2 = x1 - x2 + map.width - 1, map.width - 1 end
-    local surface = findSurface(map, x1 - 2, x2 + 2, y1, y1 - 3, y1 + NEAR)
+    local surface = findSurface(map, x1 - 2, x2 + 2, y1, y1 - 3, map.height)
     surface = surface or min(max(y1 + 1, isArea and y2 - 1 or 0), map.height - 3)
-    local y = min(y1, surface - 1)
+    local y = max(min(y1, surface - 1), surface - NEAR)
     for _, dx in ipairs(isArea and { 0 } or { 0, 1, -1, 2, -2, 3, -3 }) do
         s = scene.open(tools, map)
         s.findAll(x1 + dx - 1, y - 1, x2 + dx + 1, surface, "ship")

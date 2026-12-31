@@ -1099,10 +1099,10 @@ local function readPier(get, x, y)
     return pier
 end
 
--- How far from the beginning the first of each two legs is.
-local function findLegs(pier)
-    local far = pier.x2 - pier.x1 - 2
-    if pier.legs and pier.legs.width == pier.x2 - pier.x1 then return pier.legs end
+-- How far from the beginning the first of each two legs is. The last ones may only be farther from the end in front of a ship.
+local function findLegs(pier, isFree)
+    local far, legs = pier.x2 - pier.x1 - 2, pier.legs
+    if legs and legs.width == pier.x2 - pier.x1 and (not isFree or legs[#legs] == far) then return legs end
     local count, list = max(1, floor(far / 3)), {}
     for i = 0, count do list[#list + 1] = floor(i * far / count + 0.5) end
     return list
@@ -1112,6 +1112,12 @@ local function checkPier(s, pier)
     if pier.x2 - pier.x1 + 1 < rules.SHORTEST_PIER or pier.y >= pier.surface or not hasDeepRow(s, pier.surface) then return false end
     for _, list in ipairs({ pier.posts, pier.bollards }) do
         for x in pairs(list) do if x < pier.x1 + 2 or x > pier.x2 - 2 then list[x] = nil end end
+    end
+    -- A post in front of a ship would leave a hole in it.
+    for ship in s.each("ship") do
+        for x in pairs(pier.posts) do
+            if ship.tops[x] and ship.tops[x] <= pier.y and ship.bottom >= pier.y - 1 then pier.posts[x] = nil end
+        end
     end
     for x in pairs(pier.posts) do pier.bollards[x] = nil end
     -- In front of a mast they would hide it.
@@ -1143,7 +1149,7 @@ local function drawPier(s, pier, put)
     for x, height in pairs(pier.posts) do
         for i = 1, height do put(x, y - i, i == height and 190 or 191) end
     end
-    for _, far in ipairs(findLegs(pier)) do
+    for _, far in ipairs(findLegs(pier, not isRight)) do
         local x = x1 + far
         for row = y + 1, surface do
             local isHere = hull[key(x, row)] and hull[key(x + 1, row)]

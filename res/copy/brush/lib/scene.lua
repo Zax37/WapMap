@@ -35,6 +35,7 @@ return function(kinds, options)
     function scene.open(tools, map, get)
         local s = { tools = tools, map = map, get = get or map.get, objects = {}, weak = {} }
         local ids, old, places = {}, {}, {}
+        local found = {} -- one place of each object that was on the map
 
         -- Draws an object as if nothing else was there.
         local function drawAlone(object, put)
@@ -56,6 +57,7 @@ return function(kinds, options)
             if not ids[id] then
                 ids[id] = object
                 s.objects[#s.objects + 1] = object
+                found[#found + 1] = { x, y }
                 places[name] = places[name] or {}
                 for k in pairs(object.seen or {}) do places[name][k] = object end
                 object.seen = nil
@@ -153,6 +155,13 @@ return function(kinds, options)
             end
             return cells, owners, clash
         end
+        -- What the objects that were on the map would look like without any change.
+        local function drawBefore()
+            local before = scene.open(tools, map, s.get)
+            for _, place in ipairs(found) do before.find(place[1], place[2]) end
+            return before.look()
+        end
+        function s.look() return (draw()) end
         -- For `draw`: what an object needs around it, a list of { x, y, tile }, for example the water that a ship floats on. Places
         -- that already have something of it stay as they are. Without `owner` it's only put there when there's room for all of it.
         -- `fits(get)` can tell that it doesn't go with what is around it.
@@ -246,9 +255,15 @@ return function(kinds, options)
             end
             if not addNeeded(cells, true) or s.isRight and not s.isRight() then return false end
             addNeeded(cells)
+            local before = drawBefore()
             for k, tile in pairs(cells) do
                 local x, y = split(k)
-                map.set(x, y, tile)
+                -- Only next to what has changed, because in some places original maps have tiles that these rules wouldn't choose.
+                local isNear = false
+                for row = y - 1, y + 1 do
+                    for column = x - 1, x + 1 do isNear = isNear or cells[key(column, row)] ~= before[key(column, row)] end
+                end
+                map.set(x, y, isNear and tile or s.get(x, y))
             end
             return true
         end
