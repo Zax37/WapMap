@@ -209,7 +209,8 @@ and tables. Brushes don't add objects.
 * Tables have both ends and grow when the mouse is dragged. An area gets a table in every second row, so that knights can pass.
 * The eraser takes tables and whole doors first, then leaves a wall in place of floor. The right button takes away only what the
   chosen brush paints.
-* Doors and tables can be selected, moved to any place where they fit, and stretched. A door in a passage always fills it.
+* Doors and tables can be selected, moved to any place where they fit, and stretched. A door in a passage always fills it. A door
+  that is moved keeps its length, and only turns when it's dropped right on a wall that goes the other way.
 * "Where to paint" doesn't matter for doors and tables: doors belong in walls and tables on the floor.
 
 ### Lomax
@@ -235,8 +236,9 @@ from that.
   it, where the pieces of both fit. A vine repeats every four rows, so moving the ground above by a row or two can help. With no
   ground below they hang down to the edge of the map. When the ground around changes, they get longer or shorter.
 * Selecting takes a thing, or ground that has an end. All of an island can be moved with what stands on it, and its sides can be
-  dragged. A tree goes to the nearest place that fits, a vine can be dragged by its upper end. What is dragged never removes anything
-  else: when there's no room, it stays in the last good place.
+  dragged. Ground that touches the edge of the map only goes up and down. A tree goes to the nearest place that fits, a vine can be
+  dragged by its upper end. What is dragged never removes anything else: when there's no room, it stays in the last good place.
+* In the village an island between clouds can be moved, too, and the clouds fit themselves to it. Clouds alone can't be selected.
 * The eraser takes out ground with what stands on it and gives new ends to what is left. When the ground above would partly stand on
   nothing then, more goes. In the village it leaves the clouds, until nothing else is left on them.
 * Rare things that `<world>tiles.lua` doesn't have, such as single crosses or unusual pillars, belong to the ground that they stand

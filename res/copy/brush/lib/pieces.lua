@@ -1388,9 +1388,12 @@ return function(level)
                     or owner == ceiling
                 -- What was like that on the map stays, for example leaves of two trees or a tree that touches ground above it.
                 local isSame = s.sources and s.sources[key(x, y)] == idOf(thing) .. " " .. (sources[key(x, y)] or "")
-                -- The same goes for what has moved together with it.
-                local range = owner and thing.was and owner == thing.chain and owner.shift
-                isSame = isSame or owner and thing.was and owner.was or range and (not range[3] or x >= range[3] and x <= range[4])
+                -- The same goes for what has moved together with it, unless that wasn't on the map.
+                local was = owner and thing.was
+                if was and not isSame and map.get(x - thing.x + was.x, y - thing.y + was.y) ~= wmOUTOFBOUND then
+                    local range = owner == thing.chain and owner.shift
+                    isSame = owner.was or range and (not range[3] or x >= range[3] and x <= range[4])
+                end
                 if owner and not cell.isSoft and not isBase and not isSame
                     and (thing.isMoved or owner.isNew or owner.isMoved or grown[key(x, y)]) then
                     return false
@@ -1819,6 +1822,24 @@ return function(level)
         return list
     end
 
+    -- Adds what goes from edge to edge of the map, such as clouds, to the left and to the right of ground, in a straight line. Returns
+    -- false when something is missing for that or `canBe`, which may be nil, doesn't allow it in a place.
+    local function goOn(map, chain, isLeft, isRight, canBe)
+        while isLeft and chain[1][1].from and chain[1][2] > 0 do
+            local first, piece = chain[1], nil
+            for _, state in ipairs(words(first[1].from)) do piece = piece or flat(precede[state], spans) end
+            if not piece or canBe and not canBe(piece, first[2] - 1, first[3]) then return false end
+            table.insert(chain, 1, { piece, first[2] - 1, first[3] })
+        end
+        while isRight and chain[#chain][1].to and chain[#chain][2] + chain[#chain][1].width < map.width do
+            local last = chain[#chain]
+            local piece, x, y = flat(follow[last[1].to], spans), last[2] + last[1].width, last[3] + last[1].rise
+            if not piece or canBe and not canBe(piece, x, y) then return false end
+            chain[#chain + 1] = { piece, x, y }
+        end
+        return true
+    end
+
     -- The best way for ground through a place. `want` has:
     --     x1, x2, rows, kind   what was painted: columns, the row of the floor in each of them and its kind. Without a kind nothing can
     --                          be in these columns
@@ -2229,19 +2250,7 @@ return function(level)
         if #result == 0 then return end
         -- What goes from edge to edge of the map does so in a straight line where nothing was painted, or to an end.
         local isLeftKept, isRightKept = source and left.first == "rest", done.index and right.last == "rest"
-        while spans and not isLeftKept and result[1][1].from and result[1][2] > 0 do
-            local first, piece = result[1], nil
-            for _, state in ipairs(words(first[1].from)) do piece = piece or flat(precede[state], spans) end
-            if not piece or not price(piece, first[2] - 1, first[3]) then return end
-            table.insert(result, 1, { piece, first[2] - 1, first[3] })
-        end
-        while spans and not isRightKept and result[#result][1].to and result[#result][2] + result[#result][1].width < map.width do
-            local last = result[#result]
-            local piece = flat(follow[last[1].to], spans)
-            local x, y = last[2] + last[1].width, last[3] + last[1].rise
-            if not piece or not price(piece, x, y) then return end
-            result[#result + 1] = { piece, x, y }
-        end
+        if spans and not goOn(map, result, not isLeftKept, not isRightKept, price) then return end
         local first, last = result[1], result[#result]
         result.first = source and left.first or first[1].from and "edge" or "end"
         result.last = done.index and right.last or last[1].to and "edge" or "end"
@@ -2493,7 +2502,7 @@ return function(level)
 
     return {
         open = open, paint = paint, cut = cut, commit = commit, draw = draw, replace = replace, findVariant = findVariant,
-        otherHalf = otherHalf, hasRest = hasRest, carry = carry,
+        otherHalf = otherHalf, hasRest = hasRest, carry = carry, goOn = goOn,
         isInside = isInside, show = show, columnsOf = columnsOf, found = found, things = things, tall = data.tall or {}, talls = talls,
         period = period, near = near, highest = HIGHEST, least = LEAST,
     }

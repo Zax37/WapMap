@@ -93,6 +93,8 @@ return function(level)
             local new = { plane = plane, kind = kind, rows = {}, old = {}, new = {} }
             for column, row in pairs(rows) do new.rows[column], first, final = row, min(first, column), max(final, column) end
             for column = x1, x2 do new.rows[column] = y end
+            -- Where it may not paint between them, it's not one stroke.
+            for column = first, final do if not new.rows[column] then return false end end
             local list = pieces.paint(s, kind, first, final, new.rows, { from = x1, to = x2 })
             if not list or not commit(s, list, s.things) then return false end
             for k in pairs(s.map.touched) do
@@ -487,6 +489,15 @@ return function(level)
         return thing.links ~= nil and (dx ~= 0 or dy ~= 0)
     end
 
+    -- Does ground go on below the lower edge of the map (1) or above the upper one (-1) on this side, like an island whose clouds are too
+    -- low to be seen?
+    local function isHidden(s, ground, isLeft)
+        local part = isLeft and ground[1] or ground[#ground]
+        if (isLeft and ground.first or not isLeft and ground.last) ~= "edge" then return end
+        if isLeft and part[2] <= 0 or not isLeft and part[2] + part[1].width >= s.map.width then return end
+        return part[3] > s.map.height / 2 and 1 or -1
+    end
+
     -- What the editor has to know about a thing or ground: its place, sides that can be dragged, ways in which all of it can be moved,
     -- its name, that it isn't only an edge, and one of its tiles.
     local function describe(s, object)
@@ -508,9 +519,11 @@ return function(level)
             for _, cell in ipairs(variant.cells) do try(object.x + cell[1], object.y + cell[2]) end
         else
             sides = (object.first == "end" and "l" or "") .. (object.last == "end" and "r" or "")
-            -- Nobody knows what is behind the edge of the map, so ground that goes on there can only move up and down.
+            -- Nobody knows what is behind the left and the right edge of the map, so ground that goes on there can only move up and down.
             local isWhole = object.first ~= "rest" and object.last ~= "rest" and not object.isClosed
-            moves = isWhole and (#sides == 2 and "xy" or not object.chain and "y") or ""
+            local isFree = object.first == "end" or isHidden(s, object, true)
+            isFree = isFree and (object.last == "end" or isHidden(s, object, false))
+            moves = isWhole and (isFree and "xy" or not object.chain and "y") or ""
             for _, part in ipairs(object) do
                 for _, cell in ipairs(part[1].cells) do try(part[2] + cell[1], part[3] + cell[2]) end
             end
@@ -545,16 +558,20 @@ return function(level)
 
     local function moveGround(s, chain, dx, dy)
         local talls, map = pieces.talls, s.map
-        if dx ~= 0 and (chain.first ~= "end" or chain.last ~= "end") then return end
+        local left, right = isHidden(s, chain, true), isHidden(s, chain, false)
+        if dx ~= 0 and (chain.first ~= "end" and not left or chain.last ~= "end" and not right) then return end
         local new = { from = { [chain] = true }, shift = { dx, dy }, isNew = true, first = chain.first, last = chain.last }
         for i, part in ipairs(chain) do new[i] = { part[1], part[2] + dx, part[3] + dy } end
+        -- What was hidden there comes on the map: clouds, or something that nobody knows.
+        local isShown = (left or right or 0) * dy < 0
+        if isShown and not (spans and pieces.goOn(map, new, left, right)) then return end
         -- At the upper and the lower edge of the map enough of it has to stay to be recognized.
         for x, column in pairs(columnsOf(new)) do
             local row = x >= 0 and x < map.width and column[1]
             if row and (row < 0 and dy < 0 or row > map.height - pieces.least and dy > 0) then return end
         end
         local box = boxOf(s, chain)
-        s.look(box[1] + dx - 1, box[2] + dy - 1, box[3] + dx + 1, box[4] + dy + 1)
+        s.look(isShown and 0 or box[1] + dx - 1, box[2] + dy - 1, isShown and map.width - 1 or box[3] + dx + 1, box[4] + dy + 1)
         local list, things = pieces.replace(s, { chain }, { new }), { known = #s.things }
         -- Everything on it goes with it. Tall things keep their upper end, if it's at other ground, and those from below reach for it.
         for i, thing in ipairs(s.things) do
@@ -578,7 +595,10 @@ return function(level)
                 if not things[i].variant then return end
             end
         end
-        return commit(s, list, things, true) and (new.mended and new.mended.mended or new.mended or new) or nil
+        if not commit(s, list, things, true) then return end
+        new = new.mended and new.mended.mended or new.mended or new
+        for _, one in ipairs(isShown and islandsOf(new) or {}) do if one.x1 == chain.x1 + dx then return one end end
+        return new
     end
 
     local function moveIsland(s, island, dx, dy)
