@@ -12,6 +12,8 @@ local OTHER = { name = "Other tiles", name_PL = "Inne kafelki" }
 local REACH = 2 -- how high over an edge objects from `decorations` of its brush stand
 local OVER, HIGHEST = 3, 8 -- how high over a structure objects go along with it, and those next to them in the same row or arc
 local NEXT = 96 -- pixels between two objects of a row
+local NEARBY = 8 -- how far from a structure `prepare` of `things` looks before it changes
+local PIECE = 144 -- pixels between two pieces of a trunk
 
 return function(tools)
     local lineOf, footOf, isEmpty, isInWall = tools.lineOf, tools.footOf, tools.isEmpty, tools.isInWall
@@ -93,6 +95,32 @@ return function(tools)
         end
     end
 
+    -- Trunks that are made of objects: the lowest piece is right over a tile of the structure, the others are over each other.
+    local function findStacks(map, found, list, seen)
+        local function isMine(x, y)
+            for _, guest in ipairs(found.guests or {}) do if guest.isPart[key(x, y)] then return true end end
+            return not found.edge and found.has ~= nil and found.has(x, y)
+        end
+        local function look(x1, y1, x2, y2, below)
+            for _, object in pairs(wmGetObjectsInArea(x1, y1, x2, y2) or {}) do
+                local x, y, name = wmGetObjectParam(object, wmobjPosX), wmGetObjectParam(object, wmobjPosY), wmGetObjectImageSet(object)
+                local tileX, tileY = floor(x / 64), floor(y / 64) + 1
+                local isPiece = false
+                for _, start in ipairs(scenery.stacks) do isPiece = isPiece or name:sub(1, #start) == start end
+                if isPiece and not seen[object] and (below or isMine(tileX, tileY)) and not tools.isOfTile(map, name, x, y) then
+                    seen[object] = true
+                    list[#list + 1] = { object = object, x = x, y = y, tileX = below and below.tileX or tileX, tileY = below and below.tileY or tileY }
+                    look(x - 64, y - PIECE, x + 64, y - 1, list[#list])
+                end
+            end
+        end
+        local x1, y1, x2, y2 = found.x1, found.y1, found.x2, found.y2
+        for _, guest in ipairs(found.guests or {}) do
+            for _, cell in ipairs(guest.cells) do x1, y1, x2, y2 = min(x1, cell[1]), min(y1, cell[2]), max(x2, cell[1]), max(y2, cell[2]) end
+        end
+        look(x1 * 64, y1 * 64 - 64, x2 * 64 + 63, y2 * 64 - 1)
+    end
+
     -- Objects that go along with a structure. Those like a torch on a wall have their place on its tiles and go away with them, too;
     -- which ones is told by its brush.
     local function findObjects(found, map)
@@ -129,6 +157,7 @@ return function(tools)
         for _, guest in ipairs(found.guests or {}) do
             for _, thing in ipairs(guest.things) do add(thing) end
         end
+        findStacks(map, found, list, seen)
         findRiders(map, found, list, seen)
         return list
     end
@@ -711,6 +740,14 @@ return function(tools)
                     for step = 0, far + 1, -1 do change(a, step) end
                     if isFloor then change(a, far, own) end
                 end
+                -- When a wall goes back, spikes at its foot go on to its new place.
+                local foot = isMain and dx ~= 0 and at(fromX + dx, toY + 1)
+                if model.floors[foot] then
+                    for step = 0, far + 1, -1 do
+                        local cornerX = fromX + step * dx
+                        if base[at(cornerX, toY + 1)] == main then wanted[key(cornerX, toY + 1)] = foot end
+                    end
+                end
                 -- What covers the edge and is only one corner high everywhere, like a pavement, goes along too. When it comes to the
                 -- top of a wall at its end, it covers the wall.
                 local function isThin(x)
@@ -924,6 +961,11 @@ return function(tools)
             return map
         end,
         close = tools.close,
+        prepare = tools.things and tools.things.prepare and function(map, found)
+            tools.things.prepare(tools, map, found.x1 - NEARBY, found.y1 - NEARBY, found.x2 + NEARBY, found.y2 + NEARBY)
+            tools.finishLines(map)
+            return map.accept()
+        end or nil,
         attach = function(found, map)
             local list = findObjects(found, map)
             return function(new) moveObjects(map, list, found, new) end

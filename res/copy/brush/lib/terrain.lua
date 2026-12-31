@@ -545,9 +545,9 @@ function terrain.canCover(model, at, x1, x2, y)
 end
 
 -- What lies on the top of the main material. Grass covers a hill from one end to the other, or not at all. Spikes fill a
--- pit from wall to wall; where a wall is missing, they get one. `needs(x, y)` tells which of them something above a corner can't be
--- without.
-local function coverFloors(model, now, set, changes, wanted, locked, before, needs)
+-- pit from wall to wall; where a wall is missing, they get one. Only where original maps have none or a thin ledge under the spikes,
+-- which `first` tells, it stays so. `needs(x, y)` tells which of them something above a corner can't be without.
+local function coverFloors(model, now, set, changes, wanted, locked, before, needs, first)
     local floors, main, base, open = model.floors, model.main, model.base, model.open
     local again = false
     local function isFloor(x, y) return base[now(x, y)] == main and open[now(x, y - 1)] end
@@ -566,7 +566,7 @@ local function coverFloors(model, now, set, changes, wanted, locked, before, nee
         end
     end
     -- What sticks out above the floor takes a whole row of tiles: there has to be the same background behind it, and no ceiling.
-    local function makeSpace(x1, x2, y, cover)
+    local function makeSpace(x1, x2, y, cover, isOpen)
         local count, back = {}, nil
         for x = x1, x2 do
             local letter = now(x, y - 1)
@@ -584,7 +584,7 @@ local function coverFloors(model, now, set, changes, wanted, locked, before, nee
             end
         end
         -- They also lean on the wall to the right.
-        if x2 < model.right and y > 1 and base[now(x2 + 1, y - 2)] ~= main then
+        if not isOpen and x2 < model.right and y > 1 and base[now(x2 + 1, y - 2)] ~= main then
             if locked(key(x2 + 1, y - 2)) >= 100 then return false end
             set(x2 + 1, y - 2, main)
             again = true
@@ -636,6 +636,15 @@ local function coverFloors(model, now, set, changes, wanted, locked, before, nee
                         local kind = cover and floors[cover]
                         local wallLeft = x1 > 0 and base[now(x1 - 1, y)] == main
                         local wallRight = x2 < model.right and base[now(x2 + 1, y)] == main
+                        local function isOld(i, j) return now(i, j) == first(i, j) end
+                        local function isOpen(i, side) return now(i, y) == cover and isOld(i, y) and isOld(i + side, y) end
+                        local openRight, isThin = kind and kind.walls and not wallRight and isOpen(x2, 1), false
+                        if kind and kind.walls then
+                            wallLeft, wallRight = wallLeft or isOpen(x1, -1), wallRight or openRight
+                            for i = x1, x2 do
+                                isThin = isThin or now(i, y) == cover and isOld(i, y) and isOld(i, y + 1) and base[now(i, y + 1)] ~= main
+                            end
+                        end
                         if not kind then
                             for i = x1, x2 do if floors[now(i, y)] then set(i, y, main) end end
                         elseif not kind.walls then
@@ -659,7 +668,7 @@ local function coverFloors(model, now, set, changes, wanted, locked, before, nee
                             local deep = true
                             for i = x1, x2 do
                                 for depth = 1, kind.depth or 1 do
-                                    if base[now(i, y + depth)] ~= main then
+                                    if base[now(i, y + depth)] ~= main and not (isThin and isOld(i, y + depth)) then
                                         if locked(key(i, y + depth)) == 0 then
                                             set(i, y + depth, main)
                                             again = true
@@ -670,7 +679,7 @@ local function coverFloors(model, now, set, changes, wanted, locked, before, nee
                                 end
                             end
                             if deep and kind.tall and (wallLeft or x1 == 0) and (wallRight or x2 == model.right)
-                                and not makeSpace(x1, x2, y, cover) then
+                                and not makeSpace(x1, x2, y, cover, openRight) then
                                 for i = x1, x2 do if floors[now(i, y)] then set(i, y, main) end end
                             elseif deep and (wallLeft or x1 == 0) and (wallRight or x2 == model.right) then
                                 for i = x1, x2 do if now(i, y) ~= cover then set(i, y, cover) end end
@@ -938,7 +947,7 @@ function terrain.edit(model, get, wanted, painted, blocked, erasing, needs, chai
     if next(model.floors) or model.least or model.complete then
         for round = 1, ROUNDS do
             local again = model.least and smooth(model, now, set, changes, wanted, locked, before, material, round)
-            again = coverFloors(model, now, set, changes, wanted, locked, before, needs) or again
+            again = coverFloors(model, now, set, changes, wanted, locked, before, needs, first or before) or again
             again = model.complete and completeShapes(model, now, set, changes, wanted, locked, material, round, notes,
                 before, erasing, allows) or again
             if not again then break end

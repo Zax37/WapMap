@@ -18,7 +18,7 @@ end
 
 return function(plane)
     local map = { width = measure(plane, 1, 0), height = measure(plane, 0, 1), plane = plane, version = 0 }
-    local tiles, dirty, touched, old, last = {}, {}, {}, {}, {}
+    local tiles, dirty, touched, old, last, known = {}, {}, {}, {}, {}, {}
     function map.get(x, y)
         if x < 0 or y < 0 or x >= map.width or y >= map.height then return wmOUTOFBOUND end
         local k = key(x, y)
@@ -38,7 +38,27 @@ return function(plane)
     -- What is still on the real map.
     function map.original(x, y)
         if x < 0 or y < 0 or x >= map.width or y >= map.height then return wmOUTOFBOUND end
-        return wmGetTile(plane, x, y)
+        return known[key(x, y)] or wmGetTile(plane, x, y)
+    end
+    -- Takes everything so far as what was there before, for tiles that were only drawn in another way. Where nothing changes later,
+    -- they stay as they are on the real map. Returns false when there are none.
+    function map.accept()
+        local isAny = next(touched) ~= nil
+        for k in pairs(touched) do known[k] = tiles[k] end
+        for k in pairs(known) do touched[k], dirty[k] = nil, nil end
+        return isAny
+    end
+    local function restore()
+        local list = {}
+        for k in pairs(known) do
+            local x, y = split(k)
+            local isSame = true
+            for j = y - 1, y + 1 do
+                for i = x - 1, x + 1 do isSame = isSame and map.get(i, j) == map.original(i, j) end
+            end
+            if isSame then list[#list + 1] = k end
+        end
+        for _, k in ipairs(list) do tiles[k] = wmGetTile(plane, split(k)) end
     end
     map.touched = touched -- keys of all places that have been changed
     map.held = {} -- corners that couldn't be changed because of something in the way
@@ -56,6 +76,7 @@ return function(plane)
         return list
     end
     function map.place()
+        restore()
         local list = {}
         for k in pairs(tiles) do list[#list + 1] = k end
         table.sort(list)

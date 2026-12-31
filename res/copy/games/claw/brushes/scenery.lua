@@ -5,4 +5,6 @@ return {
     pictures = { "Candy", "DoNothing", "AniCycle", "AmbientSound" },
     -- They hang in the air on their own. They always stay, and so does everything over them, like a treasure over a crumbling peg.
     platforms = { "TogglePeg", "CrumblingPeg", "Elevator", "SteppingStone", "BreakPlank", "WaterRock", "Rope", "Hook" },
+    -- Images of what grows out of a tile and is made of pieces that stand on each other. They go with the tile under the lowest one.
+    stacks = { "LEVEL_TREETRUNK", "LEVEL_PALM" },
 }

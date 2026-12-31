@@ -42,12 +42,20 @@ return function(letters)
         return picture
     end
 
+    -- The same tile, or the one that is there in another picture of the same thing: original maps mix them.
+    local function isLike(tile, picture, column, line)
+        if tile == picture[line][column] then return true end
+        local part = partOf[tile]
+        if not part or part[2] ~= column or part[3] ~= line then return false end
+        local other = part[1]
+        return #other == #picture and #other[line] == #picture[line] and other.own == picture.own
+    end
     -- Are all parts of the picture still there? `tile` gives tiles around the place, as in `draw` of a thing.
     function grid.isWhole(tile)
         local picture, column, line = unpack(partOf[tile(0, 0)])
         for j, row in ipairs(picture) do
             for i, one in ipairs(row) do
-                if one ~= -9 and tile(i - column, j - line) ~= one then return false end
+                if one ~= -9 and not isLike(tile(i - column, j - line), picture, i, j) then return false end
             end
         end
         return true
@@ -62,7 +70,7 @@ return function(letters)
         for j, row in ipairs(part[1]) do
             for i, tile in ipairs(row) do
                 if tile ~= -9 then
-                    if get(left + i - 1, top + j - 1) ~= tile then return end
+                    if not isLike(get(left + i - 1, top + j - 1), part[1], i, j) then return end
                     list[#list + 1] = { left + i - 1, top + j - 1 }
                 end
             end

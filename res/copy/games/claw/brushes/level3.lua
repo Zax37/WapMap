@@ -310,19 +310,27 @@ local function wholeTree(parts, map, x, y)
     end
     return list, others
 end
--- How far down there's the ground for a trunk that ends in this row.
-local function findGround(parts, map, x, y)
+-- The first row of the ground for a trunk that stands in these rows. It gets longer or shorter to reach it.
+local function findGround(parts, map, x, first, last)
     local tools = parts.tools
-    for row = y + 1, y + REACH do
+    for row = first, last + REACH do
         if has("Tg", tools.letter(map, x, row)) or isSoil(tools, map, x, row) then return row end
         if tools.letter(map, x, row) ~= "." then return end
     end
 end
--- Where the trunks of a tree end, by columns.
-local function feet(parts, map, found)
+-- The trunks of a tree by columns: the first and the last row below the lowest leaves.
+local function feet(found)
     local list = {}
     for _, cell in ipairs(found.all) do
-        if cell[4] == "T" then list[cell[1]] = math.max(list[cell[1]] or cell[2], cell[2]) end
+        local x, y = cell[1], cell[2]
+        if cell[4] == "T" then
+            local rows = list[x]
+            if not rows then list[x] = { y, y } else rows[1], rows[2] = math.min(rows[1], y), math.max(rows[2], y) end
+        end
+    end
+    for _, cell in ipairs(found.all) do
+        local rows = list[cell[1]]
+        if rows and cell[4] == "K" and cell[2] < rows[2] then rows[1] = math.max(rows[1], cell[2] + 1) end
     end
     return list
 end
@@ -341,18 +349,23 @@ local structures = {
             return isTrunk and "T" or nil
         end },
     { brush = "Tree trunk", letters = "T", sides = "", loses = "g", adapts = true, cells = wholeTree,
+        shortens = "T",
         fits = function(parts, map, left, top, found)
-            for x, y in pairs(feet(parts, map, found)) do
-                if not findGround(parts, map, x + left - found.x1, y + top - found.y1) then return false end
+            local dx, dy = left - found.x1, top - found.y1
+            for x, rows in pairs(feet(found)) do
+                local ground = findGround(parts, map, x + dx, rows[1] + dy, rows[2] + dy)
+                if not ground or ground == rows[1] + dy then return false end
             end
             return true
         end,
         after = function(parts, map, found, dx, dy)
             local tools = parts.tools
-            for column, last in pairs(feet(parts, map, found)) do
-                local x = column + dx
-                local ground = findGround(parts, map, x, last + dy)
-                for row = last + dy + 1, ground - 1 do tools.put(map, x, row, "T") end
+            for column, rows in pairs(feet(found)) do
+                local x, below = column + dx, rows[2] + dy + 1
+                local ground = below
+                while tools.letter(map, x, ground - 1) ~= "T" do ground = ground - 1 end
+                if ground == below then ground = findGround(parts, map, x, below, below) end
+                for row = below, ground - 1 do tools.put(map, x, row, "T") end
                 if has("#x", tools.letter(map, x, ground)) then putFoot(tools, map, x, ground) end
             end
         end },

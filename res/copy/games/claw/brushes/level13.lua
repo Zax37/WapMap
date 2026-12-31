@@ -346,6 +346,17 @@ local function findTop(at, x, y)
     return (above == "." or above == "w") and above or "c"
 end
 
+-- Caves and water have a background of their own, so the wall ends before the rock around them.
+local function isOutside(at, x, y)
+    for row = max(0, y - 2), y + 2 do
+        for column = max(0, x - 2), x + 2 do
+            local letter = at(column, row)
+            if letter == "c" or letter == "a" then return false end
+        end
+    end
+    return true
+end
+
 return include("brushes") {
     terrain = {
         open = "wca", inside = "c", whole = "a", flatBottom = "a",
@@ -365,7 +376,7 @@ return include("brushes") {
     brushes = {
         { name = "Rock with grass", name_PL = "Skała z trawą", icon = 32, fill = "r",
             decorations = { "LEVEL_FIRESTONE", "LEVEL_SMALLBUSH", "LEVEL_TUBE" } },
-        { name = "Wall in the background", name_PL = "Ściana w tle", icon = 125, fill = "w" },
+        { name = "Wall in the background", name_PL = "Ściana w tle", icon = 125, fill = "w", limit = isOutside },
         { name = "Cave", name_PL = "Jaskinia", icon = 87, fill = "c", leaves = "r" },
         { name = "Water", name_PL = "Woda", icon = 66, fill = "a", digs = ".w", leaves = findTop },
         { name = "Bushes", name_PL = "Krzaki", icon = 20, place = own.bushes, letters = "B" },

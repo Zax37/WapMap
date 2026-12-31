@@ -10,14 +10,15 @@
 --     check(): returns false when moving it has spoiled something else, if there's such a function
 --     remove(): takes it away, if that's possible
 --     place(left, top, right, bottom): takes it away and draws it there; returns one of its tiles, and its left and top when they
---         differ from what was asked for, or nothing when there's no room
+--         differ from what was asked for, or nothing when there's no room; missing when it can't be moved or stretched
 --
 -- When something is behind something else, `level` says which one is meant: 0 is the first one, and after the last one comes the first
 -- one again. The editor asks for the next one when someone clicks what is already selected.
 --
 -- tools.open(plane) returns a map from map.lua, tools.close(map, isRight) finishes everything around and puts it on the real map if
--- isRight() returns true then, and tools.attach(found, map), which may be missing, returns a function that moves objects to the new
--- thing, or deletes them when it's called without one.
+-- isRight() returns true then. tools.attach(found, map), which may be missing, returns a function that moves objects to the new
+-- thing, or deletes them when it's called without one. tools.prepare(map, found) may draw what is around in another way before it
+-- changes, and returns true when it did.
 local MOST = 8 -- things in one place
 
 return function(tools, find)
@@ -28,6 +29,20 @@ return function(tools, find)
             wmGetLangCode() == "PL" and brush.name_PL or brush.name or "", found.edge or false, x, y, found.level or 0
     end
 
+    -- A map for changing the thing in this place, and the thing.
+    local function open(plane, x, y, level)
+        local map = tools.open(plane)
+        local found = find(map, x, y, level)
+        local other = found and tools.prepare and tools.open(plane)
+        if other and tools.prepare(other, found) then
+            local new = find(other, x, y, level)
+            if new and new.edge == found.edge and new.x1 == found.x1 and new.y1 == found.y1 and new.x2 == found.x2 and new.y2 == found.y2 then
+                return other, new
+            end
+        end
+        return map, found
+    end
+
     local result = {}
     -- What stands in this place: x1, y1, x2, y2, sides that can be dragged ("l", "r", "t", "b"), directions in which all of it can
     -- be moved ("x", "y"), its name, true if it's only an edge, one of its tiles, and its level.
@@ -35,8 +50,7 @@ return function(tools, find)
     -- Draws the structure from this place anew in another one, or removes it when there's no other. Returns what pick would for the
     -- new one. Returns nothing and leaves the map as it is when there's no room.
     function result.reshape(plane, x, y, x1, y1, x2, y2, level)
-        local map = tools.open(plane)
-        local found = find(map, x, y, level or 0)
+        local map, found = open(plane, x, y, level or 0)
         if not found then return end
         if x1 == found.x1 and y1 == found.y1 and x2 == found.x2 and y2 == found.y2 then return describe(found, x, y) end
         local moveObjects = tools.attach and tools.attach(found, map) or function() end
@@ -48,6 +62,7 @@ return function(tools, find)
             end
             return
         end
+        if not found.place then return end -- it can only be removed
         local newX, newY, left, top = found.place(x1, y1, x2, y2)
         if not newX then return end
         left, top = left or x1, top or y1

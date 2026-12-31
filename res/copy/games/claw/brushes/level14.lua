@@ -61,7 +61,7 @@ local function prepare(tools, map, x1, y1, x2, y2)
             map.set(x, y, 51)
         elseif place[3] == "W" and map.get(x, y + 1) == 9 then
             map.set(x, y, 45)
-        elseif place[3] == "W" and map.get(x, y + 1) == 45 and map.get(x, y + 2) ~= 9 then
+        elseif map.get(x, y + 1) == 45 and map.get(x, y + 2) ~= 9 then
             tools.put(map, x, y + 1, "W")
         end
     end

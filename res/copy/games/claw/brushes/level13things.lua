@@ -32,10 +32,10 @@ local function findHalf(near, dy)
     return near(0, dy) == "M" and "M" or half, first == 0
 end
 
-local function drawLeaves(near, tile, corner)
+local function drawLeaves(near, corner, isTrunk)
     if not isBush(near(0, 1)) then return end
     local half, wall = findHalf(near, 1), isOnWall(corner)
-    if near(0, -1) == "P" then
+    if isTrunk then
         if half == "M" then return wall and 149 or 9 end
         if half == "L" then return wall and { 145, 147, usual = 145 } or 10 end
         return wall and { 146, 148, usual = 146 } or 13
@@ -50,15 +50,20 @@ local TRUNKS = { -- which ones go with leaves below
     [149] = { 141, usual = 141 },
 }
 
-local draw = { L = drawLeaves, T = drawLeaves }
--- Is there water or a rock right below? A stone can lie at the end of a rock.
+-- Original maps have palms whose trunk above the leaves is made of objects.
+local draw = {}
+function draw.L(near, tile, corner) return drawLeaves(near, corner, near(0, -1) == "P") end
+function draw.T(near, tile, corner) return drawLeaves(near, corner, true) end
+-- Is there water or a rock right below? A stone can lie at the end of a rock, and one half of a bush can hang over it.
 local function isSolid(letter) return letter ~= "." and letter ~= "w" end
-local function isSupported(corner) return isSolid(corner(0, 2)) and isSolid(corner(1, 2)) end
+local function isSupported(corner, isFirst, isLast)
+    return (isSolid(corner(0, 2)) or isFirst) and (isSolid(corner(1, 2)) or isLast) and not (isFirst and isLast)
+end
 local function canLie(corner) return isSolid(corner(0, 2)) or isSolid(corner(1, 2)) end
 function draw.B(near, tile, corner)
-    if not isSupported(corner) then return end
     local half, isFirst = findHalf(near, 0)
     local isLast, wall, palm = not isBush(near(1, 0)), isOnWall(corner), near(0, -1) == "T"
+    if not isSupported(corner, isFirst, isLast) then return end
     if half == "L" then
         if isLast then return end
         if isFirst and near(-1, 0) ~= "S" then
@@ -243,12 +248,12 @@ local function findRoom(parts, map, at, x, y, letter)
 end
 
 local function canStand(parts, map, left, top, found)
-    local at = parts.tools.reader(map)
+    local at, first, last = parts.tools.reader(map), nil, nil
     for _, cell in ipairs(found.cells) do
-        if isBush(cell[4]) then
-            local x, y = cell[1] + left - found.x1, cell[2] + top - found.y1
-            if not isSolid(at(x, y + 2)) or not isSolid(at(x + 1, y + 2)) then return false end
-        end
+        if isBush(cell[4]) then first, last = min(first or cell[1], cell[1]), max(last or cell[1], cell[1]) end
+    end
+    for x = first, last + 1 do
+        if x > first and x <= last and not isSolid(at(x + left - found.x1, top + found.y2 - found.y1 + 2)) then return false end
     end
     return true
 end
@@ -339,6 +344,10 @@ return {
         corners = { B = wall, M = wall, L = wall, T = wall, P = wall, S = wall, s = wall },
         draw = draw,
         complete = function(tools, map, x, y)
+            for row = y, y + 1 do
+                local wasTrunk = tools.letter({ get = map.original }, x, row - 1) == "P"
+                if wasTrunk and tools.letter(map, x, row) == "T" and tools.letter(map, x, row - 1) ~= "P" then tools.put(map, x, row, "L") end
+            end
             for row = y + 1, y + 2 do finishTrunk(tools, map, x, row) end
             for row = y, y + 1 do finishWater(tools, map, x, row) end
         end,

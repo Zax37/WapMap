@@ -499,7 +499,7 @@ end
 -- Vines hang from the ground, or begin with a ledge of their own.
 local function vines(tools, map, x1, y1, x2, y2, removing, isArea)
     if removing then return tools.remove(map, x1, y1, x2, y2, "V") end
-    local m = grid.open(tools, map)
+    local m, all = grid.open(tools, map), {}
     for x = x1, x2 do
         local first, last = y1, y2
         while first < last and has(SURFACE .. BODY, m.at(x, first)) do first = first + 1 end
@@ -513,7 +513,10 @@ local function vines(tools, map, x1, y1, x2, y2, removing, isArea)
             if (has(".x", m.at(x, row)) or isHook(row)) and tools.isAllowed(map.plane, x, row) then list[#list + 1] = { x, row } end
         end
         m.clear(list)
-        for _, place in ipairs(list) do m.put(x, place[2], "V") end
+        for _, place in ipairs(list) do
+            m.put(x, place[2], "V")
+            all[#all + 1] = place
+        end
         -- They are at least three tiles long.
         if #list > 0 then
             local top, bottom = m.column(x, list[1][2], "V")
@@ -524,6 +527,7 @@ local function vines(tools, map, x1, y1, x2, y2, removing, isArea)
         end
     end
     tools.finishLines(map)
+    return grid.isAny(m, all, "V")
 end
 
 local function bridge(tools, map, x1, y1, x2, y2, removing, isArea)
@@ -722,6 +726,49 @@ local function wholePlatform(parts, map, x, y)
     return own, others
 end
 
+-- The first row of the trunk in this place if the platform stood right on it. Leaves don't count.
+local function findHolder(parts, map, found, x, y)
+    while parts.tools.letter(map, x, y) == "T" and not found.has(x, y) do y = y - 1 end
+    return found.has(x, y) and y + 1 or nil
+end
+-- Trees that stand under a platform get shorter when it comes down on them, but it doesn't cut one in the middle, unless it stood on
+-- that one, and trees on it don't grow into others.
+local function sparesTrees(parts, map, found, cells, dx, dy)
+    local first, last, isCut = {}, {}, {}
+    local function isTree(x, y) return has("Tk", parts.tools.letter(map, x, y)) and not found.has(x, y) end
+    for _, cell in ipairs(cells) do
+        local x, y = cell[1] + dx, cell[2] + dy
+        if not has("Tkl", kindOf[cell[3]]) then
+            first[x], last[x], isCut[x] = min(first[x] or y, y), max(last[x] or y, y), isCut[x] or isTree(x, y)
+        elseif isTree(x, y) and not findHolder(parts, map, found, x, y) then
+            return false
+        end
+    end
+    for x, isAny in pairs(isCut) do
+        local above, below = first[x] - 1, last[x] + 1
+        local isThrough = isTree(x, above) and not findHolder(parts, map, found, x, above)
+        if isAny and (isThrough or parts.tools.letter(map, x, below) ~= "T") then return false end
+    end
+    return true
+end
+-- What is left of such a tree over the platform goes away, but not what came along with the platform.
+local function shortenTrees(parts, map, found, dx, dy)
+    local isNew, surface = {}, {}
+    for _, cell in ipairs(found.all) do
+        local x, y = cell[1] + dx, cell[2] + dy
+        isNew[parts.tools.key(x, y)] = true
+        if not has("Tkl", cell[4]) then surface[x] = min(surface[x] or y, y) end
+    end
+    for x, y in pairs(surface) do
+        local row, rest = y - 1, {}
+        while has("Tk", parts.tools.letter(map, x, row)) and not found.has(x, row) do
+            if not isNew[parts.tools.key(x, row)] then rest[#rest + 1] = row end
+            row = row - 1
+        end
+        if found.has(x, row) then for _, one in ipairs(rest) do found.clear(x, one) end end
+    end
+end
+
 -- An end moves with what hangs under it, and what is next to it is repeated. A trunk or a cave can't lose the ground.
 local function platformShape(parts, map, left, top, right, bottom, found)
     local x1, x2, y, columns, list = found.x1, found.x2, found.y1, {}, {}
@@ -747,7 +794,7 @@ local function platformShape(parts, map, left, top, right, bottom, found)
             end
         end
     end
-    return list
+    return sparesTrees(parts, map, found, list, 0, 0) and list or nil
 end
 
 -- The small platform on a stand, with its bridge.
@@ -789,9 +836,12 @@ local structures = {
     { brush = "Leaves", letters = "kl", sides = "", over = "T", leaves = { k = "T" }, fits = fitsTrunk, cells = function(_, map, x, y)
         return (grid.placesOf(map.get, x, y))
     end },
-    { brush = "Tree", letters = "T", sides = "t", adapts = true, cuts = "Tkl", cells = wholeTree, fits = function(parts, map, left, top, found)
-        return has("G.?", parts.tools.letter(map, left, top + found.y2 - found.y1 + 1))
-    end },
+    { brush = "Tree", letters = "T", sides = "t", adapts = true, cuts = "Tkl", shortens = "T", cells = wholeTree,
+        fits = function(parts, map, left, top, found)
+            local row = top + 1
+            while row <= top + found.y2 - found.y1 and has(".x", parts.tools.letter(map, left, row)) do row = row + 1 end
+            return has("G.?", parts.tools.letter(map, left, row))
+        end },
     { brush = "Platform on a bridge", letters = "Ghp", sides = "", cells = wholeStand },
     { brush = "Hollow tree", letters = "c", sides = "", always = true, cells = wholeCave,
         build = function(parts, map, left, top) cave(parts.tools, map, left + 2, top + 1, left + 2, top + 1) end },
@@ -814,8 +864,10 @@ local structures = {
         return true
     end },
     { brush = "Swamp", letters = "S", along = "x", sides = "lr", moves = "x", over = "G", leaves = { S = "G" }, adapts = true },
-    { brush = "Ground", letters = "GBDh", sides = "lr", cuts = "Tkl", reach = 2, loses = "Vh", adapts = true,
-        cells = wholePlatform, shape = platformShape },
+    { brush = "Ground", letters = "GBDh", sides = "lr", cuts = "Tkl", lowers = "T", over = "T", reach = 2, loses = "Vh", adapts = true,
+        cells = wholePlatform, shape = platformShape, after = shortenTrees, fits = function(parts, map, left, top, found)
+            return sparesTrees(parts, map, found, found.all, left - found.x1, top - found.y1)
+        end },
 }
 
 return include("brushes") {

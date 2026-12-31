@@ -28,6 +28,7 @@
 --     room = function(parts, map, at, x, y, letter)   tells if a tile with this letter can go there, instead of the usual rule: only where
 --                              there's nothing but the terrain, with the same corners
 --     shortens = "|"           letters of what gets shorter when it meets something below
+--     lowers = "T"             letters of what gets shorter when it meets something above
 --     canStretch = function(parts, map, left, top, right, bottom, found)   tells if it can have another size
 --     reach = 2                objects from `decorations` of its brush stand up to so many tiles over it
 --     loses = "R"              letters that may go away because of it, everything else has to stay
@@ -165,17 +166,36 @@ return function(tools, things)
         return tile
     end
     -- Can { x, y, tile, letter } be put on the map, `dx` and `dy` further? Returns tiles for all of them, because some are different when
-    -- they join with what is there.
+    -- they join with what is there. A column that gets shorter has to keep something, and only loses letters that may be cut.
     local function join(map, at, kind, cells, dx, dy)
-        local result, isShort = {}, {}
+        local result, isShort, last, isLeft = {}, {}, {}, {}
+        local function isCut(letters, cell) return letters ~= nil and cell[4] ~= nil and has(letters, cell[4]) end
         for i, cell in ipairs(cells) do
             local x, tile = cell[1], nil
             if not isShort[x] then tile = joined(map, at, kind, cell, x + dx, cell[2] + dy) end
             if tile == nil then
-                if not (kind.shortens and cell[4] and has(kind.shortens, cell[4])) then return end
-                isShort[x], tile = true, false
+                if isCut(kind.lowers, cell) then
+                    last[x] = max(last[x] or cell[2], cell[2])
+                elseif isCut(kind.shortens, cell) then
+                    isShort[x] = true
+                else
+                    return
+                end
+                tile = false
             end
             result[i] = tile
+        end
+        for i, cell in ipairs(next(last) and cells or {}) do
+            local row = last[cell[1]]
+            if row and cell[2] <= row then
+                if not isCut(kind.lowers, cell) then return end
+                result[i] = false
+            elseif row and isCut(kind.lowers, cell) then
+                isLeft[cell[1]] = true
+            end
+        end
+        for x in pairs(last) do
+            if not isLeft[x] then return end
         end
         return result
     end
@@ -241,6 +261,11 @@ return function(tools, things)
         found.all = all -- together with what goes with it
         local x1, y1, x2, y2 = found.x1, found.y1, found.x2, found.y2
         function found.has(x, y) return isMine[key(x, y)] == true end
+        -- Takes something else away on purpose.
+        function found.clear(x, y)
+            isMine[key(x, y)] = true
+            map.set(x, y, wmEMPTY)
+        end
         function found.holds(x, y)
             for row = y, y + (kind.reach or 0) do
                 if isMine[key(x, row)] then return true end

@@ -444,6 +444,105 @@ local function testLevel()
             end
         end
     end
+    -- Moves what stands in this place; `down` and `right` are how far.
+    local function move(x, y, right, down, what)
+        before = copy()
+        local x1, y1, x2, y2 = eraser.pick(nil, x, y, 0)
+        assert(x1 and eraser.reshape(nil, x, y, x1 + right, y1 + down, x2 + right, y2 + down, 0),
+            "level " .. level .. ": " .. what .. " can't be moved")
+    end
+    -- In original maps the inside of a lake is on its surface too where lava falls into it, and a wall next to it can be moved.
+    if names["Falling lava"] then
+        clear()
+        use(brushes[1], 3, 10, WIDTH - 4, HEIGHT - 3)
+        size = 1
+        before = copy()
+        eraser.placed(nil, 23, 12, 28, 24)
+        for x = 24, 27 do use(names["Falling lava"], x, 20) end
+        check("a lake in a cave")
+        for x = 25, 26 do map[25][x] = 45 end
+        local old = copy()
+        move(22, 20, -1, 0, "a wall next to a lake with falling lava")
+        local _, _, right = difference(old)
+        assert(right < 24, "level " .. level .. ": the falling lava has changed with a wall")
+    end
+    -- A thin ledge with spikes that ends without a wall, as in original maps, neither holds the rock next to it nor turns into
+    -- a thick one.
+    if level == 10 then
+        clear()
+        use(names["Cave"], 6, 5, 40, 30)
+        use(names["Rock"], 26, 8, 36, 20)
+        for x = 20, 37 do map[20][x] = x == 20 and 213 or x == 37 and 219 or 214 end
+        for x = 20, 26 do map[19][x] = x == 20 and 206 or x == 26 and 152 or 144 end
+        local ledge = copy()
+        for right = -1, 1, 2 do
+            move(26, 14, right, 0, "a rock with a thin ledge")
+            for x = 21, 25 do
+                assert(tools.letter({ get = function(i, j) return wmGetTile(nil, i, j) end }, x + right, 21) == "#" and map[21][x + right] == ledge[21][x],
+                    "level 10: something has grown under a thin ledge")
+            end
+            map = ledge
+            ledge = copy()
+        end
+        size = 1
+        use(names["Rock"], 22, 19)
+        local _, _, _, bottom = difference(ledge)
+        assert(bottom and bottom <= 19, "level 10: something has grown under a thin ledge with a rock on it")
+    end
+    -- A tree gets shorter when it comes nearer to its ground, when a platform comes down on it, and when its own platform goes up.
+    local tree = names["Tree trunk"] or names["Tree"]
+    if tree then
+        clear()
+        use(brushes[1], 8, 30, 44, level == 4 and 30 or 35)
+        local ground = copy()
+        use(tree, 25, 14, 25, 20)
+        move(25, 18, 0, 6, "a tree")
+        check("a tree moved down")
+        local moved = copy()
+        map = ground
+        use(tree, 25, 20, 25, 26)
+        assert(not difference(moved), "level " .. level .. ": a tree that was moved down isn't like one painted there")
+        if level == 4 then
+            use(brushes[1], 18, 10, 34, 10)
+            move(20, 10, 0, 11, "a platform over a tree")
+            check("a platform moved down on a tree")
+            assert(map[10][20] == wmEMPTY and map[22][25] ~= wmEMPTY and map[29][25] == moved[29][25],
+                "level 4: a tree under a platform hasn't become shorter")
+            local over = copy()
+            move(20, 20, 0, 5, "a platform that stands on a tree")
+            check("a platform moved down along a tree")
+            assert(map[20][20] == wmEMPTY and map[24][25] == wmEMPTY and map[25][25] ~= wmEMPTY and map[29][25] == moved[29][25],
+                "level 4: a platform hasn't gone down along the tree under it")
+            map = over
+            use(tree, 30, 14, 30, 19)
+            use(brushes[1], 18, 8, 40, 8)
+            local old = copy()
+            move(20, 20, 0, -6, "a platform with a tree under another one")
+            check("a platform with a tree moved up")
+            assert(map[14][20] ~= wmEMPTY and map[13][30] ~= wmEMPTY and map[8][30] == old[8][30],
+                "level 4: a tree on a platform that went up hasn't become shorter")
+        end
+    end
+    -- Trunks that are made of objects go with the island that they stand on, and their leaves with them.
+    if level == 13 then
+        clear()
+        use(brushes[1], 14, 20, 30, 24)
+        local places = { { "LEVEL_TREETRUNKLEFT", 1440, 1240 }, { "LEVEL_TREETRUNKLEFT", 1452, 1140 }, { "LEVEL_PALMLEFT", 1400, 1030 } }
+        for _, one in ipairs(places) do wmCreateObject("DoNothingNormal", one[1], one[2], one[3]) end
+        local function isThere(right, down)
+            local count = 0
+            for object in pairs(objects) do
+                for _, one in ipairs(places) do
+                    if object.imageSet == one[1] and object.x == one[2] + right and object.y == one[3] + down then count = count + 1 end
+                end
+            end
+            return count == #places
+        end
+        move(20, 22, 5, 3, "an island with a palm")
+        assert(isThere(320, 192), "level 13: a palm hasn't gone with its island")
+        eraser.reshape(nil, 25, 25, nil, nil, nil, nil, 0)
+        assert(next(objects) == nil, "level 13: a palm is left without its island")
+    end
     -- A sea goes as a whole, but not when the eraser only slides off a rock.
     if names["Water"] and level == 7 then
         clear()
