@@ -114,38 +114,88 @@ local function leaves(tools, map, x1, y1, x2, y2, removing, isArea)
     tools.finishLines(map)
 end
 
--- A trunk always has leaves at the top. It stands on the ground; when there's none nearby, it gets a small piece of it.
-local REACH = 12 -- how far down it looks for the ground
+-- A trunk always stands on grass. Where there's bare rock, grass grows on it, as far as there's room for it.
+local function isSoil(tools, map, x, y)
+    return tools.isGround(map, tools.reader(map), x, y) and tools.canCover(map, x, y)
+end
+local function putFoot(tools, map, x, y)
+    if tools.cornersOf(tools.reader(map), x, y) ~= "..gg" then
+        tools.change(map, { [tools.key(x, y + 1)] = "g", [tools.key(x + 1, y + 1)] = "g" }, {})
+    end
+    if tools.cornersOf(tools.reader(map), x, y) == "..gg" then tools.put(map, x, y, "g") end
+end
+-- What is under a trunk has changed: grass gets its foot, and without grass it goes away.
+local function finish(tools, map, x, y)
+    if tools.letter(map, x, y) ~= "T" then y = y - 1 end
+    if tools.letter(map, x, y) ~= "T" or tools.letter(map, x, y + 1) ~= "#" then return end
+    if tools.cornersOf(tools.reader(map), x, y + 1) == "..gg" then
+        tools.put(map, x, y + 1, "g")
+    elseif map.get(x, y) ~= map.original(x, y) or map.get(x, y + 1) ~= map.original(x, y + 1) then
+        tools.plain(map, x, y)
+    end
+end
+
+-- A trunk always has leaves at the top. It stands on the ground; when there's none nearby, it gets a small piece of it, and in spikes
+-- a small island. Between two trunks there's some room.
+local REACH, ROOM = 12, 3 -- how far down it looks for the ground, how much room there is
 local function tree(tools, map, x1, y1, x2, y2, removing, isArea)
     if removing then return tools.remove(map, x1, y1, x2, y2, "T") end
     local letter = function(x, y) return tools.letter(map, x, y) end
-    local x = math.floor((x1 + x2) / 2)
+    -- The first and last row of a trunk that begins in this place, and what it stands on: "ground", "island" or "air".
+    local function findFoot(x, top)
+        local bottom, ground = top, false
+        while bottom - y2 < REACH do
+            local below = letter(x, bottom + 1)
+            ground = has("Tg", below) or isSoil(tools, map, x, bottom + 1)
+            if ground or not has(".FBKG", below) then break end
+            bottom = bottom + 1
+        end
+        if ground then return top, bottom, "ground" end
+        local corners = tools.cornersOf(tools.reader(map), x, bottom + 1)
+        if corners == "..ss" or corners == "..dd" then
+            bottom = bottom - 2
+            for y = bottom, top - 1 do if letter(x, y) ~= "." then return end end
+            return math.min(top, bottom), bottom, "island"
+        end
+        if has("#g|x", letter(x, bottom + 1)) and bottom - y2 < REACH then return end
+        return top, y2, "air"
+    end
+    local function isRoom(x, top, bottom)
+        if letter(x, top - 1) ~= "T" and not isFree(tools, map, x - 2, top - 2, x + 2, top - 1) then return false end
+        for y = top, letter(x, top - 1) ~= "T" and letter(x, bottom + 1) ~= "T" and bottom or top - 1 do
+            for column = x - ROOM, x + ROOM do if has("TK", letter(column, y)) then return false end end
+        end
+        return true
+    end
+
+    local x, isClick = math.floor((x1 + x2) / 2), not isArea and x1 == x2 and y1 == y2
     if isArea and y2 - y1 >= 2 then y1 = y1 + 2 end
     if not tools.isAllowed(map.plane, x, y1) then return end
-    -- The top moves up together with the trunk.
-    local top = y1
+    local top, bottom, stands
     if letter(x, y1) == "K" and letter(x, y1 + 1) == "T" then
+        -- The top moves up together with the trunk.
         local crown = letter(x - 3, y1) ~= "B" and letter(x + 3, y1) ~= "B" and letter(x - 2, y1) == "B" and letter(x + 2, y1) == "B"
             and letter(x, y1 - 2) ~= "T"
-        if not crown then return end
+        if not crown or not isFree(tools, map, x - 2, y1 - 2, x + 2, y1 - 1) then return end
         for i = x - 2, x + 2 do
             for j = y1 - 1, y1 do map.set(i, j, wmEMPTY) end
         end
-    elseif letter(x, y1) ~= "." then
-        return
+        top, bottom, stands = y1, y1, "ground"
+    elseif letter(x, y1) == "." then
+        for _, step in ipairs(isClick and { 0, 1, -1, 2, -2 } or { 0 }) do
+            if letter(x + step, y1) == "." then
+                top, bottom, stands = findFoot(x + step, y1)
+                if top and isRoom(x + step, top, bottom) then
+                    x = x + step
+                    break
+                end
+                top = nil
+            end
+        end
     end
-    local bottom, ground = y1, nil
-    while bottom - y2 < REACH do
-        local below = letter(x, bottom + 1)
-        ground = below == "T" or tools.isGround(map, tools.reader(map), x, bottom + 1)
-        if ground or not has(".FBKG", below) then break end
-        bottom = bottom + 1
-    end
-    if not ground and has("#g|x", letter(x, bottom + 1)) and bottom - y2 < REACH then return end
-    if not ground then bottom = y2 end
+    if not top then return end
     while has("FBKG", letter(x, bottom)) do bottom = bottom + 1 end
     local up = letter(x, top - 1)
-    if up ~= "T" and not isFree(tools, map, x - 2, top - 2, x + 2, top - 1) then return end
     -- Where the trunk goes through leaves, they have to be wide enough.
     for y = top, bottom do
         if letter(x, y) == "F" then putLeaves(tools, map, x - 2, x + 2, y) end
@@ -161,18 +211,18 @@ local function tree(tools, map, x1, y1, x2, y2, removing, isArea)
         if up == "F" then return end
         putLeaves(tools, map, x - 2, x + 2, top - 2)
     end
-    if not ground and letter(x, bottom + 1) ~= "?" then
+    if stands ~= "ground" and letter(x, bottom + 1) ~= "?" then
         local wanted, soil = {}, {}
-        for i = x, x + 1 do wanted[tools.key(i, bottom + 2)] = "g" end
+        for i = x, x + 1 do
+            wanted[tools.key(i, bottom + 2)] = "g"
+            for j = bottom + 3, stands == "island" and bottom + 4 or 0 do wanted[tools.key(i, j)] = "r" end
+        end
         for i = x - 1, x + 1 do
             for j = bottom + 1, bottom + 2 do soil[tools.key(i, j)] = true end
         end
         tools.change(map, wanted, soil)
     end
-    if letter(x, bottom + 1) == "#" and map.get(x, bottom + 1) ~= wmEMPTY then
-        local corners = tools.cornersOf(tools.reader(map), x, bottom + 1)
-        if corners == "..gg" then tools.put(map, x, bottom + 1, "g") end
-    end
+    if letter(x, bottom + 1) == "#" and map.get(x, bottom + 1) ~= wmEMPTY then putFoot(tools, map, x, bottom + 1) end
     tools.finishLines(map)
 end
 
@@ -259,7 +309,7 @@ end
 local function findGround(parts, map, x, y)
     local tools = parts.tools
     for row = y + 1, y + REACH do
-        if tools.letter(map, x, row) == "T" or tools.isGround(map, tools.reader(map), x, row) then return row end
+        if has("Tg", tools.letter(map, x, row)) or isSoil(tools, map, x, row) then return row end
         if tools.letter(map, x, row) ~= "." then return end
     end
 end
@@ -298,7 +348,7 @@ local structures = {
                 local x = column + dx
                 local ground = findGround(parts, map, x, last + dy)
                 for row = last + dy + 1, ground - 1 do tools.put(map, x, row, "T") end
-                if tools.cornersOf(tools.reader(map), x, ground) == "..gg" then tools.put(map, x, ground, "g") end
+                if tools.letter(map, x, ground) == "#" then putFoot(tools, map, x, ground) end
             end
         end },
 }
@@ -318,7 +368,7 @@ return include("brushes") {
                 { "<.r", 643 }, { "<r.", 619 }, { "=gg<..", 613 }, { "<..", 625, 629 }, 630,
             },
             [".rrr"] = { 642 },
-            ["r.rr"] = { 638 },
+            ["r.rr"] = { { "^g.", 626 }, 638 }, ["g.rr"] = { 626 },
             ["rrr."] = { 617 },
             ["rr.r"] = { 618 },
             [".r.."] = { 632 },
@@ -342,7 +392,7 @@ return include("brushes") {
             B = { 651, 650, 652, 654, 655, 656, 662, 664 }, H = { 669, 668, 670 }, g = { 666 },
         },
         corners = { g = "..gg" },
-        draw = draw,
+        draw = draw, complete = finish, needs = { T = "g" }, lines = "HT",
         structures = structures,
     },
     brushes = {

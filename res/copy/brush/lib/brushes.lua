@@ -9,6 +9,7 @@ local SIZES = 10
 local REACH = 12 -- how far down things look for the ground
 local SNAP = 3 -- how far from a click a picture looks for a place where it fits exactly
 local LONGEST = 40 -- how far from a click a column looks for the floor and the ceiling
+local HEADROOM = 3 -- how much of a rock is dug out above spikes that are painted in it
 local FAR = 2 -- how much more the eraser takes when it can't take only what is under the cursor
 local EVERYWHERE, ON_EMPTY = 0, 1 -- what wmGetPaintOn returns, 2 is for only on tiles
 local AIR = "."
@@ -95,6 +96,7 @@ return function(level)
     local things = level.things -- what follows rules of its own: trees, bridges
     local thingOf = {} -- [tile] = letter
     local varied -- pictures of many sizes, see varied.lua
+    local hasGrounds, needsFloor = false, false -- do some pictures stand on the ground, or on something that lies on it, such as grass?
     local result, tools = {}, {}
 
     -- Lines: ladders, posts, planks. Each has a beginning, a middle and an end, and maybe others for a different background.
@@ -198,7 +200,9 @@ return function(level)
                 stamp.brush = brush
                 addStamp(stamp)
             end
+            if brush.ground then hasGrounds, needsFloor = true, needsFloor or model.floors[brush.ground] ~= nil end
         end
+        needsFloor = needsFloor or things ~= nil and things.needs ~= nil
         for _, stamp in ipairs(level.pictures or {}) do addStamp(stamp) end
         if level.varied then
             varied = variedOf(level.varied, {
@@ -251,10 +255,62 @@ return function(level)
         return cells, best[1], best[2], best[3]
     end
 
+    -- Can a tile be a part of a picture?
+    local function isPictured(tile) return stampsWith[tile] ~= nil or varied ~= nil and varied.has(tile) end
+
     -- Does a tile of a thing or a line belong to a picture here, such as the fence next to a house?
-    local function isInPicture(map, x, y)
-        local tile = map.get(x, y)
-        return (stampsWith[tile] ~= nil or varied ~= nil and varied.has(tile)) and findStamp(map, x, y) ~= nil
+    local function isInPicture(map, x, y) return isPictured(map.get(x, y)) and findStamp(map, x, y) ~= nil end
+
+    -- How many rows of a picture are in the ground.
+    local function sinkOf(brush, stamp)
+        local sink = stamp.varied and 0 or brush.sink
+        for _, cell in ipairs(stamp) do
+            if cell[2] == stamp.height - 1 and (model.corners[cell[3]] or "...."):sub(3) ~= ".." then sink = brush.sink end
+        end
+        return sink or 0
+    end
+
+    -- Does a picture have the ground that its brush asks for? Rock has to be under half of it, and grass under all of it.
+    local function isOnGround(at, brush, stamp, left, top)
+        local ground, row, count, all = brush.ground, top + stamp.height + 1 - sinkOf(brush, stamp), 0, 0
+        for _, cell in ipairs(stamp) do
+            for i = left + cell[1], cell.own and cell[2] == stamp.height - 1 and left + cell[1] + 1 or -1 do
+                local letter = at(i, row)
+                all = all + 1
+                if letter == ground or ground == model.main and model.base[letter] == ground then count = count + 1 end
+            end
+        end
+        return count == all or ground == model.main and count * 2 >= all
+    end
+
+    -- Is there ground on which a picture can stand? Grass can still grow there.
+    local function canStand(map, brush, stamp, left, top)
+        local at = terrain.reader(model, map.get)
+        if not model.floors[brush.ground] then return isOnGround(at, brush, stamp, left, top) end
+        return terrain.canCover(model, at, left, left + stamp.width, top + stamp.height + 1 - sinkOf(brush, stamp))
+    end
+
+    -- Can grass be under a tile in this row, now or after it's painted there?
+    local function canCover(map, x, y)
+        return terrain.canCover(model, terrain.reader(model, map.get), x, x + 1, y + 1)
+    end
+
+    -- What has to lie on the ground in a corner, because something stands on it that isn't painted over: grass under a hill.
+    local function findNeeded(map, x, y, painted)
+        for column = x - 1, x do
+            local needed = things and things.needs and things.needs[thingOf[map.get(column, y - 2)]]
+            if needed and not painted[key(column, y - 2)] then return needed end
+            for row = y - 2, y - 1 do
+                if isPictured(map.get(column, row)) then
+                    local cells, stamp, _, top = findStamp(map, column, row)
+                    local brush = stamp and stamp.brush
+                    if brush and brush.ground and model.floors[brush.ground] and not painted[cells[1]]
+                        and top + stamp.height + 1 - sinkOf(brush, stamp) == y then
+                        return brush.ground
+                    end
+                end
+            end
+        end
     end
 
     local change, letterAt
@@ -279,14 +335,16 @@ return function(level)
         return letter ~= AIR and letter ~= "?" and corners == letter:rep(4)
     end
 
-    -- Tiles that belong to something else than the terrain.
+    -- Tiles that belong to something else than the terrain. A single tile that's only another look of it, such as a grate in a floor,
+    -- goes when the shape changes.
     local function isBlocked(map)
         return function(x, y)
             local tile = map.get(x, y)
             if tile == wmEMPTY or tile == wmOUTOFBOUND or model.plain[tile] then return false end
             local letter = thingOf[tile]
             if letter and things.yields and things.yields:find(letter, 1, true) then return false end
-            return stampsWith[tile] ~= nil or lineOf[tile] ~= nil or letter ~= nil or not isVariant(map, x, y)
+            if lineOf[tile] or letter or not isVariant(map, x, y) then return true end
+            return stampsWith[tile] ~= nil and #(findStamp(map, x, y) or {}) > 1
         end
     end
 
@@ -341,6 +399,22 @@ return function(level)
         map.set(x, y, new)
     end
 
+    -- A picture that has lost its ground goes away, such as a hill without grass. One that never had any stays.
+    local function finishPicture(map, x, y)
+        if not hasGrounds or not isPictured(map.get(x, y)) then return end
+        local cells, stamp, left, top = findStamp(map, x, y)
+        local brush = stamp and stamp.brush
+        if not brush or not brush.ground then return end
+        if isOnGround(terrain.reader(model, map.get), brush, stamp, left, top) then
+            if brush.settle then brush.settle(tools, map, stamp, left, top) end
+            return
+        end
+        local isNew = false
+        for _, k in ipairs(cells) do isNew = isNew or map.get(split(k)) ~= map.original(split(k)) end
+        if not isNew and not isOnGround(terrain.reader(model, map.original), brush, stamp, left, top) then return end
+        for _, k in ipairs(cells) do plain(map, split(k)) end
+    end
+
     -- Is there a floor right under this place?
     local function isOnFloor(map, x, y)
         local at = terrain.reader(model, map.get)
@@ -390,9 +464,22 @@ return function(level)
         return top, bottom
     end
 
+    -- A column that had to go while the wall painted under it was too narrow for it stands on that wall again.
+    local function putColumnsBack(map, x1, y1, x2, y2)
+        if not wmGetTileBefore then return end
+        for y = y1 - 2, y2 do
+            for x = x1 - 1, x2 + 1 do
+                local own = map.get(x, y) == wmEMPTY and lineOf[wmGetTileBefore(map.plane, x, y)]
+                if own and own.line.spans and own.line.foot[map.get(x, y + 1)] then
+                    map.set(x, y, own.line.variants[own.letter].middle[1])
+                end
+            end
+        end
+    end
+
     -- Gives lines that touch changed places their ends. `grow` lets a line that's too short take more place, otherwise it goes.
     local function finishLines(map, grow)
-        if not next(lineOf) and not things then return end
+        if not next(lineOf) and not things and not hasGrounds then return end
         local done
         -- Can a line take this place? The background changes to that of the rest of the line.
         local function takePlace(line, x, y, letter)
@@ -532,6 +619,8 @@ return function(level)
                 finish(x, y + 1)
                 finish(x - 1, y)
                 finish(x + 1, y)
+                finishPicture(map, x, y)
+                finishPicture(map, x, y - 1)
                 for row = y - 2, things and y + 2 or y - 3 do
                     for column = x - 2, x + 2 do
                         local own = key(column, row)
@@ -627,8 +716,28 @@ return function(level)
                 end
             end
         end
-        local blocked = isBlocked(map)
-        local changes, now, refused = terrain.edit(model, map.get, wanted, painted, blocked, erasing)
+        local isTaken = isBlocked(map)
+        -- What is painted across a line, such as a ladder, cuts it: the line ends next to that place and goes on behind it.
+        local function isCut(x, y)
+            local tile = map.get(x, y)
+            local own, letter = lineOf[tile], thingOf[tile]
+            local isThing = letter and things.lines and things.lines:find(letter, 1, true)
+            if erasing or not own and not isThing then return false end
+            local dx, dy = own and own.line.dx or 0, own and own.line.dy or 1
+            for side = -1, 1, 2 do
+                local i, j = x + side * dx, y + side * dy
+                local other = painted[key(i, j)] and map.get(i, j)
+                if other and (own and lineOf[other] and lineOf[other].line == own.line or isThing and thingOf[other] == letter) then
+                    return true
+                end
+            end
+            return false
+        end
+        local isTaken = isBlocked(map)
+        local function blocked(x, y) return isTaken(x, y) and not isCut(x, y) end
+        local changes, now, refused = terrain.edit(model, map.get, wanted, painted, blocked, erasing, needsFloor and function(x, y)
+            return findNeeded(map, x, y, painted)
+        end)
         for k, letter in pairs(refused) do map.held[k] = letter end
         local kept = {}
         if keepLines then
@@ -855,14 +964,26 @@ return function(level)
     -- The eraser first takes what stands in front, a ladder in a cave, a window in a wall or spikes on a floor. What is behind goes
     -- only when the eraser is used there again, or when a whole area is erased.
     local function markErased(map, wanted, painted, x1, y1, x2, y2)
-        local at, isBehind = terrain.reader(model, map.get), {}
+        local at, isBehind, isDigging = terrain.reader(model, map.get), {}, false
+        local before = wmGetTileBefore or wmGetTile
+        -- A window goes with its wall when other parts of the wall go too, now or a moment ago.
+        for y = y1 - 1, y2 + 1 do
+            for x = x1 - 1, x2 + 1 do
+                local tile = before(map.plane, x, y)
+                local isHere = x >= x1 and x <= x2 and y >= y1 and y <= y2
+                if model.plain[tile] and (isHere or map.get(x, y) ~= tile) then
+                    for i = 1, 4 do isDigging = isDigging or not model.open[model.plain[tile]:sub(i, i)] end
+                end
+            end
+        end
         for y = y1, y2 do
             for x = x1, x2 do isBehind[key(x, y)] = markWithAll(map, at, wanted, painted, x, y) end
         end
         for y = y1, y2 do
             for x = x1, x2 do
-                local tile = (wmGetTileBefore or wmGetTile)(map.plane, x, y)
+                local tile = before(map.plane, x, y)
                 local isPlain = tile == wmEMPTY or tile == wmOUTOFBOUND or model.plain[tile] or footOf[tile]
+                    or isDigging and isVariant(map, x, y)
                 local corners = not isPlain and model.corners[tile]
                 if isBehind[key(x, y)] then
                     painted[key(x, y)] = true
@@ -898,6 +1019,22 @@ return function(level)
         local kind = model.floors[letter]
         local function now(x, y) return wanted[key(x, y)] or at(x, y) end
         local function isFloor(x, y) return base[now(x, y)] == main and open[now(x, y - 1)] end
+        local blocked = isBlocked(map)
+        -- Does something stand on tiles of a floor that can't stand in spikes?
+        local function isBuiltOn(from, to)
+            for i = from, to do
+                for j = y - 1, y do
+                    local tile = map.get(i, j)
+                    local line = lineOf[tile] and lineOf[tile].line or footOf[tile] and footOf[tile].line
+                    if line and (line.spans or line.across) then return true end
+                    if not line and blocked(i, j) then
+                        local _, stamp = findStamp(map, i, j)
+                        if not (stamp and stamp.brush and stamp.brush.settle) then return true end
+                    end
+                end
+            end
+            return false
+        end
         for x = x1, x2 do
             local tile = map.get(x, y)
             local row = y
@@ -911,7 +1048,8 @@ return function(level)
             local isOpen = isFloor(x, y + 1) and isFloor(x + 1, y + 1)
             local isDone = isOpen and now(x, y + 1) == letter and now(x + 1, y + 1) == letter
                 or open[now(x, y + 1)] and open[now(x + 1, y + 1)] and now(x, y + 2) == letter and now(x + 1, y + 2) == letter
-            if tile ~= wmOUTOFBOUND and not isDone and isAllowed(map.plane, x, y) then
+            local isTaken = blocked(x, y)
+            if tile ~= wmOUTOFBOUND and not isDone and not isTaken and isAllowed(map.plane, x, y) then
                 local isAbove = open[now(x, y)] and open[now(x + 1, y)]
                 if goesOn(y + 1) then
                     row = y
@@ -924,13 +1062,14 @@ return function(level)
                     while left > 0 and isFloor(left - 1, y + 1) do left = left - 1 end
                     while right < map.width and isFloor(right + 1, y + 1) do right = right + 1 end
                     if (left == 0 or base[now(left - 1, y + 1)] == main)
-                        and (right == map.width or base[now(right + 1, y + 1)] == main) then
+                        and (right == map.width or base[now(right + 1, y + 1)] == main) and not isBuiltOn(left - 1, right) then
                         for i = left, right do wanted[key(i, y + 1)] = letter end
                         isDone = true
                     else
                         row = y + (kind.tall and 2 or 1)
                     end
                 end
+                if row > y and isBuiltOn(x - 1, x + 1) then isDone = true end -- a pit would take its ground
                 if not isDone then
                     painted[key(x, row)] = true
                     local back = AIR
@@ -940,7 +1079,7 @@ return function(level)
                         end
                     end
                     for i = x, x + 1 do
-                        for line = row - (kind.tall and 1 or 0), row do
+                        for line = row - HEADROOM + 1, row do
                             if not open[now(i, line)] then wanted[key(i, line)] = back end
                         end
                         wanted[key(i, row + 1)] = letter
@@ -1019,11 +1158,12 @@ return function(level)
                     end
                     tile = wmOUTOFBOUND -- all of it is done
                 end
-                local own = lineOf[tile]
+                local own, letter = lineOf[tile], thingOf[tile]
                 local fits = tile ~= wmOUTOFBOUND and not stampsWith[tile] and not (own and own.line == line)
                     and not footOf[tile] and isAllowed(map.plane, x, cellY) and (not line.ground or isOnFloor(map, x, cellY))
+                    and (not letter or things.yields and things.yields:find(letter, 1, true))
                 if line.avoids and line.avoids:find(letterAt(map, x, cellY), 1, true) then fits = false end
-                local letter = findVariant(line, at, x, cellY)
+                letter = findVariant(line, at, x, cellY)
                 fits = fits and letter
                 if fits and #letter == 4 then
                     painted[key(x, cellY)] = true
@@ -1077,10 +1217,18 @@ return function(level)
         if stamp.width > map.width or stamp.height > map.height then return end
         local wanted, painted = {}, {}
         if ground then
-            local surface = top + stamp.height + 1 - (sink or 0)
+            local surface, at, depth = top + stamp.height + 1 - (sink or 0), terrain.reader(model, map.get), 0
             for x = left, left + stamp.width do
                 wanted[key(x, surface)] = ground
                 wanted[key(x, surface - 1)] = AIR
+                for row = 1, 2 do
+                    local kind = model.floors[at(x, surface + row)]
+                    if kind and kind.walls and model.open[at(x, surface + row - 1)] then depth = max(depth, row) end
+                end
+            end
+            -- Right above spikes it's an island, not a rock in the air.
+            for x = left, left + stamp.width do
+                for row = 1, depth do wanted[key(x, surface + row)] = model.main end
             end
         end
         for _, cell in ipairs(stamp) do
@@ -1105,15 +1253,19 @@ return function(level)
         return tile == wmEMPTY or tile ~= wmOUTOFBOUND and model.plain[tile] ~= nil
     end
 
-    -- Is there room for a picture, and does the terrain already have the shape that it needs?
+    -- Is there room for a picture, and does the terrain already have the shape that it needs? Tips of spikes need room too, unless it's
+    -- a picture that can stand in them.
     local function checkPlace(map, at, stamp, left, top)
         local exact, fits = true, true
+        local isOver = stamp.brush and stamp.brush.ground
         for _, cell in ipairs(stamp) do
             local x, y = left + cell[1], top + cell[2]
-            if not isEmpty(map, x, y) then return false, false end
+            if not isEmpty(map, x, y) or cell.own and not isOver and model.tips[map.get(x, y)] then return false, false end
             local corners = cell[3] ~= wmEMPTY and model.corners[cell[3]] or "...."
             for i = 1, 4 do
                 local letter, own = corners:sub(i, i), at(x + AROUND[i][1], y + AROUND[i][2])
+                -- What belongs to a floor can't be where grass, spikes or a lake lie on it.
+                if i > 2 and model.floors[own] and letter == model.main and corners:sub(1, 2) == ".." then exact = false end
                 if letter ~= "?" and model.base[letter] ~= model.base[own] then
                     exact = false
                     if cell.own and model.open[letter] and not model.open[own] then fits = false end
@@ -1141,12 +1293,60 @@ return function(level)
         return bestX, bestY
     end
 
+    -- The nearest place where a new picture doesn't dig into a rock and has room for its ground above spikes. It rather takes free
+    -- places than those of other things, unless one of them was clicked (`isOver`).
+    local function findRoom(map, brush, stamp, left, top, isOver)
+        local at = terrain.reader(model, map.get)
+        local isGrass, sink, stones = model.floors[brush.ground] ~= nil, brush.sink or 0, 0
+        for _, cell in ipairs(stamp) do
+            local corners = cell[2] == stamp.height - 1 and cell[3] ~= wmEMPTY and model.corners[cell[3]]
+            if corners and corners:sub(3) ~= ".." then stones = stones + 1 end
+        end
+        -- Only what brings a whole row of its own stones can stand right in spikes.
+        local lowest = isGrass and 2 or brush.ground and stones < stamp.width and 1 or 0
+        local function isSpiky(x, y)
+            local kind = model.floors[at(x, y)]
+            return kind ~= nil and kind.walls and model.open[at(x, y - 1)]
+        end
+        local function countTaken(newLeft, newTop)
+            local taken = 0
+            for _, cell in ipairs(stamp) do
+                local x, y = newLeft + cell[1], newTop + cell[2]
+                if not isEmpty(map, x, y) then taken = 1 end
+                local corners = cell.own and (cell[3] ~= wmEMPTY and model.corners[cell[3]] or "....") or ""
+                for i = 1, #corners do
+                    if model.open[corners:sub(i, i)] and not model.open[at(x + AROUND[i][1], y + AROUND[i][2])] then return end
+                end
+                if not brush.ground and model.tips[map.get(x, y)] then return end
+            end
+            for x = newLeft, newLeft + stamp.width do
+                for y = 1, lowest do
+                    if isSpiky(x, newTop + stamp.height - sink + y) then return end
+                end
+            end
+            return taken
+        end
+        local bestX, bestY, least
+        for dy = -SNAP, SNAP do
+            for dx = -SNAP, SNAP do
+                local far = math.abs(dx) + math.abs(dy) + (dx ~= 0 and 0.5 or 0)
+                local x, y = left + dx, top + dy
+                if (not least or far < least) and x >= 0 and y >= 0 and x + stamp.width <= map.width and y + stamp.height <= map.height then
+                    local taken = countTaken(x, y)
+                    if taken and not isOver then far = far + taken * 2 * SNAP end
+                    if taken and (not least or far < least) then bestX, bestY, least = x, y, far end
+                end
+            end
+        end
+        return bestX, bestY
+    end
+
     tools.key, tools.split, tools.AIR, tools.AROUND = key, split, AIR, AROUND
     tools.isEmpty, tools.checkPlace, tools.findPlace, tools.windows = isEmpty, checkPlace, findPlace, windows
     tools.change, tools.finishLines, tools.findStamp, tools.isAllowed = change, finishLines, findStamp, isAllowed
     tools.findGround, tools.isGround = findGround, isGround
     tools.markFill, tools.markEmpty, tools.placeStamp, tools.paintLine = markFill, markEmpty, placeStamp, paintLine
-    tools.markPit, tools.plain = markPit, plain
+    tools.markPit, tools.plain, tools.canStand, tools.canCover = markPit, plain, canStand, canCover
     tools.lineOf, tools.footOf, tools.lineFits, tools.brushes, tools.things = lineOf, footOf, lineFits, level.brushes, things
     tools.objects = level.objects
     function tools.isPlain(tile) return tile == wmEMPTY or tile == wmOUTOFBOUND or model.plain[tile] ~= nil end
@@ -1324,7 +1524,7 @@ return function(level)
             if brush.erase then
                 return erase(plane, x, y, x2, y2, isArea)
             elseif brush.place then
-                brush.place(tools, map, x, y, x2, y2, removing, isArea)
+                if brush.place(tools, map, x, y, x2, y2, removing, isArea) == false then return end -- it can't be there whole
             elseif isStamp and removing then
                 for j = y, y2 do
                     for i = x, x2 do
@@ -1336,6 +1536,9 @@ return function(level)
                 finishLines(map)
             elseif isStamp then
                 local width, height, isExact = stamps[1].width, stamps[1].height, false
+                local function findStand(stamp, left, top)
+                    return findPlace(map, stamp, left, top, false, brush.ground and function(i, j) return canStand(map, brush, stamp, i, j) end)
+                end
                 local columns, lines = 1, 1
                 if isArea then
                     -- Single tiles fill the area, bigger pictures stand in a row wherever they fit.
@@ -1345,9 +1548,9 @@ return function(level)
                     for column = 1, isRow and columns or 0 do
                         local left = x + (column - 1) * width
                         local stamp = stamps[terrain.chance(left, row, #stamps)]
-                        local exactX, exactY = findPlace(map, stamp, left, row)
+                        local exactX, exactY = findStand(stamp, left, row)
                         if exactX and exactX >= x and exactX + width - 1 <= x2 and isAllowedAll(plane, stamp, exactX, exactY) then
-                            placeStamp(map, stamp, exactX, exactY)
+                            placeStamp(map, stamp, exactX, exactY, model.floors[brush.ground] and brush.ground, brush.sink)
                             count = count + 1
                         end
                     end
@@ -1376,8 +1579,16 @@ return function(level)
                         if brush.ground then y = (findGround(map, cursor, y) or y) + (brush.sink or 0) end
                         y = y - height + 1
                     end
-                    local exactX, exactY = findPlace(map, stamps[terrain.chance(x, y, #stamps)], x, y)
-                    if exactX then x, y, isExact = exactX, exactY, true elseif brush.exact then lines = 0 end
+                    local stamp = stamps[terrain.chance(x, y, #stamps)]
+                    local exactX, exactY = findStand(stamp, x, y)
+                    if exactX then
+                        x, y, isExact = exactX, exactY, true
+                    elseif brush.exact then
+                        lines = 0
+                    else
+                        x, y = findRoom(map, brush, stamp, x, y, letterAt(map, x2, y2) ~= AIR and letterAt(map, x2, y2) ~= "#")
+                        if not x then lines = 0 end
+                    end
                 end
                 for line = 0, lines - 1 do
                     for column = 0, columns - 1 do
@@ -1391,7 +1602,16 @@ return function(level)
                             fits = fits and not brush.avoids:find(letterAt(map, left + cell[1], top + cell[2]), 1, true)
                         end
                         if fits then
-                            placeStamp(map, stamp, left, top, line == lines - 1 and not isExact and brush.ground, brush.sink)
+                            local isCovered = isExact and not model.floors[brush.ground]
+                            placeStamp(map, stamp, left, top, line == lines - 1 and not isCovered and brush.ground, brush.sink)
+                            -- Without its ground it doesn't stay, and then nothing changes.
+                            if brush.ground then
+                                local isThere = false
+                                for _, cell in ipairs(stamp) do
+                                    isThere = isThere or cell.own and findStamp(map, left + cell[1], top + cell[2], brush) ~= nil
+                                end
+                                if not isThere then return end
+                            end
                         end
                     end
                 end
@@ -1429,6 +1649,11 @@ return function(level)
                 markPit(map, wanted, painted, brush.pit, x, x2, y2)
                 change(map, wanted, painted, false, true)
                 finishLines(map)
+                local at, isMade = terrain.reader(model, map.get), false
+                for i = x, x2 + 1 do
+                    for j = y, y2 + 3 do isMade = isMade or at(i, j) == brush.pit end
+                end
+                if not isMade then return end -- something is in the way
             elseif removing then
                 local at, base = terrain.reader(model, map.get), model.base
                 for j = y, y2 do
@@ -1461,6 +1686,7 @@ return function(level)
                     for k in pairs(wanted) do if isOut(k) then wanted[k] = nil end end
                 end
                 change(map, wanted, painted, false, true)
+                putColumnsBack(map, x, y, x2, y2)
                 finishLines(map)
             end
             tools.close(map)

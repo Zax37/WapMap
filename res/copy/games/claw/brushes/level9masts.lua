@@ -12,6 +12,7 @@ local SAILS = {
 }
 local TIED = { 141, 142, NET[2] } -- where a net is tied to the yard
 local PARTS = { 6, 5 } -- how many columns the left and the right half of a new yard have
+local WIDEST = 23 -- and how many they can have
 
 local rowOf = { [135] = 1 } -- [tile] = its row in a yard, counted from 0
 for _, column in ipairs({ CROSS, LEFT, RIGHT, BEAM, TIED, SAILS[1][1], SAILS[1][2], SAILS[1][3], SAILS[1][4], SAILS[2][2], SAILS[2][3] }) do
@@ -48,42 +49,52 @@ local function yard(left, right)
 end
 
 -- One half of a yard with another number of columns. They are listed from its end to the mast. Pieces of the yard without anything on
--- them come and go first, then the net and the sail.
+-- them come and go first. Then the sail goes, and the net is the last one, because it's for climbing.
 local function resizeHalf(columns, count, isRight)
     local family, list = result.varied, {}
     for i, column in ipairs(columns) do list[i] = column end
     local function isSail(column) return column and column[1] ~= BEAM[1] and column[1] ~= TIED[1] end
-    local function without(first, last)
+    local function replace(first, last, others)
         local new = {}
-        for i, column in ipairs(list) do if i < first or i > last then new[#new + 1] = column end end
-        local one, other = new[first - 1], new[first] or CROSS
-        if isRight then one, other = other, one end
-        return family.meets(family.across, one[1], other[1]) and new or nil
-    end
-    while #list > count do
-        local new
-        for _, tile in ipairs({ BEAM[1], TIED[1] }) do
-            for i = 2, #list do if not new and list[i][1] == tile then new = without(i, i) end end
+        for i = 1, first - 1 do new[i] = list[i] end
+        for _, column in ipairs(others) do new[#new + 1] = column end
+        for i = last + 1, #list do new[#new + 1] = list[i] end
+        for i = first - 1, first - 1 + #others do
+            local one, other = new[i], new[i + 1] or CROSS
+            if isRight then one, other = other, one end
+            if not family.meets(family.across, one[1], other[1]) then return end
         end
+        return new
+    end
+    local function without(tile)
         for i = 2, #list do
-            if not new and isSail(list[i]) then
-                local last = i
+            local new = list[i][1] == tile and replace(i, i, {})
+            if new then return new end
+        end
+    end
+    local function withoutSail()
+        for i = 2, #list do
+            if isSail(list[i]) then
+                local last, beams = i, {}
                 while isSail(list[last + 1]) and last < i + 3 do last = last + 1 end
-                new = without(i, last)
+                for n = 1, last - i do beams[n] = BEAM end
+                return replace(i, last, beams)
             end
         end
-        if not new then return end
-        list = new
+    end
+    while #list > count do
+        list = without(BEAM[1]) or withoutSail() or without(TIED[1])
+        if not list then return end
     end
     while #list < count do
-        local i = not isRight and list[2] and list[2][1] == TIED[1] and 3 or 2
+        local i = list[2] and list[2][1] == TIED[1] and 3 or 2 -- a net at the end stays there
         table.insert(list, i, list[i] and list[i][1] == BEAM[1] and list[i] or BEAM)
     end
     return list
 end
 -- A yard { x1 =, x2 =, y =, mast =, cells = } from other columns: its tiles, or nothing when they don't fit there.
 local function resizeYard(own, x1, x2)
-    if x1 >= own.mast or x2 <= own.mast then return end
+    if x1 >= own.mast or x2 <= own.mast or own.mast - x1 > WIDEST or x2 - own.mast > WIDEST then return end
     local columns, cells = {}, {}
     for _, cell in ipairs(own.cells) do
         columns[cell[1]] = columns[cell[1]] or {}
@@ -169,7 +180,7 @@ function result.mast(tools, map, x1, y1, x2, y2, removing, isArea)
         return tools.finishLines(map)
     end
     local x, left, right = isArea and floor((x1 + x2) / 2) or x2, PARTS[1], PARTS[2]
-    if isArea and x2 - x1 >= 4 then left, right = x - x1, x2 - x end
+    if isArea and x2 - x1 >= 4 then left, right = min(x - x1, WIDEST), min(x2 - x, WIDEST) end
     if tools.findStamp(map, x, y1, result.brush) then return end -- it's already here
     local cells = { { x, y1, TOP } }
     for _, cell in ipairs(yard(left, right)) do cells[#cells + 1] = { x + cell[1], y1 + 1 + cell[2], cell[3] } end
@@ -258,7 +269,7 @@ function result.yard(tools, map, x1, y1, x2, y2, removing, isArea)
     local x, left, right = nil, PARTS[1], PARTS[2]
     for column = x1, x2 do if map.get(column, y1) == BODY or map.get(column, y1) == KNOT then x = x or column end end
     if not x then return end
-    if isArea and x - x1 >= 1 and x2 - x >= 1 then left, right = x - x1, x2 - x end
+    if isArea and x - x1 >= 1 and x2 - x >= 1 then left, right = min(x - x1, WIDEST), min(x2 - x, WIDEST) end
     local cells = yard(left, right)
     for _, cell in ipairs(cells) do cell[1], cell[2] = cell[1] + x, cell[2] + y1 end
     putYard(tools, map, x, y1, cells)
@@ -300,10 +311,21 @@ result.brush = {
         { -9, 64, -9, -9, -9, -9, 116, -9, -9, -9, -9, -9 },
     },
 }
--- How sails, nets and a yard without anything on it follow each other, and what a mast is like without yards.
-result.varied = { brushes = { result.brush.name }, examples = {
+-- A mast with nets right next to it. `rows` are tiles below the yard: the one of both nets and the one of the mast.
+local function withNets(rows)
+    local picture = { { -9, -9, 111, -9, -9 }, { 129, 141, 112, 141, 121 }, { 134, 142, 113, 142, 126 } }
+    for _, row in ipairs(rows) do picture[#picture + 1] = { -9, row[1], row[2], row[1], -9 } end
+    return picture
+end
+-- How sails, nets and a yard without anything on it follow each other, and what a mast is like without yards. Two masts that touch each
+-- other stay two.
+result.varied = { brushes = { result.brush.name }, strict = true, examples = {
     { { 111 }, { 115 }, { 115 }, { 114 } }, { { 111 }, { 114 }, { 115 }, { 116 } },
     { { -9, 111, -9 }, { 129, 112, 121 }, { 134, 113, 126 }, { -9, 116, -9 } },
+    { { -9, 111, -9 }, { -9, 115, -9 }, { 129, 112, 121 }, { 134, 113, 126 }, { -9, 114, -9 }, { -9, 116, -9 } },
+    withNets({ { 58, 114 }, { 58, 115 }, { 58, 116 }, { 64, -9 } }), withNets({ { 64, 114 }, { -9, 116 } }),
+    withNets({ { 64, 115 }, { -9, 116 } }), withNets({ { 58, 115 }, { 64, 116 } }),
+    { { -9, 111, -9, -9, -9 }, { 129, 112, 120, 141, 121 }, { 134, 113, 125, 142, 126 }, { -9, 116, -9, 64, -9 } },
     {
         { -9, -9, -9, -9, -9, 111, -9 },
         { 129, 131, 132, 133, 119, 112, 121 },

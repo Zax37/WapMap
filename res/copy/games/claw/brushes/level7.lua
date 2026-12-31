@@ -468,16 +468,16 @@ local function water(tools, map, x1, y1, _, y2, removing, isArea)
             end
         end
     end
-    local top, bottom = first, last
+    local top, bottom, old = first, last, nil
     for y = first - NEAR, last + NEAR do
         local from, to = findRows(map, at, y)
-        if from and (not removing or y >= first and y <= last) then top, bottom = min(top, from), max(bottom, to) end
+        if from and (not removing or y >= first and y <= last) then top, bottom, old = min(top, from), max(bottom, to), min(old or from, from) end
     end
     for x = 0, right do
         for y = top, bottom + 1 do
             if removing then
                 if at(x, y) == "a" then wanted[tools.key(x, y)] = "." end
-            else
+            elseif old ~= top or y > top + 2 then -- a shore that doesn't move stays as it is
                 wanted[tools.key(x, y)] = y <= bottom and "a" or "."
                 if y <= bottom then painted[tools.key(x, y)] = true end
             end
@@ -614,7 +614,7 @@ local function findWaterLevel(tools, map, x, y)
                 local k = tools.key(i, j)
                 if j >= top and j <= bottom then
                     if j < first and i < map.width and not has(".#p", tools.letter(map, i, j)) then return false end
-                    wanted[k], painted[k] = "a", true
+                    if top ~= first or j > top + 2 then wanted[k], painted[k] = "a", true end -- a shore that doesn't move stays as it is
                 elseif j >= first or at(i, j) == "a" then
                     wanted[k], painted[k] = j >= first and j < top and ground or ".", true
                 end

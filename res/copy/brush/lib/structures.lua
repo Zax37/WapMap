@@ -231,9 +231,12 @@ return function(tools)
             end
             found.remove()
             if brush.adapt and not isStretched then picture = brush.adapt(tools, map, copy, newLeft, newTop) end
-            -- A house from the ground doesn't stand in the air or in spikes.
-            local now = tools.reader(map)
-            local function isRight(i, j) return not base or findBase(now, picture, i, j) == base end
+            -- A house from the ground doesn't stand in the air or in spikes. A hill takes its grass along.
+            local now, grass = tools.reader(map), base == brush.ground and model.floors[base] and base
+            local function isRight(i, j)
+                if grass then return tools.canStand(map, brush, picture, i, j) end
+                return not base or findBase(now, picture, i, j) == base
+            end
             local exactX, exactY
             if not isStretched then
                 exactX, exactY = tools.findPlace(map, picture, newLeft, newTop, true, isRight)
@@ -255,7 +258,7 @@ return function(tools)
             elseif not base or base ~= brush.ground or not tools.checkPlace(map, now, picture, newLeft, newTop) then
                 return -- only what stands on the ground takes the ground along
             end
-            tools.placeStamp(map, picture, newLeft, newTop, not exactX and brush.ground, sink)
+            tools.placeStamp(map, picture, newLeft, newTop, grass or not exactX and brush.ground, sink)
             for _, cell in ipairs(picture) do
                 if cell.own then return newLeft + cell[1], newTop + cell[2], newLeft, newTop end
             end
@@ -288,11 +291,11 @@ return function(tools)
                     function found.remove()
                         local wanted = {}
                         for i = x1, x2 do wanted[key(i, row)] = model.main end
-                        -- What reaches down to it goes too.
+                        -- Unusual ends of spikes go too, but a house that stands in them comes to the ground.
                         local painted = {}
                         for j = found.y1, row - 1 do
                             for i = found.x1, found.x2 do
-                                if not isEmpty(map, i, j) then painted[key(i, j)] = true end
+                                if tools.letter(map, i, j) == "x" and not tools.findStamp(map, i, j) then painted[key(i, j)] = true end
                             end
                         end
                         map.erasing = true
@@ -588,6 +591,8 @@ return function(tools)
                     for n = 1, 4 do
                         local letter, own = corners:sub(n, n), now(cell[1] + tools.AROUND[n][1], cell[2] + tools.AROUND[n][2])
                         fits = fits and (letter == "?" or base[letter] == base[own])
+                        -- A floor that became level with another one has lost its grass, or got some.
+                        if cell.isEdge and letter ~= own and (model.floors[letter] or model.floors[own]) then fits = false end
                     end
                     if fits then map.set(cell[1], cell[2], cell[3]) elseif not cell.isEdge then return end
                 end

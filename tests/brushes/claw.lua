@@ -121,6 +121,24 @@ local function findFault()
                 local cells, stamp = tools.findStamp(own, x, y)
                 local isWhole = not cells or #cells == stamp.count and (not stamp.varied or tools.varied.isWhole(stamp))
                 if not isWhole then return ("%d at %d, %d belongs to a picture that isn't whole"):format(tile, x, y) end
+                -- Hills grow only on grass, and a house has rock under at least half of it.
+                local ground = stamp and stamp.brush and stamp.brush.ground
+                if ground and cells[1] == terrain.key(x, y) then
+                    local bottom, count, all = 0, 0, 0
+                    for _, k in ipairs(cells) do bottom = max(bottom, select(2, terrain.split(k))) end
+                    for _, k in ipairs(cells) do
+                        local column, row = terrain.split(k)
+                        for i = column, row == bottom and column + 1 or -1 do
+                            local letter = at(i, bottom + 1)
+                            if model.open[letter] then letter = at(i, bottom + 2) end
+                            all = all + 1
+                            if letter == ground or ground == model.main and model.base[letter] == ground then count = count + 1 end
+                        end
+                    end
+                    if count < all and (ground ~= model.main or count * 2 < all) then
+                        return ("%s at %d, %d isn't on the ground"):format(stamp.brush.name, x, y)
+                    end
+                end
             end
         end
     end

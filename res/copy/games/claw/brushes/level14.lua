@@ -31,52 +31,6 @@ local function finish(tools, map, x, y)
     end
 end
 
--- Lava falls from a rock into a lake. When one of them isn't there, it's made.
-local REACH = 30
-local function fall(tools, map, x1, y1, x2, y2, removing)
-    if removing then return tools.remove(map, x1, y1, x2, y2, "SW") end
-    local function letter(x, y) return tools.letter(map, x, y) end
-    local function isRow(corners, y)
-        local at = tools.reader(map)
-        for x = x1, x2 do
-            if not tools.cornersOf(at, x, y):find(corners) then return false end
-        end
-        return true
-    end
-    if x1 == x2 and letter(x1 - 1, y1) ~= "W" and letter(x1 + 1, y1) ~= "W" then x2 = x2 + 1 end
-    for y = y1, y2 do
-        for x = x1, x2 do
-            if letter(x, y) ~= "." or not tools.isAllowed(map.plane, x, y) then return end
-        end
-    end
-    local top, bottom, wanted = y1, y2, {}
-    while top > y1 - REACH and top > 0 and isRow("^%.%.%.%.$", top - 1) do top = top - 1 end
-    if not isRow("^rr%.%.$", top - 1) or not isRow("^rrrr$", top - 2) then
-        if y1 - top < 3 or isRow("^%.%.%.%.$", top - 1) then top = y1 end
-        for x = x1 - 1, x2 + 2 do
-            wanted[tools.key(x, top)] = "."
-            wanted[tools.key(x, top - 1)] = "r"
-            wanted[tools.key(x, top - 2)] = "r"
-        end
-        tools.change(map, wanted, {})
-    end
-    while bottom < y2 + REACH and isRow("^%.%.%.%.$", bottom + 1) do bottom = bottom + 1 end
-    if not isRow("^%.%.[lr][lr]$", bottom + 1) then bottom = y2 end
-    if not isRow("^%.%.ll$", bottom + 1) then
-        local painted
-        wanted, painted = {}, {}
-        tools.markPit(map, wanted, painted, "l", x1, x2, bottom + 1)
-        tools.change(map, wanted, painted)
-        if not isRow("^%.%.ll$", bottom + 1) then bottom = bottom + 1 end
-    end
-    if not isRow("^%.%.ll$", bottom + 1) then return tools.finishLines(map) end
-    for x = x1, x2 do
-        for y = top - 1, bottom + 1 do tools.put(map, x, y, "W") end
-        tools.put(map, x, top - 2, "S")
-    end
-    tools.finishLines(map)
-end
-
 -- Original maps also have the inside of a lake where lava falls on its surface or the other way round, and lava that comes out of the
 -- lower edge of a rock. Brushes put lava on the surface and take it from one row higher, which tells what is there without it.
 local function prepare(tools, map, x1, y1, x2, y2)
@@ -110,6 +64,71 @@ local function prepare(tools, map, x1, y1, x2, y2)
         elseif place[3] == "W" and map.get(x, y + 1) == 45 and map.get(x, y + 2) ~= 9 then
             tools.put(map, x, y + 1, "W")
         end
+    end
+end
+
+-- Lava falls from a rock into a lake. When one of them isn't there, it's made. Next to other lava it makes that one wider. When it
+-- can't get both, nothing changes.
+local REACH = 30
+local function fall(tools, map, x1, y1, x2, y2, removing)
+    if removing then return tools.remove(map, x1, y1, x2, y2, "SW") end
+    local function letter(x, y) return tools.letter(map, x, y) end
+    local function isRow(corners, y)
+        local at = tools.reader(map)
+        for x = x1, x2 do
+            if not tools.cornersOf(at, x, y):find(corners) then return false end
+        end
+        return true
+    end
+    for y = y1, y2 do
+        for x = x1, x2 do
+            if letter(x, y) ~= "." or not tools.isAllowed(map.plane, x, y) then return end
+        end
+    end
+    local source -- the row where it comes out of the rock
+    if letter(x1 - 1, y1) == "W" or letter(x2 + 1, y1) == "W" then
+        local x = letter(x1 - 1, y1) == "W" and x1 - 1 or x2 + 1
+        while letter(x1 - 1, y1) == "W" do x1 = x1 - 1 end
+        while letter(x2 + 1, y1) == "W" do x2 = x2 + 1 end
+        prepare(tools, map, x1, y1, x2, y1)
+        source = y1 - 1
+        while letter(x, source) == "W" do source = source - 1 end
+        tools.remove(map, x1, y1, x2, y1, "SW")
+        tools.finishLines(map)
+    elseif x1 == x2 then
+        x2 = x2 + 1
+    end
+    local top, bottom, wanted = y1, y2, {}
+    while top > y1 - REACH and top > 0 and isRow("^%.%.%.%.$", top - 1) do top = top - 1 end
+    if not isRow("^rr%.%.$", top - 1) or not isRow("^rrrr$", top - 2) then
+        if y1 - top < 3 or isRow("^%.%.%.%.$", top - 1) then top = y1 end
+        for x = x1 - 1, x2 + 2 do
+            wanted[tools.key(x, top)] = "."
+            wanted[tools.key(x, top - 1)] = "r"
+            wanted[tools.key(x, top - 2)] = "r"
+        end
+        tools.change(map, wanted, {})
+    end
+    while bottom < y2 + REACH and isRow("^%.%.%.%.$", bottom + 1) do bottom = bottom + 1 end
+    if not isRow("^%.%.[lr][lr]$", bottom + 1) then bottom = y2 end
+    if not isRow("^%.%.ll$", bottom + 1) then
+        local painted
+        wanted, painted = {}, {}
+        tools.markPit(map, wanted, painted, "l", x1, x2, bottom + 1)
+        tools.change(map, wanted, painted)
+        if not isRow("^%.%.ll$", bottom + 1) then bottom = bottom + 1 end
+    end
+    if not isRow("^rr%.%.$", top - 1) or not isRow("^%.%.ll$", bottom + 1) or source and source ~= top - 2 then return false end
+    for x = x1, x2 do
+        for y = top - 1, bottom + 1 do tools.put(map, x, y, "W") end
+        tools.put(map, x, top - 2, "S")
+    end
+    tools.finishLines(map)
+    for x = x1, x2 do
+        for y = top - 1, bottom + 1 do
+            if letter(x, y) ~= "W" then return false end
+        end
+        if letter(x, top - 2) ~= "S" then return false end
     end
 end
 

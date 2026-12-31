@@ -76,7 +76,7 @@ end
 function terrain.learn(level)
     local model = {
         choices = {}, plain = {}, valid = {}, list = {}, corners = {}, at = { {}, {}, {}, {} },
-        maybe = { {}, {}, {}, {} }, base = {},
+        maybe = { {}, {}, {}, {} }, base = {}, tips = {},
         whole = level.whole or "", costs = level.costs or {}, single = level.single, main = level.main or "r", names = {}, floors = level.floors or {},
         open = { [AIR] = true }, hasBack = level.open ~= nil and not level.keepsGaps, cost = level.cost, least = level.least, complete = level.complete, flat = {},
         cover = level.cover,
@@ -140,10 +140,13 @@ function terrain.learn(level)
             else
                 entry = { entry }
             end
+            local isTip = false -- does it belong to something that lies below, such as tips of spikes?
+            for _, test in ipairs(rule.when or {}) do isTip = isTip or test[2] == 2 and model.floors[test[3]] ~= nil end
             for i = first, #entry do
                 local tile = entry[i]
                 rule.tiles[#rule.tiles + 1] = tile
                 rule.set[tile] = true
+                if isTip then model.tips[tile] = true end
                 if tile ~= EMPTY and model.plain[tile] ~= corners then label(tile, corners) end
                 model.plain[tile] = corners
             end
@@ -486,12 +489,50 @@ local function smooth(model, now, set, changes, wanted, locked, material, round)
     return again
 end
 
+-- Which corners of a floor from x1 to x2 grass can cover: it never touches a wall, there's a step down in front of one. Nothing when
+-- that leaves less than two corners.
+local function findCovered(model, at, x1, x2, y)
+    local function isWall(x) return x >= 0 and x <= model.right and model.base[at(x, y)] == model.main end
+    local first, last = isWall(x1 - 1) and x1 + 1 or x1, isWall(x2 + 1) and x2 - 1 or x2
+    if (first > x1 or last < x2) and (last <= first or y >= model.bottom) then return end
+    return first, last
+end
+
+-- Can grass be under all corners from x1 to x2 in a row, now or after it's painted there? It never takes the place of spikes.
+function terrain.canCover(model, at, x1, x2, y)
+    local function isFloor(x)
+        local kind = model.floors[at(x, y)]
+        return x >= 0 and x <= model.right and model.base[at(x, y)] == model.main and model.open[at(x, y - 1)] and not (kind and kind.walls)
+    end
+    local from, to = x1, x2
+    for x = x1, x2 do if not isFloor(x) then return false end end
+    while isFloor(from - 1) do from = from - 1 end
+    while isFloor(to + 1) do to = to + 1 end
+    local first, last = findCovered(model, at, from, to, y)
+    return first ~= nil and first <= x1 and last >= x2
+end
+
 -- What lies on the top of the main material. Grass covers a hill from one end to the other, or not at all. Spikes fill a
--- pit from wall to wall; where a wall is missing, they get one.
-local function coverFloors(model, now, set, changes, wanted, locked)
+-- pit from wall to wall; where a wall is missing, they get one. `needs(x, y)` tells which of them something above a corner can't be
+-- without.
+local function coverFloors(model, now, set, changes, wanted, locked, before, needs)
     local floors, main, base, open = model.floors, model.main, model.base, model.open
     local again = false
     local function isFloor(x, y) return base[now(x, y)] == main and open[now(x, y - 1)] end
+    -- Makes a step down at one end of a floor, next to a wall. Below it there has to be the material.
+    local function makeStep(x, y, side)
+        if locked(key(x, y)) >= 1000 then return false end
+        for column = min(x, x - side), max(x, x - side) do
+            if base[now(column, y + 1)] ~= main and locked(key(column, y + 1)) > 0 then return false end
+        end
+        return true, function()
+            set(x, y, now(x, y - 1))
+            for column = min(x, x - side), max(x, x - side) do
+                if base[now(column, y + 1)] ~= main then set(column, y + 1, main) end
+            end
+            again = true
+        end
+    end
     -- What sticks out above the floor takes a whole row of tiles: there has to be the same background behind it, and no ceiling.
     local function makeSpace(x1, x2, y, cover)
         local count, back = {}, nil
@@ -539,29 +580,47 @@ local function coverFloors(model, now, set, changes, wanted, locked)
                         end
                         while x1 > 0 and goesOn(x1 - 1) do x1 = x1 - 1 end
                         while x2 < model.right and goesOn(x2 + 1) do x2 = x2 + 1 end
-                        local painted, present = nil, nil
-                        local count = {}
+                        local painted, present, needed = nil, nil, nil
+                        local count, over, fresh = {}, 0, 0
                         for i = x1, x2 do
                             seen[key(i, y)] = true
                             local here, asked = now(i, y), wanted[key(i, y)]
-                            if asked and base[asked] == main then painted = painted ~= nil and floors[painted] and painted or asked end
+                            if asked and base[asked] == main then
+                                painted = painted ~= nil and floors[painted] and painted or asked
+                                if floors[before(i, y)] then over = over + 1 else fresh = fresh + 1 end
+                            end
                             if floors[here] then
                                 count[here] = (count[here] or 0) + 1
                                 if not present or count[here] > count[present] then present = here end
                             end
+                            needed = needed or needs and needs(i, y)
                         end
-                        local cover = painted or present
-                        if painted and not floors[painted] and present and floors[present].walls then cover = present end
+                        local cover = needed or painted or present
+                        -- Rock that makes a floor longer gets what lies on the rest of it. It has to be painted over that to replace it.
+                        if not needed and painted and not floors[painted] and present and (floors[present].walls or fresh >= over) then
+                            cover = present
+                        end
                         local kind = cover and floors[cover]
                         local wallLeft = x1 > 0 and base[now(x1 - 1, y)] == main
                         local wallRight = x2 < model.right and base[now(x2 + 1, y)] == main
                         if not kind then
                             for i = x1, x2 do if floors[now(i, y)] then set(i, y, main) end end
                         elseif not kind.walls then
-                            local fits = (x1 == 0 or not wallLeft) and (x2 == model.right or not wallRight)
+                            local first, last = findCovered(model, now, x1, x2, y)
+                            local left, right = true, true
+                            local makeLeft, makeRight
+                            if first and first > x1 then left, makeLeft = makeStep(x1, y, -1) end
+                            if first and last < x2 then right, makeRight = makeStep(x2, y, 1) end
+                            if first and left and right then
+                                if makeLeft then makeLeft() end
+                                if makeRight then makeRight() end
+                            else
+                                first, last = x2 + 1, x2
+                            end
                             for i = x1, x2 do
-                                local new = fits and cover or main
-                                if now(i, y) ~= new then set(i, y, new) end
+                                local new = i >= first and i <= last and cover or main
+                                local isStep = first <= last and (i < first or i > last)
+                                if not isStep and now(i, y) ~= new then set(i, y, new) end
                             end
                         else
                             local deep = true
@@ -663,9 +722,10 @@ end
 -- `wanted`: { [key of a corner] = letter }.
 -- `painted`: { [key of a tile] = true } for tiles that are drawn anew even if they fit, windows and all.
 -- `blocked(x, y)`: true for tiles that belong to something else and have to stay.
+-- `needs(x, y)`: the letter of what has to lie on the ground in a corner, such as grass under a hill, or nothing.
 -- Returns { { x, y, tile }, ... }, a function that reads corners after the change, and those of `wanted` that weren't possible,
 -- because something stands in the way.
-function terrain.edit(model, get, wanted, painted, blocked, erasing)
+function terrain.edit(model, get, wanted, painted, blocked, erasing, needs)
     local before, known = terrain.reader(model, get)
     local right, bottom = model.right, model.bottom
     local changes = {}
@@ -780,7 +840,7 @@ function terrain.edit(model, get, wanted, painted, blocked, erasing)
     if next(model.floors) or model.least or model.complete then
         for round = 1, ROUNDS do
             local again = model.least and smooth(model, now, set, changes, wanted, locked, material, round)
-            again = coverFloors(model, now, set, changes, wanted, locked) or again
+            again = coverFloors(model, now, set, changes, wanted, locked, before, needs) or again
             again = model.complete and completeShapes(model, now, set, changes, wanted, locked, material, round, notes,
                 before, erasing, allows) or again
             if not again then break end
@@ -807,8 +867,9 @@ function terrain.edit(model, get, wanted, painted, blocked, erasing)
             local touched = false
             for i = 1, 4 do touched = touched or wanted[key(x + AROUND[i][1], y + AROUND[i][2])] ~= nil end
             if not touched and after == terrain.choose(model, before, x, y) then return end
-            -- A window or a hole that someone put there stays as long as there's a wall around it.
-            if not model.plain[tile] and model.fits(tile, model.toBase(own)) then return end
+            -- A window or a hole that someone put there stays as long as there's a wall around it, and a grate in a floor as long as
+            -- nothing else lies on it.
+            if not model.plain[tile] and model.fits(tile, model.toBase(own:sub(1, 2)) .. own:sub(3)) then return end
         end
         result[#result + 1] = { x, y, after.tiles[chance(x, y, #after.tiles)] }
     end

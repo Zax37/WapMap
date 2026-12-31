@@ -196,6 +196,7 @@ local planks = include("planks") {
 local varied = {
     { brushes = { "Wooden house", "Wooden house with a door" }, strict = true, alike = { [255] = 259, [261] = 266, [283] = 289, [296] = 295 }, examples = {
         { { 264, 265, 266, 266, 266, 281 }, { 264, 265, 266, 266, 266, 281 }, { 520, 521, 522, 522, 522, 523 } },
+        { { 264, 265, 266, 266, 266, 281 } }, -- the same when the spikes are gone
         { { 284, 285, 517, 287, 277, 279, 291, 283, 282, 290 } },
     } },
     planks.varied,
@@ -232,6 +233,19 @@ local varied = {
         { { 203, 204, 203 }, { 219, 221, 219 } },
     } },
 }
+
+-- A wooden house in spikes has their tips in front of it. When the spikes are gone, there's its wall.
+local IN_SPIKES = { [520] = 264, [521] = 265, [522] = 266, [523] = 281 }
+local function leaveSpikes(tools, map, stamp, left, top)
+    local at, row = tools.reader(map), top + stamp.height - 1
+    for _, isDone in ipairs({ false, true }) do
+        for x = left, left + stamp.width - 1 do
+            local tile = IN_SPIKES[map.get(x, row)]
+            if tile and at(x, row + 2) == "s" then return end
+            if tile and isDone then map.set(x, row, tile) end
+        end
+    end
+end
 
 -- What hangs or stands on houses and goes with them.
 local ON_HOUSES = { "LEVEL_MOSS", "LEVEL_POSTBOTTOM", "LEVEL_SIGN", "LEVEL_VINE", "LEVEL_WANTED" }
@@ -314,7 +328,7 @@ return include("brushes") {
             { 233, 235, 236, 253, 253, 252, 243, 244 },
         } },
         { name = "Wooden house", name_PL = "Drewniany dom", icon = 261,
-            ground = "r", sink = 1, decorations = ON_HOUSES, stamp = {
+            ground = "r", sink = 1, settle = leaveSpikes, decorations = ON_HOUSES, stamp = {
             { -9, -9, -9, -9, 259, 256, 257, -9, -9, -9 },
             { -9, -9, -9, 259, 401, 266, 258, 257, -9, -9 },
             { -9, -9, 259, 260, 266, 261, 266, 262, 263, -9 },
@@ -329,7 +343,7 @@ return include("brushes") {
             { 293, 294, 295, 296, 295, 296, 295, 296, 297, 298 },
         } },
         { name = "Wooden house with a door", name_PL = "Drewniany dom z drzwiami", icon = 279,
-            ground = "r", sink = 1, decorations = ON_HOUSES, stamp = {
+            ground = "r", sink = 1, settle = leaveSpikes, decorations = ON_HOUSES, stamp = {
             { -9, -9, -9, -9, 259, 256, 257, -9, -9, -9 },
             { -9, -9, -9, 259, 401, 266, 258, 257, -9, -9 },
             { -9, -9, 259, 260, 266, 261, 266, 262, 263, -9 },
