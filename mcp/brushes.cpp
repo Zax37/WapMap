@@ -299,7 +299,8 @@ struct Script {
         if (name.empty() || name.find_first_of("/\\:.") != std::string::npos) throw std::runtime_error("wrong name to include: " + name);
         if (!lua_checkstack(L, 10)) throw std::runtime_error("too many files include each other");
         const std::string library = script.owner->workspace.GetDataDirectory() + "/brush/lib";
-        for (const auto &directory : {script.directory, library}) {
+        // The library goes first: a file that an update left in the game's directory can have the name of one that is only there now.
+        for (const auto &directory : {library, script.directory}) {
             const std::string path = directory + '/' + name + ".lua";
             if (!SHR::PathExists(path)) continue;
             const std::string source = ReadScript(path);
@@ -380,10 +381,9 @@ Brushes::Brushes(Workspace &workspace, Document &document) : workspace(workspace
         if (parser.GetPlane(i)->GetImageSetsCount()) files.insert(Games::GetBrushFile(parser.GetPlane(i)->GetImageSet(0)));
     files.erase("");
     for (const auto &file : files) LoadLevel(gameDirectory, file + ".lua");
-    if (info.brushPrefix.empty()) return;
     const std::string directory = workspace.GetDataDirectory() + "/brush";
     for (const auto &entry : SHR::ListDirectory(directory))
-        if (!entry.bDirectory && entry.strName.ends_with(".lua") && entry.strName.starts_with(info.brushPrefix)) LoadFile(directory, entry.strName);
+        if (!entry.bDirectory && info.IsBrushFile(entry.strName)) LoadFile(directory, entry.strName);
 }
 
 Brushes::~Brushes() = default;

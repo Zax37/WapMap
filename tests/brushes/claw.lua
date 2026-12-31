@@ -59,9 +59,9 @@ end
 
 function include(name)
     if loaded[name] == nil then
-        local path = root .. "/games/claw/brushes/" .. name .. ".lua"
+        local path = root .. "/brush/lib/" .. name .. ".lua"
         local file = io.open(path)
-        if file then file:close() else path = root .. "/brush/lib/" .. name .. ".lua" end
+        if file then file:close() else path = root .. "/games/claw/brushes/" .. name .. ".lua" end
         local result = dofile(path)
         if name == "structures" then
             loaded[name] = function(own)

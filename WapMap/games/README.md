@@ -39,6 +39,7 @@ windows. The file returns a table:
 | `movedArea` | `function(obj)`: what happens to the area in `minX` to `maxY` when the object is moved. `"always"` moves it too, `"ask"` asks the user, nothing moves it only with copies. With `"attackRect"` as the second result it's about that rectangle. |
 | `treasures` | List of `{ imageSet, label, value }` counted in map statistics. `imageSet` is a part of the name. |
 | `brushPrefix`, `brushConstant` | What names of the game's files in `brush` begin with, and the name of the game in them. |
+| `oldBrushes` | Names of files, without `.lua`, that older versions had in `brush`. An update doesn't remove them, so they are skipped. |
 | `installKeys` | List of `{ key, prefix, subkey, value }`: where in `HKEY_LOCAL_MACHINE` the installation directory is written. With `prefix` the first subkey of `key` that begins with it is searched. |
 | `launch` | Parameters for testing a map, below. |
 | `startLogic` | Logic of the object where the player starts, for games that don't use the place from the map's header. The menu has no item for that place then. |

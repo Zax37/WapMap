@@ -226,7 +226,6 @@ void cBankTile::ReloadBrushes() {
     }
 
     const auto &game = Games::GetInfo(hDC->GetGame());
-    const auto &prefix = game.brushPrefix;
     std::vector<std::string> vszLayers;
     for (auto & m_vhSet : m_vAssets) {
         vszLayers.emplace_back(m_vhSet->m_szName);
@@ -290,7 +289,7 @@ void cBankTile::ReloadBrushes() {
             char *ext = SHR::GetExtension(fileName);
             char *lext = SHR::ToLower(ext);
             delete[] ext;
-            if ((!prefix.empty() && !strncmp(fileName, prefix.c_str(), prefix.size()) && !strcmp("lua", lext)) || !strcmp("wbp", lext)) {
+            if (game.IsBrushFile(file.strName) || !strcmp("wbp", lext)) {
                 cBrush *tmp = NULL;
                 if (!strcmp("lua", lext))
                     while (true) {

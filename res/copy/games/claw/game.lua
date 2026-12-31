@@ -27,6 +27,14 @@ return {
     startMarker = { imageSet = "CLAW", frame = 13, z = 4000 },
 
     brushPrefix = "c",
+    -- Brushes of WapMap 0.6.0. An update leaves them next to brushes/level1.lua and the others that took their place.
+    oldBrushes = {
+        "c1column", "c1door", "c1ladder", "c1platform", "c1spikes", "c1wall", "c2armata", "c2battlements", "c2cloud",
+        "c2door", "c2ladder", "c2mud", "c2platform", "c2room", "c2tower", "c2window", "c2woodlog", "c2woodlogdouble",
+        "c3bushy", "c3ground", "c3ladder", "c3spikesdark", "c3spikeslight", "c3tree", "c3treeleafs", "c4bridge", "c4ladder",
+        "c4land", "c4tree", "c4treeland", "c7ladder", "c8ladder", "c10ladder", "c11ladder", "c11wallbck", "c13klody",
+        "c14ladder",
+    },
     brushConstant = "wmCLAW",
 
     -- The game takes the palette of the level by itself, and only WapWorld used the paths of the archive and the executable.

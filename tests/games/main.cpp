@@ -2,6 +2,7 @@
 // that code itself (IsEditableObject, CreateObjectWithEasyEdit, LogicInfo and others, taken from commit 9fb9ccf).
 #include "game.h"
 #include <algorithm>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <memory>
@@ -2042,6 +2043,19 @@ namespace {
             const auto file = GetBrushFile(std::string(world) + "-tiles-1");
             Check(std::ifstream(data + "/lomax/brushes/" + file + ".lua").good(), "brushes: a file for " + file);
         }
+        // Scripts include files of the library by the same names as those of the game.
+        for (const auto &library : std::filesystem::directory_iterator(data + "/../brush/lib"))
+            for (const auto &game : std::filesystem::directory_iterator(data))
+                Check(!std::filesystem::exists(game.path() / "brushes" / library.path().filename()),
+                      "brushes: one name in two directories: " + library.path().filename().string());
+    }
+
+    void OwnBrushFiles(const Info &claw) {
+        for (const char *file : {"c1mine.lua", "claw.LUA", "c.lua"}) Check(claw.IsBrushFile(file), std::string("brushes: a file of the user: ") + file);
+        for (const char *file : {"c1wall.lua", "c10ladder.lua", "g1wall.lua", "c1mine.txt", "c", "lua", "README.md", ""})
+            Check(!claw.IsBrushFile(file), std::string("brushes: not for Claw or from an older version: ") + file);
+        for (const auto &file : claw.oldBrushes)
+            Check(!std::ifstream(claw.directory / ".." / ".." / "brush" / (file + ".lua")).good(), "brushes: listed as old, but there: " + file);
     }
 
     void Gex(Game &game) {
@@ -2194,6 +2208,7 @@ int main(int argc, char **argv) {
         }
     Manifests(games);
     BrushFiles(argv[1]);
+    OwnBrushFiles(games.Find("claw")->GetInfo());
     Legacy(games, argv[2]);
     Editors(*games.Find("claw"));
     Gruntz(*games.Find("gruntz"));

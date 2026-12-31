@@ -5,7 +5,8 @@ A brush places tiles that fit what's already on the map. There are two places fo
 * `games/<id>/brushes/level<N>.lua` has all brushes of one level of a game. They come with the editor. In a game without numbers of
   levels the file has the name of a set of tiles in lower case, such as `village-tiles-1.lua` in Lomax.
 * `brush/*.lua` is for your own scripts, one brush in a file. The name has to begin with the letter of the game: `c` for
-  Claw, `g` for Gruntz, `m` for Get Medieval.
+  Claw, `g` for Gruntz, `m` for Get Medieval. Files that came with WapMap 0.6.0, such as `c1wall.lua`, are skipped: an update
+  doesn't remove them. If you've changed one, give it another name.
 
 "Reload brushes" in the brush window reads both again, so there's no need to restart the editor.
 
@@ -248,6 +249,6 @@ returns the tile from before the current stroke. When the mouse is fast, the bru
 its work in the last one. With `enableSettings = 1` the editor calls `cbInitSettings()`, which can add settings with
 `wmAddSetting(type, label)` and read them later with `wmGetSettingValue(setting)`. The type is `wmCheckbox`, `wmDropDown`,
 `wmInput` or `wmSlider`, which takes the lowest and the highest number after the label and shows up at the top of the window.
-`include("name")` returns the result of `name.lua` from `brush` or `brush/lib`.
+`include("name")` returns the result of `name.lua` from `brush/lib` or, when it isn't there, from the directory of the script.
 
 Save the files in UTF-8.

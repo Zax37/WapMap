@@ -937,7 +937,7 @@ namespace Games {
         h.CheckKeys("game.lua", {
             "api", "name", "wwdGame", "levelPrefix", "archive", "executable", "extension", "levels", "packages",
             "transparent", "teamColors", "startMarker", "logics", "types", "toolbar", "toolbarItems", "items", "launch", "editors",
-            "offered", "levelName", "newMap", "brushPrefix", "brushConstant", "folders", "defaultDirection", "treasures",
+            "offered", "levelName", "newMap", "brushPrefix", "oldBrushes", "brushConstant", "folders", "defaultDirection", "treasures",
             "installKeys", "movedArea", "properties", "collisions", "assets", "roomName", "objectName", "roomLinks", "startLogic", "startPlace", "icons", "isStart", "isEnd", "scene",
             "mapBundles", "links", "roomLayers", "mapFields", "planeFields"
         });
@@ -1004,6 +1004,7 @@ namespace Games {
         info.offered = GetBool(L, -1, "offered", true);
         info.levelName = GetString(L, -1, "levelName");
         info.brushPrefix = GetString(L, -1, "brushPrefix");
+        info.oldBrushes = GetStrings(L, -1, "oldBrushes");
         info.brushConstant = GetString(L, -1, "brushConstant");
         info.defaultDirection = GetString(L, -1, "defaultDirection");
         if (GetRaw(L, -1, "newMap") == LUA_TTABLE) {
@@ -2242,6 +2243,14 @@ namespace Games {
     std::string Info::GetTilesPath(int level) const {
         return newMap.tilesPath.empty() ? levelPrefix + std::to_string(level) + '\\' + folders.tiles
                                         : InsertNumber(newMap.tilesPath, level);
+    }
+
+    bool Info::IsBrushFile(const std::string &file) const {
+        const auto dot = file.rfind('.');
+        if (brushPrefix.empty() || dot == std::string::npos || !file.starts_with(brushPrefix)) return false;
+        std::string extension = file.substr(dot);
+        for (char &c : extension) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return extension == ".lua" && std::find(oldBrushes.begin(), oldBrushes.end(), file.substr(0, dot)) == oldBrushes.end();
     }
 
     const Package *Info::GetPackageOfOtherLevels() const {

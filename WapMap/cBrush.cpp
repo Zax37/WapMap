@@ -261,14 +261,15 @@ int Brush_Panic(lua_State *L) {
     return 0;
 }
 
-// include("name") runs name.lua once and returns its result.
+// include("name") runs name.lua once and returns its result. The library goes first: a file that an update left in the game's
+// directory can have the name of one that is only there now.
 static const char *const includeSource = R"(
 local directory, loaded = ..., {}
 function include(name)
     if loaded[name] == nil then
-        local path = directory .. "/" .. name .. ".lua"
+        local path = "brush/lib/" .. name .. ".lua"
         local file = io.open(path, "rb")
-        if file then file:close() else path = "brush/lib/" .. name .. ".lua" end
+        if file then file:close() else path = directory .. "/" .. name .. ".lua" end
         loaded[name] = dofile(path)
     end
     return loaded[name]

@@ -277,6 +277,7 @@ namespace Games {
         std::string levelName; // "%d" stands for the level number
         NewMap newMap;
         std::string brushPrefix; // of file names in the brush directory
+        std::vector<std::string> oldBrushes; // files an older version had there, without the extension
         std::string brushConstant; // the name of the game in brushes
         Folders folders;
         std::string defaultDirection; // a part of image set names that animations leave out
@@ -297,6 +298,7 @@ namespace Games {
         std::string GetLevelName(int level) const;
         std::string GetTilesPath(int level) const;
         const Package *GetPackageOfOtherLevels() const; // null when maps can only use their base level
+        bool IsBrushFile(const std::string &file) const; // whether a file from the brush directory is a script for this game
     };
 
     struct ObjectType {
