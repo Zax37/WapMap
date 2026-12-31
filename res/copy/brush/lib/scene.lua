@@ -8,7 +8,8 @@
 --     order = 1,                       those with a lower number are behind
 --     covers = "deck",                 classes of places that it can stand in front of, `put` can get others for one place
 --     read = function(get, x, y),      returns the object that this tile belongs to, { kind =, id =, ... }, or nothing; `cells` are
---                                      its places { x, y } if they can be others than the ones that `draw` gives
+--                                      its places { x, y } if they can be others than the ones that `draw` gives, `seen` are keys of
+--                                      places where it needn't be read again
 --     link = function(s, object),      finds others that go with it by s.find(x, y)
 --     check = function(s, object),     returns false when it can't be there
 --     draw = function(s, object, put), calls put(x, y, tile, class, covers) for all its places
@@ -55,6 +56,9 @@ return function(kinds, options)
             if not ids[id] then
                 ids[id] = object
                 s.objects[#s.objects + 1] = object
+                places[name] = places[name] or {}
+                for k in pairs(object.seen or {}) do places[name][k] = object end
+                object.seen = nil
                 if kinds[object.kind].link then kinds[object.kind].link(s, object) end
                 if kinds[object.kind].check then kinds[object.kind].check(s, object) end
                 for _, cell in ipairs(object.cells or {}) do old[key(cell[1], cell[2])] = true end
@@ -83,6 +87,22 @@ return function(kinds, options)
                             list[#list + 1] = object
                         end
                     end
+                end
+            end
+            return list
+        end
+
+        -- All objects that are in this place, the one in front first.
+        function s.at(x, y)
+            local list = {}
+            s.find(x, y)
+            for i = #orders, 1, -1 do
+                for _, object in ipairs(s.objects) do
+                    local isHere = false
+                    if kinds[object.kind].order == orders[i] then
+                        drawAlone(object, function(column, row) isHere = isHere or column == x and row == y end)
+                    end
+                    if isHere then list[#list + 1] = object end
                 end
             end
             return list
@@ -186,7 +206,8 @@ return function(kinds, options)
             return true
         end
 
-        -- Puts all objects on the map. Returns false and changes nothing when there's no room for them.
+        -- Puts all objects on the map. Returns false and changes nothing when there's no room for them, or when s.isRight(), if
+        -- there's such a function, returns false.
         function s.commit()
             local cells, owners, clash
             for _ = 1, 100 do
@@ -223,7 +244,7 @@ return function(kinds, options)
                 local x, y = split(k)
                 if not s.lost and tile ~= s.get(x, y) and not tools.isAllowed(map.plane, x, y) then return false end
             end
-            if not addNeeded(cells, true) then return false end
+            if not addNeeded(cells, true) or s.isRight and not s.isRight() then return false end
             addNeeded(cells)
             for k, tile in pairs(cells) do
                 local x, y = split(k)

@@ -2,39 +2,48 @@
 -- can be moved, stretched and removed as a whole. Drawing it in another place goes by the same rules as painting, so its ends and
 -- everything around are always right. See brush/README.md.
 
-local terrain, selecting, partsOf = include("terrain"), include("selecting"), include("parts")
+local terrain, selecting, partsOf, islandsOf = include("terrain"), include("selecting"), include("parts"), include("islands")
 local floor, min, max = math.floor, math.min, math.max
 local key, AIR = terrain.key, "."
-local LARGEST = 60 -- a rock with more corners in a row is too big to be taken as a whole, only its edges are
+local BIG = 24 -- of a rock that has so many tiles in a row or in a column first an edge is selected
 
 return function(tools)
     local lineOf, footOf, isEmpty = tools.lineOf, tools.footOf, tools.isEmpty
     local parts = tools.things and partsOf(tools, tools.things)
+    local findOwn = tools.things and tools.things.find and tools.things.find(tools)
 
     -- Objects like a torch on a wall that have their place on tiles of a structure. Which ones is told by its brush.
     local function findDecorations(found)
-        local list, names = {}, found.brush and found.brush.decorations
-        if not names or not wmMoveObject or found.edge or not found.place then return list end
-        local x1, y1, x2, y2 = found.x1, found.y1, found.x2, found.y2
-        local has = found.holds or found.has
-        for _, cell in ipairs(found.all or {}) do
-            x1, y1, x2, y2 = min(x1, cell[1]), min(y1, cell[2]), max(x2, cell[1]), max(y2, cell[2])
-        end
-        if found.all then y1 = y1 - (found.kind.reach or 0) end
-        local objects = wmGetObjectsInArea(x1 * 64, y1 * 64, x2 * 64 + 63, y2 * 64 + 63)
-        for _, object in pairs(objects or {}) do
-            local x, y = wmGetObjectParam(object, wmobjPosX), wmGetObjectParam(object, wmobjPosY)
-            local tileX, tileY, imageSet = floor(x / 64), floor(y / 64), wmGetObjectImageSet(object)
-            local isIn = tileX >= x1 and tileX <= x2 and tileY >= y1 and tileY <= y2
-            if isIn and (not has or has(tileX, tileY)) then
-                for _, name in ipairs(names) do
-                    if imageSet:sub(1, #name) == name then
-                        list[#list + 1] = { object = object, x = x, y = y, tileX = tileX, tileY = tileY }
-                        break
+        local list, seen = {}, {}
+        local function add(thing)
+            local names = thing.brush and thing.brush.decorations
+            if not names then return end
+            if thing.measure then thing.measure() end
+            local x1, y1, x2, y2 = thing.x1, thing.y1, thing.x2, thing.y2
+            local has = thing.holds or thing.has
+            for _, cell in ipairs(thing.all or {}) do
+                x1, y1, x2, y2 = min(x1, cell[1]), min(y1, cell[2]), max(x2, cell[1]), max(y2, cell[2])
+            end
+            y1 = y1 - (thing.reach or 0)
+            local objects = wmGetObjectsInArea(x1 * 64, y1 * 64, x2 * 64 + 63, y2 * 64 + 63)
+            for _, object in pairs(objects or {}) do
+                local x, y = wmGetObjectParam(object, wmobjPosX), wmGetObjectParam(object, wmobjPosY)
+                local tileX, tileY, imageSet = floor(x / 64), floor(y / 64), wmGetObjectImageSet(object)
+                local isIn = tileX >= x1 and tileX <= x2 and tileY >= y1 and tileY <= y2
+                if isIn and not seen[object] and (not has or has(tileX, tileY)) then
+                    for _, name in ipairs(names) do
+                        if imageSet:sub(1, #name) == name then
+                            list[#list + 1] = { object = object, x = x, y = y, tileX = tileX, tileY = tileY }
+                            seen[object] = true
+                            break
+                        end
                     end
                 end
             end
         end
+        if not wmMoveObject or found.edge or not found.place then return list end
+        add(found)
+        for _, guest in ipairs(found.guests or {}) do add(guest.thing) end
         return list
     end
 
@@ -49,10 +58,15 @@ return function(tools)
             if new.all then return new.holds(x, y) end
             return x >= new.x1 and x <= new.x2 and y >= new.y1 and y <= new.y2
         end
+        local function follow(x, y)
+            if old.follow then return old.follow(x, y) end
+            local dx, dy = shift(x, old.x1, old.x2, new.x1, new.x2), shift(y, old.y1, old.y2, new.y1, new.y2)
+            if isIn(x + dx, y + dy) then return dx, dy end
+        end
         for _, one in ipairs(list) do
-            local dx = new and shift(one.tileX, old.x1, old.x2, new.x1, new.x2)
-            local dy = new and shift(one.tileY, old.y1, old.y2, new.y1, new.y2)
-            if not new or not isIn(one.tileX + dx, one.tileY + dy) then
+            local dx, dy
+            if new then dx, dy = follow(one.tileX, one.tileY) end
+            if not dx then
                 wmDeleteObject(one.object)
             elseif dx ~= 0 or dy ~= 0 then
                 wmMoveObject(one.object, one.x + dx * 64, one.y + dy * 64)
@@ -242,104 +256,16 @@ return function(tools)
         return level
     end
 
-    -- Rocks. One that is a rectangle is taken as a whole, others by a straight edge.
-    local function findRock(map, x, y)
+    -- Straight edges of a rock that are in this place, at most one on each side: first from above and below, then from the sides.
+    local function findEdges(map, x, y)
         local model, at = tools.model(), tools.reader(map)
         local tile = map.get(x, y)
-        if tile == wmEMPTY or tile == wmOUTOFBOUND or not model.corners[tile] then return end
-        local main, base = model.main, model.base
-        local right, bottom = model.single and map.width - 1 or map.width, model.single and map.height - 1 or map.height
+        if tile == wmEMPTY or tile == wmOUTOFBOUND or not model.corners[tile] then return {} end
+        local main, base, right, bottom = model.main, model.base, model.right, model.bottom
         local function solid(i, j) return base[at(max(0, min(right, i)), max(0, min(bottom, j)))] == main end
-        local startX, startY
-        for n = 1, 4 do
-            local i, j = x + tools.AROUND[n][1], y + tools.AROUND[n][2]
-            if not startX and solid(i, j) then startX, startY = i, j end
-        end
-        if not startX then return end
         local brush
         for _, one in ipairs(tools.brushes) do brush = brush or one.fill == main and one end
 
-        -- A rectangle: go to its corner, then check that it's full and nothing sticks out.
-        local x1, y1, x2, y2 = startX, startY, startX, startY
-        while x1 > 0 and startX - x1 <= LARGEST and solid(x1 - 1, startY) do x1 = x1 - 1 end
-        while x2 < right and x2 - x1 <= LARGEST and solid(x2 + 1, startY) do x2 = x2 + 1 end
-        while y1 > 0 and startY - y1 <= LARGEST and solid(startX, y1 - 1) do y1 = y1 - 1 end
-        while y2 < bottom and y2 - y1 <= LARGEST and solid(startX, y2 + 1) do y2 = y2 + 1 end
-        local isWhole = x2 - x1 <= LARGEST and y2 - y1 <= LARGEST and x1 > 0 and y1 > 0 and x2 < right and y2 < bottom
-        for j = y1 - 1, y2 + 1 do
-            for i = x1 - 1, x2 + 1 do
-                if not isWhole then break end
-                local inside = i >= x1 and i <= x2 and j >= y1 and j <= y2
-                if solid(i, j) ~= inside then isWhole = false end
-            end
-        end
-        if isWhole then
-            local found = { brush = brush, x1 = x1 - 1, y1 = y1 - 1, x2 = x2, y2 = y2, moves = "xy", sides = "lrtb" }
-            local cover = model.floors[at(x1, y1)] and not model.floors[at(x1, y1)].walls and at(x1, y1)
-            local windows = {}
-            for j = y1 - 1, y2 do
-                for i = x1 - 1, x2 do
-                    local own = map.get(i, j)
-                    if not model.plain[own] and model.corners[own] and not lineOf[own] and not footOf[own] then
-                        windows[#windows + 1] = { i, j, own }
-                    end
-                end
-            end
-            -- What is next to the rock takes its place: the air, the wall of a cave, water.
-            local function clear(wanted)
-                for j = y1, y2 do
-                    local left, right = at(x1 - 1, j), at(x2 + 1, j)
-                    for i = x1, x2 do
-                        local near, other = left, right
-                        if i - x1 > x2 - i then near, other = right, left end
-                        if not (model.open[near] or model.flat[near]) then near = other end
-                        wanted[key(i, j)] = (model.open[near] or model.flat[near]) and near or AIR
-                    end
-                end
-                return wanted
-            end
-            function found.remove()
-                local painted = {}
-                for _, one in ipairs(windows) do painted[key(one[1], one[2])] = true end
-                tools.change(map, clear({}), painted, true)
-                tools.finishLines(map)
-            end
-            function found.place(newLeft, newTop, newRight, newBottom)
-                found.remove()
-                at = tools.reader(map)
-                local moved = newRight - newLeft == x2 - x1 + 1 and newBottom - newTop == y2 - y1 + 1
-                local wanted = {}
-                for j = newTop + 1, max(newBottom, newTop + 1) do
-                    for i = newLeft + 1, max(newRight, newLeft + 1) do
-                        if moved and (solid(i, j) or i < 0 or j < 0 or i > right or j > bottom) then return end
-                        wanted[key(i, j)] = cover and j == newTop + 1 and cover or main
-                    end
-                end
-                for j = newTop, newBottom do
-                    for i = newLeft, newRight do
-                        if not isEmpty(map, i, j) then return end
-                    end
-                end
-                tools.change(map, wanted, {}, false, true)
-                -- Windows move together with the rock. When it's stretched, those that still have it all around stay.
-                local shiftX, shiftY = moved and newLeft - x1 + 1 or 0, moved and newTop - y1 + 1 or 0
-                at = tools.reader(map)
-                for _, one in ipairs(windows) do
-                    local i, j, fits = one[1] + shiftX, one[2] + shiftY, model.plain[map.get(one[1] + shiftX, one[2] + shiftY)]
-                    for n = 1, 4 do
-                        local letter = model.corners[one[3]]:sub(n, n)
-                        local own = at(i + tools.AROUND[n][1], j + tools.AROUND[n][2])
-                        fits = fits and (letter == "?" or base[letter] == base[own])
-                    end
-                    if fits then map.set(i, j, one[3]) end
-                end
-                tools.finishLines(map)
-                return newLeft + 1, newTop + 1
-            end
-            return found
-        end
-
-        -- An edge: first from above and below, then from the sides.
         local function findEdge(i, j, dx, dy)
             if not solid(i, j) or solid(i + dx, j + dy) then return end
             local alongX, alongY = dx == 0 and 1 or 0, dy == 0 and 1 or 0
@@ -390,23 +316,68 @@ return function(tools)
             end
             return found
         end
-        local order = { { 1, 0, -1 }, { 2, 0, -1 }, { 3, 0, -1 }, { 4, 0, -1 }, { 1, 0, 1 }, { 2, 0, 1 }, { 3, 0, 1 }, { 4, 0, 1 },
-            { 1, -1, 0 }, { 2, -1, 0 }, { 3, -1, 0 }, { 4, -1, 0 }, { 1, 1, 0 }, { 2, 1, 0 }, { 3, 1, 0 }, { 4, 1, 0 } }
-        for _, one in ipairs(order) do
-            local i, j = x + tools.AROUND[one[1]][1], y + tools.AROUND[one[1]][2]
-            local otherX, otherY = i + one[2], j + one[3]
-            -- Both ends of the step have to belong to this tile.
-            if otherX >= x and otherX <= x + 1 and otherY >= y and otherY <= y + 1 then
-                local found = findEdge(i, j, one[2], one[3])
-                if found then return found end
+        local list = {}
+        for _, way in ipairs({ { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } }) do
+            for n = 1, 4 do
+                local i, j = x + tools.AROUND[n][1], y + tools.AROUND[n][2]
+                local otherX, otherY = i + way[1], j + way[2]
+                -- Both ends of the step have to belong to this tile.
+                if otherX >= x and otherX <= x + 1 and otherY >= y and otherY <= y + 1 then
+                    local found = findEdge(i, j, way[1], way[2])
+                    if found then
+                        list[#list + 1] = found
+                        break
+                    end
+                end
             end
         end
+        return list
     end
 
-    local function find(map, x, y)
+    local function findThing(map, x, y)
+        return findPicture(map, x, y) or findLine(map, x, y) or parts and parts.find(map, x, y)
+    end
+    -- What stands on a rock: a thing that can be selected, or everything that is joined there and has rules of its own.
+    local findIsland = islandsOf(tools, function(map, x, y)
+        local found, cells = findThing(map, x, y), {}
+        if not found and parts then return parts.anything(map, x, y) end
+        if not found or found.edge then return end
+        if found.all then return found, found.all end
+        for j = found.y1, found.y2 do
+            for i = found.x1, found.x2 do
+                if not found.has or found.has(i, j) then cells[#cells + 1] = { i, j, map.get(i, j) } end
+            end
+        end
+        return found, cells
+    end)
+
+    -- A rock as a whole and its edges in this place. The whole goes first, but not when it's big.
+    local function findRocks(map, x, y)
+        local list, island = findEdges(map, x, y), findIsland(map, x, y)
+        if island then
+            local isBig = max(island.x2 - island.x1, island.y2 - island.y1) >= BIG
+            table.insert(list, isBig and #list + 1 or 1, island)
+        end
+        return list
+    end
+
+    -- What is in a place. There can be more: a ladder, the rock behind it and an edge of this rock. `level` says which one, 0 is what
+    -- stands in front; after the last one comes the first one again.
+    local function find(map, x, y, level)
         if map.get(x, y) == wmOUTOFBOUND then return end
-        return findPicture(map, x, y) or findLine(map, x, y) or parts and parts.find(map, x, y) or findPit(map, x, y)
-            or findRock(map, x, y)
+        level = level or 0
+        local count = 0
+        for _, look in ipairs(findOwn and { findOwn } or { findThing, findPit, findRocks }) do
+            local found = look(map, x, y)
+            for _, one in ipairs((look == findRocks or look == findOwn) and found or { found }) do
+                if count == level then
+                    one.level = level
+                    return one
+                end
+                count = count + 1
+            end
+        end
+        if count > 0 then return find(map, x, y, level % count) end
     end
 
     return selecting({

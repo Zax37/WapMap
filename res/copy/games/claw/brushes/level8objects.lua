@@ -78,7 +78,8 @@ end
 -- Ships -------------------------------------------------------------------------------------------------------------------------
 --
 -- { x1 =, x2 =, bottom =, tops = { [x] = row of the deck }, holes = { { x, y, tile } }, hatches = { [x] = length of the ladder },
---   rope = length of the ladder under the bowsprit, nose = by how much the bowsprit is longer }
+--   rope = length of the ladder under the bowsprit, nose = by how much the bowsprit is longer, tail = true with one more tile of the
+--   figurehead }
 -- x1 is the column of the stern, x2 of the bow. The bowsprit goes on for 6 columns, or 7 with a ladder.
 
 local DECK = { 157, 536, 552, 553, 135, 136, 554, 555, 139 }
@@ -92,7 +93,7 @@ local HULL = {
 local isDeck, isHull, isEdge = toSet(DECK), toSet(HULL, EDGE), toSet(EDGE)
 local STANDS = toSet({ 101, 102, 104, 529 }) -- what can take the place of a deck
 local isShip = toSet(DECK, RAILING, BOWSPRIT, HULL, EDGE)
-local AROUND = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
+local HULL_TILE = 121 -- the plain one
 
 -- Do two tiles of ships next to each other belong to one ship? Others can be right before the bow or under the slanted ends.
 local isFirst, isBowsprit, isRailing = toSet({ 546, 552, 557, 119, 564, 123, 566, 572 }), toSet(BOWSPRIT), toSet(RAILING)
@@ -110,15 +111,11 @@ end
 
 local function readPart(get, x, y)
     local ship = { kind = "ship", bottom = 0, tops = {}, holes = {}, hatches = {}, nose = 0 }
-    local list, seen, tops = { { x, y } }, { [key(x, y)] = true }, {}
+    local list, seen, tops = { { x, y, get(x, y) } }, { [key(x, y)] = true }, {}
     for _, place in ipairs(list) do -- it grows on the way
-        local i, j = place[1], place[2]
-        local tile = get(i, j)
+        local i, j, tile = place[1], place[2], place[3]
         if isDeck[tile] then tops[i] = min(tops[i] or j, j) end
-        if isHull[tile] then
-            if STANDS[get(i, j - 1)] then tops[i] = min(tops[i] or j, j - 1) end
-            ship.bottom = max(ship.bottom, j)
-        end
+        if isHull[tile] then ship.bottom = max(ship.bottom, j) end
         if tile == 552 then ship.x1 = i elseif tile == 139 then ship.x2 = i end
         if tile == 536 then
             local length = 0
@@ -126,15 +123,33 @@ local function readPart(get, x, y)
             ship.hatches[i] = length
         end
         if tile == 535 then ship.rope = countRope(get, i, j + 1) elseif tile == 145 then ship.nose = ship.nose + 1 end
-        for _, step in ipairs(AROUND) do
-            local nextX, nextY = i + step[1], j + step[2]
-            local k, next = key(nextX, nextY), get(nextX, nextY)
-            if isShip[next] and not seen[k] then
-                local isForward = step[1] + step[2] > 0
-                if isOneShip(isForward and tile or next, isForward and next or tile, step[2] ~= 0) then
-                    seen[k] = true
-                    list[#list + 1] = { nextX, nextY }
-                end
+        ship.tail = ship.tail or tile == 215 or nil
+        -- A row of plain hull goes at once, there's a lot of it.
+        local from, to = i, i
+        while tile == HULL_TILE and get(from - 1, j) == tile and not seen[key(from - 1, j)] do
+            from = from - 1
+            seen[key(from, j)] = true
+        end
+        while tile == HULL_TILE and get(to + 1, j) == tile and not seen[key(to + 1, j)] do
+            to = to + 1
+            seen[key(to, j)] = true
+        end
+        local function reach(column, row, next, isForward)
+            local k = key(column, row)
+            if isShip[next] and not seen[k] and isOneShip(isForward and tile or next, isForward and next or tile, row ~= j) then
+                seen[k] = true
+                list[#list + 1] = { column, row, next }
+            end
+        end
+        reach(from - 1, j, get(from - 1, j), false)
+        reach(to + 1, j, get(to + 1, j), true)
+        for row = j - 1, j + 1, 2 do
+            local last
+            for column = from, to do
+                local next = get(column, row)
+                if next ~= HULL_TILE or last ~= next then reach(column, row, next, row > j) end
+                if row < j and STANDS[next] and isHull[tile] then tops[column] = min(tops[column] or row, row) end
+                last = next
             end
         end
     end
@@ -159,6 +174,7 @@ local function readPart(get, x, y)
         end
     end
     ship.id = ship.x1 .. "," .. ship.bottom
+    ship.seen = seen
     return ship
 end
 
@@ -409,6 +425,7 @@ local function drawShip(s, ship, put)
     for x = ship.x2 + 5, nose - 2 do put(x, y, 145) end
     put(nose - 1, y, 146)
     put(nose, y, 147)
+    if ship.tail then put(ship.x2 + 3, y + 3, 215) end
     if ship.rope then
         put(nose - 2, y - 1, 589)
         put(nose - 2, y, 535)
@@ -423,7 +440,7 @@ local function drawShip(s, ship, put)
         for row = 1, length do solid(x, y + 1 + row, row == length and row > 1 and 179 or 175) end
     end
     for _, hole in ipairs(ship.holes) do
-        if inside[key(hole[1], hole[2])] then put(hole[1], hole[2], hole[3]) end
+        if inside[key(hole[1], hole[2])] then put(hole[1], hole[2], hole[3], "hull") end
     end
     local left, right = sides(ship, bottom)
     needWater(s, ship, left, right, bottom)
@@ -460,7 +477,7 @@ end
 local function linkShip(s, ship)
     for x = ship.x1, ship.x2 do
         local tile = s.get(x, ship.tops[x])
-        if tile == 529 or tile == 101 then s.find(x, ship.tops[x]) end
+        if tile == 529 or tile == 102 then s.find(x, ship.tops[x]) end
         for y = ship.tops[x] + 2, ship.bottom do
             local kind = rules.kindOf(s.get(x, y))
             if kind == "pier" or kind == "mast" then s.find(x, y) end
@@ -1093,6 +1110,10 @@ local function checkPier(s, pier)
         for x in pairs(list) do if x < pier.x1 + 2 or x > pier.x2 - 2 then list[x] = nil end end
     end
     for x in pairs(pier.posts) do pier.bollards[x] = nil end
+    -- In front of a mast they would hide it.
+    for mast in s.each("mast") do
+        if mast.top < pier.y and mast.foot >= pier.y then pier.posts[mast.x], pier.bollards[mast.x] = nil, nil end
+    end
     return true
 end
 

@@ -16,6 +16,7 @@ extern HGE *hge;
 
 namespace {
     constexpr int HANDLE_AWAY = 7; // from the frame to the middle of a handle, on the screen
+    constexpr int MOST_LEVELS = 16; // things in one place
     constexpr DWORD BLOCKED_COLOR = 0xFFe03030;
 
     // Which side of the structure a handle drags: -1, 0 or 1 in both directions.
@@ -87,6 +88,24 @@ namespace {
 
     bool IsSamePlace(const cBrushStructure &one, const cBrushStructure &other) {
         return one.x1 == other.x1 && one.y1 == other.y1 && one.x2 == other.x2 && one.y2 == other.y2;
+    }
+
+    // Any of its tiles can be the one where it was found.
+    bool IsSameThing(const cBrushStructure &one, const cBrushStructure &other) {
+        return IsSamePlace(one, other) && one.isEdge == other.isEdge && one.name == other.name;
+    }
+
+    std::optional<cBrushStructure> FindAt(cBrush *script, WWD::Plane *plane, int x, int y, const std::optional<cBrushStructure> &picked) {
+        if (x < 0 || y < 0) return std::nullopt;
+        // What was picked from behind something else goes before it as long as it's picked, or it couldn't be dragged.
+        if (picked && picked->level > 0 && x >= picked->x1 && x <= picked->x2 && y >= picked->y1 && y <= picked->y2) {
+            for (int level = 0; level < MOST_LEVELS; ++level) {
+                const auto found = script->FindStructure(plane, x, y, level);
+                if (!found || found->level != level) break;
+                if (IsSameThing(*found, *picked)) return found;
+            }
+        }
+        return script->FindStructure(plane, x, y);
     }
 }
 
@@ -164,6 +183,7 @@ void State::EditingWW::StructureThink(int hx, int hy) {
             // Where there's no room for it, it stays in the last place where there was.
             cBrushPreview preview;
             const bool same = IsSamePlace(*structureDragged, target);
+            if (!same) bStructureAgain = false;
             const auto result = same ? structureDragged : script->ReshapeStructure(plane, *structureDragged, target, &preview);
             bStructureFits = result.has_value();
             if (result) {
@@ -190,6 +210,8 @@ void State::EditingWW::StructureThink(int hx, int hy) {
             structurePicked = script->ReshapeStructure(plane, from, *to);
             MarkUnsaved();
             UndoEnd();
+        } else if (bStructureAgain) {
+            structurePicked = script->FindStructure(plane, iStructureGrabX, iStructureGrabY, from.level + 1);
         }
         vPort->MarkToRedraw();
         return;
@@ -206,6 +228,7 @@ void State::EditingWW::StructureThink(int hx, int hy) {
             if (hge->Input_KeyDown(HGEK_LBUTTON)) {
                 structureDragged = structurePicked;
                 structureTarget.reset();
+                bStructureAgain = false;
                 iStructureSideX = side.x;
                 iStructureSideY = side.y;
                 iStructureGrabX = side.x < 0 ? structurePicked->x1 : structurePicked->x2;
@@ -218,13 +241,15 @@ void State::EditingWW::StructureThink(int hx, int hy) {
     if (hx != iStructureHoverX || hy != iStructureHoverY) {
         iStructureHoverX = hx;
         iStructureHoverY = hy;
-        structureHovered = hx >= 0 && hy >= 0 ? script->FindStructure(plane, hx, hy) : std::nullopt;
+        structureHovered = FindAt(script, plane, hx, hy, structurePicked);
         vPort->MarkToRedraw();
     }
     const bool canMove = structureHovered && (structureHovered->movesX || structureHovered->movesY);
     if (canMove) SetHandleCursor(GetWay(*structureHovered).x, GetWay(*structureHovered).y);
     else GV->SetCursor(structureHovered ? HAND : DEFAULT);
     if (!hge->Input_KeyDown(HGEK_LBUTTON)) return;
+    // Clicking the same thing again takes its edge or what's behind it, but only once it's certain that it isn't being dragged.
+    bStructureAgain = structurePicked && structureHovered && IsSameThing(*structurePicked, *structureHovered);
     structurePicked = structureHovered;
     if (canMove) {
         structureDragged = structurePicked;
@@ -232,6 +257,9 @@ void State::EditingWW::StructureThink(int hx, int hy) {
         iStructureSideX = iStructureSideY = 0;
         iStructureGrabX = hx;
         iStructureGrabY = hy;
+    } else if (bStructureAgain) {
+        structurePicked = script->FindStructure(plane, hx, hy, structurePicked->level + 1);
+        iStructureHoverX = iStructureHoverY = -1;
     }
     vPort->MarkToRedraw();
 }

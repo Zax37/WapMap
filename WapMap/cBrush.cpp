@@ -624,8 +624,8 @@ void cBrush::CollectPreview(std::vector<TileGhost> *preview) {
     }
 }
 
-std::optional<cBrushStructure> cBrush::CallForStructure(const char *function, WWD::Plane *plane, const std::vector<int> &arguments,
-                                                        cBrushPreview *preview) {
+std::optional<cBrushStructure> cBrush::CallForStructure(const char *function, WWD::Plane *plane,
+                                                        const std::vector<std::optional<int>> &arguments, cBrushPreview *preview) {
     GV_BRUSH_bChanges = 0;
     if (m_enStatus != BrushOK || !m_bStructures) return std::nullopt;
     enPaintOn = BrushPaintEverywhere;
@@ -636,7 +636,10 @@ std::optional<cBrushStructure> cBrush::CallForStructure(const char *function, WW
     const int top = lua_gettop(m_L);
     lua_getglobal(m_L, function);
     lua_pushlightuserdata(m_L, plane);
-    for (const int argument : arguments) lua_pushinteger(m_L, argument);
+    for (const auto &argument : arguments) {
+        if (argument) lua_pushinteger(m_L, *argument);
+        else lua_pushnil(m_L);
+    }
     const bool failed = lua_pcall(m_L, 1 + int(arguments.size()), LUA_MULTRET, 0) != 0;
     hGhostingBank = 0;
     hGhostingObjects = 0;
@@ -645,7 +648,7 @@ std::optional<cBrushStructure> cBrush::CallForStructure(const char *function, WW
     if (failed) {
         GV->Console->Printf("~r~Brush LUA: %s~w~", lua_tostring(m_L, -1));
     } else if (lua_isnumber(m_L, top + 1)) {
-        // In the order in which brush/lib/structures.lua returns them.
+        // In the order in which brush/lib/selecting.lua returns them.
         const auto number = [&](int index) { return int(lua_tointeger(m_L, top + index)); };
         const auto text = [&](int index) { return std::string(lua_isstring(m_L, top + index) ? lua_tostring(m_L, top + index) : ""); };
         cBrushStructure found;
@@ -664,23 +667,24 @@ std::optional<cBrushStructure> cBrush::CallForStructure(const char *function, WW
         found.isEdge = lua_toboolean(m_L, top + 8);
         found.x = number(9);
         found.y = number(10);
+        found.level = number(11);
         result = found;
     }
     lua_settop(m_L, top);
     return result;
 }
 
-std::optional<cBrushStructure> cBrush::FindStructure(WWD::Plane *plane, int x, int y) {
-    return CallForStructure("cbPick", plane, {x, y});
+std::optional<cBrushStructure> cBrush::FindStructure(WWD::Plane *plane, int x, int y, int level) {
+    return CallForStructure("cbPick", plane, {x, y, level});
 }
 
 std::optional<cBrushStructure> cBrush::ReshapeStructure(WWD::Plane *plane, const cBrushStructure &from, const cBrushStructure &to,
                                                         cBrushPreview *preview) {
-    return CallForStructure("cbReshape", plane, {from.x, from.y, to.x1, to.y1, to.x2, to.y2}, preview);
+    return CallForStructure("cbReshape", plane, {from.x, from.y, to.x1, to.y1, to.x2, to.y2, from.level}, preview);
 }
 
 bool cBrush::RemoveStructure(WWD::Plane *plane, const cBrushStructure &structure) {
-    CallForStructure("cbReshape", plane, {structure.x, structure.y});
+    CallForStructure("cbReshape", plane, {structure.x, structure.y, {}, {}, {}, {}, structure.level});
     return GV_BRUSH_bChanges;
 }
 

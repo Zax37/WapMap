@@ -38,6 +38,8 @@ return function(tools, things)
     for _, brush in ipairs(tools.brushes) do brushes[brush.name] = brush end
     local function has(list, letter) return list:find(letter, 1, true) ~= nil end
     parts.has = has
+    local all = "" -- letters of all things
+    for letter in pairs(letters) do all = all .. letter end
     -- What was in a place before the thing was touched.
     function parts.before(map, x, y) return letterAt({ get = map.original }, x, y) end
 
@@ -59,6 +61,14 @@ return function(tools, things)
             end
         end
         return list, x1, y1, x2, y2
+    end
+
+    -- Everything joined by letters of things, for what isn't in `things.structures`: { x1 =, ... } and a list of { x, y, tile }.
+    function parts.anything(map, x, y)
+        local list, x1, y1, x2, y2 = parts.joined(map, x, y, all)
+        if not list then return end
+        for _, cell in ipairs(list) do cell[3] = map.get(cell[1], cell[2]) end
+        return { x1 = x1, y1 = y1, x2 = x2, y2 = y2, all = list }, list
     end
 
     -- The first and the last place of a row or a column of the same letters.

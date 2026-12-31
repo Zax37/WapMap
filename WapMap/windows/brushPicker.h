@@ -46,7 +46,7 @@ private:
     // settings that all brushes have
     SHR::But *butShapes[3]; // in the order of enBrushShape
     SHR::But *butTools[2]; // selecting and the eraser
-    SHR::Lab *labPaintOn, *labRemoving, *labMoving, *labDeleting;
+    SHR::Lab *labPaintOn, *labRemoving, *labMoving, *labAgain, *labDeleting;
     SHR::DropDown *ddPaintOn;
     enBrushShape shape = BrushShapePoint;
     enBrushTool tool = BrushToolPaint;

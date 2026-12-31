@@ -73,6 +73,7 @@ winBrushPicker::winBrushPicker() : cWindow(GETL2S("BrushPicker", "WinCaption"), 
     ddPaintOn = dropDown({L"PaintEverywhere", L"PaintOnEmpty", L"PaintOnTiles"});
     labRemoving = label(L"Removing");
     labMoving = label(L"Moving");
+    labAgain = label(L"Again");
     labDeleting = label(L"Deleting");
 
     conSliders = new SHR::Container();
@@ -172,6 +173,7 @@ std::vector<std::pair<SHR::Lab *, gcn::Widget *>> winBrushPicker::GetRows(cBrush
     std::vector<std::pair<SHR::Lab *, gcn::Widget *>> rows;
     if (GetTool() == BrushToolSelect) {
         rows.emplace_back(labMoving, nullptr);
+        rows.emplace_back(labAgain, nullptr);
         rows.emplace_back(labDeleting, nullptr);
     }
     if (!brush) return rows;

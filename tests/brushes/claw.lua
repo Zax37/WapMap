@@ -216,12 +216,14 @@ local function testLevel()
     end
 
     local function reshape(x, y)
-        local x1, y1, x2, y2, sides, moves, name, isEdge = eraser.pick(nil, x, y)
+        -- What is behind something else can be selected too.
+        local x1, y1, x2, y2, sides, moves, name, isEdge, _, _, depth = eraser.pick(nil, x, y, random(1, 2) == 1 and random(1, 3) or 0)
         if not x1 then return end
+        if isEdge then name = "an edge of " .. name end
         local a, b, c, d, what = x1, y1, x2, y2, "moving "
         if not isEdge and random(1, 6) == 1 then
             local old = copy()
-            eraser.reshape(nil, x, y)
+            eraser.reshape(nil, x, y, nil, nil, nil, nil, depth)
             what = ("removing %s from %d, %d..%d, %d"):format(name, x1, y1, x2, y2)
             assert(sides == "" and moves == "" or difference(old), "level " .. level .. ", " .. what .. ": nothing has changed")
             return what
@@ -238,13 +240,13 @@ local function testLevel()
         if a == x1 and b == y1 and c == x2 and d == y2 then return end
         what = ("%s%s from %d, %d..%d, %d to %d, %d..%d, %d"):format(what, name, x1, y1, x2, y2, a, b, c, d)
         local old = copy()
-        local new = { eraser.reshape(nil, x, y, a, b, c, d) }
+        local new = { eraser.reshape(nil, x, y, a, b, c, d, depth) }
         if not new[1] then
             assert(not difference(old), "level " .. level .. ", " .. what .. ": it was refused, but the map has changed")
             return
         end
-        local again = { eraser.pick(nil, new[9], new[10]) }
-        for i = 1, 8 do assert(new[i] == again[i], "level " .. level .. ", " .. what .. ": the result isn't what can be picked there") end
+        local again = { eraser.pick(nil, new[9], new[10], new[11]) }
+        for i = 1, 11 do assert(new[i] == again[i], "level " .. level .. ", " .. what .. ": the result isn't what can be picked there") end
         return what
     end
 

@@ -773,24 +773,34 @@ for tile in pairs(scene.kindOf) do list[#list + 1] = tile end
 table.sort(list)
 local function keep(_, tile) return tile(0, 0) end
 
+local ON_SHIPS = {
+    "LEVEL_ARROWSIGN", "LEVEL_BOTTLE", "LEVEL_BROOM", "LEVEL_BUCKET", "LEVEL_CANNON2", "LEVEL_CHAINLINK", "LEVEL_LANTERN", "LEVEL_RAILING2",
+    "LEVEL_ROPE1", "LEVEL_ROPE2", "LEVEL_ROPECOIL", "LEVEL_WINDOWLIGHT",
+}
+
 return include("brushes") {
-    things = { letters = { o = list, w = { WATER, DEEP, 216 } }, draw = { o = keep, w = keep }, complete = erase },
+    things = {
+        letters = { o = list, w = { WATER, DEEP, 216 } }, draw = { o = keep, w = keep }, complete = erase, find = include("level8selecting"),
+    },
     objects = { { logic = "GooCoverup", x = 32, y = 25, z = 8000, imageSets = { [DEEP] = "LEVEL_WATERCOVER1" } } },
     brushes = {
-        { name = "Ship", name_PL = "Statek", icon = 189, place = ship, step = { LENGTH + 7, HEIGHT } },
+        { name = "Ship", name_PL = "Statek", icon = 189, place = ship, step = { LENGTH + 7, HEIGHT }, decorations = ON_SHIPS },
         { name = "Deck", name_PL = "Pokład", icon = 157, place = deck },
         { name = "Porthole", name_PL = "Bulaj", icon = 189, place = hole(189), step = { 2, 2 } },
-        { name = "Gun port", name_PL = "Furta działowa", icon = 174, place = hole(174), step = { 2, 2 } },
-        { name = "Mast", name_PL = "Maszt", icon = 82, place = mast, step = { 6, 1 } },
+        { name = "Gun port", name_PL = "Furta działowa", icon = 174, place = hole(174), step = { 2, 2 },
+            decorations = { "LEVEL_CANNON2" } },
+        { name = "Mast", name_PL = "Maszt", icon = 82, place = mast, step = { 6, 1 }, decorations = ON_SHIPS },
         { name = "Mast with a ladder", name_PL = "Maszt z drabiną", icon = 516, place = mastWithLadder },
         { name = "Crow's nest", name_PL = "Bocianie gniazdo", icon = 37, place = nest, step = { 3, 1 } },
-        { name = "Sail", name_PL = "Żagiel", icon = 48, place = hanging("sail", 3, rules.SIDE, 7), step = { 1, 4 } },
-        { name = "Platform on a mast", name_PL = "Platforma na maszcie", icon = 538, place = hanging("platform", 2, 1, 2), step = { 1, 4 } },
+        { name = "Sail", name_PL = "Żagiel", icon = 48, place = hanging("sail", 3, rules.SIDE, 7), step = { 1, 4 },
+            decorations = ON_SHIPS },
+        { name = "Platform on a mast", name_PL = "Platforma na maszcie", icon = 538, place = hanging("platform", 2, 1, 2),
+            step = { 1, 4 }, decorations = ON_SHIPS },
         { name = "Rope ladder", name_PL = "Drabinka linowa", icon = 83, place = rope, step = { 3, 1 } },
-        { name = "Crate", name_PL = "Skrzynia", icon = 93, place = crate, step = { 3, 1 } },
-        { name = "Pier", name_PL = "Pomost", icon = 505, place = pier },
+        { name = "Crate", name_PL = "Skrzynia", icon = 93, place = crate, step = { 3, 1 }, decorations = ON_SHIPS },
+        { name = "Pier", name_PL = "Pomost", icon = 505, place = pier, decorations = ON_SHIPS },
         { name = "Bollard", name_PL = "Poler", icon = 504, place = bollard, step = { 3, 1 } },
-        { name = "Post", name_PL = "Słup", icon = 191, place = post, step = { 4, 1 } },
+        { name = "Post", name_PL = "Słup", icon = 191, place = post, step = { 4, 1 }, decorations = ON_SHIPS },
         { name = "Water", name_PL = "Woda", icon = DEEP, place = water },
     },
 }

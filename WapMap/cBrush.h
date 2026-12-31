@@ -87,6 +87,7 @@ struct cBrushStructure {
     bool movesX = false, movesY = false; // in which directions all of it can be moved
     bool isEdge = false;
     std::string name;
+    int level = 0; // which of the things in this place it is: 0 is in front, higher ones are behind it or parts of it
 };
 
 // What a brush makes, for the list of brushes: rows of tiles from top to bottom, negative ones are empty.
@@ -112,8 +113,8 @@ private:
     bool m_bTools = false, m_bEraser = false, m_bStructures = false;
 
     // Calls a function that returns a structure. With `preview` changes go there.
-    std::optional<cBrushStructure> CallForStructure(const char *function, WWD::Plane *plane, const std::vector<int> &arguments,
-                                                    cBrushPreview *preview = NULL);
+    std::optional<cBrushStructure> CallForStructure(const char *function, WWD::Plane *plane,
+                                                    const std::vector<std::optional<int>> &arguments, cBrushPreview *preview = NULL);
 
     static void CollectPreview(std::vector<TileGhost> *preview);
 
@@ -165,8 +166,8 @@ public:
     // The script knows what stands on the map and can draw it anew in another place.
     bool HasStructures() const { return m_bStructures; }
 
-    // What's in this place, if it can be taken as a whole.
-    std::optional<cBrushStructure> FindStructure(WWD::Plane *plane, int x, int y);
+    // What's in this place, if it can be taken as a whole. After the last level comes the first one again.
+    std::optional<cBrushStructure> FindStructure(WWD::Plane *plane, int x, int y, int level = 0);
 
     // Moves or stretches `from` to the tiles of `to`. Returns what came out of it, for example shorter if something stood in the
     // way, or nothing when there's no room; then the map doesn't change.

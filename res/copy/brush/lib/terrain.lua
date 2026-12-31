@@ -179,7 +179,10 @@ function terrain.learn(level)
     for i, corners in ipairs(model.list) do
         model.names[i] = { corners:sub(1, 1), corners:sub(2, 2), corners:sub(3, 3), corners:sub(4, 4) }
     end
-    setmetatable(model.base, { __index = function(_, letter) return letter end })
+    setmetatable(model.base, { __index = function(base, letter)
+        base[letter] = letter
+        return letter
+    end })
     -- Can something that isn't a part of the terrain, like a window, be in a place with such corners?
     function model.fits(tile, corners)
         for _, own in ipairs(meanings[tile] or {}) do
@@ -216,17 +219,18 @@ function terrain.setSize(model, width, height)
 end
 
 -- Reads corners of the map; `get(x, y)` returns a tile. A corner is what most of the tiles around it say. An empty tile
--- counts less, because it may be a place where a map isn't finished.
+-- counts less, because it may be a place where a map isn't finished. Also returns a table with corners that are known already.
 function terrain.reader(model, get)
-    local known, at, maybe, base, floors, main = {}, model.at, model.maybe, model.base, model.floors, model.main
+    local known, at, maybe, base, floors, main, open = {}, model.at, model.maybe, model.base, model.floors, model.main, model.open
     local flat = next(model.flat) and model.flat
     local right, bottom = model.right, model.bottom
     local read
     function read(x, y)
         -- Far outside there's nothing, so that who looks for the end of something always finds it.
         if x < -FAR or y < -FAR or x > right + FAR or y > bottom + FAR then return AIR end
-        x, y = max(0, min(right, x)), max(0, min(bottom, y))
-        local k = key(x, y)
+        if x < 0 then x = 0 elseif x > right then x = right end
+        if y < 0 then y = 0 elseif y > bottom then y = bottom end
+        local k = (y + 16) * 65536 + x + 16 -- as in `key`
         local material = known[k]
         if material then return material end
         local best, most, votes, possible = AIR, 0, {}, nil
@@ -252,7 +256,9 @@ function terrain.reader(model, get)
                 letter = base[letter]
                 local count = (votes[letter] or 0) + (tile == EMPTY and 0.4 or 1)
                 votes[letter] = count
-                if count > most or count == most and (best == AIR) ~= isEdge then best, most = letter, count end
+                if count > most or count == most and ((best == AIR) ~= isEdge or letter == main and best ~= AIR and open[best]) then
+                    best, most = letter, count -- a rock is in front of what's behind it
+                end
             end
         end
         if most == 0 and possible then
@@ -278,7 +284,7 @@ function terrain.reader(model, get)
         known[k] = best
         return best
     end
-    return read
+    return read, known
 end
 
 local function cornersOf(at, x, y) return at(x, y) .. at(x + 1, y) .. at(x, y + 1) .. at(x + 1, y + 1) end
@@ -659,12 +665,14 @@ end
 -- Returns { { x, y, tile }, ... }, a function that reads corners after the change, and those of `wanted` that weren't possible,
 -- because something stands in the way.
 function terrain.edit(model, get, wanted, painted, blocked, erasing)
-    local before = terrain.reader(model, get)
+    local before, known = terrain.reader(model, get)
     local right, bottom = model.right, model.bottom
     local changes = {}
-    local function now(x, y)
-        x, y = max(0, min(right, x)), max(0, min(bottom, y))
-        return changes[key(x, y)] or before(x, y)
+    local function now(x, y) -- it's called more often than anything else
+        if x < 0 then x = 0 elseif x > right then x = right end
+        if y < 0 then y = 0 elseif y > bottom then y = bottom end
+        local k = (y + 16) * 65536 + x + 16 -- as in `key`
+        return changes[k] or known[k] or before(x, y)
     end
     local function set(x, y, letter)
         if x >= 0 and y >= 0 and x <= right and y <= bottom then changes[key(x, y)] = letter end

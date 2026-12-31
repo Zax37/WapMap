@@ -1285,6 +1285,7 @@ namespace State {
         int iStructureSideX = 0, iStructureSideY = 0; // which side is dragged: -1 or 1, both 0 when all of it moves
         int iStructureGrabX = 0, iStructureGrabY = 0, iStructureHoverX = -1, iStructureHoverY = -1;
         bool bStructureFits = true;
+        bool bStructureAgain = false; // the picked structure was clicked once more and hasn't been dragged since then
         bool bGhostsAreFinal = false; // vTileGhosting shows the map exactly as it's going to be
         std::vector<ObjectGhost> vObjectGhosting; // decorations that go together with the dragged structure
 

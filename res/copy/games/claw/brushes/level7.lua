@@ -68,7 +68,15 @@ local function finishWater(shape, own, x, y)
     if x < own.from or x > own.to then return end
     local at, put, top = shape.at, shape.put, own.top
     if y > top and y <= own.last then put(x, y, "a") end
-    if y == top - 1 and at(x, y) == "a" then put(x, y, ".") end -- original maps have it higher between two rocks
+    -- Original maps have it higher between two rocks. When one of them is gone, it's like everywhere else.
+    if y == top - 1 and at(x, y) == "a" then put(x, y, ".") end
+    for side = -1, 1, (y == top or y == top - 1) and at(x, top - 1) ~= "r" and 2 or 3 do
+        local i = x + side
+        while i >= 0 and i <= shape.right and at(i, top - 1) == "a" do
+            put(i, top - 1, ".")
+            i = i + side
+        end
+    end
     if y == own.last + 1 then put(x, y, ".") end
     if y ~= top and y ~= top - 1 then return end
     local isLess = shape.erasing or shape.material ~= "r" and shape.material ~= "b"
