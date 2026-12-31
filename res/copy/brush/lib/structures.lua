@@ -2,24 +2,31 @@
 -- can be moved, stretched and removed as a whole. Drawing it in another place goes by the same rules as painting, so its ends and
 -- everything around are always right. See brush/README.md.
 
-local terrain, selecting = include("terrain"), include("selecting")
+local terrain, selecting, partsOf = include("terrain"), include("selecting"), include("parts")
 local floor, min, max = math.floor, math.min, math.max
 local key, AIR = terrain.key, "."
 local LARGEST = 60 -- a rock with more corners in a row is too big to be taken as a whole, only its edges are
 
 return function(tools)
     local lineOf, footOf, isEmpty = tools.lineOf, tools.footOf, tools.isEmpty
+    local parts = tools.things and partsOf(tools, tools.things)
 
     -- Objects like a torch on a wall that have their place on tiles of a structure. Which ones is told by its brush.
     local function findDecorations(found)
         local list, names = {}, found.brush and found.brush.decorations
         if not names or not wmMoveObject or found.edge or not found.place then return list end
-        local objects = wmGetObjectsInArea(found.x1 * 64, found.y1 * 64, found.x2 * 64 + 63, found.y2 * 64 + 63)
+        local x1, y1, x2, y2 = found.x1, found.y1, found.x2, found.y2
+        local has = found.holds or found.has
+        for _, cell in ipairs(found.all or {}) do
+            x1, y1, x2, y2 = min(x1, cell[1]), min(y1, cell[2]), max(x2, cell[1]), max(y2, cell[2])
+        end
+        if found.all then y1 = y1 - (found.kind.reach or 0) end
+        local objects = wmGetObjectsInArea(x1 * 64, y1 * 64, x2 * 64 + 63, y2 * 64 + 63)
         for _, object in pairs(objects or {}) do
             local x, y = wmGetObjectParam(object, wmobjPosX), wmGetObjectParam(object, wmobjPosY)
             local tileX, tileY, imageSet = floor(x / 64), floor(y / 64), wmGetObjectImageSet(object)
-            local isIn = tileX >= found.x1 and tileX <= found.x2 and tileY >= found.y1 and tileY <= found.y2
-            if isIn and (not found.has or found.has(tileX, tileY)) then
+            local isIn = tileX >= x1 and tileX <= x2 and tileY >= y1 and tileY <= y2
+            if isIn and (not has or has(tileX, tileY)) then
                 for _, name in ipairs(names) do
                     if imageSet:sub(1, #name) == name then
                         list[#list + 1] = { object = object, x = x, y = y, tileX = tileX, tileY = tileY }
@@ -35,13 +42,17 @@ return function(tools)
     local function moveDecorations(list, old, new)
         -- When it's stretched, what is at an end stays at this end and what is in the middle stays where it was.
         local function shift(at, first, last, newFirst, newLast)
-            if at == first or newLast - newFirst == last - first then return newFirst - first end
-            return at == last and newLast - last or 0
+            if at <= first or newLast - newFirst == last - first then return newFirst - first end
+            return at >= last and newLast - last or 0
+        end
+        local function isIn(x, y)
+            if new.all then return new.holds(x, y) end
+            return x >= new.x1 and x <= new.x2 and y >= new.y1 and y <= new.y2
         end
         for _, one in ipairs(list) do
             local dx = new and shift(one.tileX, old.x1, old.x2, new.x1, new.x2)
             local dy = new and shift(one.tileY, old.y1, old.y2, new.y1, new.y2)
-            if not new or one.tileX + dx < new.x1 or one.tileX + dx > new.x2 or one.tileY + dy < new.y1 or one.tileY + dy > new.y2 then
+            if not new or not isIn(one.tileX + dx, one.tileY + dy) then
                 wmDeleteObject(one.object)
             elseif dx ~= 0 or dy ~= 0 then
                 wmMoveObject(one.object, one.x + dx * 64, one.y + dy * 64)
@@ -394,7 +405,8 @@ return function(tools)
 
     local function find(map, x, y)
         if map.get(x, y) == wmOUTOFBOUND then return end
-        return findPicture(map, x, y) or findLine(map, x, y) or findPit(map, x, y) or findRock(map, x, y)
+        return findPicture(map, x, y) or findLine(map, x, y) or parts and parts.find(map, x, y) or findPit(map, x, y)
+            or findRock(map, x, y)
     end
 
     return selecting({

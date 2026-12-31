@@ -1062,7 +1062,8 @@ return function(level)
     tools.findGround, tools.isGround = findGround, isGround
     tools.markFill, tools.markEmpty, tools.placeStamp, tools.paintLine = markFill, markEmpty, placeStamp, paintLine
     tools.markPit, tools.plain = markPit, plain
-    tools.lineOf, tools.footOf, tools.lineFits, tools.brushes = lineOf, footOf, lineFits, level.brushes
+    tools.lineOf, tools.footOf, tools.lineFits, tools.brushes, tools.things = lineOf, footOf, lineFits, level.brushes, things
+    function tools.isPlain(tile) return tile == wmEMPTY or tile == wmOUTOFBOUND or model.plain[tile] ~= nil end
     function tools.open(plane)
         learn()
         local map = open(plane)

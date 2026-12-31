@@ -626,11 +626,166 @@ local function cover(get, x, y)
     if kindOf[tile] == "G" and get(x, y + 1) == 175 then return tile == 185 and "LEVEL_TREETRUNKCOVER" or "LEVEL_GOOCOVERUP" end
 end
 
+-- What can be selected.
+local function addAll(list, more)
+    for _, cell in ipairs(more or {}) do list[#list + 1] = cell end
+end
+
+-- A trunk with all leaves on it.
+local function wholeTree(parts, map, x, y)
+    local m, own, others = grid.open(parts.tools, map), {}, {}
+    local y1, y2 = m.column(x, y, "Tk")
+    for row = y1, y2 do
+        own[#own + 1] = { x, row }
+        if m.at(x, row) == "k" then addAll(others, grid.placesOf(map.get, x, row)) end
+    end
+    return own, others
+end
+
+-- Leaves move along a trunk, or to another one.
+local function fitsTrunk(parts, map, left, top, found)
+    local m, picture = grid.open(parts.tools, map), partOf[found.cells[1][3]][1]
+    local trunk, x1 = left + picture.trunk - 1, found.x1
+    for _, cell in ipairs(found.cells) do
+        local x, y = cell[1] - x1 + left, cell[2] - found.y1 + top
+        if m.at(x, y) == "T" ~= (x == trunk) then return false end
+    end
+    return m.at(trunk, top + #picture) == "T" and has("T?", m.at(trunk, top - 1))
+end
+
+-- The ground with everything on it and under it.
+local function wholePlatform(parts, map, x, y)
+    local m, own, others = grid.open(parts.tools, map), {}, {}
+    while has(BODY .. "h", m.at(x, y)) do y = y - 1 end
+    if not has(SURFACE, m.at(x, y)) then return end
+    local x1, x2 = m.row(x, y, SURFACE)
+    for column = x1, x2 do
+        own[#own + 1] = { column, y }
+        local row = y + 1
+        while has(BODY .. "h", m.at(column, row)) do
+            others[#others + 1] = { column, row }
+            row = row + 1
+        end
+        if m.at(column, row) == "V" then
+            for line = row, select(2, m.column(column, row, "V")) do others[#others + 1] = { column, line } end
+        elseif m.at(column, row) == "c" then
+            for _, cell in ipairs((parts.joined(map, column, row, "c"))) do
+                others[#others + 1] = cell
+                if m.at(cell[1], cell[2] + 1) == "h" then others[#others + 1] = { cell[1], cell[2] + 1 } end
+            end
+        end
+        if has("Tk", m.at(column, y - 1)) then
+            local trunk, leaves = wholeTree(parts, map, column, y - 1)
+            addAll(others, trunk)
+            addAll(others, leaves)
+        end
+    end
+    return own, others
+end
+
+-- An end moves with what hangs under it, and what is next to it is repeated. A trunk or a cave can't lose the ground.
+local function platformShape(parts, map, left, top, right, bottom, found)
+    local x1, x2, y, columns, list = found.x1, found.x2, found.y1, {}, {}
+    if right - left < 2 or x2 - x1 < 2 then return end
+    for _, cell in ipairs(found.all) do
+        local x, letter = cell[1], cell[4]
+        if has("Tkl", letter) then
+            if has("Tk", letter) and (x <= left or x >= right) then return end
+            list[#list + 1] = { x, cell[2], cell[3] }
+        else
+            if letter == "c" and (x < left or x > right) then return end
+            columns[x] = columns[x] or {}
+            columns[x][#columns[x] + 1] = cell
+        end
+    end
+    for x = left, right do
+        local from = x == left and x1 or x == right and x2 or max(x1 + 1, min(x2 - 1, x))
+        for _, cell in ipairs(columns[from] or {}) do
+            local letter, tile = cell[4], cell[3]
+            if letter == "V" and from ~= x then letter, tile = "h", letters.h[1] end
+            if from == x or has(SURFACE .. BODY, letter) or letter == "h" and cell[2] <= y + 2 then
+                list[#list + 1] = { x, cell[2], tile }
+            end
+        end
+    end
+    return list
+end
+
+-- The small platform on a stand, with its bridge.
+local function wholeStand(parts, map, x, y)
+    local m, others = grid.open(parts.tools, map), {}
+    local list = parts.joined(map, x, y, "Ghp", nil, 8)
+    local isStand = false
+    for _, cell in ipairs(list or {}) do
+        if m.at(cell[1], cell[2]) == "p" then
+            isStand = true
+            if has("bp", m.at(cell[1] - 1, cell[2])) and has("bp", m.at(cell[1] + 1, cell[2])) then
+                local x1, x2 = m.row(cell[1], cell[2], "bp")
+                for column = x1, x2 do
+                    if m.at(column, cell[2]) == "b" then others[#others + 1] = { column, cell[2] } end
+                end
+            end
+        end
+    end
+    if isStand then return list, others end
+end
+
+local function wholeBridge(parts, map, x, y)
+    local m, list = grid.open(parts.tools, map), {}
+    local x1, x2 = m.row(x, y, "b")
+    for column = x1, x2 do list[#list + 1] = { column, y } end
+    local left, right = m.at(x1 - 1, y) == "p", m.at(x2 + 1, y) == "p"
+    return list, nil, (left or right) and { sides = (left and "" or "l") .. (right and "" or "r"), moves = "" } or nil
+end
+
+local function wholeCave(parts, map, x, y)
+    local list, under = parts.joined(map, x, y, "c"), {}
+    for _, cell in ipairs(list) do
+        if parts.tools.letter(map, cell[1], cell[2] + 1) == "h" then under[#under + 1] = { cell[1], cell[2] + 1 } end
+    end
+    return list, under
+end
+
+local structures = {
+    { brush = "Leaves", letters = "kl", sides = "", over = "T", leaves = { k = "T" }, fits = fitsTrunk, cells = function(_, map, x, y)
+        return (grid.placesOf(map.get, x, y))
+    end },
+    { brush = "Tree", letters = "T", sides = "t", adapts = true, cuts = "Tkl", cells = wholeTree, fits = function(parts, map, left, top, found)
+        return has("G.?", parts.tools.letter(map, left, top + found.y2 - found.y1 + 1))
+    end },
+    { brush = "Platform on a bridge", letters = "Ghp", sides = "", cells = wholeStand },
+    { brush = "Hollow tree", letters = "c", sides = "", always = true, cells = wholeCave,
+        build = function(parts, map, left, top) cave(parts.tools, map, left + 2, top + 1, left + 2, top + 1) end },
+    { brush = "Vines", letters = "V", along = "y", sides = "b", over = "h", adapts = true, leaves = function(map, x, y)
+        return has(SURFACE .. BODY, kindOf[map.get(x, y - 1)] or "-") and "h" or nil
+    end, fits = function(parts, map, left, top, found)
+        local m = grid.open(parts.tools, map)
+        for y = top + 1, top + found.y2 - found.y1 do if m.at(left, y) == "h" then return false end end
+        if m.at(left, top) ~= "h" then return true end
+        local above = m.at(left, top - 1)
+        return has(BODY, above) or above == "G" and has("GS?", m.at(left - 1, top - 1)) and has("GS?", m.at(left + 1, top - 1))
+    end },
+    { brush = "Bridge", letters = "b", sides = "lr", cells = wholeBridge },
+    { brush = "Small platform", letters = "x", sides = "", cells = function(_, map, x, y)
+        return map.get(x, y) == SMALL and { { x, y } } or nil
+    end, fits = function(_, map, left, top)
+        for y = top - 1, top + 1 do
+            for x = left - 1, left + 1 do if map.get(x, y) == SMALL then return false end end
+        end
+        return true
+    end },
+    { brush = "Swamp", letters = "S", along = "x", sides = "lr", moves = "x", over = "G", leaves = { S = "G" }, adapts = true },
+    { brush = "Ground", letters = "GBDh", sides = "lr", cuts = "Tkl", reach = 2, loses = "Vh", adapts = true,
+        cells = wholePlatform, shape = platformShape },
+}
+
 return include("brushes") {
-    things = { letters = letters, draw = draw, complete = grid.finish(complete) },
+    things = { letters = letters, draw = draw, complete = grid.finish(complete), structures = structures },
     objects = { { logic = "GooCoverup", x = 32, y = 83, z = 8000, imageSets = cover } },
     brushes = {
-        { name = "Ground", name_PL = "Ziemia", icon = 104, place = ground },
+        { name = "Ground", name_PL = "Ziemia", icon = 104, place = ground,
+            decorations = { "LEVEL_BUSH", "LEVEL_FRONTWEEDS", "LEVEL_SMALLPLANT", "LEVEL_BIGPLANT", "LEVEL_TORCH", "LEVEL_SINGLEGOO",
+                "LEVEL_TRIPLEGOO" } },
         { name = "Thick ground", name_PL = "Gruba ziemia", icon = 227, place = thickGround },
         { name = "Swamp", name_PL = "Bagno", icon = 229, place = swamp },
         { name = "Tree", name_PL = "Drzewo", icon = 184, place = tree, step = { 4, 1 } },

@@ -5,6 +5,7 @@
 --     sides = "lrtb", moves = "xy": which sides can be dragged and in which directions all of it can be moved
 --     edge = true: it's only an edge of something bigger
 --     adapts = true: it can have another size in another place
+--     check(): returns false when moving it has spoiled something else, if there's such a function
 --     remove(): takes it away, if that's possible
 --     place(left, top, right, bottom): takes it away and draws it there; returns one of its tiles, and its left and top when they
 --         differ from what was asked for, or nothing when there's no room
@@ -48,7 +49,7 @@ return function(tools, find)
         tools.close(map, function()
             -- Something else could have come out of it, when there's no floor under a column for example.
             local new = find(map, newX, newY)
-            isDone = new and new.brush == found.brush and new.edge == found.edge
+            isDone = new and new.brush == found.brush and new.edge == found.edge and not (found.check and not found.check())
             if isDone and isMoved and not new.edge and not new.adapts then
                 isDone = new.x1 == left and new.y1 == top and new.x2 == left + width and new.y2 == top + height
             end

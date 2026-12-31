@@ -112,7 +112,6 @@ function draw.W(near)
     local where = place(near, BOARDS)
     if where == "first" then return has("?ISCT" .. BOARDS, near(0, 1)) and 10 or 81 end
     if where == "last" then return 14 end
-    if near(0, 1) == "M" and near(0, -1) ~= "M" then return 161 end
     if where == "second" then return { 82, 162, usual = 82 } end
     return { 13, 160, 162, usual = 13 }
 end
@@ -571,8 +570,70 @@ local function grass(tools, map, x1, y1, x2, y2, removing)
     tools.finishLines(map)
 end
 
+-- What can be selected. What leaned on a post goes on in its old place.
+local BEHIND = {
+    x = { D = "D", H = "D", V = "D", C = "C", R = "R", W = "W", M = "M", K = "W", L = "W" },
+    y = { P = "P", H = "P" },
+}
+local structures = {
+    { brush = "Thick post", letters = "TU", sides = "tb", behind = BEHIND, over = "DHVCRWMKLg", loses = "Rg", adapts = true,
+        base = function(column) return column == 0 and "T" or "U" end,
+        cells = function(parts, map, x, y)
+            local letter, list = parts.tools.letter, {}
+            if letter(map, x, y) == "U" then x = x - 1 end
+            local y1, y2 = parts.column(map, x, y, "T")
+            for row = y1, y2 do
+                list[#list + 1], list[#list + 2] = { x, row }, { x + 1, row }
+                if letter(map, x, row) ~= "T" or letter(map, x + 1, row) ~= "U" then return end
+            end
+            return list
+        end },
+    { brush = "Planks", letters = "DHV", sides = "lr", mix = { P = "H", N = "V", D = "D", H = "H", V = "V" }, leaves = { H = "P" },
+        behind = BEHIND, over = "Rg", adapts = true,
+        cells = function(parts, map, x, y)
+            local x1, x2 = parts.row(map, x, y, "DHV")
+            local letter, list, nets = parts.tools.letter, {}, {}
+            -- A piece that only sticks out of a wall belongs to it.
+            if x1 == x2 and (has("KL", letter(map, x1 - 1, y)) or has("KL", letter(map, x2 + 1, y))) then return end
+            for column = x1, x2 do
+                list[#list + 1] = { column, y }
+                local _, last = parts.column(map, column, y, "N")
+                for row = y + 1, last do nets[#nets + 1] = { column, row } end
+            end
+            return list, nets
+        end },
+    { brush = "Thin post", letters = "PH", along = "y", sides = "tb", mix = { D = "H", V = "H", H = "H", P = "P" },
+        leaves = { H = "D" }, behind = BEHIND, over = "Rg", loses = "Rg", adapts = true },
+    { brush = "Boards", letters = "WMKLDH", middle = true, loses = "Rg", over = "Rg", adapts = true,
+        cells = function(parts, map, x, y)
+            local letter = parts.tools.letter
+            if has("DH", letter(map, x, y)) then x = has("KL", letter(map, x - 1, y)) and x - 1 or x + 1 end
+            local list = parts.joined(map, x, y, "WMKL")
+            for i = 1, list and #list or 0 do
+                local column, row = list[i][1], list[i][2]
+                for side = -1, 1, 2 do
+                    if has("KL", letter(map, column, row)) and has("DH", letter(map, column + side, row))
+                        and not has(PLANKS, letter(map, column + 2 * side, row)) then
+                        list[#list + 1] = { column + side, row }
+                    end
+                end
+            end
+            return list
+        end },
+    { brush = "Conveyor belt", letters = "C", along = "x", sides = "lr", over = "PRg", behind = BEHIND },
+    { brush = "Ropes", letters = "R", along = "x", sides = "", moves = "y", behind = BEHIND },
+    { brush = "Net to climb", letters = "N", sides = "b", over = "g", fits = function(parts, map, left, top, found)
+        return parts.isRow(map, left, left + found.x2 - found.x1, top - 1, "DHV")
+    end },
+    { brush = "Grass on the beach", letters = "g", along = "x", sides = "lr", near = 3, fits = function(parts, map, left, top, found)
+        return parts.isRow(map, left, left + found.x2 - found.x1, top + 1, "SI")
+    end },
+    { brush = "Beach", letters = "SIJOg", sides = "lr", middle = true },
+    { brush = "Rock", letters = "X", edges = true },
+}
+
 return include("brushes") {
-    things = { letters = letters, draw = draw, complete = finish, columns = "SIJO" },
+    things = { letters = letters, draw = draw, complete = finish, columns = "SIJO", structures = structures },
     brushes = {
         { name = "Thick post", name_PL = "Gruby pal", icon = 62, place = thickPost },
         { name = "Thin post", name_PL = "Cienki pal", icon = 43, place = thinPost },

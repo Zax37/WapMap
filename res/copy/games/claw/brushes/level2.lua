@@ -110,12 +110,21 @@ local function sideOf(letter, top)
     end
     return 0
 end
-local function findSide(near)
-    return sideOf(function(dx) return near(dx, 0) end, function(dx) return -rise(near, dx) end)
+-- Tiles of both sides, without doors and rooms.
+local SIDES = { [96] = -1, [80] = -1, [84] = -1, [89] = -1, [93] = -1, [97] = 1, [82] = 1, [86] = 1, [90] = 1, [94] = 1 }
+local function findSide(near, tile)
+    -- When the row above has the same shape, it's the same there. Counting all rows up to the top takes much longer.
+    local above = tile(0, -1)
+    local known = SIDES[above] or (above == 105 or above == 85 or above == 81) and 0
+    for dx = -2, 2 do
+        local own, other = near(dx, 0), near(dx, -1)
+        if own ~= other and (has(BODY .. "?", own) or has(BODY .. "?", other)) or own == "r" then known = nil end
+    end
+    return known or sideOf(function(dx) return near(dx, 0) end, function(dx) return -rise(near, dx) end)
 end
 
 function draw.t(near, tile)
-    local side, now = findSide(near), tile(0, 0)
+    local side, now = findSide(near, tile), tile(0, 0)
     local left, right = side < 0, side > 0
     if near(0, -1) == "c" then return left and 80 or right and 82 or 81 end
     if partOf[now] and (partOf[now][1] == CANNONS.left and left or partOf[now][1] == CANNONS.right and right) and isWhole(tile) then
@@ -396,7 +405,6 @@ function complete.D(m, x, y)
 end
 
 -- Sides of a tower depend on how high its neighbours are, so they are drawn anew from the top to the bottom.
-local SIDES = { [96] = -1, [80] = -1, [84] = -1, [89] = -1, [93] = -1, [97] = 1, [82] = 1, [86] = 1, [90] = 1, [94] = 1 }
 local function drawSides(m, x, y)
     if not has(BODY, m.at(x, y)) then return end
     local first, last = m.column(x, y, BODY)
@@ -564,6 +572,8 @@ local function finishBottom(m, x, y)
         m.fill(x, m.column(x, y, BODY), y, ".")
     elseif m.isLost(x, y + 1) then -- the palisade was erased, so the tower ends higher
         m.fill(x, max(y - 1, (m.column(x, y, BODY))), y, "W")
+    elseif below == "." and m.map.original(x, y + 1) == wmEMPTY and has(BODY, kindOf[m.map.original(x, y)] or "-") then
+        return -- it was like that, as at the bottom of original maps
     elseif has(".|x", below) then
         m.put(x, y + 1, "W")
         if m.at(x, y + 2) == "." then m.put(x, y + 2, "W") end
@@ -1006,8 +1016,221 @@ end
 
 local GOO = { [313] = "LEVEL_GOOLEFT", [314] = "LEVEL_GOOCENTER", [315] = "LEVEL_GOORIGHT" }
 
+-- What can be selected. Rows of a tower that are equally wide go together, with all that stands on them. A click on the top or
+-- on the outer half of a cannon means the tower next to it.
+local function towerPart(parts, map, x, y)
+    local m = grid.open(parts.tools, map)
+    if m.at(x, y) == "k" then
+        x = has(BODY, m.at(x + 1, y)) and x + 1 or x - 1
+    elseif m.at(x, y) == "c" then
+        local foundX, foundY
+        for row = y + 1, y + CAP do
+            for _, dx in ipairs({ 0, 1, -1 }) do
+                if not foundX and has(BODY, m.at(x + dx, row)) then foundX, foundY = x + dx, row end
+            end
+        end
+        x, y = foundX or x, foundY or y
+    end
+    if not has(BODY, m.at(x, y)) then return end
+    local x1, x2 = m.row(x, y, BODY)
+    local function isSame(row)
+        if not has(BODY, m.at(x1, row)) then return false end
+        local left, right = m.row(x1, row, BODY)
+        return left == x1 and right == x2
+    end
+    local y1, y2, isOn = y, y, false
+    while isSame(y1 - 1) do y1 = y1 - 1 end
+    while isSame(y2 + 1) do y2 = y2 + 1 end
+    for column = x1, x2 do isOn = isOn or has(BODY, m.at(column, y2 + 1)) end
+    local own, others, list, seen = {}, {}, {}, {}
+    local function add(column, row, to)
+        local k = parts.tools.key(column, row)
+        if seen[k] then return end
+        seen[k] = true
+        list[#list + 1] = { column, row }
+        to[#to + 1] = list[#list]
+    end
+    for row = y1, y2 do
+        for column = x1, x2 do add(column, row, own) end
+    end
+    for _, cell in ipairs(list) do -- it grows on the way
+        for _, step in ipairs({ { 0, -1 }, { -1, 0 }, { 1, 0 }, { 0, 1 } }) do
+            local column, row = cell[1] + step[1], cell[2] + step[2]
+            if row < y1 and has(BODY, m.at(column, row)) then add(column, row, others) end
+        end
+    end
+    for i = 1, #list do
+        local column, row = list[i][1], list[i][2]
+        for line = has(BODY, m.at(column, row - 1)) and row or row - CAP, row do
+            for next = column - 1, column + 1 do
+                if m.at(next, line) == (line < row and "c" or "k") then add(next, line, others) end
+            end
+        end
+    end
+    return own, others, isOn and { sides = "lrt", moves = "x", isOn = true } or nil
+end
+
+-- Is there a floor next to a door, or room for one? `x`, `y` is the place on the right of its tile 402.
+local function hasFloor(m, x, y)
+    return m.at(x, y) == "F" or m.at(x, y) == "." and has(".WP|x?", m.at(x, y + 1)) and not has("FT", m.at(x, y - 1))
+end
+-- Can a part of a tower stand here? One that stands on a wider part can't stick out of it.
+local function towerFits(parts, map, left, top, found)
+    local m = grid.open(parts.tools, map)
+    for x = left, found.options.isOn and left + found.x2 - found.x1 or left - 1 do
+        if not has(BODY, m.at(x, top + found.y2 - found.y1 + 1)) then return false end
+    end
+    for _, cell in ipairs(found.all) do
+        if cell[3] == 402 and not hasFloor(m, cell[1] + left - found.x1 + 1, cell[2] + top - found.y1) then return false end
+    end
+    return true
+end
+
+local function towerShape(parts, map, left, top, right, bottom, found)
+    if right - left < 2 or bottom - top + 1 < (found.options.isOn and CAP or 1) then return end
+    local m, list, seen, stands = grid.open(parts.tools, map), {}, {}, {}
+    local function add(x, y, tile)
+        local k = parts.tools.key(x, y)
+        if seen[k] then return end
+        seen[k] = true
+        list[#list + 1] = { x, y, tile }
+    end
+    for _, cell in ipairs(found.all) do
+        local x, y, tile, letter = cell[1], cell[2], cell[3], cell[4]
+        if y < found.y1 then
+            if letter ~= "c" and (y < top or x < left or x > right) then add(x, y, tile) end
+            if y == found.y1 - 1 and has(BODY, letter) then
+                stands[x] = true
+                if x < left or x > right then return end
+            end
+        elseif partOf[tile] then
+            -- Cannons and doors go with their side.
+            local newX = x + (partOf[tile][1] == CANNONS.left and left - found.x1 or right - found.x2)
+            if y >= top and y <= bottom then add(newX, y, tile) end
+        end
+    end
+    for _, cell in ipairs(found.cells) do
+        local x, y = cell[1], cell[2]
+        local isIn = x >= left and x <= right and y >= top and y <= bottom
+        if isIn or y < top and stands[x] then add(x, y, partOf[cell[3]] and letters.t[1] or cell[3]) end
+    end
+    for x = left, right do
+        -- What sticks out of a wider part under it makes this one wider, too.
+        local last, side = bottom, x < found.x1 and found.x1 or x > found.x2 and found.x2
+        if side and found.options.isOn and not has(BODY, m.at(x, bottom + 1)) then last = select(2, m.column(side, bottom, BODY)) end
+        for y = top, last do add(x, y, letters.t[1]) end
+    end
+    return list
+end
+
+-- A picture in a wall of a tower: its places, and where else it fits.
+local function pictureIn(picture)
+    return function(_, map, x, y)
+        local list, own = grid.placesOf(map.get, x, y)
+        return own == picture and list or nil
+    end
+end
+local function fitsWall(picture, side)
+    return function(parts, map, left, top)
+        local m, own = grid.open(parts.tools, map), left + picture.own - 1
+        for row = top, top + #picture - 1 do
+            local isFree = has(".Wx", m.at(own + side, row))
+            if picture == DOOR and row == top + 2 then isFree = hasFloor(m, own + side, row) end
+            if m.at(own, row) ~= "t" or partOf[map.get(own, row)] or m.at(own, row - 1) == "c" or not isFree then return false end
+        end
+        return true
+    end
+end
+local function leaveWall(map, x, y, letter)
+    if letter ~= "k" then return "t" end
+    return (kindOf[map.get(x - 1, y)] == "W" or kindOf[map.get(x + 1, y)] == "W") and "W" or nil
+end
+
+local function pit(parts, map, x, y)
+    local m = grid.open(parts.tools, map)
+    local row = y
+    while row > y - DEPTH and m.at(x, row) ~= "T" do row = row - 1 end
+    if m.at(x, row) ~= "T" then return end
+    local x1, x2 = m.row(x, row, "T")
+    local list = {}
+    for column = x1 - 1, x2 + 1 do
+        local isSide = column < x1 or column > x2
+        local first, last = row, row + DEPTH
+        if isSide then
+            if m.at(column, row - 1) == "P" and m.at(column, row - 2) ~= "P" then first = row - 1 end
+            if has(BODY .. "?", m.at(column, row)) then last = first - 1 end
+            while last >= first and last < row + DEPTH + 2 and m.at(column, last + 1) == "P" do last = last + 1 end
+        end
+        for line = first, last do list[#list + 1] = { column, line } end
+    end
+    return list
+end
+
+-- A small platform in the air goes whole.
+local function platform(parts, map, x, y)
+    local m = grid.open(parts.tools, map)
+    local list, x1, y1, x2, y2 = parts.joined(map, x, y, "WFPTD", nil, 24)
+    if not list or y2 - y1 >= 16 or x2 - x1 < 2 then return end
+    local isFloor = false
+    for _, cell in ipairs(list) do
+        isFloor = isFloor or m.at(cell[1], cell[2]) == "F"
+        if has(BODY .. "ck?", m.at(cell[1] - 1, cell[2])) or has(BODY .. "ck?", m.at(cell[1] + 1, cell[2])) then return end
+    end
+    return isFloor and list or nil
+end
+
+-- Posts next to each other that are equally high.
+local function posts(parts, map, x, y)
+    local m = grid.open(parts.tools, map)
+    local y1, y2 = m.column(x, y, "P")
+    if m.at(x, y1 - 1) == "D" then return end -- the bottom of a pit
+    local function isSame(column)
+        if m.at(column, y1) ~= "P" then return false end
+        local top, bottom = m.column(column, y1, "P")
+        return top == y1 and bottom == y2
+    end
+    local x1, x2, list = x, x, {}
+    while isSame(x1 - 1) do x1 = x1 - 1 end
+    while isSame(x2 + 1) do x2 = x2 + 1 end
+    for row = y1, y2 do
+        for column = x1, x2 do list[#list + 1] = { column, row } end
+    end
+    return list
+end
+
+local WOOD = { x = { W = "W", F = "F" }, y = { W = "W" } }
+local structures = {
+    { brush = "Window in a tower", letters = "t", sides = "", over = "t", leaves = { t = "t" },
+        cells = function(_, map, x, y) return map.get(x, y) == 85 and { { x, y } } or nil end,
+        fits = function(_, map, left, top)
+            local isRight = map.get(left, top) == 105 and kindOf[map.get(left, top - 1)] == "t"
+            for y = top - 1, top + 1 do
+                for x = left - 1, left + 1 do isRight = isRight and map.get(x, y) ~= 85 end
+            end
+            return isRight
+        end },
+    { brush = "Cannon on the left", letters = "tk", sides = "", over = "tW", leaves = leaveWall, cells = pictureIn(CANNONS.left),
+        fits = fitsWall(CANNONS.left, -1) },
+    { brush = "Cannon on the right", letters = "tk", sides = "", over = "tW", leaves = leaveWall, cells = pictureIn(CANNONS.right),
+        fits = fitsWall(CANNONS.right, 1) },
+    { brush = "Door of a tower", letters = "d", sides = "", over = "t", leaves = leaveWall, cells = pictureIn(DOOR),
+        fits = fitsWall(DOOR, 1) },
+    { brush = "Room in a tower", letters = "r", over = "t", leaves = { r = "t" } },
+    { brush = "Tower", letters = "tckrd", over = "WPFck", behind = WOOD, loses = "c", heals = true, adapts = true, cells = towerPart,
+        fits = towerFits, shape = towerShape },
+    { brush = { name = "Small platform", name_PL = "Mała platforma" }, letters = "WFPTD", sides = "lr", middle = true, avoids = "P",
+        cells = platform },
+    { brush = "Tar pit", letters = "TDWPF", sides = "lr", middle = true, over = "WF", adapts = true, cells = pit,
+        behind = { x = { W = "W", F = "F" }, y = { W = "W" } } },
+    { brush = "Floor", letters = "F", along = "x", sides = "lr", over = "W", leaves = function(map, x, y)
+        return kindOf[map.get(x, y - 1)] == "W" and kindOf[map.get(x, y + 1)] == "W" and "W" or nil
+    end },
+    { brush = "Post", letters = "P", over = "W", behind = WOOD, adapts = true, cells = posts },
+    { brush = "Palisade", letters = "W", edges = true, adapts = true },
+}
+
 return include("brushes") {
-    things = { letters = letters, draw = draw, complete = grid.finish(complete, restore, finishTops) },
+    things = { letters = letters, draw = draw, complete = grid.finish(complete, restore, finishTops), structures = structures },
     objects = {
         { logic = "GooCoverup", x = 32, y = 153, z = 5010, imageSets = GOO }, -- the surface of tar in front of Claw
         { logic = "TowerCannonLeft", x = 28, y = 76, z = 0, imageSets = { [83] = "LEVEL_TOWERCANNONLEFT" } },
@@ -1017,7 +1240,8 @@ return include("brushes") {
         { name = "Palisade", name_PL = "Palisada", icon = 48, place = palisade, sizes = true },
         { name = "Floor", name_PL = "Podłoga", icon = 29, place = planks },
         { name = "Post", name_PL = "Pal", icon = 14, place = post },
-        { name = "Tower", name_PL = "Baszta", icon = 105, place = tower, sizes = true },
+        { name = "Tower", name_PL = "Baszta", icon = 105, place = tower, sizes = true,
+            decorations = { "LEVEL_TOWERCANNON", "LEVEL_TORCHSTAND", "LEVEL_RAUXPAINTING", "LEVEL_CARPET", "LEVEL_LARODOOR" } },
         { name = "Window in a tower", name_PL = "Okno w baszcie", icon = 85, place = window },
         { name = "Cannon on the left", name_PL = "Armata po lewej", icon = 89, place = cannon(CANNONS.left, -1) },
         { name = "Cannon on the right", name_PL = "Armata po prawej", icon = 90, place = cannon(CANNONS.right, 1) },

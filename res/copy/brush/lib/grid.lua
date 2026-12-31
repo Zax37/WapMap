@@ -44,6 +44,23 @@ return function(letters)
         return true
     end
 
+    -- Places of a whole picture that has a part in this place: { { x, y }, ... }, the picture, and where it begins. Nothing when
+    -- there's none, or when a part of it is missing.
+    function grid.placesOf(get, x, y)
+        local part = partOf[get(x, y)]
+        if not part then return end
+        local list, left, top = {}, x - part[2] + 1, y - part[3] + 1
+        for j, row in ipairs(part[1]) do
+            for i, tile in ipairs(row) do
+                if tile ~= -9 then
+                    if get(left + i - 1, top + j - 1) ~= tile then return end
+                    list[#list + 1] = { left + i - 1, top + j - 1 }
+                end
+            end
+        end
+        return list, part[1], left, top
+    end
+
     -- The map in one use of a brush.
     function grid.open(tools, map)
         if map.grid then return map.grid end

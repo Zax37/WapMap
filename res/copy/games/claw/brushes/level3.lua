@@ -203,6 +203,106 @@ local function ladder(tools, map, x1, y1, x2, y2, removing)
     tools.finishLines(map)
 end
 
+-- What can be selected: leaves with their ladders, and a trunk with everything on it.
+local function addLeaves(parts, map, x, y, list, others)
+    local letter = parts.tools.letter
+    local x1, x2 = parts.row(map, x, y, LEAVES)
+    for column = x1, x2 do
+        list[#list + 1] = { column, y }
+        if letter(map, column, y - 1) == "F" then list[#list + 1] = { column, y - 1 } end
+        if letter(map, column, y) == "G" then
+            for row = y + 1, select(2, parts.column(map, column, y + 1, "H")) do others[#others + 1] = { column, row } end
+        end
+    end
+    return x1, x2
+end
+local function wholeLeaves(parts, map, x, y)
+    local letter, list, others = parts.tools.letter, {}, {}
+    if letter(map, x, y) == "F" then y = y + 1 end
+    if not has(LEAVES, letter(map, x, y)) then return end
+    local x1, x2 = addLeaves(parts, map, x, y, list, others)
+    local isOnTrunk = false
+    for column = x1, x2 do isOnTrunk = isOnTrunk or letter(map, column, y) == "K" end
+    return list, others, isOnTrunk and { moves = "y" } or nil
+end
+-- Leaves on its sides belong to it too, and trees that share leaves go together.
+local function wholeTree(parts, map, x, y)
+    local letter, list, others, trunks, seen = parts.tools.letter, {}, {}, { { x, y } }, { [x] = true }
+    for i, one in ipairs(trunks) do -- it grows on the way
+        local column = one[1]
+        local function isTrunk(row)
+            return has("TK", letter(map, column, row)) or letter(map, column, row) == "F" and letter(map, column, row + 1) == "K"
+        end
+        local y1, y2 = one[2], one[2]
+        while isTrunk(y1 - 1) do y1 = y1 - 1 end
+        while isTrunk(y2 + 1) do y2 = y2 + 1 end
+        for row = y1, y2 do
+            local own = i == 1 and list or others
+            own[#own + 1] = { column, row }
+            local isCrown = letter(map, column, row) == "K"
+            for side = -1, 1, isCrown and 3 or 2 do
+                local start = isCrown and column or column + side
+                local x1, x2 = 1, 0
+                if has(LEAVES, letter(map, start, row)) then x1, x2 = addLeaves(parts, map, start, row, others, others) end
+                for other = x1, x2 do
+                    if letter(map, other, row) == "K" and not seen[other] then
+                        seen[other] = true
+                        trunks[#trunks + 1] = { other, row }
+                    end
+                end
+            end
+        end
+    end
+    return list, others
+end
+-- How far down there's the ground for a trunk that ends in this row.
+local function findGround(parts, map, x, y)
+    local tools = parts.tools
+    for row = y + 1, y + REACH do
+        if tools.letter(map, x, row) == "T" or tools.isGround(map, tools.reader(map), x, row) then return row end
+        if tools.letter(map, x, row) ~= "." then return end
+    end
+end
+-- Where the trunks of a tree end, by columns.
+local function feet(parts, map, found)
+    local list = {}
+    for _, cell in ipairs(found.all) do
+        if cell[4] == "T" then list[cell[1]] = math.max(list[cell[1]] or cell[2], cell[2]) end
+    end
+    return list
+end
+
+local structures = {
+    { brush = "Ladder", letters = "H", over = "", adapts = true, cells = function(parts, map, x, y)
+        local y1, y2 = parts.column(map, x, y, "H")
+        local list = {}
+        for row = y1, y2 do list[#list + 1] = { x, row } end
+        return list, nil, { sides = parts.tools.letter(map, x, y1 - 1) == "G" and "b" or "tb" }
+    end },
+    { brush = "Leaves", letters = "FBKG", sides = "lr", over = "T", loses = "g", cells = wholeLeaves, behind = { y = { T = "T", K = "T" } },
+        base = function(_, row) return row == 0 and "F" or "B" end,
+        leaves = function(map, x, y, letter)
+            local isTrunk = letter == "K" or letter == "F" and map.get(x, y) == 647
+            return isTrunk and "T" or nil
+        end },
+    { brush = "Tree trunk", letters = "T", sides = "", loses = "g", adapts = true, cells = wholeTree,
+        fits = function(parts, map, left, top, found)
+            for x, y in pairs(feet(parts, map, found)) do
+                if not findGround(parts, map, x + left - found.x1, y + top - found.y1) then return false end
+            end
+            return true
+        end,
+        after = function(parts, map, found, dx, dy)
+            local tools = parts.tools
+            for column, last in pairs(feet(parts, map, found)) do
+                local x = column + dx
+                local ground = findGround(parts, map, x, last + dy)
+                for row = last + dy + 1, ground - 1 do tools.put(map, x, row, "T") end
+                if tools.cornersOf(tools.reader(map), x, ground) == "..gg" then tools.put(map, x, ground, "g") end
+            end
+        end },
+}
+
 return include("brushes") {
     terrain = {
         -- g: grass, s: light spikes, d: dark ones
@@ -243,6 +343,7 @@ return include("brushes") {
         },
         corners = { g = "..gg" },
         draw = draw,
+        structures = structures,
     },
     brushes = {
         { name = "Rock", name_PL = "Skała", icon = 630, fill = "r",
