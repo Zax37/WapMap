@@ -198,6 +198,9 @@
     <ClCompile Include="states\editing_ww\modeTile.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="states\editing_ww\tileStructures.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="states\editing_ww\procHotkeysHandle.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

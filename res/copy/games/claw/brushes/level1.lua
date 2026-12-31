@@ -1,26 +1,39 @@
 -- Brushes of level 1. brush/README.md describes the fields.
 return include("brushes") {
-    tiles = include("level1tiles"),
-    shapes = include("level1shapes"),
-    groups = {
-        wall = { 12, 74, 302, 303, 304, 305, 307, 308, 309, 920 },
-        spikes = { { 319, 323 }, { 326, 328 }, 925 },
+    terrain = {
+        single = true, -- a wall is made of whole tiles: only its upper left corner matters
+        floors = { s = { walls = true, tall = true } }, -- spikes
+        tiles = {
+            ["...."] = { { "<r*_ss", 320 }, { "_ss", 326 }, -2 },
+            ["rrrr"] = { 12 }, ["rr.."] = { 12 }, ["rrr."] = { 12 }, ["rr.r"] = { 12 },
+            ["r.r."] = { { "_rs", 319 }, 308 },
+            ["r..."] = { 308 },
+            ["r.rr"] = { 309 },
+            ["...r"] = { 303 },
+            ["..rr"] = { { ">*.", 305 }, 304 },
+            ["..r."] = { 307 },
+            [".rrr"] = { 74 },
+            [".r.r"] = { { "_s*", 321 }, 302 },
+            [".r.."] = { 920 },
+            ["r.rs"] = { 322, 328 }, ["..ss"] = { { "<r*", 323 }, 327 }, [".rsr"] = { 925 },
+        },
+        also = {
+            ["rr??"] = { 926 }, ["r???"] = { 922 },
+            ["r.r."] = { 401 }, ["r.rr"] = { 403 }, ["..rr"] = { 404, 407 }, [".r.r"] = { 406 }, [".rrr"] = { 408 }, -- doors
+        },
     },
     brushes = {
-        { name = "Wall", name_PL = "Ściana", icon = 12, paint = 12, use = { "wall", "spikes" }, sizes = true },
-        { name = "Wall with a window", name_PL = "Ściana z oknem", icon = 926, paint = 926, use = { "wall" } },
-        { name = "Remove", name_PL = "Usuwanie", icon = 308, paint = wmEMPTY, use = { "wall" }, sizes = true },
-        { name = "Spikes in a floor", name_PL = "Kolce w podłodze", icon = 323,
-            shape = { { { 319, 320, 321, 326 } }, { { 322, 323, 327, 328, 925 } } }, use = { "spikes", "wall" },
-            reach = { 2, 1, 2, 1 } },
-        { name = "Platform", name_PL = "Platforma", icon = 332, paint = { 331, 332, 334 }, use = { 331, 332, 334 },
-            reach = { 2, 0, 2, 0 } },
-        { name = "Block", name_PL = "Klocek", icon = 313, paint = 313, reach = 0 },
-        { name = "Ladder", name_PL = "Drabina", icon = 311, paint = { 310, 311 }, use = { { 310, 312 } },
-            reach = { 0, 2, 0, 2 } },
-        { name = "Column", name_PL = "Kolumna", icon = 934, paint = { 933, 934, 935 }, use = { { 933, 935 } },
-            reach = { 0, 2, 0, 2 } },
-        { name = "Door on the left", name_PL = "Drzwi po lewej", icon = 402, stamp = "doorLeft" },
-        { name = "Door on the right", name_PL = "Drzwi po prawej", icon = 405, stamp = "doorRight" },
+        { name = "Wall", name_PL = "Ściana", icon = 12, fill = "r",
+            decorations = { "LEVEL_ARROWSIGN", "LEVEL_BIGPUDDLE", "LEVEL_FLOORCELL", "LEVEL_LITTLEPUDDLE", "LEVEL_SKULL", "LEVEL_TORCH", "LEVEL_WEB" } },
+        { name = "Spikes in a floor", name_PL = "Kolce w podłodze", icon = 323, pit = "s" },
+        { name = "Platform", name_PL = "Platforma", icon = 332, line = { 331, 332, 334, across = true } },
+        { name = "Ladder", name_PL = "Drabina", icon = 311, line = { 310, 311, 312 } },
+        { name = "Column", name_PL = "Kolumna", icon = 934, line = { 933, 934, {}, foot = { [304] = 935, [305] = 935 }, spans = true },
+            decorations = { "LEVEL_ARCHESFRONT" } },
+        { name = "Window in a wall", name_PL = "Okno w ścianie", icon = 926, stamp = { { 926 } }, exact = true,
+            decorations = { "LEVEL_TORCH" } },
+        { name = "Block", name_PL = "Klocek", icon = 313, stamp = { { 313 } } },
+        { name = "Door on the left", name_PL = "Drzwi po lewej", icon = 402, stamp = { { 401, 402 }, { 403, 404 } }, exact = true },
+        { name = "Door on the right", name_PL = "Drzwi po prawej", icon = 405, stamp = { { 405, 406 }, { 407, 408 } }, exact = true },
     },
 }

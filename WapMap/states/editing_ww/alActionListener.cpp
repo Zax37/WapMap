@@ -1160,6 +1160,8 @@ namespace State {
             }
 
             if (m_hOwn->ReleaseHandle(false)) return;
+            // The first Escape only deselects a structure, see TileThink.
+            if (m_hOwn->iActiveTool == EWW_TOOL_BRUSH && m_hOwn->structurePicked) return;
 
             switch (m_hOwn->iActiveTool) {
                 case EWW_TOOL_DUPLICATE:

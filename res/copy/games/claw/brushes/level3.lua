@@ -1,38 +1,374 @@
 -- Brushes of level 3. brush/README.md describes the fields.
+
+-- Trees: T is a trunk, F the upper row of leaves, B the lower one, K the lower one with a trunk below, G with a ladder below,
+-- H a ladder.
+local LEAVES = "BKG"
+local function has(letters, letter) return letters:find(letter, 1, true) ~= nil end
+
+local draw = {}
+function draw.F(near)
+    local below, left, right = near(0, 1), near(-1, 0), near(1, 0)
+    if not has(LEAVES, below) then return end
+    if left ~= "F" and right ~= "F" then return end
+    if below == "G" then return 660 end
+    if below == "K" then return near(0, -1) == "T" and 647 or 644 end
+    if left == "T" then return 648 end
+    if left ~= "F" then return 645 end
+    if right == "T" and near(2, 0) ~= "F" then return 646 end
+    if right ~= "F" then return 649 end
+    return { 646, 648 }
+end
+function draw.B(near)
+    local left, right = near(-1, 0), near(1, 0)
+    if near(0, -1) ~= "F" then return end
+    if near(0, 1) == "H" and has(LEAVES, left) and has(LEAVES, right) then return 667 end
+    if near(0, 1) == "T" and has(LEAVES, left) and has(LEAVES, right) then return 653 end
+    if left == "T" then return 662 end
+    if not has(LEAVES, left) then return 650 end
+    if right == "T" and near(2, 0) ~= "B" then return 664 end
+    if not has(LEAVES, right) then return 656 end
+    if left == "K" then return right == "K" and 662 or 654 end
+    if right == "K" then return 652 end
+    return { 651, 655 }
+end
+function draw.K(near)
+    if near(0, -1) == "F" and near(0, 1) == "T" and has(LEAVES, near(-1, 0)) and has(LEAVES, near(1, 0)) then return 653 end
+    return draw.B(near)
+end
+function draw.G(near)
+    if near(0, -1) == "F" and near(0, 1) == "H" and has(LEAVES, near(-1, 0)) and has(LEAVES, near(1, 0)) then return 667 end
+    return draw.B(near)
+end
+-- A trunk hangs on leaves and stands on the ground or on other leaves.
+function draw.T(near)
+    local above, below = near(0, -1), near(0, 1)
+    if not has("TK?", above) or not has("TF#g?", below) then return end
+    if near(1, 0) == "F" then return 659 end
+    if near(1, 0) == "B" then return 661 end
+    if near(-1, 0) == "F" then return 663 end
+    if near(-1, 0) == "B" then return 665 end
+    return 657
+end
+function draw.g(near) return near(0, -1) == "T" and 666 or 606 end
+function draw.H(near)
+    local above, below = near(0, -1), near(0, 1)
+    if above ~= "H" and above ~= "G" then return below == "H" and 668 or nil end
+    return below == "H" and 669 or 670
+end
+
+-- Is there room for leaves? They can take the place of other leaves.
+local function isFree(tools, map, x1, y1, x2, y2)
+    for y = y1, y2 do
+        for x = x1, x2 do
+            if not has(".FBKG?", tools.letter(map, x, y)) then return false end
+        end
+    end
+    return true
+end
+
+-- Leaves from x1 to x2, in rows y and y + 1. Next to a trunk they grow out of it.
+local function putLeaves(tools, map, x1, x2, y)
+    local wanted, painted = {}, {}
+    for j = y, y + 1 do
+        for x = x1, x2 do
+            if not has("TFBKG", tools.letter(map, x, j)) then painted[tools.key(x, j)] = true end
+        end
+    end
+    tools.clear(map, wanted, painted)
+    for x = x1, x2 do
+        if tools.letter(map, x, y + 1) == "T" or tools.letter(map, x, y + 1) == "K" then
+            tools.put(map, x, y + 1, "K")
+        elseif tools.letter(map, x, y + 1) ~= "G" then
+            tools.put(map, x, y + 1, "B")
+        end
+        tools.put(map, x, y, "F")
+    end
+end
+
+local function leaves(tools, map, x1, y1, x2, y2, removing, isArea)
+    if removing then return tools.remove(map, x1, y1, x2, y2, "FBKG") end
+    local letter = function(x, y) return tools.letter(map, x, y) end
+    local y = y1
+    if has("BKG", letter(x1, y)) then y = y - 1 end
+    -- One tile of leaves is too little.
+    if x1 == x2 and letter(x1 - 1, y) ~= "F" and letter(x1 + 1, y) ~= "F" then
+        if letter(x1 + 1, y) == "T" then x1 = x1 - 1 else x2 = x2 + 1 end
+    end
+    -- Leaves that a trunk goes through reach two tiles to both sides of it.
+    for x = x1 - 1, x2 + 1 do
+        if letter(x, y) == "T" and (x > x1 or x < x2) then
+            local left, right = x > x1 or letter(x - 1, y) == "F", x < x2 or letter(x + 1, y) == "F"
+            if left and right then x1, x2 = math.min(x1, x - 2), math.max(x2, x + 2) end
+        end
+    end
+    local from
+    for x = x1, x2 + 1 do
+        local fits = x <= x2 and has(".FBKGT", letter(x, y)) and has(".FBKGT", letter(x, y + 1)) and letter(x, y) ~= "B"
+            and letter(x, y + 1) ~= "F" and tools.isAllowed(map.plane, x, y)
+        if fits and not from then from = x end
+        if not fits and from then
+            if x - from > 1 or letter(from - 1, y) == "F" or letter(x, y) == "F" then putLeaves(tools, map, from, x - 1, y) end
+            from = nil
+        end
+    end
+    tools.finishLines(map)
+end
+
+-- A trunk always has leaves at the top. It stands on the ground; when there's none nearby, it gets a small piece of it.
+local REACH = 12 -- how far down it looks for the ground
+local function tree(tools, map, x1, y1, x2, y2, removing, isArea)
+    if removing then return tools.remove(map, x1, y1, x2, y2, "T") end
+    local letter = function(x, y) return tools.letter(map, x, y) end
+    local x = math.floor((x1 + x2) / 2)
+    if isArea and y2 - y1 >= 2 then y1 = y1 + 2 end
+    if not tools.isAllowed(map.plane, x, y1) then return end
+    -- The top moves up together with the trunk.
+    local top = y1
+    if letter(x, y1) == "K" and letter(x, y1 + 1) == "T" then
+        local crown = letter(x - 3, y1) ~= "B" and letter(x + 3, y1) ~= "B" and letter(x - 2, y1) == "B" and letter(x + 2, y1) == "B"
+            and letter(x, y1 - 2) ~= "T"
+        if not crown then return end
+        for i = x - 2, x + 2 do
+            for j = y1 - 1, y1 do map.set(i, j, wmEMPTY) end
+        end
+    elseif letter(x, y1) ~= "." then
+        return
+    end
+    local bottom, ground = y1, nil
+    while bottom - y2 < REACH do
+        local below = letter(x, bottom + 1)
+        ground = below == "T" or tools.isGround(map, tools.reader(map), x, bottom + 1)
+        if ground or not has(".FBKG", below) then break end
+        bottom = bottom + 1
+    end
+    if not ground and has("#g|x", letter(x, bottom + 1)) and bottom - y2 < REACH then return end
+    if not ground then bottom = y2 end
+    while has("FBKG", letter(x, bottom)) do bottom = bottom + 1 end
+    local up = letter(x, top - 1)
+    if up ~= "T" and not isFree(tools, map, x - 2, top - 2, x + 2, top - 1) then return end
+    -- Where the trunk goes through leaves, they have to be wide enough.
+    for y = top, bottom do
+        if letter(x, y) == "F" then putLeaves(tools, map, x - 2, x + 2, y) end
+    end
+    local painted = {}
+    for y = top, bottom do if letter(x, y) == "." then painted[tools.key(x, y)] = true end end
+    tools.clear(map, {}, painted)
+    for y = top, bottom do
+        if letter(x, y) == "." then tools.put(map, x, y, "T") end
+        if has("BG", letter(x, y)) then tools.put(map, x, y, "K") end
+    end
+    if up ~= "T" and up ~= "K" then
+        if up == "F" then return end
+        putLeaves(tools, map, x - 2, x + 2, top - 2)
+    end
+    if not ground and letter(x, bottom + 1) ~= "?" then
+        local wanted, soil = {}, {}
+        for i = x, x + 1 do wanted[tools.key(i, bottom + 2)] = "g" end
+        for i = x - 1, x + 1 do
+            for j = bottom + 1, bottom + 2 do soil[tools.key(i, j)] = true end
+        end
+        tools.change(map, wanted, soil)
+    end
+    if letter(x, bottom + 1) == "#" and map.get(x, bottom + 1) ~= wmEMPTY then
+        local corners = tools.cornersOf(tools.reader(map), x, bottom + 1)
+        if corners == "..gg" then tools.put(map, x, bottom + 1, "g") end
+    end
+    tools.finishLines(map)
+end
+
+-- A ladder begins at leaves or in the air.
+local function ladder(tools, map, x1, y1, x2, y2, removing)
+    if removing then return tools.remove(map, x1, y1, x2, y2, "HG") end
+    local letter = function(x, y) return tools.letter(map, x, y) end
+    for x = x1, x2 do
+        local painted = {}
+        for y = y1, y2 do
+            if letter(x, y) == "." and tools.isAllowed(map.plane, x, y) then painted[tools.key(x, y)] = true end
+        end
+        tools.clear(map, {}, painted)
+        for y = y1, y2 do
+            if painted[tools.key(x, y)] then
+                tools.put(map, x, y, "H")
+                if not has("HB", letter(x, y - 1)) and letter(x, y + 1) ~= "H" then
+                    -- A ladder has at least two rungs.
+                    if letter(x, y + 1) == "." then
+                        tools.put(map, x, y + 1, "H")
+                    elseif letter(x, y - 1) == "." then
+                        tools.put(map, x, y - 1, "H")
+                    end
+                end
+            end
+        end
+    end
+    tools.finishLines(map)
+end
+
+-- What can be selected: leaves with their ladders, and a trunk with everything on it.
+local function addLeaves(parts, map, x, y, list, others)
+    local letter = parts.tools.letter
+    local x1, x2 = parts.row(map, x, y, LEAVES)
+    for column = x1, x2 do
+        list[#list + 1] = { column, y }
+        if letter(map, column, y - 1) == "F" then list[#list + 1] = { column, y - 1 } end
+        if letter(map, column, y) == "G" then
+            for row = y + 1, select(2, parts.column(map, column, y + 1, "H")) do others[#others + 1] = { column, row } end
+        end
+    end
+    return x1, x2
+end
+local function wholeLeaves(parts, map, x, y)
+    local letter, list, others = parts.tools.letter, {}, {}
+    if letter(map, x, y) == "F" then y = y + 1 end
+    if not has(LEAVES, letter(map, x, y)) then return end
+    local x1, x2 = addLeaves(parts, map, x, y, list, others)
+    local isOnTrunk = false
+    for column = x1, x2 do isOnTrunk = isOnTrunk or letter(map, column, y) == "K" end
+    return list, others, isOnTrunk and { moves = "y" } or nil
+end
+-- Leaves on its sides belong to it too, and trees that share leaves go together.
+local function wholeTree(parts, map, x, y)
+    local letter, list, others, trunks, seen = parts.tools.letter, {}, {}, { { x, y } }, { [x] = true }
+    for i, one in ipairs(trunks) do -- it grows on the way
+        local column = one[1]
+        local function isTrunk(row)
+            return has("TK", letter(map, column, row)) or letter(map, column, row) == "F" and letter(map, column, row + 1) == "K"
+        end
+        local y1, y2 = one[2], one[2]
+        while isTrunk(y1 - 1) do y1 = y1 - 1 end
+        while isTrunk(y2 + 1) do y2 = y2 + 1 end
+        for row = y1, y2 do
+            local own = i == 1 and list or others
+            own[#own + 1] = { column, row }
+            local isCrown = letter(map, column, row) == "K"
+            for side = -1, 1, isCrown and 3 or 2 do
+                local start = isCrown and column or column + side
+                local x1, x2 = 1, 0
+                if has(LEAVES, letter(map, start, row)) then x1, x2 = addLeaves(parts, map, start, row, others, others) end
+                for other = x1, x2 do
+                    if letter(map, other, row) == "K" and not seen[other] then
+                        seen[other] = true
+                        trunks[#trunks + 1] = { other, row }
+                    end
+                end
+            end
+        end
+    end
+    return list, others
+end
+-- How far down there's the ground for a trunk that ends in this row.
+local function findGround(parts, map, x, y)
+    local tools = parts.tools
+    for row = y + 1, y + REACH do
+        if tools.letter(map, x, row) == "T" or tools.isGround(map, tools.reader(map), x, row) then return row end
+        if tools.letter(map, x, row) ~= "." then return end
+    end
+end
+-- Where the trunks of a tree end, by columns.
+local function feet(parts, map, found)
+    local list = {}
+    for _, cell in ipairs(found.all) do
+        if cell[4] == "T" then list[cell[1]] = math.max(list[cell[1]] or cell[2], cell[2]) end
+    end
+    return list
+end
+
+local structures = {
+    { brush = "Ladder", letters = "H", over = "", adapts = true, cells = function(parts, map, x, y)
+        local y1, y2 = parts.column(map, x, y, "H")
+        local list = {}
+        for row = y1, y2 do list[#list + 1] = { x, row } end
+        return list, nil, { sides = parts.tools.letter(map, x, y1 - 1) == "G" and "b" or "tb" }
+    end },
+    { brush = "Leaves", letters = "FBKG", sides = "lr", over = "T", loses = "g", cells = wholeLeaves, behind = { y = { T = "T", K = "T" } },
+        base = function(_, row) return row == 0 and "F" or "B" end,
+        leaves = function(map, x, y, letter)
+            local isTrunk = letter == "K" or letter == "F" and map.get(x, y) == 647
+            return isTrunk and "T" or nil
+        end },
+    { brush = "Tree trunk", letters = "T", sides = "", loses = "g", adapts = true, cells = wholeTree,
+        fits = function(parts, map, left, top, found)
+            for x, y in pairs(feet(parts, map, found)) do
+                if not findGround(parts, map, x + left - found.x1, y + top - found.y1) then return false end
+            end
+            return true
+        end,
+        after = function(parts, map, found, dx, dy)
+            local tools = parts.tools
+            for column, last in pairs(feet(parts, map, found)) do
+                local x = column + dx
+                local ground = findGround(parts, map, x, last + dy)
+                for row = last + dy + 1, ground - 1 do tools.put(map, x, row, "T") end
+                if tools.cornersOf(tools.reader(map), x, ground) == "..gg" then tools.put(map, x, ground, "g") end
+            end
+        end },
+}
+
 return include("brushes") {
-    tiles = include("level3tiles"),
-    shapes = include("level3shapes"),
-    groups = {
-        inside = { 613, 617, 618, 619, 625, 629, 630, { 632, 635 }, 643 },
-        rock = { "inside", { 620, 624 }, 628, 631, 638, 642 },
-        grass = { "inside", { 603, 612 }, 615, 626, 628, 631, 638, 642 },
-        tree = { 644, 645, 646, 647, 648, 649, { 650, 657 }, 659, { 661, 666 } },
+    terrain = {
+        -- g: grass, s: light spikes, d: dark ones
+        floors = { g = {}, s = { walls = true }, d = { walls = true } },
+        tiles = {
+            ["...r"] = { 620 },
+            ["..rr"] = { { "<..", 621 }, 622 },
+            ["..r."] = { 623 },
+            [".r.r"] = { { "^.g", 612 }, 624, 628 },
+            ["r.r."] = { { "^g.", 710 }, 631 },
+            ["rrrr"] = {
+                { "<.s", 690 }, { "<s*", 696 }, { "<.d", 702 }, { "<d*", 709 },
+                { "<.r", 643 }, { "<r.", 619 }, { "=gg<..", 613 }, { "<..", 625, 629 }, 630,
+            },
+            [".rrr"] = { 642 },
+            ["r.rr"] = { 638 },
+            ["rrr."] = { 617 },
+            ["rr.r"] = { 618 },
+            [".r.."] = { 632 },
+            ["rr.."] = { { "<..", 633 }, 634 },
+            ["r..."] = { 635 },
+            ["...g"] = { 603 },
+            ["..gg"] = { { "<..", 604 }, { ">..", 605 }, 606 },
+            ["..g."] = { 607 },
+            [".g.r"] = { 608 },
+            ["g.r."] = { { "_..", 710 }, 611 },
+            ["r.rs"] = { 685 }, ["..ss"] = { 686 }, [".rsr"] = { 689 },
+            ["rsrr"] = { 691 }, ["ssrr"] = { 692 }, ["srrr"] = { 692 },
+            ["r.rd"] = { 712 }, ["..dd"] = { 698 }, [".rdr"] = { 701 },
+            ["rdrr"] = { 713 }, ["ddrr"] = { 704 }, ["drrr"] = { 704 },
+        },
+        also = { ["..rr"] = { 639, 640, 641 }, ["r.r."] = { 615, 711 }, [".r.r"] = { 609 }, ["r.rr"] = { 626 }, ["..r."] = { 627 } },
+    },
+    things = {
+        letters = {
+            T = { 657, 659, 661, 663, 665 }, F = { 646, 644, 645, 647, 648, 649, 660 }, K = { 653 }, G = { 667 },
+            B = { 651, 650, 652, 654, 655, 656, 662, 664 }, H = { 669, 668, 670 }, g = { 666 },
+        },
+        corners = { g = "..gg" },
+        draw = draw,
+        structures = structures,
     },
     brushes = {
-        { name = "Rock", name_PL = "Skała", icon = 630, paint = 630, use = { "rock" }, sizes = true },
-        { name = "Rock with grass", name_PL = "Skała z trawą", icon = 606,
-            shape = { { { 603, 604, 605, 606, 607 } }, { { 613, 630 } } }, use = { "grass" }, reach = { 2, 1, 2, 2 } },
-        { name = "Remove", name_PL = "Usuwanie", icon = 622, paint = wmEMPTY, use = { "rock" }, sizes = true },
-        { name = "Light spikes", name_PL = "Jasne kolce", icon = 686, paint = { 686, 689 },
-            use = { { 685, 696 }, "rock" }, reach = { 2, 1, 2, 2 } },
-        { name = "Dark spikes", name_PL = "Ciemne kolce", icon = 698, paint = { 698, 701 },
-            use = { { 698, 713 }, "rock" }, reach = { 2, 1, 2, 2 } },
-        { name = "Tree trunk", name_PL = "Pień drzewa", icon = 657, paint = 657, use = { 647, 653, 657, 666 },
-            reach = { 0, 1, 0, 1 } },
-        { name = "Treetop", name_PL = "Korona drzewa", icon = 653,
-            stamp = { { 645, 646, 644, 648, 649 }, { 650, 652, 653, 654, 656 } } },
-        { name = "Leaves", name_PL = "Liście", icon = 646, paint = { 644, 645, 646, 648, 649 }, use = { "tree" },
-            reach = { 2, 0, 2, 1 } },
-        { name = "Branch on the left", name_PL = "Gałąź po lewej", icon = 664,
-            stamp = { { 645, 660, 663 }, { 650, 664, 665 } } },
-        { name = "Branch on the right", name_PL = "Gałąź po prawej", icon = 662,
-            stamp = { { 659, 660, 649 }, { 661, 662, 656 } } },
-        { name = "Ladder", name_PL = "Drabina", icon = 669, paint = { 667, 668, 669 }, use = { { 667, 670 } },
-            reach = { 0, 2, 0, 2 } },
-        { name = "Hill", name_PL = "Pagórek", icon = 601, paint = { 601, 602 }, use = { 8, 9, 601, 602 },
-            reach = { 2, 0, 2, 0 } },
-        { name = "Hill with tall grass", name_PL = "Pagórek z wysoką trawą", icon = 10, stamp = "hill" },
-        { name = "Hill with stones", name_PL = "Pagórek z kamieniami", icon = 14, stamp = "stones" },
-        { name = "Large tree", name_PL = "Duże drzewo", icon = 119, stamp = "tree" },
+        { name = "Rock", name_PL = "Skała", icon = 630, fill = "r",
+            decorations = { "LEVEL_BUSH", "LEVEL_HAMMER", "LEVEL_ROPE", "LEVEL_SPIKE", "LEVEL_STARTSKULLPOST", "LEVEL_TORCH", "LEVEL_TREASUREMAP" } },
+        { name = "Rock with grass", name_PL = "Skała z trawą", icon = 606, fill = "g" },
+        { name = "Light spikes", name_PL = "Jasne kolce", icon = 686, pit = "s" },
+        { name = "Dark spikes", name_PL = "Ciemne kolce", icon = 698, pit = "d" },
+        { name = "Tree trunk", name_PL = "Pień drzewa", icon = 657, place = tree },
+        { name = "Leaves", name_PL = "Liście", icon = 646, place = leaves },
+        { name = "Ladder", name_PL = "Drabina", icon = 669, place = ladder },
+        { name = "Hill", ground = "g", name_PL = "Pagórek", icon = 9, stamp = { { 8, 9 } },
+            decorations = { "LEVEL_SKULLSIGN", "LEVEL_STARTSKULLPOST" } },
+        { name = "Hill with grass", ground = "g", name_PL = "Pagórek z trawą", icon = 601,
+            decorations = { "LEVEL_SKULLSIGN", "LEVEL_STARTSKULLPOST" },
+            stamp = { { { 8, 601, 9 } }, { { 8, 602, 9 } } } },
+        { name = "Hill with tall grass", ground = "g", name_PL = "Pagórek z wysoką trawą", icon = 10, stamp = { { -9, 1, 2, -9 }, { 8, 10, 11, 9 } },
+            decorations = { "LEVEL_SKULLSIGN", "LEVEL_STARTSKULLPOST" } },
+        { name = "Hill with stones", ground = "g", name_PL = "Pagórek z kamieniami", icon = 14, stamp = { { -9, 5, 6, -9 }, { 8, 14, 15, 9 } },
+            decorations = { "LEVEL_SKULLSIGN", "LEVEL_STARTSKULLPOST" } },
+        { name = "Large tree", ground = "g", name_PL = "Duże drzewo", icon = 119, stamp = {
+            { 102, 103, 104, 105, -9 },
+            { 106, 107, 108, 109, 110 },
+            { 112, 113, 114, 115, 116 },
+            { 117, 118, 119, 120, 121 },
+            { 8, 123, 124, 125, 9 },
+        } },
     },
 }

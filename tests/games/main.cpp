@@ -2034,6 +2034,16 @@ namespace {
         } else Check(false, "microman: transporter");
     }
 
+    void BrushFiles(const std::string &data) {
+        Equal(GetBrushFile("VILLAGE-TILES-1"), std::string("village-tiles-1"), "brushes: file of a tile set");
+        for (const char *name : {"", "../secret", "a/b", "a\\b", "a.b", "a b", "it's"})
+            Equal(GetBrushFile(name), std::string(), "brushes: a name that can't be a file: " + std::string(name));
+        for (const char *world : {"VILLAGE", "ED", "BONUS", "MEDIEVAL", "HAUNTED", "WEST"}) {
+            const auto file = GetBrushFile(std::string(world) + "-tiles-1");
+            Check(std::ifstream(data + "/lomax/brushes/" + file + ".lua").good(), "brushes: a file for " + file);
+        }
+    }
+
     void Gex(Game &game) {
         const auto &info = game.GetInfo();
         Check(info.describesAssets && info.collisions.size() == 125 && info.properties.size() == 5, "gex: manifest");
@@ -2183,6 +2193,7 @@ int main(int argc, char **argv) {
             return 1;
         }
     Manifests(games);
+    BrushFiles(argv[1]);
     Legacy(games, argv[2]);
     Editors(*games.Find("claw"));
     Gruntz(*games.Find("gruntz"));

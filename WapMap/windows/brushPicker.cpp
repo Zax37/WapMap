@@ -8,6 +8,7 @@
 #include "../imguiTheme.h"
 #endif
 
+#include <algorithm>
 #include <cmath>
 
 #define BRUSH_PICKER_WIDTH 290
@@ -19,6 +20,10 @@
 #define SLIDERS_Y 36 // below the buttons with shapes
 #define SLIDER_ROW 40
 #define LIST_Y (SLIDERS_Y + SLIDER_ROW + 4)
+#define TOOLS_X 6
+#define SHAPES_X 96 // after the buttons of tools
+#define BUTTON_STEP 35
+#define NO_TILE -1000 // only the frame of a tile
 
 winBrushPicker::winBrushPicker() : cWindow(GETL2S("BrushPicker", "WinCaption"), BRUSH_PICKER_WIDTH, 300) {
     vp = new WIDG::Viewport(this, 0);
@@ -55,12 +60,21 @@ winBrushPicker::winBrushPicker() : cWindow(GETL2S("BrushPicker", "WinCaption"), 
         butShapes[i] = new SHR::But(GV->hGfxInterface, GV->sprIcons[shapeIcons[i]]);
         butShapes[i]->setDimension(gcn::Rectangle(0, 0, 32, 32));
         butShapes[i]->addActionListener(this);
-        myWin.add(butShapes[i], 6 + i * 35, 2);
+        myWin.add(butShapes[i], SHAPES_X + i * BUTTON_STEP, 2);
     }
-    butShapes[shape]->setHighlight(true);
+    const Gfx32Icons toolIcons[] = {Icon_Select, Icon_Erase};
+    for (int i = 0; i < 2; ++i) {
+        butTools[i] = new SHR::But(GV->hGfxInterface, GV->sprIcons[toolIcons[i]]);
+        butTools[i]->setDimension(gcn::Rectangle(0, 0, 32, 32));
+        butTools[i]->addActionListener(this);
+        myWin.add(butTools[i], TOOLS_X + i * BUTTON_STEP, 2);
+    }
     labPaintOn = label(L"PaintOn");
     ddPaintOn = dropDown({L"PaintEverywhere", L"PaintOnEmpty", L"PaintOnTiles"});
     labRemoving = label(L"Removing");
+    labMoving = label(L"Moving");
+    labAgain = label(L"Again");
+    labDeleting = label(L"Deleting");
 
     conSliders = new SHR::Container();
     conSliders->setOpaque(false);
@@ -82,11 +96,54 @@ cTileImageSet *winBrushPicker::GetSet() {
     return es->hTileset->GetSet(es->GetActivePlane()->GetImageSet(0));
 }
 
+std::vector<winBrushPicker::PicturePart> winBrushPicker::GetPictureParts(cBrush *brush, cTileImageSet *set, float x, float y) {
+    const auto &[width, tiles] = brush->GetPicture();
+    if (width <= 0 || tiles.empty()) return {};
+    const int height = (int(tiles.size()) + width - 1) / width;
+    auto *plane = GV->editState->GetActivePlane();
+    const float tileWidth = plane->GetTileWidth(), tileHeight = plane->GetTileHeight();
+    const float scale = std::min({BRUSH_ICON / (width * tileWidth), BRUSH_ICON / (height * tileHeight), 1.f});
+    x += (BRUSH_ICON - width * tileWidth * scale) / 2;
+    y += (BRUSH_ICON - height * tileHeight * scale) / 2;
+    std::vector<PicturePart> parts;
+    for (int i = 0; i < int(tiles.size()); ++i) {
+        auto *tile = tiles[i] >= 0 ? set->GetTile(tiles[i]) : nullptr;
+        if (!tile || !tile->GetImage()) continue;
+        // Whole pixels, so that there are no lines between tiles.
+        const auto at = [&](float start, float size, int n) { return std::round(start + size * scale * n); };
+        const int column = i % width, row = i / width;
+        parts.push_back({tile->GetImage(), at(x, tileWidth, column), at(y, tileHeight, row), at(x, tileWidth, column + 1), at(y, tileHeight, row + 1)});
+    }
+    return parts;
+}
+
 void winBrushPicker::SetShape(enBrushShape newShape) {
     shape = newShape;
-    for (int i = 0; i < 3; ++i) butShapes[i]->setHighlight(i == shape);
     GV->editState->vTileGhosting.clear();
     GV->editState->vPort->MarkToRedraw();
+}
+
+bool winBrushPicker::HasTool(cTileImageSet *set, enBrushTool which) {
+    if (which == BrushToolPaint) return true;
+    auto *eraser = set ? set->GetEraser() : nullptr;
+    return eraser && (which == BrushToolErase || eraser->HasStructures());
+}
+
+enBrushTool winBrushPicker::GetTool() {
+    return HasTool(GetSet(), tool) ? tool : BrushToolPaint;
+}
+
+void winBrushPicker::SetTool(enBrushTool newTool) {
+    tool = newTool;
+    GV->editState->ForgetStructures();
+    GV->editState->vTileGhosting.clear();
+    GV->editState->vPort->MarkToRedraw();
+    GV->SetCursor(DEFAULT);
+}
+
+cBrush *winBrushPicker::GetBrush(cTileImageSet *set) {
+    const auto current = GetTool();
+    return !set || current == BrushToolSelect ? nullptr : current == BrushToolErase ? set->GetEraser() : set->GetPickedBrush();
 }
 
 cBrushSetting *winBrushPicker::GetSlider(cBrush *brush) {
@@ -114,16 +171,22 @@ void winBrushPicker::UpdateSlider(cBrushSetting *setting) {
 
 std::vector<std::pair<SHR::Lab *, gcn::Widget *>> winBrushPicker::GetRows(cBrush *brush) {
     std::vector<std::pair<SHR::Lab *, gcn::Widget *>> rows;
+    if (GetTool() == BrushToolSelect) {
+        rows.emplace_back(labMoving, nullptr);
+        rows.emplace_back(labAgain, nullptr);
+        rows.emplace_back(labDeleting, nullptr);
+    }
     if (!brush) return rows;
     for (auto *setting : brush->GetSettings())
         if (setting->iType != BrushSetSlider) rows.emplace_back(setting->labDesc, setting->hWidg);
-    rows.emplace_back(labPaintOn, ddPaintOn);
-    if (brush->HasTools()) rows.emplace_back(labRemoving, nullptr);
+    if (!brush->IsEraser()) rows.emplace_back(labPaintOn, ddPaintOn);
+    if (brush->HasTools() && !brush->IsEraser()) rows.emplace_back(labRemoving, nullptr);
     return rows;
 }
 
 void winBrushPicker::Pick(cTileImageSet *set, int brush) {
     set->PickBrush(brush);
+    SetTool(BrushToolPaint);
     GV->editState->vTileGhosting.clear();
     GV->editState->vPort->MarkToRedraw();
 }
@@ -132,6 +195,8 @@ void winBrushPicker::action(const gcn::ActionEvent &actionEvent) {
     if (actionEvent.getSource() == butReload) reload = true;
     for (int i = 0; i < 3; ++i)
         if (actionEvent.getSource() == butShapes[i]) SetShape(enBrushShape(i));
+    for (int i = 0; i < 2; ++i)
+        if (actionEvent.getSource() == butTools[i]) SetTool(tool == i + 1 ? BrushToolPaint : enBrushTool(i + 1));
 }
 
 #ifndef WAPMAP_ENABLE_IMGUI
@@ -145,8 +210,16 @@ void winBrushPicker::Open() {
 void winBrushPicker::Layout() {
     auto *es = GV->editState;
     auto *set = GetSet();
-    auto *brush = set ? set->GetPickedBrush() : nullptr;
-    const int id = brush ? brush->GetID() : 0;
+    auto *brush = GetBrush(set);
+    const int id = GetTool() == BrushToolSelect ? -1 : brush ? brush->GetID() : 0;
+    for (int i = 0; i < 2; ++i) {
+        butTools[i]->setEnabled(HasTool(set, enBrushTool(i + 1)));
+        butTools[i]->setHighlight(GetTool() == i + 1);
+    }
+    for (int i = 0; i < 3; ++i) {
+        butShapes[i]->setEnabled(GetTool() != BrushToolSelect);
+        butShapes[i]->setHighlight(GetTool() != BrushToolSelect && i == shape);
+    }
     myWin.setHeight(es->vPort->GetHeight());
     if (id != shownBrush) {
         // A deleted brush has already taken its settings out.
@@ -233,10 +306,17 @@ void winBrushPicker::Draw(int) {
         if (overList && my >= y && my < y + BRUSH_ROW) {
             color = TILE_HIGHLIGHT_COLOR;
             if (hge->Input_KeyDown(HGEK_LBUTTON)) Pick(set, i);
-        } else if (i == set->GetPickedBrushIndex()) {
+        } else if (i == set->GetPickedBrushIndex() && GetTool() == BrushToolPaint) {
             color = TILE_PICK_COLOR;
         }
-        es->hwinTilePicker->RenderSingleTile(brush->GetIcon(), x, y, BRUSH_ICON, color, false, true);
+        const auto parts = GetPictureParts(brush, set, x, y);
+        es->hwinTilePicker->RenderSingleTile(parts.empty() ? brush->GetIcon() : NO_TILE, x, y, BRUSH_ICON, color, false, true);
+        for (const auto &part : parts) {
+            part.sprite->SetFlip(0, 0);
+            part.sprite->SetHotSpot(0, 0);
+            part.sprite->SetColor(0xFFFFFFFF);
+            part.sprite->RenderStretch(part.x1, part.y1, part.x2, part.y2);
+        }
         GV->fntMyriad16->SetColor(color == GV->colLineBright ? 0xFFe1e1e1 : color);
         GV->fntMyriad16->Render(x + BRUSH_ICON + 8, y + BRUSH_ICON / 2 - 10, HGETEXT_LEFT, brush->GetName(), 0);
     }
@@ -293,8 +373,8 @@ void winBrushPicker::DrawImGui() {
         const auto origin = ImGui::GetWindowPos();
         const auto size = ImGui::GetWindowSize();
         auto *set = GetSet();
-        auto *picked = set ? set->GetPickedBrush() : nullptr;
-        if (const int id = picked ? picked->GetID() : 0; id != shownBrush) {
+        auto *picked = GetBrush(set);
+        if (const int id = GetTool() == BrushToolSelect ? -1 : picked ? picked->GetID() : 0; id != shownBrush) {
             shownBrush = id;
             drafts.clear();
             RestoreSliders(picked);
@@ -303,10 +383,21 @@ void winBrushPicker::DrawImGui() {
         const auto rows = GetRows(picked);
         const float settings = rows.empty() ? 0 : rows.size() * float(SETTING_ROW) + 10;
         const float reloadY = size.y - RELOAD_HEIGHT, settingsY = reloadY - settings;
+        for (int i = 0; i < 2; ++i) {
+            const auto which = enBrushTool(i + 1);
+            butTools[i]->setEnabled(HasTool(set, which));
+            butTools[i]->setHighlight(GetTool() == which);
+            ImGui::SetCursorPos({TOOLS_X + 1 + i * float(BUTTON_STEP), 28});
+            if (WapMapImGui::GuichanControl(butTools[i], drafts)) SetTool(GetTool() == which ? BrushToolPaint : which);
+        }
         for (int i = 0; i < 3; ++i) {
-            ImGui::SetCursorPos({7 + i * 35.f, 28});
+            butShapes[i]->setEnabled(GetTool() != BrushToolSelect);
+            butShapes[i]->setHighlight(GetTool() != BrushToolSelect && i == shape);
+            ImGui::SetCursorPos({SHAPES_X + 1 + i * float(BUTTON_STEP), 28});
             if (WapMapImGui::GuichanControl(butShapes[i], drafts)) SetShape(enBrushShape(i));
         }
+        const float betweenX = origin.x + (TOOLS_X + 2 * BUTTON_STEP + SHAPES_X) / 2.f;
+        draw->AddLine({betweenX, origin.y + 31}, {betweenX, origin.y + 57}, IM_COL32(86, 86, 86, 255));
         if (auto *setting = GetSlider(picked)) {
             UpdateSlider(setting);
             ImGui::SetCursorPos({9, 26.f + SLIDERS_Y});
@@ -328,7 +419,7 @@ void winBrushPicker::DrawImGui() {
             ImDrawList *list = ImGui::GetWindowDrawList();
             for (int i = 0; set && i < set->GetBrushesCount(); ++i) {
                 auto *brush = set->GetBrushByIterator(i);
-                const bool selected = i == set->GetPickedBrushIndex();
+                const bool selected = i == set->GetPickedBrushIndex() && GetTool() == BrushToolPaint;
                 ImGui::PushID(i);
                 ImGui::SetCursorPos({0, float(i * BRUSH_ROW)});
                 const auto p = ImGui::GetCursorScreenPos();
@@ -336,10 +427,16 @@ void winBrushPicker::DrawImGui() {
                 const bool hovered = ImGui::IsItemHovered() || WapMapImGui::IsKeyboardFocused();
                 if (selected || hovered)
                     list->AddRectFilled(p, {p.x + width, p.y + BRUSH_ROW}, ImGui::GetColorU32(WapMapImGui::Grey(selected ? 0x3e : 0x37)));
-                e.hwinTilePicker->DrawTileImGui(brush->GetIcon(), {p.x + 2, p.y + 2}, BRUSH_ICON, selected, hovered, false, true);
+                const auto parts = GetPictureParts(brush, set, p.x + 2, p.y + 2);
+                e.hwinTilePicker->DrawTileImGui(parts.empty() ? brush->GetIcon() : NO_TILE, {p.x + 2, p.y + 2}, BRUSH_ICON, selected, hovered, false, true);
+                for (const auto &part : parts)
+                    WapMapImGui::StretchSprite(list, *hge, part.sprite, {part.x1, part.y1}, {part.x2, part.y2}, IM_COL32_WHITE);
                 WapMapImGui::BitmapText(list, *hge, font, {p.x + BRUSH_ICON + 10, p.y + BRUSH_ICON / 2 - 8}, brush->GetName());
                 if (selected && scrolledTo != i) {
-                    ImGui::SetScrollHereY();
+                    // Only as far as it takes to see the whole row, so that a clicked one doesn't move away from the cursor.
+                    const float top = float(i * BRUSH_ROW), bottom = top + BRUSH_ROW - ImGui::GetWindowHeight();
+                    if (ImGui::GetScrollY() > top) ImGui::SetScrollY(top);
+                    else if (ImGui::GetScrollY() < bottom) ImGui::SetScrollY(bottom);
                     scrolledTo = i;
                 }
                 ImGui::PopID();

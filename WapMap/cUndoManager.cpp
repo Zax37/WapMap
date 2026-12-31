@@ -188,6 +188,7 @@ void cUndoManager::PlanesReplacing() {
         editor->vObjectsBrushCB.clear();
         editor->vObjSearchResults.clear();
         editor->vTileGhosting.clear();
+        editor->ForgetStructures();
         editor->selectionKeyObject = nullptr;
         m_doc->iSelectedPlane = editor->GetActivePlaneID();
         // the order of the planes may be changed only in the editor

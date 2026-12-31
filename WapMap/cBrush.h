@@ -8,6 +8,10 @@
 #include "../shared/gcnWidgets/wWin.h"
 #include "../shared/gcnWidgets/wScrollArea.h"
 
+#include <optional>
+#include <string>
+#include <vector>
+
 extern "C" {
 #include <lua.h>
 #include <lualib.h>
@@ -69,6 +73,29 @@ enum enBrushPaintOn {
     BrushPaintOnTiles
 };
 
+// Changes that a structure makes when it's dragged, before the button is released.
+struct cBrushPreview {
+    std::vector<TileGhost> tiles;
+    std::vector<ObjectGhost> objects;
+};
+
+// What stands on the map as one thing: a ladder, a house, a rock, or a straight edge of a big rock.
+struct cBrushStructure {
+    int x = 0, y = 0; // one of its tiles, the script finds it again there
+    int x1 = 0, y1 = 0, x2 = 0, y2 = 0; // the first and the last tile
+    bool left = false, right = false, top = false, bottom = false; // which sides can be dragged
+    bool movesX = false, movesY = false; // in which directions all of it can be moved
+    bool isEdge = false;
+    std::string name;
+    int level = 0; // which of the things in this place it is: 0 is in front, higher ones are behind it or parts of it
+};
+
+// What a brush makes, for the list of brushes: rows of tiles from top to bottom, negative ones are empty.
+struct cBrushPicture {
+    int width = 0;
+    std::vector<int> tiles;
+};
+
 class cBrush {
 private:
     std::vector<cBrushSetting *> vSettings;
@@ -76,13 +103,20 @@ private:
     int m_iBaseLvl;
     char *m_szName, *m_szFilename;
     int m_iIconTile;
+    cBrushPicture picture;
     lua_State *m_L;
     cTileImageSet *m_hOwner;
     enBrushStatus m_enStatus;
     char *m_szLayerName;
     int m_iStepX = 1, m_iStepY = 1;
     int m_iID;
-    bool m_bTools = false;
+    bool m_bTools = false, m_bEraser = false, m_bStructures = false;
+
+    // Calls a function that returns a structure. With `preview` changes go there.
+    std::optional<cBrushStructure> CallForStructure(const char *function, WWD::Plane *plane,
+                                                    const std::vector<std::optional<int>> &arguments, cBrushPreview *preview = NULL);
+
+    static void CollectPreview(std::vector<TileGhost> *preview);
 
     void Place(WWD::Plane *phPlane, const cBrushUse &use, bool remove);
 
@@ -122,8 +156,26 @@ public:
     bool HasTools() { return m_bTools; };
 
     // Uses the brush in all these places, one after another. With `preview` the map stays as it is and the changes go there.
+    // wmGetUsesLeft() tells the script how many of them are left, so it can do slow work only once, in the last one.
     bool Apply(WWD::Plane *phPlane, const std::vector<cBrushUse> &uses, bool remove, enBrushPaintOn paintOn,
                std::vector<TileGhost> *preview = NULL);
+
+    // Removes whatever is on the map. It's a tool of its own, not one of the brushes to choose from.
+    bool IsEraser() const { return m_bEraser; }
+
+    // The script knows what stands on the map and can draw it anew in another place.
+    bool HasStructures() const { return m_bStructures; }
+
+    // What's in this place, if it can be taken as a whole. After the last level comes the first one again.
+    std::optional<cBrushStructure> FindStructure(WWD::Plane *plane, int x, int y, int level = 0);
+
+    // Moves or stretches `from` to the tiles of `to`. Returns what came out of it, for example shorter if something stood in the
+    // way, or nothing when there's no room; then the map doesn't change.
+    std::optional<cBrushStructure> ReshapeStructure(WWD::Plane *plane, const cBrushStructure &from, const cBrushStructure &to,
+                                                    cBrushPreview *preview = NULL);
+
+    // True if the map has changed.
+    bool RemoveStructure(WWD::Plane *plane, const cBrushStructure &structure);
 
     // From now on wmGetTileBefore() remembers what was on the map.
     static void StartStroke();
@@ -133,6 +185,9 @@ public:
     const char *GetName() { return (const char *) m_szName; };
 
     int GetIcon() { return m_iIconTile; };
+
+    // Empty when the tile of the icon is enough.
+    const cBrushPicture &GetPicture() const { return picture; }
 
     const char *GetLayerName() { return m_szLayerName; };
 

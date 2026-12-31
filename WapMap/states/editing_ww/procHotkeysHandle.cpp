@@ -7,6 +7,7 @@
 #include "guichan/focushandler.hpp"
 #include "../../databanks/tiles.h"
 #include "../../windows/tilePicker.h"
+#include "../../windows/brushPicker.h"
 
 extern HGE *hge;
 
@@ -86,6 +87,8 @@ void State::EditingWW::HandleHotkeys() {
         SetTool(iActiveTool == EWW_TOOL_NONE ? EWW_TOOL_LINKOBJ : EWW_TOOL_NONE);
     } else if (bCtrl && bAlt && hge->Input_KeyDown(HGEK_P)) {
 
+    } else if (bFocus && iMode == EWW_MODE_TILE && iActiveTool == EWW_TOOL_BRUSH && hge->Input_KeyDown(HGEK_DELETE) && structurePicked) {
+        DeletePickedStructure();
     } else if (iMode == EWW_MODE_TILE && (iActiveTool == EWW_TOOL_BRUSH || iActiveTool == EWW_TOOL_PENCIL || iActiveTool == EWW_TOOL_FILL || iActiveTool == EWW_TOOL_PIPETTE)) {
         auto *dd = MDI->GetActiveDoc();
         if (hge->Input_KeyDown(HGEK_E)) {
@@ -188,8 +191,7 @@ void State::EditingWW::HandleHotkeys() {
                     dd->iTilePicked[dd->iTileSlot]++;
                 vPort->MarkToRedraw();
             } else if (iActiveTool == EWW_TOOL_BRUSH && iOldP + 1 < set->GetBrushesCount()) {
-                set->PickBrush(iOldP + 1);
-                vPort->MarkToRedraw();
+                hwinBrushPicker->Pick(set, iOldP + 1);
             }
         } else if (hge->Input_KeyDown(HGEK_SUBTRACT)) {
             auto *set = hTileset->GetSet(GetActivePlane()->GetImageSet(0));
@@ -205,8 +207,7 @@ void State::EditingWW::HandleHotkeys() {
                     dd->iTilePicked[dd->iTileSlot] = EWW_TILE_ERASE;
                 vPort->MarkToRedraw();
             } else if (iActiveTool == EWW_TOOL_BRUSH && iOldP > 0) {
-                set->PickBrush(iOldP - 1);
-                vPort->MarkToRedraw();
+                hwinBrushPicker->Pick(set, iOldP - 1);
             }
         }
     } else if (iMode == EWW_MODE_OBJECT && !vObjectsPicked.empty() &&

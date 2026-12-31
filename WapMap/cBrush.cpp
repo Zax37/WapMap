@@ -18,14 +18,18 @@ extern HGE *hge;
 bool GV_BRUSH_bSettingsInit;
 cBrush *GV_BRUSH_ptr = NULL;
 std::vector<TileGhost> *hGhostingBank = 0;
+std::vector<ObjectGhost> *hGhostingObjects = 0;
 bool GV_BRUSH_bChanges;
 
 typedef std::tuple<WWD::Plane *, int, int> cBrushPlace;
 static std::map<cBrushPlace, int> mPreviewTiles; // changes of the preview
 static std::map<cBrushPlace, int> mTilesBefore; // what the current stroke has changed, as it was before
 static enBrushPaintOn enPaintOn = BrushPaintEverywhere;
+static int iUsesLeft = 0; // how many uses follow the current one at once
 
 static int GetTileForScript(WWD::Plane *plane, int x, int y) {
+    // Brushes look for edges of a plane, also of one that repeats behind them.
+    if (x < 0 || y < 0 || x >= plane->GetPlaneWidth() || y >= plane->GetPlaneHeight()) return BRUSH_OUTOFBOUND;
     WWD::Tile *tile = plane->GetTile(x, y);
     if (!tile) return BRUSH_OUTOFBOUND;
     return tile->IsInvisible() ? BRUSH_EMPTY : tile->IsFilled() ? BRUSH_FILLED : tile->GetID();
@@ -192,6 +196,11 @@ static int wmGetPaintOn(lua_State *L) {
     return 1;
 }
 
+static int wmGetUsesLeft(lua_State *L) {
+    lua_pushinteger(L, iUsesLeft);
+    return 1;
+}
+
 int wmPlaceTile(lua_State *L) {
     int argc = lua_gettop(L);
     if (argc < 4) {
@@ -307,6 +316,7 @@ cBrush::cBrush(const char *pszName, cDataController *hDC, std::vector<std::strin
     lua_register(m_L, "wmGetTile", wmGetTile);
     lua_register(m_L, "wmGetTileBefore", wmGetTileBefore);
     lua_register(m_L, "wmGetPaintOn", wmGetPaintOn);
+    lua_register(m_L, "wmGetUsesLeft", wmGetUsesLeft);
     lua_register(m_L, "wmRandInt", gv_wmRandInt);
     lua_register(m_L, "wmAddSetting", wmAddSetting);
     lua_register(m_L, "wmGetSettingValue", wmGetSettingValue);
@@ -318,6 +328,7 @@ cBrush::cBrush(const char *pszName, cDataController *hDC, std::vector<std::strin
 
     lua_register(m_L, "wmCreateObject", gv_wmCreateObject);
     lua_register(m_L, "wmDeleteObject", gv_wmDeleteObject);
+    lua_register(m_L, "wmMoveObject", gv_wmMoveObject);
     lua_register(m_L, "wmGetObjectsInArea", gv_wmGetObjectsInArea);
     lua_register(m_L, "wmGetObjectName", gv_wmGetObjectName);
     lua_register(m_L, "wmGetObjectImageSet", gv_wmGetObjectImageSet);
@@ -449,8 +460,31 @@ cBrush::cBrush(const char *pszName, cDataController *hDC, std::vector<std::strin
     m_iIconTile = lua_tointeger(m_L, 1);
     lua_pop(m_L, 1);
 
+    lua_getglobal(m_L, "brushPicture");
+    if (lua_istable(m_L, 1)) {
+        constexpr int most = 4096;
+        lua_getfield(m_L, 1, "width");
+        picture.width = std::clamp(static_cast<int>(lua_tointeger(m_L, 2)), 0, most);
+        lua_pop(m_L, 1);
+        for (int i = 1; picture.width > 0 && i <= most; ++i) {
+            lua_rawgeti(m_L, 1, i);
+            const bool isTile = lua_isnumber(m_L, 2);
+            if (isTile) picture.tiles.push_back(static_cast<int>(lua_tointeger(m_L, 2)));
+            lua_pop(m_L, 1);
+            if (!isTile) break;
+        }
+    }
+    lua_pop(m_L, 1);
+
     lua_getglobal(m_L, "brushTools");
     m_bTools = lua_toboolean(m_L, 1);
+    lua_pop(m_L, 1);
+
+    lua_getglobal(m_L, "brushEraser");
+    m_bEraser = lua_toboolean(m_L, 1);
+    lua_pop(m_L, 1);
+    lua_getglobal(m_L, "cbPick");
+    m_bStructures = lua_isfunction(m_L, 1);
     lua_pop(m_L, 1);
 
     lua_getglobal(m_L, "brushStepX");
@@ -564,22 +598,93 @@ bool cBrush::Apply(WWD::Plane *phPlane, const std::vector<cBrushUse> &uses, bool
     hGhostingBank = preview;
     GV->jmp_val = setjmp(GV->jmp_env);
     if (!GV->jmp_val) {
-        for (size_t i = 0; i < uses.size(); ++i) Place(phPlane, uses[i], remove);
-    }
-    hGhostingBank = 0;
-    if (preview) {
-        preview->clear();
-        for (const auto &[place, tile] : mPreviewTiles) {
-            const auto &[plane, x, y] = place;
-            if (GetTileForScript(plane, x, y) == tile) continue;
-            TileGhost ghost;
-            ghost.x = x;
-            ghost.y = y;
-            ghost.pl = plane;
-            ghost.id = tile == BRUSH_EMPTY ? EWW_TILE_ERASE : tile == BRUSH_FILLED ? EWW_TILE_FILL : tile;
-            preview->push_back(ghost);
+        for (size_t i = 0; i < uses.size(); ++i) {
+            iUsesLeft = int(uses.size() - i) - 1;
+            Place(phPlane, uses[i], remove);
         }
     }
+    iUsesLeft = 0;
+    hGhostingBank = 0;
+    CollectPreview(preview);
+    return GV_BRUSH_bChanges;
+}
+
+void cBrush::CollectPreview(std::vector<TileGhost> *preview) {
+    if (!preview) return;
+    preview->clear();
+    for (const auto &[place, tile] : mPreviewTiles) {
+        const auto &[plane, x, y] = place;
+        if (GetTileForScript(plane, x, y) == tile) continue;
+        TileGhost ghost;
+        ghost.x = x;
+        ghost.y = y;
+        ghost.pl = plane;
+        ghost.id = tile == BRUSH_EMPTY ? EWW_TILE_ERASE : tile == BRUSH_FILLED ? EWW_TILE_FILL : tile;
+        preview->push_back(ghost);
+    }
+}
+
+std::optional<cBrushStructure> cBrush::CallForStructure(const char *function, WWD::Plane *plane,
+                                                        const std::vector<std::optional<int>> &arguments, cBrushPreview *preview) {
+    GV_BRUSH_bChanges = 0;
+    if (m_enStatus != BrushOK || !m_bStructures) return std::nullopt;
+    enPaintOn = BrushPaintEverywhere;
+    mPreviewTiles.clear();
+    if (preview) preview->objects.clear();
+    hGhostingBank = preview ? &preview->tiles : nullptr;
+    hGhostingObjects = preview ? &preview->objects : nullptr;
+    const int top = lua_gettop(m_L);
+    lua_getglobal(m_L, function);
+    lua_pushlightuserdata(m_L, plane);
+    for (const auto &argument : arguments) {
+        if (argument) lua_pushinteger(m_L, *argument);
+        else lua_pushnil(m_L);
+    }
+    const bool failed = lua_pcall(m_L, 1 + int(arguments.size()), LUA_MULTRET, 0) != 0;
+    hGhostingBank = 0;
+    hGhostingObjects = 0;
+    if (preview) CollectPreview(&preview->tiles);
+    std::optional<cBrushStructure> result;
+    if (failed) {
+        GV->Console->Printf("~r~Brush LUA: %s~w~", lua_tostring(m_L, -1));
+    } else if (lua_isnumber(m_L, top + 1)) {
+        // In the order in which brush/lib/selecting.lua returns them.
+        const auto number = [&](int index) { return int(lua_tointeger(m_L, top + index)); };
+        const auto text = [&](int index) { return std::string(lua_isstring(m_L, top + index) ? lua_tostring(m_L, top + index) : ""); };
+        cBrushStructure found;
+        found.x1 = number(1);
+        found.y1 = number(2);
+        found.x2 = number(3);
+        found.y2 = number(4);
+        const std::string sides = text(5), moves = text(6);
+        found.left = sides.find('l') != std::string::npos;
+        found.right = sides.find('r') != std::string::npos;
+        found.top = sides.find('t') != std::string::npos;
+        found.bottom = sides.find('b') != std::string::npos;
+        found.movesX = moves.find('x') != std::string::npos;
+        found.movesY = moves.find('y') != std::string::npos;
+        found.name = text(7);
+        found.isEdge = lua_toboolean(m_L, top + 8);
+        found.x = number(9);
+        found.y = number(10);
+        found.level = number(11);
+        result = found;
+    }
+    lua_settop(m_L, top);
+    return result;
+}
+
+std::optional<cBrushStructure> cBrush::FindStructure(WWD::Plane *plane, int x, int y, int level) {
+    return CallForStructure("cbPick", plane, {x, y, level});
+}
+
+std::optional<cBrushStructure> cBrush::ReshapeStructure(WWD::Plane *plane, const cBrushStructure &from, const cBrushStructure &to,
+                                                        cBrushPreview *preview) {
+    return CallForStructure("cbReshape", plane, {from.x, from.y, to.x1, to.y1, to.x2, to.y2, from.level}, preview);
+}
+
+bool cBrush::RemoveStructure(WWD::Plane *plane, const cBrushStructure &structure) {
+    CallForStructure("cbReshape", plane, {structure.x, structure.y, {}, {}, {}, {}, structure.level});
     return GV_BRUSH_bChanges;
 }
 

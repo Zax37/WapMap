@@ -28,6 +28,13 @@ enum enBrushShape {
     BrushShapeRectangle
 };
 
+// What the mouse does on the map: paints with the chosen brush, takes what's already there, or removes it.
+enum enBrushTool {
+    BrushToolPaint = 0,
+    BrushToolSelect,
+    BrushToolErase
+};
+
 // Brushes of the tileset on the active plane and settings of the chosen one. It's open as long as the brush tool is used,
 // and follows the active map. The tileset remembers which brush is chosen.
 class winBrushPicker : public cWindow {
@@ -38,14 +45,24 @@ private:
     SHR::Container *conSettings, *conSliders;
     // settings that all brushes have
     SHR::But *butShapes[3]; // in the order of enBrushShape
-    SHR::Lab *labPaintOn, *labRemoving;
+    SHR::But *butTools[2]; // selecting and the eraser
+    SHR::Lab *labPaintOn, *labRemoving, *labMoving, *labAgain, *labDeleting;
     SHR::DropDown *ddPaintOn;
     enBrushShape shape = BrushShapePoint;
+    enBrushTool tool = BrushToolPaint;
     std::map<std::string, int> sliderValues; // by name, so all brushes have the same size
     WIDG::Viewport *vp;
     int shownBrush = 0; // the one whose settings are in conSettings
     int settingsHeight = 0;
     bool reload = false;
+
+    // One tile of a picture in the list and where it goes.
+    struct PicturePart {
+        hgeSprite *sprite;
+        float x1, y1, x2, y2;
+    };
+
+    static std::vector<PicturePart> GetPictureParts(cBrush *brush, cTileImageSet *set, float x, float y);
 
 #ifdef WAPMAP_ENABLE_IMGUI
     bool open = false, positionOnOpen = false, stopRequested = false;
@@ -55,11 +72,15 @@ private:
 
     static cTileImageSet *GetSet();
 
-    void Pick(cTileImageSet *set, int brush);
-
     void Layout();
 
     void SetShape(enBrushShape newShape);
+
+    // The chosen brush, or the eraser. NULL when the mouse selects.
+    cBrush *GetBrush(cTileImageSet *set);
+
+    // Without an eraser there's only painting.
+    static bool HasTool(cTileImageSet *set, enBrushTool which);
 
     // The slider of the chosen brush, usually its size, is at the top. A rectangle doesn't use it.
     cBrushSetting *GetSlider(cBrush *brush);
@@ -77,6 +98,13 @@ public:
     winBrushPicker();
 
     enBrushShape GetShape() { return shape; }
+
+    enBrushTool GetTool();
+
+    void SetTool(enBrushTool newTool);
+
+    // Choosing a brush goes back to painting.
+    void Pick(cTileImageSet *set, int brush);
 
     enBrushPaintOn GetPaintOn() { return enBrushPaintOn(std::max(0, ddPaintOn->getSelected())); }
 

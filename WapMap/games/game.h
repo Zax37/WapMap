@@ -656,6 +656,10 @@ namespace Games {
     // "%d" replaced with the number.
     std::string InsertNumber(std::string text, int number);
 
+    // Name of the file with brushes for a set of tiles, without the extension: that of the set in lower case. Names come from maps,
+    // so it's empty for one that could lead out of the directory.
+    std::string GetBrushFile(std::string tileSet);
+
     // All games found in the games directory. Removing a game's directory removes its support.
     class Registry {
     public:

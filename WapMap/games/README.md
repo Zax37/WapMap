@@ -78,7 +78,7 @@ Without `launch` the game is started with no parameters. It has these fields:
 
 ## Brushes
 
-`brushes/level<N>.lua` in the game's directory has the brushes of a level. `res/copy/brush/README.md` describes them.
+`brushes/level<N>.lua` in the game's directory has the brushes of a level, `brushes/<set of tiles>.lua` those of a set of tiles. `res/copy/brush/README.md` describes them.
 
 ### Maps in the common format
 

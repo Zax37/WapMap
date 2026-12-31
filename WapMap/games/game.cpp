@@ -2227,6 +2227,14 @@ namespace Games {
         return text;
     }
 
+    std::string GetBrushFile(std::string tileSet) {
+        for (char &c : tileSet) {
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (!(c >= 'a' && c <= 'z') && !(c >= '0' && c <= '9') && c != '-' && c != '_') return "";
+        }
+        return tileSet;
+    }
+
     std::string Info::GetLevelName(int level) const {
         return levelName.empty() ? std::to_string(level) : InsertNumber(levelName, level);
     }

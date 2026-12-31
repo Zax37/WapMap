@@ -678,12 +678,14 @@ int State::EditingWW::RenderPlane(WWD::Plane *plane, int pl) {
                                 }
                             }
                         } else if (cy == tgIterator->y && cx == tgIterator->x && plane == tgIterator->pl) {
-                            if (tgIterator->id >= 0 && tgIterator->id != tile->GetID()) {
+                            if (tgIterator->id == EWW_TILE_ERASE && bGhostsAreFinal) {
+                                ghosted = true;
+                            } else if (tgIterator->id >= 0 && (tgIterator->id != tile->GetID() || tile->IsInvisible() || tile->IsFilled())) {
                                 auto *ctile = hTileset->GetSet(plane->GetImageSet(0))->GetTile(tgIterator->id);
                                 hgeSprite *spr = ctile ? ctile->GetImage() : GV->sprUnknownTile;
-                                spr->SetColor(SETA(col, 160));
+                                spr->SetColor(bGhostsAreFinal ? col : SETA(col, 160));
                                 spr->SetHotSpot(0, 0);
-                                spr->RenderEx(posX, posY, 0, fZoom);
+                                spr->RenderEx(posX, posY, 0, fZoom + 0.0001);
                                 if (bDrawTileProperties && pl == GetActivePlaneID()) {
                                     DrawTileAttributes(tgIterator->id, posX, posY, fZoom, fZoom);
                                 }
@@ -861,10 +863,20 @@ void State::EditingWW::RenderToViewportBuffer(bool exportImage) {
                     Scr2WrdY(hParser->GetPlane(i), vPort->GetY()),
                     vPort->GetWidth() / fZoom,
                     vPort->GetHeight() / fZoom);
+            const bool hasGhosts = structureDragged && !vObjectGhosting.empty() && hParser->GetPlane(i) == structurePlane;
+            const auto isGhosted = [&](const WWD::Object *item) {
+                return std::any_of(vObjectGhosting.begin(), vObjectGhosting.end(), [&](const auto &ghost) { return ghost.object == item; });
+            };
             for (auto & item : list) {
                 if (iActiveTool == EWW_TOOL_EDITOBJ && item == hEditObj->GetOrigObj()) continue;
+                if (hasGhosts && isGhosted(item)) continue;
                 vRenderOrders.push_back(new cObjectRenderWrapper(item));
             }
+            if (hasGhosts)
+                for (const auto &ghost : vObjectGhosting)
+                    if (!ghost.isRemoved)
+                        vRenderOrders.push_back(new cObjectRenderWrapper(ghost.object, ghost.x - ghost.object->GetX(),
+                                                                         ghost.y - ghost.object->GetY(), true));
             if (scene && !exportImage && hParser->GetPlane(i)->GetFlag(WWD::Flag_p_MainPlane)) AddLoopedObjects(*scene, i, vRenderOrders);
         }
     }
@@ -977,6 +989,7 @@ void State::EditingWW::DrawViewport() {
         }
 
         DrawRooms();
+        DrawStructures();
 
         if (vObjectsHL.empty() && !bDragSelection && conMain->getWidgetAt(mx, my) == vPort->GetWidget()) {
             if (const auto passage = FindPassage(mx, my)) {

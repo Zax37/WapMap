@@ -1,360 +1,1472 @@
 -- Turns the description of a level into brushes of the editor. See brush/README.md.
 
-local autotile = include("autotile")
-local material = include("material")
+local terrain = include("terrain")
+local open = include("map")
+local variedOf = include("varied")
 
 local KEEP = -9 -- a place in a stamp that leaves what's on the map
 local SIZES = 10
-local PIECE = 5 -- how many times a brush is used at once in a large area
-local EVERYWHERE, ON_EMPTY, ON_TILES = 0, 1, 2 -- what wmGetPaintOn returns
-
-local function toSet(list, groups)
-    local result = {}
-    for _, tile in ipairs(autotile.expand(list, groups)) do result[tile] = true end
-    return result
-end
+local REACH = 12 -- how far down things look for the ground
+local SNAP = 3 -- how far from a click a picture looks for a place where it fits exactly
+local LONGEST = 40 -- how far from a click a column looks for the floor and the ceiling
+local FAR = 2 -- how much more the eraser takes when it can't take only what is under the cursor
+local EVERYWHERE, ON_EMPTY = 0, 1 -- what wmGetPaintOn returns, 2 is for only on tiles
+local AIR = "."
+local floor, min, max = math.floor, math.min, math.max
+local key, split = terrain.key, terrain.split
+local AROUND = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } }
 
 local function toList(value)
     return type(value) == "table" and value or { value }
 end
 
--- Keeps objects that belong to tiles, such as the surface of tar over a pit, in step with the tiles.
-local function updateObjects(objects, get, x1, y1, x2, y2)
-    for y = y1, y2 do
-        for x = x1, x2 do
-            local imageSet = objects.imageSets[get(x, y)]
-            local objectX, objectY = x * 64 + objects.x, y * 64 + objects.y
-            local present
-            local found = wmGetObjectsInArea(objectX - 1, objectY - 1, objectX + 1, objectY + 1)
-            for _, object in pairs(found or {}) do
-                if wmGetObjectLogic(object) == objects.logic then
-                    if imageSet and not present and wmGetObjectImageSet(object) == imageSet then
-                        present = true
-                    else
-                        wmDeleteObject(object)
+local function toSet(list)
+    local result = {}
+    for _, value in ipairs(list) do result[value] = true end
+    return result
+end
+
+-- Objects that belong to tiles, such as the surface of tar over a pit or the crown of a palm. `objects` is a list of
+-- { logic =, x =, y =, z =, imageSets = }, where x and y are counted from the corner of the tile, and `imageSets` is a table by
+-- tiles or a function that gets `get`, x, y. Only places where the image set has changed are touched. `near` tells how far from
+-- the place such an object may be on maps that weren't made with brushes.
+--
+-- When an object also depends on what is next to its tile, `params(get, x, y)` returns its parameters, { [wmobjWidth] = 3 }, and
+-- `wide` tells how many tiles to the right this can be. `usual` are parameters of new objects only. An object whose tiles are moved
+-- or stretched keeps all other parameters that it had.
+local function updateObjects(objects, map, x1, y1, x2, y2)
+    for _, one in ipairs(objects) do
+        local near, gone, new = one.near or 8, {}, {}
+        local function find(get, x, y)
+            if type(one.imageSets) == "function" then return one.imageSets(get, x, y) end
+            return one.imageSets[get(x, y)]
+        end
+        local function hasAll(object, params)
+            for id, value in pairs(params or {}) do
+                if wmGetObjectParam(object, id) ~= value then return false end
+            end
+            return true
+        end
+        for y = y1 - 1, y2 + 1 do
+            for x = x1 - 1 - (one.wide or 0), x2 + 1 do
+                local before, after = find(map.before, x, y), find(map.get, x, y)
+                local params = after and one.params and one.params(map.get, x, y)
+                local isOther = before ~= after
+                for id, value in pairs(params and before and one.params(map.before, x, y) or {}) do isOther = isOther or params[id] ~= value end
+                if isOther then
+                    local objectX, objectY = x * 64 + one.x, y * 64 + one.y
+                    local present
+                    local found = wmGetObjectsInArea(objectX - near, objectY - near, objectX + near, objectY + near)
+                    for _, object in pairs(found or {}) do
+                        local imageSet = wmGetObjectImageSet(object) -- original maps have some of them with other logics
+                        if imageSet == after and not present and hasAll(object, params) then
+                            present = true
+                        elseif imageSet == before or imageSet == after then
+                            if one.params then
+                                local old = {}
+                                for id = wmobjScore, wmobjMoveResY do old[id] = wmGetObjectParam(object, id) end
+                                gone[#gone + 1] = old
+                            end
+                            wmDeleteObject(object)
+                        end
                     end
+                    if after and not present then new[#new + 1] = { after, objectX, objectY, params } end
                 end
             end
-            if imageSet and not present then
-                wmCreateObject(objects.logic, imageSet, objectX, objectY, objects.z)
+        end
+        for i, object in ipairs(new) do
+            local params
+            if one.params then
+                params = gone[i] or gone[#gone] or one.usual or {}
+                for id, value in pairs(object[4]) do params[id] = value end
             end
+            wmCreateObject(one.logic, object[1], object[2], object[3], one.z, -1, params)
         end
     end
 end
 
 return function(level)
-    local model, materials
-    local keep = {} -- what brushes paint, as opposed to what they add around
-    local groups = level.groups or {}
-    local stamps = level.tiles.stamps or {}
-    local result = {}
+    local model
+    local single -- the level draws a wall by whole tiles, see terrain.lua
+    local lineOf = {} -- [tile] = { line =, letter = what's behind }
+    local footOf = {} -- [tile] = line that stands on it
+    local stampsWith = {} -- [tile] = { { stamp =, x =, y = }, ... }
+    local windows = {} -- [tile] = stamp, for single things on a wall
+    local things = level.things -- what follows rules of its own: trees, bridges
+    local thingOf = {} -- [tile] = letter
+    local varied -- pictures of many sizes, see varied.lua
+    local result, tools = {}, {}
 
-    -- Things painted on a rock or a wall don't make holes in it, and things in the air don't add any rock around them,
-    -- unless they are a part of a wall, like a window that uses only tiles of the wall.
-    local function stays(here, tile, use)
-        if here == wmEMPTY and materials.edges[tile] then
-            for other in pairs(use) do
-                if not materials.edges[other] then return true end
-            end
-            return false
-        end
-        return materials.class[here] and materials.class[tile] ~= materials.class[here]
-    end
-
-    -- Edges that a material draws around itself; they follow it, so they aren't in its way.
-    local function isEdge(tile)
-        return materials and materials.edges[tile] and not materials.class[tile]
-    end
-
-    -- Tiles from the inside of a rock or a wall.
-    local inside
-    local function isInside(tile)
-        if not materials then return false end
-        if not inside then
-            inside = {}
-            for _, list in ipairs(materials.inside) do
-                for _, other in ipairs(list) do inside[other] = true end
+    -- Lines: ladders, posts, planks. Each has a beginning, a middle and an end, and maybe others for a different background.
+    local function readLine(line)
+        line.variants = {}
+        local function add(letter, tiles)
+            local variant = {
+                first = toList(tiles.first or tiles[1]), middle = toList(tiles.middle or tiles[2]),
+                last = toList(tiles.last or tiles[3]), corners = tiles.corners,
+            }
+            variant.isMiddle = toSet(variant.middle)
+            line.variants[letter] = variant
+            for _, part in pairs({ variant.first, variant.middle, variant.last, toList(tiles.also or {}) }) do
+                for _, tile in ipairs(part) do lineOf[tile] = { line = line, letter = letter } end
             end
         end
-        return inside[tile]
+        if line[1] or line.first then add(AIR, line) end
+        for letter, tiles in pairs(line.on or {}) do
+            add(letter, tiles)
+            line.edge = line.edge or #letter == 4
+        end
+        for tile, foot in pairs(line.foot or {}) do footOf[foot] = { line = line, plain = tile } end
+        line.dx, line.dy = line.across and 1 or 0, line.across and 0 or 1
     end
 
-    local remover -- the brush that removes things, its edges are used by the right button as well
-    for _, brush in ipairs(level.brushes) do
-        if brush.paint == wmEMPTY then remover = brush end
-    end
-
-    -- What's on the map, with changes that aren't placed yet.
-    local function open(plane)
-        local map = { cache = {} }
-        function map.get(x, y)
-            local key = y * 65536 + x
-            if not map.cache[key] then map.cache[key] = wmGetTile(plane, x, y) end
-            return map.cache[key]
-        end
-        function map.apply(changes)
-            for _, change in ipairs(changes) do map.cache[change[2] * 65536 + change[1]] = change[3] end
-        end
-        function map.place()
-            for key, tile in pairs(map.cache) do
-                local x, y = key % 65536, math.floor(key / 65536)
-                if tile ~= wmOUTOFBOUND and tile ~= wmGetTile(plane, x, y) then wmPlaceTile(plane, x, y, tile) end
+    -- A stamp as a list of { x, y, tile }.
+    local function readStamp(rows)
+        local stamp = { width = #rows[1], height = #rows }
+        for j, row in ipairs(rows) do
+            for i, tile in ipairs(row) do
+                if tile ~= KEEP then stamp[#stamp + 1] = { i - 1, j - 1, tile } end
             end
         end
-        return map
+        return stamp
     end
 
     local function learn()
         if model then return end
-        model = autotile.learn(level.tiles)
-        model.keep = keep
-        if level.shapes then materials = material.learn(level) end
-    end
-
-    local function objectsAround(map, cells, reach)
-        if not level.objects then return end
-        local x1, y1, x2, y2
-        for key in pairs(cells) do
-            local x, y = key % 65536, math.floor(key / 65536)
-            x1, y1 = math.min(x1 or x, x), math.min(y1 or y, y)
-            x2, y2 = math.max(x2 or x, x), math.max(y2 or y, y)
-        end
-        if x1 then
-            updateObjects(level.objects, map.get, x1 - reach[1], y1 - reach[2], x2 + reach[3], y2 + reach[4])
-        end
-    end
-
-    -- Empties tiles, the keys of `fixed`, and finishes what's left around them. With `edges` a wall behind a door gets its
-    -- edges where the door was.
-    local function remove(map, fixed, use, reach, loose, edges)
-        local get = map.get
-        local cells, others = {}, nil
-        for key in pairs(fixed) do
-            local cell = { key % 65536, math.floor(key / 65536) }
-            local tile = get(cell[1], cell[2])
-            if materials then cells[key] = cell end
-            cell.edges = edges
-            if tile ~= wmEMPTY and not (materials and (materials.class[tile] or materials.edges[tile])) then
-                others = others or {}
-                others[key] = fixed[key]
+        local ground = level.terrain or { tiles = {} }
+        local also = {}
+        for corners, tiles in pairs(ground.also or {}) do also[corners] = { (table.unpack or unpack)(tiles) } end
+        for _, brush in ipairs(level.brushes) do
+            if brush.line then
+                readLine(brush.line)
+                brush.line.brush = brush
             end
         end
-        if others then
-            -- What isn't a material, for example a plank, gets a new end. Nothing appears where it was empty.
-            local ends = {}
-            for tile in pairs(use) do
-                if not (materials and (materials.class[tile] or materials.edges[tile])) then ends[tile] = true end
-            end
-            for _, change in ipairs(autotile.solve(model, get, others, ends, reach, loose, { [wmEMPTY] = true })) do
-                if get(change[1], change[2]) ~= wmEMPTY then map.apply({ change }) end
-            end
+        local function addAlso(corners, tile)
+            also[corners] = also[corners] or {}
+            table.insert(also[corners], tile)
         end
-        for key in pairs(others or {}) do map.cache[key] = wmEMPTY end
-        if materials then map.apply(material.paint(materials, get, cells, 0)) end
-    end
-
-    for _, brush in ipairs(level.brushes) do
-        local entry = { name = brush.name, name_PL = brush.name_PL, icon = brush.icon, layer = level.layer or "ACTION" }
-        local isStamp, removes = brush.stamp ~= nil, brush.paint == wmEMPTY
-        local rows = brush.stamp or brush.shape or { { brush.paint } }
-        if type(rows) == "string" then rows = stamps[rows] end
-        if type(rows) ~= "table" then error("unknown stamp: " .. tostring(brush.stamp)) end
-
-        -- What the brush places at once: sets of tiles, or nothing where the map stays as it is.
-        local shape, own = {}, {}
-        for j, row in ipairs(rows) do
-            shape[j] = {}
-            for i, tiles in ipairs(row) do
-                if tiles ~= KEEP then
-                    shape[j][i] = toSet(toList(tiles), groups)
-                    for tile in pairs(shape[j][i]) do
-                        own[tile] = true
-                        if not isStamp then keep[tile] = true end
+        for tile, own in pairs(lineOf) do
+            local corners = own.line.variants[own.letter].corners
+            addAlso(corners or #own.letter == 4 and own.letter or own.letter:rep(4), tile)
+        end
+        -- A foot of a line has the same corners as the piece of floor that it replaces.
+        for corners, list in pairs(next(footOf) and ground.tiles or {}) do
+            for _, entry in ipairs(list) do
+                for i, tile in ipairs(toList(entry)) do
+                    for foot, own in pairs(footOf) do
+                        if own.line.foot[tile] == foot and (type(entry) ~= "table" or i > 1) then addAlso(corners, foot) end
                     end
                 end
             end
         end
-        local unitWidth, unitHeight = #rows[1], #rows
-        local use = toSet(brush.use, groups)
-        local reach = brush.reach or 2
-        if type(reach) == "number" then reach = { reach, reach, reach, reach } end
-        local size
-
-        if brush.sizes then
-            function entry.settings()
-                size = wmAddSetting(wmSlider, wmGetLangCode() == "PL" and "Rozmiar" or "Size", 1, SIZES)
-            end
-        end
-        if isStamp then entry.step = { unitWidth, unitHeight } end -- so that dragging puts them side by side
-
-        -- May the brush paint here? A door that doesn't fit whole isn't painted at all.
-        local function allowed(plane, get, left, top)
-            local where = not removes and wmGetPaintOn and wmGetPaintOn() or EVERYWHERE
-            if where == EVERYWHERE then return true end
-            for j = 1, unitHeight do
-                for i = 1, unitWidth do
-                    local x, y = left + i - 1, top + j - 1
-                    if shape[j][i] and get(x, y) ~= wmOUTOFBOUND then
-                        local tile = wmGetTileBefore(plane, x, y)
-                        local empty = tile == wmEMPTY or brush.sizes and isEdge(tile)
-                        if (where == ON_EMPTY) ~= (empty and true or false) then return false end
-                    end
+        if things then
+            for letter, tiles in pairs(things.letters) do
+                local known = things.corners and things.corners[letter] or "...."
+                for _, tile in ipairs(tiles) do
+                    thingOf[tile] = letter
+                    addAlso(type(known) == "string" and known or known[tile] or "....", tile)
                 end
             end
+        end
+        for corners in pairs(also) do table.sort(also[corners]) end
+        model = terrain.learn(setmetatable({ also = also }, { __index = ground }))
+        single = model.single
+        local function addStamp(stamp)
+            local count = 0
+            for _, cell in ipairs(stamp) do
+                if not model.plain[cell[3]] and cell[3] ~= wmEMPTY then
+                    cell.own = true
+                    count = count + 1
+                end
+            end
+            stamp.count = count
+            -- A single thing on a wall, like a window, only needs the wall.
+            if #stamp == 1 and model.corners[stamp[1][3]] then
+                windows[stamp[1][3]] = stamp
+                return
+            end
+            for _, cell in ipairs(stamp) do
+                if cell.own then
+                    stampsWith[cell[3]] = stampsWith[cell[3]] or {}
+                    table.insert(stampsWith[cell[3]], { stamp = stamp, x = cell[1], y = cell[2] })
+                end
+            end
+        end
+        for _, brush in ipairs(level.brushes) do
+            for _, stamp in ipairs(brush.pictures or {}) do
+                stamp.brush = brush
+                addStamp(stamp)
+            end
+        end
+        for _, stamp in ipairs(level.pictures or {}) do addStamp(stamp) end
+        if level.varied then
+            varied = variedOf(level.varied, {
+                stamps = function(name)
+                    for _, brush in ipairs(level.brushes) do if brush.name == name then return brush.pictures or {}, brush end end
+                end,
+                read = function(rows)
+                    local stamp = readStamp(rows)
+                    for _, cell in ipairs(stamp) do cell.own = not model.plain[cell[3]] and cell[3] ~= wmEMPTY end
+                    return stamp
+                end,
+                isOther = function(tile)
+                    return thingOf[tile] ~= nil or lineOf[tile] ~= nil or footOf[tile] ~= nil
+                        or (model.corners[tile] or "...."):find("[^.?]") ~= nil
+                end,
+            })
+            tools.varied = varied
+        end
+    end
+
+    -- The picture that a tile is a part of: all of its places that are still there, the picture and its upper left corner. With `only`
+    -- it has to be one of those of this brush.
+    local function findStamp(map, x, y, only)
+        local best, most
+        for _, place in ipairs(stampsWith[map.get(x, y)] or {}) do
+            local stamp = place.stamp
+            if not only or stamp.brush == only then
+                local left, top, count = x - place.x, y - place.y, 0
+                for _, cell in ipairs(stamp) do
+                    if cell.own and map.get(left + cell[1], top + cell[2]) == cell[3] then count = count + 1 end
+                end
+                if count * 2 >= stamp.count and (not most or count > most) then best, most = { stamp, left, top }, count end
+            end
+        end
+        -- One of another size than those of the brushes.
+        if varied and varied.has(map.get(x, y)) then
+            local cells, stamp, left, top = varied.find(map, x, y)
+            if cells and (not only or stamp.brush == only) and (not best or most < best[1].count or #cells > most) then
+                return cells, stamp, left, top
+            end
+            -- When it's only next to a picture that looks similar, it isn't a part of it.
+            if best and most < best[1].count then return end
+        end
+        if not best then return end
+        local cells = {}
+        for _, cell in ipairs(best[1]) do
+            local cellX, cellY = best[2] + cell[1], best[3] + cell[2]
+            if cell.own and map.get(cellX, cellY) == cell[3] then cells[#cells + 1] = key(cellX, cellY) end
+        end
+        return cells, best[1], best[2], best[3]
+    end
+
+    -- Does a tile of a thing or a line belong to a picture here, such as the fence next to a house?
+    local function isInPicture(map, x, y)
+        local tile = map.get(x, y)
+        return (stampsWith[tile] ~= nil or varied ~= nil and varied.has(tile)) and findStamp(map, x, y) ~= nil
+    end
+
+    local change, letterAt
+
+    -- Is it only another tile for a shape of the terrain, alone or in a picture of such tiles?
+    local function isVariant(map, x, y)
+        local tile = map.get(x, y)
+        if not model.corners[tile] or thingOf[tile] or lineOf[tile] then return false end
+        for _, k in ipairs(findStamp(map, x, y) or {}) do
+            if not model.corners[map.get(split(k))] then return false end
+        end
+        return true
+    end
+
+    -- Is it only another look of a wall, like a hole or a crystal in it? Such tiles come and go with the wall.
+    local function isInWall(map, x, y)
+        local tile = map.get(x, y)
+        local own = lineOf[tile]
+        if own then return #own.letter == 1 and own.letter ~= AIR and not own.line.variants[AIR] end
+        local corners = letterAt(map, x, y) == "x" and model.corners[tile] or AIR
+        local letter = corners:sub(1, 1)
+        return letter ~= AIR and letter ~= "?" and corners == letter:rep(4)
+    end
+
+    -- Tiles that belong to something else than the terrain.
+    local function isBlocked(map)
+        return function(x, y)
+            local tile = map.get(x, y)
+            if tile == wmEMPTY or tile == wmOUTOFBOUND or model.plain[tile] then return false end
+            local letter = thingOf[tile]
+            if letter and things.yields and things.yields:find(letter, 1, true) then return false end
+            return stampsWith[tile] ~= nil or lineOf[tile] ~= nil or letter ~= nil or not isVariant(map, x, y)
+        end
+    end
+
+    -- Can a corner change without touching anything else than `painted` places?
+    local function isFree(k, painted, blocked)
+        local x, y = split(k)
+        for i = 1, 4 do
+            local tileX, tileY = x - AROUND[i][1], y - AROUND[i][2]
+            if not painted[key(tileX, tileY)] and blocked(tileX, tileY) then return false end
+        end
+        return true
+    end
+
+    -- The tile of the terrain that belongs in a place. When there's none, what is around it changes too.
+    local function plain(map, x, y)
+        local choice, corners = terrain.choose(model, terrain.reader(model, map.get), x, y)
+        if not choice or model.isUnfinished(corners) then
+            change(map, {}, { [key(x, y)] = true }, map.erasing)
+        else
+            map.set(x, y, choice.tiles[terrain.chance(x, y, #choice.tiles)])
+        end
+    end
+
+    -- What stands in a place: a letter of a thing, "." for nothing, "?" outside of the map, "#" for the terrain, "|" for a line,
+    -- "x" for the rest.
+    function letterAt(map, x, y)
+        local tile = map.get(x, y)
+        if tile == wmEMPTY then return AIR end
+        if tile == wmOUTOFBOUND then return "?" end
+        if thingOf[tile] then return isInPicture(map, x, y) and "x" or thingOf[tile] end
+        return lineOf[tile] and "|" or model.plain[tile] and "#" or "x"
+    end
+
+    -- Draws a thing by what's around it. A thing that can't be there without something else goes away.
+    local function finishThing(map, x, y)
+        local letter = thingOf[map.get(x, y)]
+        if not letter or isInPicture(map, x, y) then return end
+        local function near(dx, dy) return letterAt(map, x + dx, y + dy) end
+        local at
+        local function corner(dx, dy)
+            at = at or terrain.reader(model, map.get)
+            return at(x + dx, y + dy)
+        end
+        local new = things.draw[letter](near, function(dx, dy) return map.get(x + dx, y + dy) end, corner, x, y)
+        if not new then return plain(map, x, y) end
+        if type(new) == "table" then
+            -- What is there stays if it's one of them. `new.usual` is the one to use otherwise.
+            local tile = map.get(x, y)
+            for _, one in ipairs(new) do if one == tile then return end end
+            new = new.usual or new[terrain.chance(x, y, #new)]
+        end
+        map.set(x, y, new)
+    end
+
+    -- Is there a floor right under this place?
+    local function isOnFloor(map, x, y)
+        local at = terrain.reader(model, map.get)
+        local count = 0
+        for i = x, x + 1 do
+            if not model.open[at(i, y + 1)] then return false end
+            if model.base[at(i, y + 2)] == model.main then count = count + 1 elseif not model.open[at(i, y + 2)] then return false end
+        end
+        return count > 0 -- it reaches the end of a rock
+    end
+
+    -- Which variant of a line fits in a place: a letter of the background, four letters for a place on an edge, or nil.
+    local function findVariant(line, at, x, y)
+        local letter = terrain.cornersOf(at, x, y)
+        if line.variants[letter] then return letter end
+        if line.pure then
+            letter = letter == letter:sub(1, 1):rep(4) and letter:sub(1, 1)
+            return line.variants[letter] and letter or nil
+        end
+        letter = nil
+        for i = 1, 4 do
+            local corner = at(x + AROUND[i][1], y + AROUND[i][2])
+            if not model.open[corner] then return end
+            if line.variants[corner] and (not letter or corner == AIR) then letter = corner end
+            if not line.variants[corner] and line.variants[AIR] then letter = AIR end
+        end
+        return letter
+    end
+
+    -- A column that goes through this place: its first and last row, from the ceiling to the floor. Nothing if there's no floor.
+    -- Without a ceiling it begins in this place.
+    local function findSpan(map, line, x, y)
+        local at = terrain.reader(model, map.get)
+        local function isRoom(row)
+            local tile = map.get(x, row)
+            local own = lineOf[tile]
+            return (tile == wmEMPTY or model.plain[tile] or own and own.line == line) and findVariant(line, at, x, row) ~= nil
+        end
+        local function isFloor(tile) return line.foot[tile] or footOf[tile] and footOf[tile].line == line end
+        if isFloor(map.get(x, y)) then y = y - 1 end
+        if not isRoom(y) then return end
+        local top, bottom = y, y
+        while bottom - y < LONGEST and isRoom(bottom + 1) do bottom = bottom + 1 end
+        if not isFloor(map.get(x, bottom + 1)) then return end
+        while y - top < LONGEST and isRoom(top - 1) do top = top - 1 end
+        if isRoom(top - 1) or map.get(x, top - 1) == wmOUTOFBOUND then top = y end
+        return top, bottom
+    end
+
+    -- Gives lines that touch changed places their ends. `grow` lets a line that's too short take more place, otherwise it goes.
+    local function finishLines(map, grow)
+        if not next(lineOf) and not things then return end
+        local done
+        -- Can a line take this place? The background changes to that of the rest of the line.
+        local function takePlace(line, x, y, letter)
+            local tile = map.get(x, y)
+            if tile ~= wmEMPTY and not model.plain[tile] or line.ground and not isOnFloor(map, x, y) then return false end
+            local at = terrain.reader(model, map.get)
+            local wanted = {}
+            if #letter == 4 then return terrain.cornersOf(at, x, y) == letter end
+            for i = 1, 4 do
+                local cornerX, cornerY = x + AROUND[i][1], y + AROUND[i][2]
+                local corner = at(cornerX, cornerY)
+                if not model.open[corner] then return false end
+                if corner ~= letter then wanted[key(cornerX, cornerY)] = letter end
+            end
+            if next(wanted) then change(map, wanted, { [key(x, y)] = true }) end
             return true
         end
-
-        -- The right button takes away what this brush paints: all of a door, wherever it was clicked, but not a wall
-        -- around it.
-        local function find(get, x, y, fixed)
-            local tile = get(x, y)
-            if tile == wmEMPTY or tile == wmOUTOFBOUND or fixed[y * 65536 + x] then return end
-            local function matches(left, top)
-                for j = 1, unitHeight do
-                    for i = 1, unitWidth do
-                        local there = shape[j][i] and get(left + i - 1, top + j - 1)
-                        if there and there ~= wmOUTOFBOUND and not shape[j][i][there] then return false end
+        local function finish(x, y)
+            local k = key(x, y)
+            if done[k] then return end
+            local tile = map.get(x, y)
+            local foot = footOf[tile]
+            if foot then
+                if isInPicture(map, x, y) then return end
+                local above = lineOf[map.get(x, y - 1)]
+                if not (above and above.line == foot.line) then
+                    done[k] = true
+                    plain(map, x, y)
+                end
+                return
+            end
+            local own = lineOf[tile]
+            if not own or isInPicture(map, x, y) then return end
+            local line = own.line
+            local dx, dy = line.dx, line.dy
+            local function isSame(i, j)
+                local other = lineOf[map.get(i, j)]
+                return other and other.line == line and not isInPicture(map, i, j)
+            end
+            local x1, y1, x2, y2 = x, y, x, y
+            while isSame(x1 - dx, y1 - dy) do x1, y1 = x1 - dx, y1 - dy end
+            while isSame(x2 + dx, y2 + dy) do x2, y2 = x2 + dx, y2 + dy end
+            if line.spans then
+                local top, bottom = findSpan(map, line, x1, y1)
+                for row = top or y1, bottom or y2 do
+                    if not top then
+                        plain(map, x, row)
+                    elseif not isSame(x, row) then
+                        map.set(x, row, line.variants[findVariant(line, terrain.reader(model, map.get), x, row)].middle[1])
                     end
                 end
-                return true
+                if not top then return end
+                y1, y2 = top, bottom
             end
-            for j = 1, unitHeight do
-                for i = 1, unitWidth do
-                    if own[tile] and shape[j][i] and shape[j][i][tile] and matches(x - i + 1, y - j + 1) then
-                        for n = 1, unitHeight do
-                            for m = 1, unitWidth do
-                                if shape[n][m] and get(x - i + m, y - j + n) ~= wmOUTOFBOUND then
-                                    fixed[(y - j + n) * 65536 + x - i + m] = { [wmEMPTY] = true }
+            local length = x2 - x1 + y2 - y1 + 1
+            if line.ground then
+                local gone = false
+                for i = x1, x2 do
+                    if not isOnFloor(map, i, y) then
+                        plain(map, i, y)
+                        gone = true
+                    end
+                end
+                if gone then return end -- parts that are left get their ends later
+            end
+            local letters = {}
+            for i = 0, length - 1 do letters[i] = lineOf[map.get(x1 + i * dx, y1 + i * dy)].letter end
+            local first, last, below, stands, shortest
+            local function findEnds()
+                first, last = line.variants[letters[0]].first, line.variants[letters[length - 1]].last
+                shortest = #first + #last
+                -- A ladder that hangs from something begins with its middle, and so do boards that begin at a wall.
+                local above = thingOf[map.get(x1 - dx, y1 - dy)]
+                local isJoined = line.from and above and line.from:find(above, 1, true)
+                if line.byWall then
+                    local at = terrain.reader(model, map.get)
+                    isJoined = at(x1 - 1, y1) == model.main and at(x1 - 1, y1 + 1) == model.main
+                end
+                -- Some things take the place of an end.
+                local before, after = above, thingOf[map.get(x2 + dx, y2 + dy)]
+                if line.joins and before and line.joins:find(before, 1, true) then isJoined = true end
+                if line.joins and after and line.joins:find(after, 1, true) then last, shortest = {}, shortest - #last end
+                if isJoined then first, shortest = {}, shortest - #first end
+                below = map.get(x2 + dx, y2 + dy)
+                stands = line.foot and (line.foot[below] or footOf[below] and footOf[below].line == line)
+                if stands then shortest = shortest - #last end
+                shortest = max(1, line.shortest or 1, shortest)
+            end
+            findEnds()
+            if grow then
+                while length < shortest and takePlace(line, x2 + dx, y2 + dy, letters[length - 1]) do
+                    x2, y2, length = x2 + dx, y2 + dy, length + 1
+                    letters[length - 1] = letters[length - 2]
+                end
+                while length < shortest and takePlace(line, x1 - dx, y1 - dy, letters[0]) do
+                    x1, y1, length = x1 - dx, y1 - dy, length + 1
+                    for i = length - 1, 1, -1 do letters[i] = letters[i - 1] end
+                end
+                findEnds()
+            end
+            for i = 0, length - 1 do done[key(x1 + i * dx, y1 + i * dy)] = true end
+            if length < shortest then
+                for i = 0, length - 1 do
+                    local cellX, cellY = x1 + i * dx, y1 + i * dy
+                    if lineOf[map.get(cellX, cellY)] then plain(map, cellX, cellY) end
+                end
+                if footOf[below] then plain(map, x2 + dx, y2 + dy) end
+                return
+            end
+            for i = 0, length - 1 do
+                local cellX, cellY = x1 + i * dx, y1 + i * dy
+                local variant = line.variants[letters[i]]
+                local fromEnd = stands and length or length - 1 - i
+                local new
+                if i < #variant.first and i < #first then
+                    new = variant.first[i + 1]
+                elseif fromEnd < #variant.last then
+                    new = variant.last[#variant.last - fromEnd]
+                elseif variant.isMiddle[map.get(cellX, cellY)] then
+                    new = map.get(cellX, cellY)
+                else
+                    new = variant.middle[terrain.chance(cellX, cellY, #variant.middle)]
+                end
+                map.set(cellX, cellY, new)
+            end
+            if stands and line.foot[below] then map.set(x2 + dx, y2 + dy, line.foot[below]) end
+        end
+        for _ = 1, 200 do
+            local list = map.changes()
+            if #list == 0 then break end
+            done = {}
+            local drawn = {}
+            for _, k in ipairs(list) do
+                local x, y = split(k)
+                finish(x, y)
+                finish(x, y - 1)
+                finish(x, y + 1)
+                finish(x - 1, y)
+                finish(x + 1, y)
+                for row = y - 2, things and y + 2 or y - 3 do
+                    for column = x - 2, x + 2 do
+                        local own = key(column, row)
+                        if not drawn[own] then
+                            drawn[own] = true
+                            finishThing(map, column, row)
+                        end
+                    end
+                end
+            end
+            -- What the terrain can't be without, such as bushes over water.
+            if things and things.complete then
+                for _, k in ipairs(list) do things.complete(tools, map, split(k)) end
+            end
+        end
+        -- Something that stood in the way, such as a house without one of its walls, may be gone by now.
+        local held, wanted, blocked = map.held, {}, isBlocked(map)
+        map.held = {}
+        local at = next(held) and terrain.reader(model, map.get)
+        for k, letter in pairs(held) do
+            if isFree(k, {}, blocked) and at(split(k)) ~= letter then wanted[k] = letter end
+        end
+        if next(wanted) and not map.isLast then
+            map.isLast = true
+            change(map, wanted, {}, map.erasing, true)
+            finishLines(map)
+            map.isLast = nil
+        end
+    end
+
+    -- Marks all of a thing that can't be without any of its parts, such as a waterfall, or only one column of it. The wall behind
+    -- it closes. Letters of such things are in `things.whole` and `things.columns`.
+    local function markWhole(map, x, y, wanted, painted, isColumn)
+        local own = thingOf[map.get(x, y)]
+        if not own then return end
+        local set = things.whole and things.whole:find(own, 1, true) and things.whole or things.columns or ""
+        isColumn = isColumn or set == things.columns
+        local function isPart(x, y)
+            local letter = thingOf[map.get(x, y)]
+            return letter and set:find(letter, 1, true) ~= nil
+        end
+        if not isPart(x, y) then return end
+        local list, seen, at = { key(x, y) }, { [key(x, y)] = true }, terrain.reader(model, map.get)
+        for _, k in ipairs(list) do -- it grows on the way
+            local cellX, cellY = split(k)
+            painted[k] = true
+            for i = 1, isColumn and 2 or 4 do
+                local otherX, otherY = cellX + (i == 3 and 1 or i == 4 and -1 or 0), cellY + (i == 1 and 1 or i == 2 and -1 or 0)
+                if not seen[key(otherX, otherY)] and isPart(otherX, otherY) then
+                    seen[key(otherX, otherY)] = true
+                    list[#list + 1] = key(otherX, otherY)
+                end
+            end
+        end
+        for _, k in ipairs(list) do
+            local cellX, cellY = split(k)
+            local left, right = cellX, cellX + 1
+            while isPart(left - 1, cellY) do left = left - 1 end
+            while isPart(right, cellY) do right = right + 1 end
+            for row = cellY, cellY + 1 do
+                local letter = at(left, row)
+                for column = cellX, cellX + 1 do
+                    local corner = key(column, row)
+                    if model.open[letter] and at(right, row) == letter and wanted[corner] == nil and at(column, row) ~= letter
+                        and model.open[at(column, row)] then
+                        wanted[corner] = letter
+                    end
+                end
+            end
+        end
+    end
+
+    -- Changes corners `wanted` and draws tiles `painted` anew, together with everything around that depends on them. Pictures and
+    -- lines in painted places go away; a line stays if there's a variant of it for the new background and `keepLines` is set. What
+    -- can't be there in part, such as a column of sand, goes away whole when something is erased or put in its place (`isWhole`).
+    function change(map, wanted, painted, erasing, keepLines, isWhole)
+        local list, ofPicture = {}, {}
+        for k in pairs(painted) do list[#list + 1] = k end
+        table.sort(list)
+        for _, k in ipairs(list) do
+            local x, y = split(k)
+            for _, other in ipairs(findStamp(map, x, y) or {}) do painted[other], ofPicture[other] = true, true end
+            if (erasing or isWhole) and things and (things.whole or things.columns) then markWhole(map, x, y, wanted, painted) end
+            -- Half of a column can't stand.
+            local own = lineOf[map.get(x, y)]
+            if erasing and own and own.line.spans then
+                for side = -1, 1, 2 do
+                    local row = y
+                    while lineOf[map.get(x, row)] and lineOf[map.get(x, row)].line == own.line do
+                        painted[key(x, row)] = true
+                        row = row + side
+                    end
+                end
+            end
+        end
+        local blocked = isBlocked(map)
+        local changes, now, refused = terrain.edit(model, map.get, wanted, painted, blocked, erasing)
+        for k, letter in pairs(refused) do map.held[k] = letter end
+        local kept = {}
+        if keepLines then
+            for k in pairs(painted) do
+                local x, y = split(k)
+                local own = not ofPicture[k] and (keepLines == true or keepLines(k)) and lineOf[map.get(x, y)]
+                if own then
+                    local corners = terrain.cornersOf(now, x, y)
+                    local variant = own.line.variants[corners:sub(1, 1)]
+                    if variant and corners == corners:sub(1, 1):rep(4) then kept[k] = variant end
+                end
+            end
+        end
+        for _, one in ipairs(changes) do
+            local k = key(one[1], one[2])
+            if kept[k] then
+                map.set(one[1], one[2], kept[k].middle[1])
+            else
+                map.set(one[1], one[2], one[3])
+            end
+        end
+        return now
+    end
+
+    -- Looks once more at what has changed and draws anew everything around that doesn't fit together. What didn't fit before and
+    -- has nothing to do with the change stays. Returns true when all of it fits in the end.
+    local function settle(map)
+        local before, repairs = terrain.reader(model, map.original), 0
+        for round = 1, 100 do -- one tile can change the next one, and so on along a whole wall
+            local at, seen, broken, again = terrain.reader(model, map.get), {}, {}, false
+            local list = {}
+            for k in pairs(map.touched) do list[#list + 1] = k end
+            table.sort(list)
+            for _, k in ipairs(list) do
+                local cellX, cellY = split(k)
+                for y = max(0, cellY - 2), min(map.height - 1, cellY + 2) do
+                    for x = max(0, cellX - 2), min(map.width - 1, cellX + 2) do
+                        local own = key(x, y)
+                        if not seen[own] then
+                            seen[own] = true
+                            local tile = map.get(x, y)
+                            if tile == wmEMPTY or model.plain[tile] then
+                                local choice, corners = terrain.choose(model, at, x, y)
+                                local isUnfinished = not choice or model.isUnfinished(corners)
+                                local wasUnfinished = false
+                                if isUnfinished and tile == map.original(x, y) then
+                                    local old, others = terrain.choose(model, before, x, y)
+                                    wasUnfinished = not old or model.isUnfinished(others)
+                                end
+                                if wasUnfinished then
+                                    -- It was like that.
+                                elseif isUnfinished then
+                                    -- A picture that stands in the way goes when there's nothing else to do.
+                                    local far = repairs >= 3 and 1 or 0
+                                    for j = y - far, y + far do
+                                        for i = x - far, x + far do broken[key(i, j)] = true end
+                                    end
+                                elseif not choice.set[tile]
+                                    and (tile ~= map.original(x, y) or terrain.choose(model, before, x, y) ~= choice) then
+                                    map.set(x, y, choice.tiles[terrain.chance(x, y, #choice.tiles)])
+                                    again = true
                                 end
                             end
                         end
-                        return
                     end
                 end
             end
-            local mine
-            local number = materials and materials.of[brush]
-            if number then
-                mine = materials.class[tile] == number or isEdge(tile) and materials.own[number][tile]
-            elseif own[tile] then
-                mine = not isInside(tile)
-            else
-                mine = use[tile] and not keep[tile] and not isInside(tile) and not (materials and materials.edges[tile])
+            if not again and not next(broken) then return true end
+            if next(broken) then
+                repairs = repairs + 1
+                if repairs == 7 then return false end
+                change(map, {}, broken)
             end
-            if mine then fixed[y * 65536 + x] = { [wmEMPTY] = true } end
+            finishLines(map)
+        end
+        return false
+    end
+
+    -- May a brush paint on this tile?
+    local function isAllowed(plane, x, y)
+        local where = wmGetPaintOn and wmGetPaintOn() or EVERYWHERE
+        if where == EVERYWHERE then return true end
+        local tile = wmGetTileBefore(plane, x, y)
+        if tile == wmOUTOFBOUND then return true end
+        -- Edges count as empty, because they follow the shape.
+        local empty = tile == wmEMPTY or model.plain[tile] and model.plain[tile]:find(AIR, 1, true) ~= nil
+        return (where == ON_EMPTY) == empty
+    end
+
+    local function isAllowedAll(plane, stamp, left, top)
+        for _, cell in ipairs(stamp) do
+            if not isAllowed(plane, left + cell[1], top + cell[2]) then return false end
+        end
+        return true
+    end
+
+    -- Corners that have to be of the material when a rectangle is filled, or when tiles from x1, y1 to x2, y2 are to be inside.
+    local function markFill(map, wanted, painted, letter, x1, y1, x2, y2, exact)
+        if exact and not single then
+            -- The edges lie inside of the rectangle, so it can't be narrower than two tiles.
+            if x2 == x1 then x2 = x1 + 1 end
+            if y2 == y1 then y2 = y1 + 1 end
+            for y = y1, y2 do
+                for x = x1, x2 do
+                    if isAllowed(map.plane, x, y) then painted[key(x, y)] = true end
+                end
+            end
+            for y = y1 + 1, y2 do
+                for x = x1 + 1, x2 do
+                    if painted[key(x, y)] and painted[key(x - 1, y)] and painted[key(x, y - 1)] and painted[key(x - 1, y - 1)] then
+                        wanted[key(x, y)] = letter
+                    end
+                end
+            end
+            return
+        end
+        for y = y1, y2 do
+            for x = x1, x2 do
+                if map.get(x, y) ~= wmOUTOFBOUND and isAllowed(map.plane, x, y) then
+                    painted[key(x, y)] = true
+                    for i = 1, single and 1 or 4 do wanted[key(x + AROUND[i][1], y + AROUND[i][2])] = letter end
+                end
+            end
+        end
+    end
+
+    -- What is dug in the ground starts at its level. `open` are letters of what is above the ground.
+    local function markDug(map, wanted, open)
+        local at, columns, hasGround = terrain.reader(model, map.get), {}, false
+        for k in pairs(wanted) do
+            local x, y = split(k)
+            local column = columns[x] or { top = y, bottom = y }
+            column.top, column.bottom = min(column.top, y), max(column.bottom, y)
+            columns[x] = column
+        end
+        for x, column in pairs(columns) do
+            for y = column.top, column.bottom + 1 do
+                if model.base[at(x, y)] == model.main then column.ground = column.ground or y end
+            end
+            hasGround = hasGround or column.ground and open:find(at(x, column.top), 1, true)
+        end
+        if not hasGround then return end
+        for x, column in pairs(columns) do
+            local letter = wanted[key(x, column.top)]
+            for y = column.top, column.ground and column.ground - 1 or column.bottom do
+                if open:find(at(x, y), 1, true) then wanted[key(x, y)] = nil end
+            end
+            if column.ground and column.ground > column.bottom then wanted[key(x, column.ground)] = letter end
+        end
+    end
+
+    -- What can't be there in part goes whole: spikes that reach from wall to wall, and letters from `whole` of the terrain, such as
+    -- a river. It leaves the floor under it and the wall behind it. Returns true when the tile was a part of it.
+    local function markWithAll(map, at, wanted, painted, x, y)
+        local tile = map.get(x, y)
+        if tile == wmEMPTY or tile == wmOUTOFBOUND or not next(model.floors) and model.whole == "" then return false end
+        local function isInside(i, j) return i >= 0 and j >= 0 and i <= model.right and j <= model.bottom end
+        local isTip = model.plain[tile] == "...." -- of spikes in the next row
+        for row = y, y + 2 do
+            for column = x, x + 1 do
+                local letter = at(column, row)
+                local kind = model.floors[letter]
+                if kind and kind.walls and (row < y + 2 or kind.tall or isTip) then
+                    for side = -1, 1, 2 do
+                        local i = column
+                        while isInside(i, row) and at(i, row) == letter do
+                            wanted[key(i, row)] = model.main
+                            i = i + side
+                        end
+                    end
+                    return true
+                elseif row < y + 2 and model.whole:find(letter, 1, true) then
+                    local list, seen = { { column, row } }, { [key(column, row)] = true }
+                    for _, place in ipairs(list) do -- it grows on the way
+                        local i, j = place[1], place[2]
+                        local top = j
+                        while top > 0 and at(i, top) == letter do top = top - 1 end
+                        wanted[key(i, j)] = model.open[at(i, top)] and at(i, top) or AIR
+                        for n = 1, 4 do
+                            local cellX, cellY = i - AROUND[n][1], j - AROUND[n][2]
+                            if lineOf[map.get(cellX, cellY)] then painted[key(cellX, cellY)] = true end
+                            local nextX, nextY = i + (n == 1 and 1 or n == 2 and -1 or 0), j + (n == 3 and 1 or n == 4 and -1 or 0)
+                            if isInside(nextX, nextY) and not seen[key(nextX, nextY)] and at(nextX, nextY) == letter then
+                                seen[key(nextX, nextY)] = true
+                                list[#list + 1] = { nextX, nextY }
+                            end
+                        end
+                    end
+                    return true
+                end
+            end
+        end
+        return false
+    end
+
+    -- Makes tiles empty.
+    local function markEmpty(map, wanted, painted, x1, y1, x2, y2)
+        local at = terrain.reader(model, map.get)
+        for y = y1, y2 do
+            for x = x1, x2 do markWithAll(map, at, wanted, painted, x, y) end
+        end
+        for y = y1, y2 do
+            for x = x1, x2 do
+                if map.get(x, y) ~= wmOUTOFBOUND then
+                    painted[key(x, y)] = true
+                    if not single then
+                        for i = 1, 4 do wanted[key(x + AROUND[i][1], y + AROUND[i][2])] = AIR end
+                    elseif at(x, y) ~= AIR then
+                        wanted[key(x, y)] = AIR
+                    else
+                        -- The side or the top of a wall goes together with the wall.
+                        for i = 2, 4 do
+                            local cornerX, cornerY = x + AROUND[i][1], y + AROUND[i][2]
+                            if model.at[i][map.get(x, y)] and at(cornerX, cornerY) ~= AIR then
+                                wanted[key(cornerX, cornerY)] = AIR
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    -- The eraser first takes what stands in front, a ladder in a cave, a window in a wall or spikes on a floor. What is behind goes
+    -- only when the eraser is used there again, or when a whole area is erased.
+    local function markErased(map, wanted, painted, x1, y1, x2, y2)
+        local at, isBehind = terrain.reader(model, map.get), {}
+        for y = y1, y2 do
+            for x = x1, x2 do isBehind[key(x, y)] = markWithAll(map, at, wanted, painted, x, y) end
+        end
+        for y = y1, y2 do
+            for x = x1, x2 do
+                local tile = (wmGetTileBefore or wmGetTile)(map.plane, x, y)
+                local isPlain = tile == wmEMPTY or tile == wmOUTOFBOUND or model.plain[tile] or footOf[tile]
+                local corners = not isPlain and model.corners[tile]
+                if isBehind[key(x, y)] then
+                    painted[key(x, y)] = true
+                elseif not corners or not corners:find("[^.?]") then
+                    markEmpty(map, wanted, painted, x, y, x, y)
+                elseif not model.plain[map.get(x, y)] then
+                    painted[key(x, y)] = true
+                end
+            end
+        end
+    end
+
+    -- A rectangle is the whole pit, so the main material inside of it opens.
+    local function markOpen(map, wanted, painted, x1, y1, x2, y2)
+        local at = terrain.reader(model, map.get)
+        for x = x1, x2 + 1 do
+            local back = AIR
+            for y = y1, y2 do
+                local letter = at(x, y)
+                if model.open[letter] then
+                    back = letter
+                elseif model.base[letter] == model.main and isAllowed(map.plane, min(x, x2), y) then
+                    wanted[key(x, y)] = back
+                    painted[key(min(x, x2), y)] = true
+                end
+            end
+        end
+    end
+
+    -- Spikes and other things at the bottom of a pit. On a floor between two walls they cover all of it, elsewhere they make a pit.
+    local function markPit(map, wanted, painted, letter, x1, x2, y)
+        local at, main, base, open = terrain.reader(model, map.get), model.main, model.base, model.open
+        local kind = model.floors[letter]
+        local function now(x, y) return wanted[key(x, y)] or at(x, y) end
+        local function isFloor(x, y) return base[now(x, y)] == main and open[now(x, y - 1)] end
+        for x = x1, x2 do
+            local tile = map.get(x, y)
+            local row = y
+            -- Is there a pit next to this place, with its bottom in `line`?
+            local function goesOn(line)
+                for i = x - 1, x + 2 do
+                    if now(i, line) == letter and open[now(i, line - 1)] then return true end
+                end
+                return false
+            end
+            local isOpen = isFloor(x, y + 1) and isFloor(x + 1, y + 1)
+            local isDone = isOpen and now(x, y + 1) == letter and now(x + 1, y + 1) == letter
+                or open[now(x, y + 1)] and open[now(x + 1, y + 1)] and now(x, y + 2) == letter and now(x + 1, y + 2) == letter
+            if tile ~= wmOUTOFBOUND and not isDone and isAllowed(map.plane, x, y) then
+                local isAbove = open[now(x, y)] and open[now(x + 1, y)]
+                if goesOn(y + 1) then
+                    row = y
+                elseif isAbove and goesOn(y + 2) then
+                    row = y + 1
+                elseif isAbove and kind.tall and goesOn(y + 3) then
+                    row = y + 2
+                elseif isOpen then
+                    local left, right = x, x + 1
+                    while left > 0 and isFloor(left - 1, y + 1) do left = left - 1 end
+                    while right < map.width and isFloor(right + 1, y + 1) do right = right + 1 end
+                    if (left == 0 or base[now(left - 1, y + 1)] == main)
+                        and (right == map.width or base[now(right + 1, y + 1)] == main) then
+                        for i = left, right do wanted[key(i, y + 1)] = letter end
+                        isDone = true
+                    else
+                        row = y + (kind.tall and 2 or 1)
+                    end
+                end
+                if not isDone then
+                    painted[key(x, row)] = true
+                    local back = AIR
+                    for i = x, x + 1 do
+                        for line = row, row - 2, -1 do
+                            if back == AIR and open[now(i, line)] then back = now(i, line) end
+                        end
+                    end
+                    for i = x, x + 1 do
+                        for line = row - (kind.tall and 1 or 0), row do
+                            if not open[now(i, line)] then wanted[key(i, line)] = back end
+                        end
+                        wanted[key(i, row + 1)] = letter
+                    end
+                    for i = x - 1, x + 2 do
+                        for depth = 1, kind.depth or 1 do
+                            if now(i, row + 1 + depth) == AIR then wanted[key(i, row + 1 + depth)] = main end
+                        end
+                    end
+                    for side = -1, 1, 2 do
+                        local wall = side < 0 and x - 1 or x + 2
+                        if now(wall, row + 1) == letter and open[now(wall, row)] then
+                            wall = nil -- the pit goes on
+                        elseif now(wall + side, row + 1) == letter and open[now(wall + side, row)]
+                            and open[now(wall, row - (kind.tall and 2 or 1))] then
+                            -- Only a thin and low wall between two pits.
+                            for line = row - (kind.tall and 1 or 0), row do wanted[key(wall, line)] = back end
+                            wanted[key(wall, row + 1)] = letter
+                        else
+                            for line = row - (kind.tall and 1 or 0), row + 1 do wanted[key(wall, line)] = main end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    local function lineFits(map, at, line, x, y)
+        return findVariant(line, at, x, y) ~= nil and (not line.ground or isOnFloor(map, x, y))
+    end
+
+    -- Paints a line on tiles x1, y1 to x2, y2 where there's nothing but its background.
+    local function paintLine(map, line, x1, y1, x2, y2)
+        local at = terrain.reader(model, map.get)
+        local wanted, painted, cells = {}, {}, {}
+        for y = y1, y2 do
+            for x = x1, x2 do
+                local tile = map.get(x, y)
+                local cellY = y
+                -- What stands on the ground, stands on it also when the ground was clicked.
+                if line.foot and (line.foot[tile] or footOf[tile]) and y1 == y2 then
+                    cellY = y - 1
+                    tile = map.get(x, cellY)
+                end
+                -- What lies on the floor gets there also when the floor was clicked, or a place above it.
+                if line.ground and y == y2 then
+                    for row = y1 == y2 and y - 1 or y, y1 == y2 and y + REACH or y do
+                        if isOnFloor(map, x, row) then
+                            cellY = row
+                            tile = map.get(x, row)
+                            break
+                        elseif not model.open[at(x, row + 1)] or not model.open[at(x + 1, row + 1)] then
+                            break
+                        end
+                    end
+                end
+                -- What belongs to an edge, like the surface of a river, gets there also when it was painted nearby.
+                if line.edge and y1 == y2 then
+                    for _, step in ipairs({ 0, 1, -1, 2, -2 }) do
+                        if line.variants[terrain.cornersOf(at, x, y + step)] then
+                            cellY = y + step
+                            tile = map.get(x, cellY)
+                            break
+                        end
+                    end
+                end
+                if line.spans then
+                    local top, bottom = findSpan(map, line, x, y)
+                    if top and y == y1 and isAllowed(map.plane, x, y) then
+                        for row = top, bottom do
+                            if not lineOf[map.get(x, row)] then
+                                painted[key(x, row)] = true
+                                cells[#cells + 1] = { x, row, findVariant(line, at, x, row) }
+                            end
+                        end
+                    end
+                    tile = wmOUTOFBOUND -- all of it is done
+                end
+                local own = lineOf[tile]
+                local fits = tile ~= wmOUTOFBOUND and not stampsWith[tile] and not (own and own.line == line)
+                    and not footOf[tile] and isAllowed(map.plane, x, cellY) and (not line.ground or isOnFloor(map, x, cellY))
+                if line.avoids and line.avoids:find(letterAt(map, x, cellY), 1, true) then fits = false end
+                local letter = findVariant(line, at, x, cellY)
+                fits = fits and letter
+                if fits and #letter == 4 then
+                    painted[key(x, cellY)] = true
+                    cells[#cells + 1] = { x, cellY, letter }
+                elseif fits then
+                    local k = key(x, cellY)
+                    painted[k] = true
+                    cells[#cells + 1] = { x, cellY, letter }
+                    for i = 1, 4 do
+                        local cornerX, cornerY = x + AROUND[i][1], cellY + AROUND[i][2]
+                        if at(cornerX, cornerY) ~= letter then wanted[key(cornerX, cornerY)] = letter end
+                    end
+                end
+            end
+        end
+        if #cells == 0 then return end
+        change(map, wanted, painted)
+        for _, cell in ipairs(cells) do
+            local variant = line.variants[cell[3]]
+            map.set(cell[1], cell[2], variant.middle[terrain.chance(cell[1], cell[2], #variant.middle)])
+        end
+        finishLines(map, true)
+    end
+
+    -- Is it a tile to stand on, with nothing above?
+    local function isGround(map, at, x, y)
+        return map.get(x, y) ~= wmOUTOFBOUND and model.open[at(x, y)] and model.open[at(x + 1, y)]
+            and model.base[at(x, y + 1)] == model.main and model.base[at(x + 1, y + 1)] == model.main
+    end
+
+    -- What was put in the air falls to the ground when it's near: returns the last row above it. It goes through things with one
+    -- of the letters.
+    local function findGround(map, x, y, letters)
+        local at = terrain.reader(model, map.get)
+        local behind = at(x, y + 1) -- the air, or a wall in the background
+        for row = y, y + REACH do
+            if isGround(map, at, x, row + 1) then return row end
+            local below = map.get(x, row + 1)
+            local isThing = letters and thingOf[below] and letters:find(thingOf[below], 1, true)
+            if below ~= wmEMPTY and not isThing and not stampsWith[below] and not (behind ~= AIR and model.plain[below])
+                or at(x, row + 2) ~= behind or at(x + 1, row + 2) ~= behind then
+                return
+            end
+        end
+    end
+
+    -- Puts a picture on the map. Where its tiles have corners of the terrain, the terrain follows. `ground` is the material that
+    -- has to be below.
+    local function placeStamp(map, stamp, left, top, ground, sink)
+        left, top = max(0, min(map.width - stamp.width, left)), max(0, min(map.height - stamp.height, top))
+        if stamp.width > map.width or stamp.height > map.height then return end
+        local wanted, painted = {}, {}
+        if ground then
+            local surface = top + stamp.height + 1 - (sink or 0)
+            for x = left, left + stamp.width do
+                wanted[key(x, surface)] = ground
+                wanted[key(x, surface - 1)] = AIR
+            end
+        end
+        for _, cell in ipairs(stamp) do
+            local x, y = left + cell[1], top + cell[2]
+            if map.get(x, y) ~= wmOUTOFBOUND then
+                painted[key(x, y)] = true
+                local corners = cell[3] ~= wmEMPTY and model.corners[cell[3]] or "...."
+                for i = 1, 4 do
+                    local letter, k = corners:sub(i, i), key(x + AROUND[i][1], y + AROUND[i][2])
+                    if letter ~= "?" and (not wanted[k] or wanted[k] == AIR) then wanted[k] = letter end
+                end
+            end
+        end
+        change(map, wanted, painted, false, false, true)
+        for _, cell in ipairs(stamp) do map.set(left + cell[1], top + cell[2], cell[3]) end
+        finishLines(map)
+    end
+
+    -- Is there nothing but the terrain in this place?
+    local function isEmpty(map, x, y)
+        local tile = map.get(x, y)
+        return tile == wmEMPTY or tile ~= wmOUTOFBOUND and model.plain[tile] ~= nil
+    end
+
+    -- Is there room for a picture, and does the terrain already have the shape that it needs?
+    local function checkPlace(map, at, stamp, left, top)
+        local exact, fits = true, true
+        for _, cell in ipairs(stamp) do
+            local x, y = left + cell[1], top + cell[2]
+            if not isEmpty(map, x, y) then return false, false end
+            local corners = cell[3] ~= wmEMPTY and model.corners[cell[3]] or "...."
+            for i = 1, 4 do
+                local letter, own = corners:sub(i, i), at(x + AROUND[i][1], y + AROUND[i][2])
+                if letter ~= "?" and model.base[letter] ~= model.base[own] then
+                    exact = false
+                    if cell.own and model.open[letter] and not model.open[own] then fits = false end
+                end
+            end
+        end
+        return fits, fits and exact
+    end
+
+    -- The nearest place where a picture fits without any change to the terrain, and isRight(left, top) is true if it's there. What
+    -- is only moved stays in its columns.
+    local function findPlace(map, stamp, left, top, inColumns, isRight)
+        local at = terrain.reader(model, map.get)
+        local bestX, bestY, least
+        local wide = inColumns and 0 or SNAP
+        for dy = -SNAP, SNAP do
+            for dx = -wide, wide do
+                local far = math.abs(dx) + math.abs(dy) + (dx ~= 0 and 0.5 or 0)
+                if not least or far < least then
+                    local _, exact = checkPlace(map, at, stamp, left + dx, top + dy)
+                    if exact and (not isRight or isRight(left + dx, top + dy)) then bestX, bestY, least = left + dx, top + dy, far end
+                end
+            end
+        end
+        return bestX, bestY
+    end
+
+    tools.key, tools.split, tools.AIR, tools.AROUND = key, split, AIR, AROUND
+    tools.isEmpty, tools.checkPlace, tools.findPlace, tools.windows = isEmpty, checkPlace, findPlace, windows
+    tools.change, tools.finishLines, tools.findStamp, tools.isAllowed = change, finishLines, findStamp, isAllowed
+    tools.findGround, tools.isGround = findGround, isGround
+    tools.markFill, tools.markEmpty, tools.placeStamp, tools.paintLine = markFill, markEmpty, placeStamp, paintLine
+    tools.markPit, tools.plain = markPit, plain
+    tools.lineOf, tools.footOf, tools.lineFits, tools.brushes, tools.things = lineOf, footOf, lineFits, level.brushes, things
+    tools.objects = level.objects
+    function tools.isPlain(tile) return tile == wmEMPTY or tile == wmOUTOFBOUND or model.plain[tile] ~= nil end
+    function tools.open(plane)
+        learn()
+        local map = open(plane)
+        terrain.setSize(model, map.width, map.height)
+        return map
+    end
+    tools.model = function() return model end
+    tools.reader = function(map) return terrain.reader(model, map.get) end
+    -- The fewest tiles that a line has, with both its ends.
+    function tools.shortest(line)
+        local least
+        for _, variant in pairs(line.variants) do least = min(least or 99, #variant.first + #variant.last) end
+        return max(1, line.shortest or 1, least)
+    end
+    -- Puts all changes on the real map, if there's a tile for every place and `isRight` returns true. Otherwise the map stays as
+    -- it was, because half of a change would be worse than none.
+    function tools.close(map, isRight)
+        if not settle(map) or isRight and not isRight() then return false end
+        local left, top, right, bottom = map.place()
+        if left and level.objects then updateObjects(level.objects, map, left, top, right, bottom) end
+        return true
+    end
+    tools.cornersOf, tools.chance, tools.letter = terrain.cornersOf, terrain.chance, letterAt
+    tools.isVariant, tools.isInWall = isVariant, isInWall
+    -- Empties tiles for something new, with edges of what was cut around.
+    function tools.clear(map, wanted, painted)
+        if not next(painted) then return end
+        local at = terrain.reader(model, map.get)
+        for k in pairs(painted) do
+            local x, y = split(k)
+            for i = 1, 4 do
+                local cornerX, cornerY = x + AROUND[i][1], y + AROUND[i][2]
+                if at(cornerX, cornerY) ~= AIR then wanted[key(cornerX, cornerY)] = AIR end
+            end
+        end
+        change(map, wanted, painted)
+    end
+    -- Where to paint a row of things: parts of x1 to x2 that fit, longer if needed. `letters` are what they join with.
+    function tools.rows(map, x1, x2, y, letters, shortest, fits)
+        local list = {}
+        local function isSame(x)
+            local letter = tools.letter(map, x, y)
+            return letter ~= AIR and letter ~= "#" and letters:find(letter, 1, true) ~= nil
+        end
+        local x = x1
+        while x <= x2 do
+            if fits(x) and not isSame(x) then
+                local from, to = x, x
+                while to < x2 and fits(to + 1) and not isSame(to + 1) do to = to + 1 end
+                x = to + 1
+                local left, right = from, to
+                while isSame(left - 1) do left = left - 1 end
+                while isSame(right + 1) do right = right + 1 end
+                while right - left + 1 < shortest and right == to and fits(to + 1) do
+                    right, to = right + 1, to + 1
+                    while isSame(right + 1) do right = right + 1 end
+                end
+                while right - left + 1 < shortest and left == from and fits(from - 1) do
+                    left, from = left - 1, from - 1
+                    while isSame(left - 1) do left = left - 1 end
+                end
+                if right - left + 1 >= shortest then list[#list + 1] = { from, to } end
+            else
+                x = x + 1
+            end
+        end
+        return list
+    end
+    -- Removes all of a thing whose letters are in `things.whole`, or only what is above and below.
+    function tools.removeWhole(map, x, y, isColumn)
+        local wanted, painted = {}, {}
+        markWhole(map, x, y, wanted, painted, isColumn)
+        if next(painted) then change(map, wanted, painted) end
+    end
+    -- The tile is one of those that go with what is behind.
+    function tools.put(map, x, y, letter)
+        local list, corners = things.letters[letter], terrain.cornersOf(terrain.reader(model, map.get), x, y)
+        local new = list[1]
+        for _, tile in ipairs(list) do
+            if model.corners[tile] == corners then
+                new = tile
+                break
+            end
+        end
+        map.set(x, y, new)
+    end
+    -- Removes things with one of the letters, and whatever can't be there without them.
+    function tools.remove(map, x1, y1, x2, y2, letters)
+        local painted = {}
+        for y = y1, y2 do
+            for x = x1, x2 do
+                local letter = thingOf[map.get(x, y)]
+                if letter and letters:find(letter, 1, true) then painted[key(x, y)] = true end
+            end
+        end
+        change(map, {}, painted, true)
+        finishLines(map)
+    end
+
+    -- When what is left would have no tiles, nothing can change in a place alone. Then more of what is around goes with it, but not
+    -- if a house would fall because of that.
+    local function erase(plane, x1, y1, x2, y2, isArea)
+        local list = {} -- what this use of the eraser hasn't changed yet
+        for y = y1, y2 do
+            for x = x1, x2 do
+                local tile = wmGetTile(plane, x, y)
+                if tile ~= wmEMPTY and tile ~= wmOUTOFBOUND and (wmGetTileBefore or wmGetTile)(plane, x, y) == tile then
+                    list[#list + 1] = { x, y, tile }
+                end
+            end
+        end
+        for far = 0, #list > 0 and FAR or 0 do
+            local map, wanted, painted = tools.open(plane), {}, {}
+            map.erasing, map.isArea = true, isArea
+            if isArea or far > 0 then
+                markEmpty(map, wanted, painted, x1 - far, y1 - far, x2 + far, y2 + far)
+            else
+                markErased(map, wanted, painted, x1, y1, x2, y2)
+            end
+            change(map, wanted, painted, true)
+            finishLines(map)
+            local isDone = tools.close(map, function()
+                local count, isAny = 0, #list == 0
+                for k in pairs(far > 0 and map.touched or {}) do
+                    local x, y = split(k)
+                    if map.get(x, y) ~= map.original(x, y) then count = count + 1 end
+                end
+                for _, place in ipairs(list) do isAny = isAny or map.get(place[1], place[2]) ~= place[3] end
+                return isAny and count <= (x2 - x1 + 2 * far + 4) * (y2 - y1 + 2 * far + 4)
+            end)
+            if isDone then return end
+        end
+    end
+
+    local brushes = {}
+    for _, brush in ipairs(level.brushes) do brushes[#brushes + 1] = brush end
+    brushes[#brushes + 1] = { name = "Eraser", name_PL = "Gumka", icon = level.brushes[1].icon, erase = true }
+
+    for _, brush in ipairs(brushes) do
+        local entry = {
+            name = brush.name, name_PL = brush.name_PL, icon = brush.icon, layer = level.layer or "ACTION", eraser = brush.erase,
+        }
+        entry.step = brush.step
+        local isStamp, size = brush.stamp ~= nil, nil
+        local stamps = {}
+        if isStamp then
+            local list = type(brush.stamp[1][1]) == "table" and brush.stamp or { brush.stamp }
+            for i, rows in ipairs(list) do stamps[i] = readStamp(rows) end
+            brush.pictures = stamps
+            entry.step = { stamps[1].width, stamps[1].height } -- so that dragging puts them side by side
         end
 
-        -- Ends that this brush took from a wall, such as tips of a post, go together with what they finished.
-        local function findEnds(get, fixed)
-            local list = {}
-            for key in pairs(fixed) do list[#list + 1] = key end
-            while list[1] do
-                local key = table.remove(list)
-                for i = 0, 8 do
-                    local x, y = key % 65536 + i % 3 - 1, math.floor(key / 65536) + math.floor(i / 3) - 1
-                    local tile, near = get(x, y), y * 65536 + x
-                    if not fixed[near] and use[tile] and isEdge(tile) then
-                        local needed = false
-                        for j = 0, 8 do
-                            local otherX, otherY = x + j % 3 - 1, y + math.floor(j / 3) - 1
-                            local other = get(otherX, otherY)
-                            needed = needed or (materials.class[other] or own[other]) and not fixed[otherY * 65536 + otherX]
-                        end
-                        if not needed then
-                            fixed[near] = { [wmEMPTY] = true }
-                            list[#list + 1] = near
-                        end
-                    end
-                end
+        if brush.sizes or brush.fill or brush.erase then
+            function entry.settings()
+                size = wmAddSetting(wmSlider, wmGetLangCode() == "PL" and "Rozmiar" or "Size", 1, SIZES)
             end
         end
 
         -- With x2 and y2 fills an area, otherwise paints under the cursor. See brush/README.md.
         function entry.placed(plane, x, y, x2, y2, removing)
-            learn()
-            local map = open(plane)
-            local get = map.get
-            local n = not x2 and size and wmGetSettingValue(size) or 1
-            local columns, lines
-            if x2 then
-                columns = math.max(1, math.floor((x2 - x + 1) / unitWidth))
-                lines = math.max(1, math.floor((y2 - y + 1) / unitHeight))
-                if isStamp and not brush.hangs then y = y2 + 1 - lines * unitHeight end
-            else
-                columns, lines = n, n
-                if isStamp then
-                    if not removing then
-                        -- The middle of the bottom row is under the cursor, because most of them stand on something.
-                        x = x - math.floor((unitWidth - 1) / 2)
-                        y = y - (brush.hangs and 0 or unitHeight - 1)
+            local map = tools.open(plane)
+            map.erasing = brush.erase or removing -- so that what's left doesn't grow back
+            local isArea = x2 ~= nil
+            map.isArea = isArea
+            if not isArea then
+                local n = size and wmGetSettingValue(size) or 1
+                x, y = x - floor((n - 1) / 2), y - floor((n - 1) / 2)
+                x2, y2 = x + n - 1, y + n - 1
+            end
+            local wanted, painted = {}, {}
+            if brush.erase then
+                return erase(plane, x, y, x2, y2, isArea)
+            elseif brush.place then
+                brush.place(tools, map, x, y, x2, y2, removing, isArea)
+            elseif isStamp and removing then
+                for j = y, y2 do
+                    for i = x, x2 do
+                        for _, k in ipairs(findStamp(map, i, j, brush) or {}) do painted[k] = true end
+                        if #stamps[1] == 1 and map.get(i, j) == stamps[1][1][3] then painted[key(i, j)] = true end
                     end
-                else
-                    x, y = x - math.floor((n - 1) / 2), y - math.floor((n - 1) / 2)
                 end
-            end
-            local fixed = {}
-
-            if removing and not removes then
-                for j = y, x2 and y2 or y + n - 1 do
-                    for i = x, x2 or x + n - 1 do find(get, i, j, fixed) end
+                change(map, wanted, painted, true)
+                finishLines(map)
+            elseif isStamp then
+                local width, height, isExact = stamps[1].width, stamps[1].height, false
+                local columns, lines = 1, 1
+                if isArea then
+                    -- Single tiles fill the area, bigger pictures stand in a row wherever they fit.
+                    columns, lines = max(1, floor((x2 - x + 1) / width)), max(1, floor((y2 - y + 1) / height))
+                    local isRow, count = width > 1 or height > 1, 0
+                    local row = brush.hangs and y or y2 - height + 1
+                    for column = 1, isRow and columns or 0 do
+                        local left = x + (column - 1) * width
+                        local stamp = stamps[terrain.chance(left, row, #stamps)]
+                        local exactX, exactY = findPlace(map, stamp, left, row)
+                        if exactX and exactX >= x and exactX + width - 1 <= x2 and isAllowedAll(plane, stamp, exactX, exactY) then
+                            placeStamp(map, stamp, exactX, exactY)
+                            count = count + 1
+                        end
+                    end
+                    if count > 0 then
+                        lines = 0
+                    elseif isRow then
+                        -- Otherwise it's like a click in the middle.
+                        x, y = x + floor((columns * width - 1) / 2), brush.hangs and y or y2
+                        x2, y2, isArea = x, y, false
+                    end
                 end
-                if next(fixed) == nil then return end
-                if not (materials and materials.of[brush]) then findEnds(get, fixed) end
-                local around = remover and toSet(remover.use, groups) or use
-                remove(map, fixed, around, { 2, 2, 2, 2 }, false, not (materials and materials.of[brush]))
-                map.place()
-                objectsAround(map, fixed, { 2, 2, 2, 2 })
-                return
-            end
-
-            local something = false
-            for line = 0, lines - 1 do
-                for column = 0, columns - 1 do
-                    local left, top = x + column * unitWidth, y + line * unitHeight
-                    if allowed(plane, get, left, top) then
-                        for j = 1, unitHeight do
-                            for i = 1, unitWidth do
-                                local tile = get(left + i - 1, top + j - 1)
-                                if shape[j][i] and tile ~= wmOUTOFBOUND then
-                                    something = something or tile ~= wmEMPTY
-                                    fixed[(top + j - 1) * 65536 + left + i - 1] = shape[j][i]
-                                end
+                local cells, there = findStamp(map, x2, y2)
+                if not isArea and cells and there.brush == brush then
+                    lines = 0 -- it's already here
+                elseif not isArea and lines > 0 then
+                    columns, lines = 1, 1
+                    -- The middle of the bottom row is under the cursor, because most of them stand on something.
+                    x = x - floor((width - 1) / 2)
+                    if not brush.hangs then
+                        local at = terrain.reader(model, map.get)
+                        local cursor = x2
+                        if at(cursor, y) == AIR and at(cursor + 1, y) == AIR and at(cursor, y + 1) ~= AIR
+                            and at(cursor + 1, y + 1) ~= AIR and not brush.inside then
+                            y = y - 1
+                        end
+                        if brush.ground then y = (findGround(map, cursor, y) or y) + (brush.sink or 0) end
+                        y = y - height + 1
+                    end
+                    local exactX, exactY = findPlace(map, stamps[terrain.chance(x, y, #stamps)], x, y)
+                    if exactX then x, y, isExact = exactX, exactY, true elseif brush.exact then lines = 0 end
+                end
+                for line = 0, lines - 1 do
+                    for column = 0, columns - 1 do
+                        local left, top = x + column * width, y + line * height
+                        local stamp = stamps[terrain.chance(left, top, #stamps)]
+                        local fits = isAllowedAll(plane, stamp, left, top)
+                        if brush.exact and not isExact then
+                            fits = fits and select(2, checkPlace(map, terrain.reader(model, map.get), stamp, left, top))
+                        end
+                        for _, cell in ipairs(brush.avoids and stamp or {}) do
+                            fits = fits and not brush.avoids:find(letterAt(map, left + cell[1], top + cell[2]), 1, true)
+                        end
+                        if fits then
+                            placeStamp(map, stamp, left, top, line == lines - 1 and not isExact and brush.ground, brush.sink)
+                        end
+                    end
+                end
+            elseif brush.line and removing then
+                for j = y, y2 do
+                    for i = x, x2 do
+                        local own = lineOf[map.get(i, j)]
+                        if own and own.line == brush.line then painted[key(i, j)] = true end
+                    end
+                end
+                map.erasing = true
+                change(map, wanted, painted, true)
+                finishLines(map)
+            elseif brush.line then
+                paintLine(map, brush.line, x, y, x2, y2)
+            elseif brush.pit and removing then
+                local at, main = terrain.reader(model, map.get), model.main
+                for j = y, y2 + 1 do
+                    for i = x, x2 + 1 do
+                        if at(i, j) == brush.pit then
+                            local from, to = i, i
+                            while from > 0 and at(from - 1, j) == brush.pit do from = from - 1 end
+                            while to < model.right and at(to + 1, j) == brush.pit do to = to + 1 end
+                            for column = from, to do wanted[key(column, j)] = main end
+                        end
+                    end
+                end
+                change(map, wanted, painted)
+                finishLines(map)
+            elseif brush.pit then
+                if isArea then
+                    if y2 > y then y2 = y2 - 1 end
+                    markOpen(map, wanted, painted, x, y, x2, y2)
+                end
+                markPit(map, wanted, painted, brush.pit, x, x2, y2)
+                change(map, wanted, painted, false, true)
+                finishLines(map)
+            elseif removing then
+                local at, base = terrain.reader(model, map.get), model.base
+                for j = y, y2 do
+                    for i = x, x2 do
+                        for n = 1, single and 1 or 4 do
+                            local cornerX, cornerY = i + AROUND[n][1], j + AROUND[n][2]
+                            if base[at(cornerX, cornerY)] == base[brush.fill] then
+                                local left = brush.leaves
+                                wanted[key(cornerX, cornerY)] = type(left) == "function" and left(at, cornerX, cornerY)
+                                    or left or AIR
                             end
                         end
                     end
                 end
-            end
-            if next(fixed) == nil or removes and not something then return end
-
-            if isStamp then
-                for key, tiles in pairs(fixed) do map.cache[key] = next(tiles) end
-            elseif removes then
-                remove(map, fixed, use, reach, n > 1 or x2 ~= nil)
-            elseif brush.sizes and materials then
-                local cells = {}
-                for key in pairs(fixed) do cells[key] = { key % 65536, math.floor(key / 65536) } end
-                map.apply(material.paint(materials, get, cells, materials.of[brush]))
+                change(map, wanted, painted, not brush.leaves)
+                finishLines(map)
             else
-                -- The search takes much longer in wide areas, so they are painted piece by piece.
-                local pieces, order = {}, {}
-                for key, tiles in pairs(fixed) do
-                    local column = math.floor((key % 65536 - x) / unitWidth / PIECE)
-                    local line = math.floor((math.floor(key / 65536) - y) / unitHeight / PIECE)
-                    local piece = line * 65536 + column
-                    if not pieces[piece] then
-                        pieces[piece] = {}
-                        order[#order + 1] = piece
+                markFill(map, wanted, painted, brush.fill, x, y, x2, y2, isArea)
+                if brush.digs then markDug(map, wanted, brush.digs) end
+                if brush.limit then
+                    -- Where it can't be, everything stays as it is.
+                    local at = terrain.reader(model, map.get)
+                    local function isOut(k) return not brush.limit(at, split(k)) end
+                    for k in pairs(painted) do
+                        local cellX, cellY = split(k)
+                        for i = 1, single and 1 or 4 do
+                            if isOut(key(cellX + AROUND[i][1], cellY + AROUND[i][2])) then painted[k] = nil end
+                        end
                     end
-                    pieces[piece][key] = tiles
+                    for k in pairs(wanted) do if isOut(k) then wanted[k] = nil end end
                 end
-                table.sort(order)
-                for _, piece in ipairs(order) do
-                    map.apply(autotile.solve(model, get, pieces[piece], use, reach, brush.sizes and (n > 1 or x2 ~= nil),
-                        own, materials and stays))
-                end
+                change(map, wanted, painted, false, true)
+                finishLines(map)
             end
-            map.place()
-            if not isStamp then objectsAround(map, fixed, reach) end
+            tools.close(map)
+        end
+        if brush.erase then
+            local structures = include("structures")(tools)
+            entry.pick, entry.reshape = structures.pick, structures.reshape
         end
         result[#result + 1] = entry
     end

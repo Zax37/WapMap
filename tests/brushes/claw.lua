@@ -1,0 +1,354 @@
+-- Uses all brushes of Claw at random places, and moves, stretches and removes what they have built. After each step everything on
+-- the map has to be finished: edges fit, pictures are whole, ladders and posts have both ends.
+--
+--     lua tests/brushes/claw.lua res/copy [level] [seed] [steps]
+local root = assert(arg[1], "path of res/copy expected")
+local ONLY, SEED, STEPS = tonumber(arg[2]), tonumber(arg[3]) or 1, tonumber(arg[4]) or 60
+
+wmEMPTY, wmFILLED, wmOUTOFBOUND, wmDropDown, wmSlider = -2, -1, -3, 3, 5
+for id, name in ipairs({ "PosX", "PosY", "PosZ", "PosI", "Score", "Points", "Powerup", "Damage", "Smarts", "Health", "MinX", "MinY", "MaxX",
+    "MaxY", "SpeedX", "SpeedY", "TweakX", "TweakY", "Counter", "Speed", "Width", "Height", "Direction", "FaceDir", "TimeDelay", "FrameDelay",
+    "MoveResX", "MoveResY" }) do
+    _G["wmobj" .. name] = id
+end
+local WIDTH, HEIGHT = 56, 40
+local WATER = 184 -- the surface on level 8
+local EVERYWHERE, ON_EMPTY, ON_TILES = 0, 1, 2 -- where a brush paints
+local floor, min, max = math.floor, math.min, math.max
+local map, before, objects, loaded, size, where, tools, level
+
+-- The same numbers in every version of Lua.
+local state
+local function random(from, to)
+    state = (state * 16807) % 2147483647
+    return from + floor(state / 7) % (to - from + 1)
+end
+
+function wmGetTile(_, x, y) return map[y] and map[y][x] or wmOUTOFBOUND end
+function wmGetTileBefore(_, x, y) return before[y] and before[y][x] or wmOUTOFBOUND end
+function wmGetPaintOn() return where end
+function wmPlaceTile(_, x, y, tile)
+    assert(map[y] and map[y][x], "a tile outside the map")
+    assert(type(tile) == "number" and tile >= wmEMPTY, "not a tile: " .. tostring(tile))
+    map[y][x] = tile
+end
+function wmGetLangCode() return "EN" end
+function wmAddSetting() return "size" end
+function wmAddDropDownOption() end
+function wmGetSettingValue() return size end
+function wmGetObjectsInArea(x1, y1, x2, y2)
+    local result, count = {}, 0 -- like in the editor: numbered from 0, nothing when there are none
+    for object in pairs(objects) do
+        if object.x >= x1 and object.x <= x2 and object.y >= y1 and object.y <= y2 then
+            result[count] = object
+            count = count + 1
+        end
+    end
+    if count > 0 then return result end
+end
+function wmGetObjectLogic(object) return object.logic end
+function wmGetObjectImageSet(object) return object.imageSet end
+function wmGetObjectParam(object, id) return id == wmobjPosX and object.x or id == wmobjPosY and object.y or object.params[id] or 0 end
+function wmMoveObject(object, x, y) object.x, object.y = x, y end
+function wmDeleteObject(object) objects[object] = nil end
+function wmCreateObject(logic, imageSet, x, y, _, _, params)
+    local own = {}
+    for id, value in pairs(params or {}) do own[id] = value end
+    objects[{ logic = logic, imageSet = imageSet, x = x, y = y, params = own }] = true
+end
+
+function include(name)
+    if loaded[name] == nil then
+        local path = root .. "/games/claw/brushes/" .. name .. ".lua"
+        local file = io.open(path)
+        if file then file:close() else path = root .. "/brush/lib/" .. name .. ".lua" end
+        local result = dofile(path)
+        if name == "structures" then
+            loaded[name] = function(own)
+                tools = own
+                return result(own)
+            end
+        else
+            loaded[name] = result
+        end
+    end
+    return loaded[name]
+end
+
+local function copy()
+    local result = {}
+    for y = 0, HEIGHT - 1 do
+        result[y] = {}
+        for x = 0, WIDTH - 1 do result[y][x] = map[y][x] end
+    end
+    return result
+end
+local function clear()
+    map, objects = {}, {}
+    for y = 0, HEIGHT - 1 do
+        map[y] = {}
+        for x = 0, WIDTH - 1 do map[y][x] = wmEMPTY end
+    end
+end
+-- The area where the map is different now, or nothing.
+local function difference(old)
+    local x1, y1, x2, y2
+    for y = 0, HEIGHT - 1 do
+        for x = 0, WIDTH - 1 do
+            if map[y][x] ~= old[y][x] then
+                x1, y1, x2, y2 = min(x1 or x, x), min(y1 or y, y), max(x2 or x, x), max(y2 or y, y)
+            end
+        end
+    end
+    return x1, y1, x2, y2
+end
+
+-- What isn't finished on the map, as text, or nothing.
+local function findFault()
+    local terrain = include("terrain")
+    local own = tools.open(nil)
+    local model, at = tools.model(), tools.reader(own)
+    for y = 0, HEIGHT - 1 do
+        for x = 0, WIDTH - 1 do
+            local tile = map[y][x]
+            if tile == wmEMPTY then
+                local choice, corners = terrain.choose(model, at, x, y)
+                if corners ~= "...." and not (choice and choice.set[wmEMPTY]) then return ("a hole at %d, %d"):format(x, y) end
+            elseif model.plain[tile] then
+                local choice, corners = terrain.choose(model, at, x, y)
+                if not choice or not choice.set[tile] then return ("%d at %d, %d doesn't fit %s"):format(tile, x, y, corners) end
+            else
+                local cells, stamp = tools.findStamp(own, x, y)
+                local isWhole = not cells or #cells == stamp.count and (not stamp.varied or tools.varied.isWhole(stamp))
+                if not isWhole then return ("%d at %d, %d belongs to a picture that isn't whole"):format(tile, x, y) end
+            end
+        end
+    end
+    -- Drawing all of it anew changes nothing.
+    for y = 0, HEIGHT - 1 do
+        for x = 0, WIDTH - 1 do
+            local tile = map[y][x]
+            if tile ~= wmEMPTY then
+                own.set(x, y, wmEMPTY)
+                own.set(x, y, tile)
+            end
+        end
+    end
+    tools.finishLines(own)
+    for y = 0, HEIGHT - 1 do
+        for x = 0, WIDTH - 1 do
+            if own.get(x, y) ~= map[y][x] then return ("%d at %d, %d should be %d"):format(map[y][x], x, y, own.get(x, y)) end
+        end
+    end
+    -- A column reaches from a ceiling to a floor.
+    for y = 0, HEIGHT - 1 do
+        for x = 0, WIDTH - 1 do
+            local line = tools.lineOf[map[y][x]]
+            if line and line.line.spans and y < HEIGHT - 1 then
+                local below = map[y + 1][x]
+                local isSame = tools.lineOf[below] and tools.lineOf[below].line == line.line
+                if not isSame and not (tools.footOf[below] and tools.footOf[below].line == line.line) then
+                    return ("a column without its foot at %d, %d"):format(x, y)
+                end
+            end
+        end
+    end
+end
+
+-- Objects that belong to tiles are there, each once, and there are no others.
+local function findFaultOfObjects()
+    local count = 0
+    for _, rule in ipairs(tools.objects or {}) do
+        for y = 0, HEIGHT - 1 do
+            for x = 0, WIDTH - 1 do
+                local function get(i, j) return wmGetTile(nil, i, j) end
+                local imageSet = type(rule.imageSets) == "table" and rule.imageSets[map[y][x]]
+                    or type(rule.imageSets) == "function" and rule.imageSets(get, x, y)
+                if imageSet then
+                    count = count + 1
+                    local found = 0
+                    for object in pairs(objects) do
+                        local isHere = object.imageSet == imageSet and object.x == x * 64 + rule.x and object.y == y * 64 + rule.y
+                        for id, value in pairs(isHere and rule.params and rule.params(get, x, y) or {}) do
+                            isHere = isHere and object.params[id] == value
+                        end
+                        if isHere then found = found + 1 end
+                    end
+                    if found ~= 1 then return ("%d objects %s at %d, %d"):format(found, imageSet, x, y) end
+                end
+            end
+        end
+    end
+    for object in pairs(objects) do
+        count = count - 1
+        if count < 0 then return ("an object %s too much, maybe at %d, %d"):format(object.imageSet, floor(object.x / 64), floor(object.y / 64)) end
+    end
+end
+
+-- On level 8 each tile belongs to a ship, a mast or something else that can be read from the map and drawn anew.
+local function findFaultOnShips()
+    local objectsOf = include("level8objects")
+    local own = tools.open(nil)
+    local scene = objectsOf.scene.open(tools, own)
+    for y = 0, HEIGHT - 1 do
+        for x = 0, WIDTH - 1 do
+            if objectsOf.scene.kindOf[map[y][x]] and not scene.find(x, y) then
+                return ("%d at %d, %d belongs to nothing"):format(map[y][x], x, y)
+            end
+        end
+    end
+    if not scene.commit() then return "something can't be where it is" end
+    for y = 0, HEIGHT - 1 do
+        for x = 0, WIDTH - 1 do
+            local now, drawn = map[y][x], own.get(x, y)
+            -- Ships bring some water with them, but it can be erased.
+            local isWater = now == wmEMPTY and (drawn == wmFILLED or drawn == WATER)
+            if now ~= drawn and not isWater then return ("%d at %d, %d should be %d"):format(now, x, y, drawn) end
+        end
+    end
+end
+
+local function check(what)
+    local fault = findFault() or level == 8 and findFaultOnShips() or level ~= 8 and findFaultOfObjects()
+    if fault then error(("level %d, seed %d, after %s: %s"):format(level, SEED, what, fault), 0) end
+end
+
+local function testLevel()
+    local brushes, names, used, eraser = include("level" .. level), {}, {}, nil
+    for _, brush in ipairs(brushes) do
+        if brush.settings then brush.settings() end
+        assert(brush.name and brush.name_PL and not names[brush.name], "level " .. level .. ": a brush without a name of its own")
+        names[brush.name] = brush
+        if brush.eraser then eraser = brush end
+    end
+    assert(eraser and eraser.pick and eraser.reshape, "level " .. level .. ": no eraser")
+
+    local function use(brush, x, y, x2, y2, removing)
+        before = copy()
+        brush.placed(nil, x + 0.0, y + 0.0, x2 and x2 + 0.0, y2 and y2 + 0.0, removing or false) -- the editor passes floats
+    end
+    -- One click of a brush that changes something has to change it in the same way each time, or the preview would lie.
+    local function useTwice(brush, x, y, x2, y2, removing)
+        local old, oldObjects = copy(), objects
+        objects = {}
+        use(brush, x, y, x2, y2, removing)
+        local result = copy()
+        map, objects = old, oldObjects
+        use(brush, x, y, x2, y2, removing)
+        assert(not difference(result), "level " .. level .. ", " .. brush.name .. ": a different result the second time")
+    end
+
+    local function erase(x, y, x2, y2)
+        size = random(1, 3)
+        local left, top = x2 and x or x - floor((size - 1) / 2), y2 and y or y - floor((size - 1) / 2)
+        local old = copy()
+        useTwice(eraser, x, y, x2, y2)
+        for j = max(0, top), min(HEIGHT - 1, y2 or top + size - 1) do
+            for i = max(0, left), min(WIDTH - 1, x2 or left + size - 1) do
+                local letter = tools.letter({ get = function(a, b) return wmGetTile(nil, a, b) end }, i, j)
+                -- Edges of what is left can be there, and water around a ship.
+                assert(map[j][i] == wmEMPTY or map[j][i] ~= old[j][i] or letter == "#" or level == 8 and letter == "w",
+                    ("level %d: %d at %d, %d wasn't erased by %d, %d%s, size %d"):format(level, map[j][i], i, j, x, y,
+                        x2 and (" to %d, %d"):format(x2, y2) or "", size))
+            end
+        end
+    end
+
+    local function reshape(x, y)
+        -- What is behind something else can be selected too.
+        local x1, y1, x2, y2, sides, moves, name, isEdge, _, _, depth = eraser.pick(nil, x, y, random(1, 2) == 1 and random(1, 3) or 0)
+        if not x1 then return end
+        if isEdge then name = "an edge of " .. name end
+        local a, b, c, d, what = x1, y1, x2, y2, "moving "
+        if not isEdge and random(1, 6) == 1 then
+            local old = copy()
+            eraser.reshape(nil, x, y, nil, nil, nil, nil, depth)
+            what = ("removing %s from %d, %d..%d, %d"):format(name, x1, y1, x2, y2)
+            assert(sides == "" and moves == "" or difference(old), "level " .. level .. ", " .. what .. ": nothing has changed")
+            return what
+        elseif sides == "" or moves ~= "" and random(1, 2) == 1 then
+            local dx, dy = moves:find("x") and random(-6, 6) or 0, moves:find("y") and random(-5, 5) or 0
+            a, b, c, d = a + dx, b + dy, c + dx, d + dy
+        else
+            local number, far = random(1, #sides), random(-5, 5)
+            local side = sides:sub(number, number)
+            what = "stretching "
+            if side == "l" then a = min(a + far, c) elseif side == "r" then c = max(c + far, a) end
+            if side == "t" then b = min(b + far, d) elseif side == "b" then d = max(d + far, b) end
+        end
+        if a == x1 and b == y1 and c == x2 and d == y2 then return end
+        what = ("%s%s from %d, %d..%d, %d to %d, %d..%d, %d"):format(what, name, x1, y1, x2, y2, a, b, c, d)
+        local old = copy()
+        local new = { eraser.reshape(nil, x, y, a, b, c, d, depth) }
+        if not new[1] then
+            assert(not difference(old), "level " .. level .. ", " .. what .. ": it was refused, but the map has changed")
+            return
+        end
+        local again = { eraser.pick(nil, new[9], new[10], new[11]) }
+        for i = 1, 11 do assert(new[i] == again[i], "level " .. level .. ", " .. what .. ": the result isn't what can be picked there") end
+        return what
+    end
+
+    -- On an empty map there's no difference between painting everywhere and only where it's empty, only on tiles there's nothing
+    -- to paint on, and nothing to remove.
+    for _, brush in ipairs(brushes) do
+        for _, x2 in ipairs({ false, 24 }) do
+            local label = "level " .. level .. ", " .. brush.name
+            clear()
+            local nothing = copy()
+            use(brush, 8, 10, x2 or nil, x2 and 22 or nil, true)
+            assert(not difference(nothing), label .. ": removing painted something")
+            use(brush, 8, 10, x2 or nil, x2 and 22 or nil)
+            local all = copy()
+            clear()
+            where = ON_TILES
+            use(brush, 8, 10, x2 or nil, x2 and 22 or nil)
+            assert(not difference(nothing), label .. ": painted in the air")
+            where = ON_EMPTY
+            use(brush, 8, 10, x2 or nil, x2 and 22 or nil)
+            assert(not difference(all), label .. ": only where it's empty isn't the same on an empty map")
+            where = EVERYWHERE
+        end
+    end
+
+    for step = 0, STEPS - 1 do
+        if step % 30 == 0 then
+            clear()
+            size = 1
+            local ground = brushes[1]
+            use(ground, 3, HEIGHT - 11, WIDTH - 4, HEIGHT - 3)
+            check(ground.name)
+        end
+        local brush = brushes[step % 2 == 0 and floor(step / 2) % #brushes + 1 or random(1, #brushes)]
+        local x, y, old, what = random(0, WIDTH - 1), random(0, HEIGHT - 1), copy(), nil
+        local isArea, removing = random(1, 5) <= 2, not brush.eraser and random(1, 8) == 1
+        local x2, y2 = isArea and min(WIDTH - 1, x + random(0, 18)), isArea and min(HEIGHT - 1, y + random(0, 13))
+        size = random(1, 3)
+        if brush.eraser then
+            erase(x, y, x2 or nil, y2 or nil)
+        else
+            useTwice(brush, x, y, x2 or nil, y2 or nil, removing)
+        end
+        local left, top, right, bottom = difference(old)
+        if left then
+            used[brush.name] = true
+            what = ("%s%s at %d, %d%s, size %d"):format(removing and "removing " or "", brush.name, x, y,
+                isArea and (" to %d, %d"):format(x2, y2) or "", size)
+            check(what)
+            -- Something of what has been built is moved, stretched or removed.
+            local reshaped = reshape(random(left, right), random(top, bottom))
+            if reshaped then check(what .. ", " .. reshaped) end
+        end
+    end
+    return used
+end
+
+local count = 0
+for number = 1, 14 do
+    if not ONLY or ONLY == number then
+        level, loaded, where, state = number, {}, EVERYWHERE, SEED * 7919 + number
+        testLevel()
+        count = count + 1
+    end
+end
+print(("brushes of Claw: ok on %d levels, %s"):format(count, _VERSION))

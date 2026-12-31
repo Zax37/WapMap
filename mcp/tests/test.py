@@ -426,6 +426,41 @@ def brushes():
             c("close_map", map=map, discard=True)
         assert used > 20, used
 
+        # A plane that repeats still has edges: nothing is painted on the other side and a brush doesn't look for them without end.
+        c("new_map", map=map, game="claw", level=1, columns=30, rows=30)
+        c("set_plane", map=map, plane="Action", flags=["main", "wrapX", "wrapY"])
+        for brush in c("list_brushes", map=map)["brushes"]:
+            c("apply_brush", map=map, brush=brush["name"], areas=[[20, 10, 6, 4]])
+            c("apply_brush", map=map, brush=brush["name"], path=[[29, 10], [29, 29]])
+        assert all(row[0] == -1 for row in c("get_tiles", map=map)["rows"])
+        c("close_map", map=map, discard=True)
+
+        # A moving bridge of Gruntz comes with an object on each tile, and the eraser takes them away.
+        c("new_map", map=map, game="gruntz", level=1, columns=30, rows=30)
+        c("fill_tiles", map=map, area=[0, 0, 30, 30], tile=1)
+        for brush in c("list_brushes", map=map)["brushes"]:
+            c("apply_brush", map=map, brush=brush["name"], areas=[[20, 20, 4, 4]])
+        c("apply_brush", map=map, brush="Water", areas=[[5, 5, 8, 4]])
+        c("apply_brush", map=map, brush="Moving bridge", areas=[[8, 5, 1, 4]])
+        triggers = c("list_objects", map=map, logic="TileTrigger", fields=["all"])["objects"]
+        assert len(triggers) == 4 and all(one["damage"] == 2000 for one in triggers), triggers
+        c("apply_brush", map=map, brush="Eraser", areas=[[5, 5, 8, 4]])
+        assert "TileTrigger" not in str(c("list_objects", map=map))
+        c("close_map", map=map, discard=True)
+
+        # Brushes of Lomax are found by the name of the set of tiles.
+        room = {"layers": [{"type": "tiles", "name": "Action", "main": True, "wrapX": True, "tileSize": [16, 16],
+                            "tileSets": ["ED-tiles-1"], "tiles": [[-1] * 60 for _ in range(30)], "objects": []}]}
+        island = work / "ED.map.json"
+        island.write_text(json.dumps({"format": "map", "version": 2, "game": "lomax", "name": "ED", "tiles": {}, "rooms": [room]}))
+        map = island.as_posix()
+        names = [brush["name"] for brush in c("list_brushes", map=map)["brushes"]]
+        assert "Ground" in names and "Horns" in names, names
+        c("apply_brush", map=map, brush="Ground", areas=[[10, 15, 31, 1]])
+        rows = c("get_tiles", map=map)["rows"]
+        assert all(any(rows[y][x] != -1 for y in range(12, 19)) for x in range(10, 41))
+        assert c("apply_brush", map=map, brush="Horns", path=[[25, 14]])["changedTiles"] > 0
+
 
 for test in (protocol, files, tiles, objects, links, pictures, brushes):
     test()

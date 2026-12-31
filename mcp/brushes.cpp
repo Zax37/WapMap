@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iterator>
 #include <random>
+#include <set>
 
 extern "C" {
 #include <lua.h>
@@ -138,7 +139,11 @@ struct Script {
     }
 
     static int GetTile(Script &script, lua_State *L) {
-        auto *tile = script.GetPlane(1)->GetTile(script.GetInteger(2), script.GetInteger(3));
+        auto *plane = script.GetPlane(1);
+        const int x = script.GetInteger(2), y = script.GetInteger(3);
+        // Brushes look for edges of a plane, also of one that repeats behind them.
+        const bool isInside = x >= 0 && y >= 0 && x < plane->GetPlaneWidth() && y < plane->GetPlaneHeight();
+        auto *tile = isInside ? plane->GetTile(x, y) : nullptr;
         lua_pushinteger(L, !tile ? outOfBounds : tile->IsInvisible() ? emptyTile : tile->IsFilled() ? filledTile : tile->GetID());
         return 1;
     }
@@ -218,13 +223,20 @@ struct Script {
             lua_pushinteger(L, 0);
             return 1;
         }
-        auto *object = new WWD::Object();
+        // The last argument is an object to copy or a table: { [parameter] = value }.
+        auto *object = lua_islightuserdata(L, 7) ? new WWD::Object(plane->GetObjectByIterator(script.FindObject(7))) : new WWD::Object();
         object->SetLogic(ToText(L, 1).c_str());
         object->SetImageSet(ToText(L, 2).c_str());
         object->SetParam(WWD::Param_LocationX, x);
         object->SetParam(WWD::Param_LocationY, y);
         object->SetParam(WWD::Param_LocationZ, script.GetInteger(5));
         object->SetParam(WWD::Param_LocationI, lua_gettop(L) >= 6 ? script.GetInteger(6) : -1);
+        if (lua_istable(L, 7))
+            for (lua_pushnil(L); lua_next(L, 7); lua_pop(L, 1)) {
+                const int parameter = lua_type(L, -2) == LUA_TNUMBER ? script.GetInteger(-2) : -1;
+                if (parameter >= 0 && parameter < OBJ_PARAMS_CNT)
+                    object->SetParam(static_cast<WWD::OBJ_PARAMS>(parameter), script.GetInteger(-1));
+            }
         plane->AddObjectAndCalcID(object);
         lua_pushlightuserdata(L, object);
         return 1;
@@ -232,6 +244,16 @@ struct Script {
 
     static int DeleteObject(Script &script, lua_State *) {
         script.GetParser().GetMainPlane()->DeleteObjectByIterator(script.FindObject(1));
+        return 0;
+    }
+
+    static int MoveObject(Script &script, lua_State *) {
+        auto *plane = script.GetParser().GetMainPlane();
+        auto *object = plane->GetObjectByIterator(script.FindObject(1));
+        const int x = script.GetInteger(2), y = script.GetInteger(3);
+        if (x < 0 || y < 0 || x >= plane->GetPlaneWidthPx() || y >= plane->GetPlaneHeightPx()) return 0;
+        object->SetParam(WWD::Param_LocationX, x);
+        object->SetParam(WWD::Param_LocationY, y);
         return 0;
     }
 
@@ -295,7 +317,7 @@ struct Script {
             {"wmGetTile", Call<GetTile>}, {"wmPlaceTile", Call<PlaceTile>}, {"wmRandInt", Call<GetRandom>}, {"wmLog", Call<Log>},
             {"wmAddSetting", Call<AddSetting>}, {"wmAddDropDownOption", Call<AddOption>}, {"wmGetSettingValue", Call<GetSettingValue>},
             {"wmGetLangCode", Call<GetLanguage>}, {"wmIsPlaneMain", Call<IsMain>}, {"wmCreateObject", Call<CreateObject>},
-            {"wmDeleteObject", Call<DeleteObject>}, {"wmGetObjectsInArea", Call<GetObjects>},
+            {"wmDeleteObject", Call<DeleteObject>}, {"wmMoveObject", Call<MoveObject>}, {"wmGetObjectsInArea", Call<GetObjects>},
             {"wmGetObjectName", Call<GetObjectText<&WWD::Object::GetName>>}, {"wmGetObjectLogic", Call<GetObjectText<&WWD::Object::GetLogic>>},
             {"wmGetObjectImageSet", Call<GetObjectText<&WWD::Object::GetImageSet>>}, {"wmGetObjectAnim", Call<GetObjectText<&WWD::Object::GetAnim>>},
             {"wmGetObjectParam", Call<GetObjectParam>}, {"include", Call<Include>}};
@@ -350,7 +372,14 @@ Brushes::Brushes(Workspace &workspace, Document &document) : workspace(workspace
     const auto &info = game->GetInfo();
     brushes.reserve(256);
     const auto name = info.directory.filename().u8string();
-    LoadLevel(workspace.GetDataDirectory() + "/games/" + std::string(name.begin(), name.end()) + "/brushes", document.GetLevel());
+    const std::string gameDirectory = workspace.GetDataDirectory() + "/games/" + std::string(name.begin(), name.end()) + "/brushes";
+    LoadLevel(gameDirectory, "level" + std::to_string(document.GetLevel()) + ".lua");
+    std::set<std::string> files;
+    auto &parser = document.GetParser();
+    for (int i = 0; i < parser.GetPlanesCount(); ++i)
+        if (parser.GetPlane(i)->GetImageSetsCount()) files.insert(Games::GetBrushFile(parser.GetPlane(i)->GetImageSet(0)));
+    files.erase("");
+    for (const auto &file : files) LoadLevel(gameDirectory, file + ".lua");
     if (info.brushPrefix.empty()) return;
     const std::string directory = workspace.GetDataDirectory() + "/brush";
     for (const auto &entry : SHR::ListDirectory(directory))
@@ -371,9 +400,8 @@ Script *Brushes::Load(const std::string &file, const std::string &directory) {
     return nullptr;
 }
 
-// All brushes of a level are in one file, which returns their list.
-void Brushes::LoadLevel(const std::string &directory, int level) {
-    const std::string file = "level" + std::to_string(level) + ".lua";
+// All brushes of a level or of a set of tiles are in one file, which returns their list.
+void Brushes::LoadLevel(const std::string &directory, const std::string &file) {
     if (!SHR::PathExists(directory + '/' + file)) return;
     auto *script = Load(file, directory);
     if (!script || !lua_istable(script->L, -1)) return;
