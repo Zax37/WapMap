@@ -1,1 +1,1 @@
-return include("terrain") { corners = "straight", tiles = include("area8tiles") }
+return include("things") { corners = "straight", tiles = include("area8tiles") }

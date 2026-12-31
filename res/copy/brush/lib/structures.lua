@@ -2,7 +2,7 @@
 -- can be moved, stretched and removed as a whole. Drawing it in another place goes by the same rules as painting, so its ends and
 -- everything around are always right. See brush/README.md.
 
-local terrain = include("terrain")
+local terrain, selecting = include("terrain"), include("selecting")
 local floor, min, max = math.floor, math.min, math.max
 local key, AIR = terrain.key, "."
 local LARGEST = 60 -- a rock with more corners in a row is too big to be taken as a whole, only its edges are
@@ -397,49 +397,11 @@ return function(tools)
         return findPicture(map, x, y) or findLine(map, x, y) or findPit(map, x, y) or findRock(map, x, y)
     end
 
-    local function describe(map, x, y)
-        local found = find(map, x, y)
-        if not found then return end
-        local brush = found.brush or {}
-        return found.x1, found.y1, found.x2, found.y2, found.sides, found.moves,
-            wmGetLangCode() == "PL" and brush.name_PL or brush.name or "", found.edge or false, x, y
-    end
-
-    local result = {}
-    -- What stands in this place: x1, y1, x2, y2, sides that can be dragged ("l", "r", "t", "b"), directions in which all of it can
-    -- be moved ("x", "y"), its name, true if it's only an edge, and one of its tiles.
-    function result.pick(plane, x, y) return describe(tools.open(plane), x, y) end
-    -- Draws the structure from this place anew in another one, or removes it when there's no other. Returns what pick would for the
-    -- new one. Returns nothing and leaves the map as it is when there's no room.
-    function result.reshape(plane, x, y, x1, y1, x2, y2)
-        local map = tools.open(plane)
-        local found = find(map, x, y)
-        if not found then return end
-        local attached = findDecorations(found)
-        if not x1 then
-            if found.remove then
-                found.remove()
-                moveDecorations(attached)
-                tools.close(map)
-            end
-            return
-        end
-        local newX, newY, left, top = found.place(x1, y1, x2, y2)
-        if not newX then return end
-        left, top = left or x1, top or y1
-        local width, height = found.x2 - found.x1, found.y2 - found.y1
-        local isMoved, isDone = x2 - x1 == width and y2 - y1 == height, false
-        tools.close(map, function()
-            -- Something else could have come out of it, when there's no floor under a column for example.
-            local new = find(map, newX, newY)
-            isDone = new and new.brush == found.brush and new.edge == found.edge
-            if isDone and isMoved and not new.edge then
-                isDone = new.x1 == left and new.y1 == top and new.x2 == left + width and new.y2 == top + height
-            end
-            if isDone then moveDecorations(attached, found, new) end
-            return isDone
-        end)
-        if isDone then return describe(map, newX, newY) end
-    end
-    return result
+    return selecting({
+        open = tools.open, close = tools.close,
+        attach = function(found)
+            local list = findDecorations(found)
+            return function(new) moveDecorations(list, found, new) end
+        end,
+    }, find)
 end

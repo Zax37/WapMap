@@ -110,7 +110,8 @@ What can't be told by corners has rules in the level file. There are three ways,
 * `lib/scene.lua` reads tiles as objects, such as a ship with its deck and masts. A brush changes the objects, and all of them are
   drawn anew. When there's no room, nothing changes. Level 8 is made so.
 
-`lib/structures.lua` finds what the arrow selects. It knows rocks, lines, stamps and pits of every level.
+`lib/structures.lua` finds what the select button takes. It knows rocks, lines, stamps and pits of every level. `lib/selecting.lua`
+moves and stretches it; games with other rules use it too, with a function that finds their things.
 
 ### Tests
 
@@ -123,8 +124,8 @@ lua tests/brushes/claw.lua res/copy
 lua tests/brushes/claw.lua res/copy 8 5 300
 ```
 
-The numbers are the level, the seed and the number of steps. `tools.lua` and `terrain.lua` next to it are for Gruntz and Get
-Medieval.
+The numbers are the level, the seed and the number of steps. `gruntz.lua`, `getmedieval.lua` and `lomax.lua` next to it do the
+same for the other games.
 
 ## Other games
 
@@ -136,31 +137,46 @@ icon, which helps when a single tile is too small to tell what it is; -1 is an e
 
 ### Gruntz
 
-`terrain.lua` keeps the ground as corners of tiles: each one is ground, second ground, water or a pit, and is low or up a
-hill. `corners.lua` says which corners each tile has, and `area<N>tiles.lua` (made by `tools/brushes/gruntz.py`) which
-variants lie next to each other in the original maps and which don't fit together, such as slanted and square corners. All areas have the same brushes.
+`ground.lua` keeps the ground as corners of tiles: each one is ground, second ground, water or a pit, and is low or up a hill.
+`corners.lua` says which corners each tile has, and `area<N>tiles.lua` (made by `tools/brushes/gruntz.py`) which variants lie next
+to each other in the original maps and which don't fit together, such as slanted and square corners. `things.lua` makes brushes of
+it and finishes what stands on the ground. All areas have the same brushes.
 
-* Where two kinds of edges would meet on one tile, the one that was painted stays and the other steps back, at most by
-  three tiles. In a very crowded place an edge may be left open.
-* "Hill" raises the ground. "Ground" lowers it again where it touches a slope, so start from the outside of a hill. Water, pits and the second ground stay as high as what's around.
+* Where two kinds of edges would meet on one tile, the one that was painted stays and the other steps back, by a few tiles at
+  most. Where there's no room for that, only as much is painted as fits.
+* "Hill" raises the ground. "Ground" lowers it again where it touches a slope, so start from the outside of a hill. Water, pits and
+  the second ground stay as high as what's around.
 * "Narrow" changes a single corner: edges on both sides with nothing between them.
-* "Ramp up a hill" works in the middle of three straight tiles of a slope.
-* Bridges are painted over water or a pit. On a shore they make the end of a bridge.
-* Areas 4, 5 and 8 have empty tiles in pits, with the plane behind them visible. In the others fill a new map with ground
-  first.
-
-* "Only on empty" means only on plain ground, "Only on tiles" everything else. Bridges and ramps ignore it, because they only
-  fit over water and on a slope.
-* The right button on "Hill" lowers slopes, like "Ground". It does nothing with "Ground".
+* A ramp has at least three tiles, with both ends. A click puts one on the nearest straight slope, and dragging along the slope
+  makes it longer.
+* Bridges are painted over water or a pit. Where one comes straight to a shore, it ends with stones there. "Lowered at first" is
+  for bridges that a switch lifts or that come and go by themselves.
+* A bridge that moves, a switched arrow and a giant rock only work in the game with an object on them (`TileTrigger` or
+  `GiantRock`), so the brush adds it and the eraser takes it away. A new part of a bridge does the same as the one next to it.
+* The eraser takes things on the ground first, then bridges and ramps, then water, pits, hills and the second ground. The right
+  button on "Hill" lowers slopes, like "Ground".
+* Rocks and other things, giant rocks, ramps, bridges, and whole ponds, pits, hills and pieces of the second ground up to 40 tiles
+  can be selected. A ramp goes to the nearest slope, a bridge from shore to shore reaches the new shores. Ponds and the like go
+  with all that lies on them, and can be stretched when they are rectangles. They can't be moved when other objects stand there,
+  because those may be linked with places on the map.
+* "Only on empty" means only on plain ground, "Only on tiles" everything else. Bridges and ramps ignore it, because they only fit
+  over water and on a slope.
+* Areas 4, 5 and 8 have empty tiles in pits, with the plane behind them visible. In the others fill a new map with ground first.
 
 ### Get Medieval
 
-The right button leaves a wall in place of floor and doors, and floor in place of walls and tables. For "Only on empty" doors
-belong in walls and tables on the floor.
-
 All dungeons share `dungeon.lua`. In the original maps a tile follows from its neighbours, and `dungeontiles.lua` (made by
-`tools/brushes/getmedieval.py`) says which. "Floor" makes walls around itself where the map is empty; "Wall" removes
-floor, doors and tables. Brushes don't add objects.
+`tools/brushes/getmedieval.py`) says which. "Floor" makes walls around itself where the map is empty; "Wall" removes floor, doors
+and tables. Brushes don't add objects.
+
+* A door hangs between two pieces of wall and has floor on both sides. A click in a passage makes one from side to side, a click in
+  the wall between two rooms opens it, and dragging along the wall makes the door longer. When there's no place for one under the
+  mouse, the nearest one within three tiles counts.
+* Tables have both ends and grow when the mouse is dragged. An area gets a table in every second row, so that knights can pass.
+* The eraser takes tables and whole doors first, then leaves a wall in place of floor. The right button takes away only what the
+  chosen brush paints.
+* Doors and tables can be selected, moved to any place where they fit, and stretched. A door in a passage always fills it.
+* "Where to paint" doesn't matter for doors and tables: doors belong in walls and tables on the floor.
 
 ### Lomax
 

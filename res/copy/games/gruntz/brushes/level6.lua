@@ -1,4 +1,4 @@
-return include("terrain") {
+return include("things") {
     corners = "straight",
     tiles = include("area6tiles"),
     flatDirt = true,

@@ -223,13 +223,20 @@ struct Script {
             lua_pushinteger(L, 0);
             return 1;
         }
-        auto *object = new WWD::Object();
+        // The last argument is an object to copy or a table: { [parameter] = value }.
+        auto *object = lua_islightuserdata(L, 7) ? new WWD::Object(plane->GetObjectByIterator(script.FindObject(7))) : new WWD::Object();
         object->SetLogic(ToText(L, 1).c_str());
         object->SetImageSet(ToText(L, 2).c_str());
         object->SetParam(WWD::Param_LocationX, x);
         object->SetParam(WWD::Param_LocationY, y);
         object->SetParam(WWD::Param_LocationZ, script.GetInteger(5));
         object->SetParam(WWD::Param_LocationI, lua_gettop(L) >= 6 ? script.GetInteger(6) : -1);
+        if (lua_istable(L, 7))
+            for (lua_pushnil(L); lua_next(L, 7); lua_pop(L, 1)) {
+                const int parameter = lua_type(L, -2) == LUA_TNUMBER ? script.GetInteger(-2) : -1;
+                if (parameter >= 0 && parameter < OBJ_PARAMS_CNT)
+                    object->SetParam(static_cast<WWD::OBJ_PARAMS>(parameter), script.GetInteger(-1));
+            }
         plane->AddObjectAndCalcID(object);
         lua_pushlightuserdata(L, object);
         return 1;

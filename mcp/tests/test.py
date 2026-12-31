@@ -435,6 +435,19 @@ def brushes():
         assert all(row[0] == -1 for row in c("get_tiles", map=map)["rows"])
         c("close_map", map=map, discard=True)
 
+        # A moving bridge of Gruntz comes with an object on each tile, and the eraser takes them away.
+        c("new_map", map=map, game="gruntz", level=1, columns=30, rows=30)
+        c("fill_tiles", map=map, area=[0, 0, 30, 30], tile=1)
+        for brush in c("list_brushes", map=map)["brushes"]:
+            c("apply_brush", map=map, brush=brush["name"], areas=[[20, 20, 4, 4]])
+        c("apply_brush", map=map, brush="Water", areas=[[5, 5, 8, 4]])
+        c("apply_brush", map=map, brush="Moving bridge", areas=[[8, 5, 1, 4]])
+        triggers = c("list_objects", map=map, logic="TileTrigger", fields=["all"])["objects"]
+        assert len(triggers) == 4 and all(one["damage"] == 2000 for one in triggers), triggers
+        c("apply_brush", map=map, brush="Eraser", areas=[[5, 5, 8, 4]])
+        assert "TileTrigger" not in str(c("list_objects", map=map))
+        c("close_map", map=map, discard=True)
+
         # Brushes of Lomax are found by the name of the set of tiles.
         room = {"layers": [{"type": "tiles", "name": "Action", "main": True, "wrapX": True, "tileSize": [16, 16],
                             "tileSets": ["ED-tiles-1"], "tiles": [[-1] * 60 for _ in range(30)], "objects": []}]}

@@ -177,7 +177,7 @@ int gv_wmIsPlaneMain(lua_State *L) {
     return 1;
 }
 
-int gv_wmCreateObject(lua_State *L) //string logic, string imgset, int x, int y, int z, int i; objptr
+int gv_wmCreateObject(lua_State *L) //string logic, string imgset, int x, int y, int z, int i, table { [objparam] = int } or an object to copy; objptr
 {
     if (hGhostingBank != 0) {
         lua_pushinteger(L, 0);
@@ -210,13 +210,20 @@ int gv_wmCreateObject(lua_State *L) //string logic, string imgset, int x, int y,
         }
 
     GV->editState->UndoSnapshotObjects(pl);
-    WWD::Object *obj = new WWD::Object();
+    auto *source = argc >= 7 && lua_islightuserdata(L, 7) ? checkLuaHandle<WWD::Object>(L, 7) : nullptr;
+    WWD::Object *obj = source && HasObject(pl, source) ? new WWD::Object(source) : new WWD::Object();
     obj->SetLogic(lua_tostring(L, 1));
     obj->SetImageSet(lua_tostring(L, 2));
     obj->SetParam(WWD::Param_LocationX, x);
     obj->SetParam(WWD::Param_LocationY, y);
     obj->SetParam(WWD::Param_LocationZ, z);
     obj->SetParam(WWD::Param_LocationI, i);
+    if (argc >= 7 && lua_istable(L, 7))
+        for (lua_pushnil(L); lua_next(L, 7); lua_pop(L, 1)) {
+            const int param = lua_type(L, -2) == LUA_TNUMBER ? static_cast<int>(lua_tonumber(L, -2)) : -1;
+            if (param >= 0 && param < OBJ_PARAMS_CNT)
+                obj->SetParam(static_cast<WWD::OBJ_PARAMS>(param), static_cast<int>(lua_tonumber(L, -1)));
+        }
 
     pl->AddObjectAndCalcID(obj);
     obj->SetUserData(new cObjUserData(obj));

@@ -1,14 +1,13 @@
--- Brushes of Gruntz. The ground is described by corners of tiles: each has a surface (ground, dirt, water or a pit) and is
--- low or up a hill. A brush changes the corners under the cursor, and tiles that touch them follow.
+-- The ground of Gruntz. It's described by corners of tiles: each has a surface (ground, dirt, water or a pit) and is low or up a
+-- hill. A brush changes the corners under the cursor, and tiles that touch them follow. things.lua makes brushes of it.
 --
--- include("terrain") { corners = "round", tiles = include("area1tiles") }
+-- include("ground") { corners = "round", tiles = include("area1tiles") }
 --   corners   the set from corners.lua
 --   tiles     how often tiles are used, and next to which others
 --   flatDirt  the second ground consists of separate tiles, without edges
 --   onDirt    edges with the second ground behind them, for use next to it
 local GROUND, DIRT, WATER, PIT = "ground", "dirt", "water", "pit"
-local SIZES = 10
-local unpack = table.unpack or unpack
+local openMap = include("map")
 local OFFSETS = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } } -- corners of a tile, in the order of corners.lua
 
 -- Tiles that are the same thing everywhere. The first is the one to paint with.
@@ -23,6 +22,8 @@ local INSIDE = {
 local ON_DIRT = { 81, 82, 83, 84, 192, 194, 197, 198, 200 }
 local ON_WATER = { 158, 165, 166, 257, 258, 261, 263, 264 }
 local ON_PIT = { 115, 259, 260, 262, 265, 266 }
+local isOnDirt = {}
+for _, tile in ipairs(ON_DIRT) do isOnDirt[tile] = true end
 
 local RAMPS = {
     { edge = "0011", tiles = { 270, 271, 272 }, x = 1, y = 0 },
@@ -37,13 +38,10 @@ local BRIDGE_ENDS = { ["1100"] = 282, ["1010"] = 283, ["0101"] = 284, ["0011"] =
 local WAYS = { { -1, 0, 2, 4 }, { 1, 0, 1, 3 }, { 0, -1, 3, 4 }, { 0, 1, 1, 2 } }
 local SEARCH = 4000 -- how many tiles to look at for a slope
 local UNKNOWN = -1 -- the height of a corner without a slope
-local REACH = 3 -- how far from the painted tiles corners may change
 local SEEN = 0.5 -- how much neighbours from the original maps matter, compared with seams
 local KEEP = 2 -- how much worse an edge that was there before may be, and still stay
 
-local EVERYWHERE, ON_EMPTY, ON_TILES = 0, 1, 2 -- what wmGetPaintOn returns
-
-local function key(x, y) return y * 65536 + x end
+local key, split = include("terrain").key, include("terrain").split
 
 -- The same place always gets the same number, so that the preview shows what will be painted.
 local function chance(x, y, limit)
@@ -106,9 +104,9 @@ return function(area)
     end
     local rampOf = {}
     for _, ramp in ipairs(RAMPS) do
-        for i, tile in ipairs(ramp.tiles) do
+        for _, tile in ipairs(ramp.tiles) do
             meaning[tile] = { "hill", ramp.edge }
-            rampOf[tile] = { ramp, i }
+            rampOf[tile] = ramp
         end
     end
     local bridgeEnds = {}
@@ -123,15 +121,16 @@ return function(area)
         end
     end
 
-    -- What's on the map now, and what is going to change.
+    -- What's on the map, with changes that aren't placed yet.
     local function open(plane)
-        local map = { surfaces = {}, heights = {} }
-        local tiles, flatHeights = {}, {}
+        local map = openMap(plane)
+        local flatHeights = {}
+        map.surfaces, map.heights, map.tile = {}, {}, map.get
 
-        function map.tile(x, y)
-            local k = key(x, y)
-            if not tiles[k] then tiles[k] = wmGetTile(plane, x, y) end
-            return tiles[k]
+        -- Changes tiles: a table of { x, y, tile }. What is known about corners has to be read anew then.
+        function map.put(list)
+            for _, change in pairs(list) do map.set(change[1], change[2], change[3]) end
+            map.surfaces, map.heights, flatHeights = {}, {}, {}
         end
 
         -- The surface or "hill", and the pattern of corners; nothing for flat ground and for things that lie on it.
@@ -139,15 +138,21 @@ return function(area)
             local tile = map.tile(x, y)
             local pattern = bridgeEnds[tile]
             if pattern then
-                -- the same shore is used for water and for pits, so ask the neighbour that is under the bridge
+                -- The same shore is used for water and for pits, so ask the neighbour under the bridge, then those along the shore.
                 local i, j = 0, 0
                 if pattern == "1100" then j = -1 elseif pattern == "0011" then j = 1
                 elseif pattern == "1010" then i = -1 else i = 1 end
-                local next = meaning[map.tile(x + i, y + j)]
-                return next and next[1] == PIT and PIT or WATER, pattern
+                for _, way in ipairs({ { i, j }, { j, i }, { -j, -i }, { 2 * j, 2 * i }, { -2 * j, -2 * i } }) do
+                    local next = meaning[map.tile(x + way[1], y + way[2])]
+                    if next and (next[1] == PIT or next[1] == WATER) then return next[1], pattern end
+                end
+                return WATER, pattern
             end
             if meaning[tile] then return meaning[tile][1], meaning[tile][2] end
         end
+
+        -- The surface of a tile, or "hill", when it's always the same one.
+        function map.kindOf(tile) return meaning[tile] and meaning[tile][1] end
 
         -- On flat tiles nothing says how high they are, but slopes that can be reached over flat ones do. All of the nearest
         -- have to agree that it's a hill, because in the original maps some slopes have gaps.
@@ -178,22 +183,27 @@ return function(area)
             return found(high > 0 and 1 or 0)
         end
 
+        -- In the original maps some tiles don't agree about a corner, for example around a hole of one tile without edges. There
+        -- it's ground, unless most of them say something else, and low.
         local function read(x, y)
             local k = key(x, y)
-            local surface, height = GROUND, nil
+            local surface, votes, height = GROUND, 0, nil
             for i, offset in ipairs(OFFSETS) do
                 local tileX, tileY = x - offset[1], y - offset[2]
-                if map.tile(tileX, tileY) ~= wmOUTOFBOUND then
+                local tile = map.tile(tileX, tileY)
+                if tile ~= wmOUTOFBOUND then
                     local kind, pattern = map.meaning(tileX, tileY)
-                    local on = pattern and pattern:sub(i, i) == "1"
+                    local isOn = pattern and pattern:sub(i, i) == "1"
                     if kind == "hill" then
-                        height = on and height ~= 0 and 1 or 0 -- low where broken slopes don't agree
-                    elseif on then
-                        surface = kind
+                        height = isOn and height ~= 0 and 1 or 0
+                    elseif isOn then
+                        surface, votes = kind, votes + 1
+                    elseif kind or plain[GROUND][tile] then
+                        votes = votes - 1
                     end
                 end
             end
-            map.surfaces[k] = surface
+            map.surfaces[k] = votes > 0 and surface or GROUND
             map.heights[k] = height or UNKNOWN
         end
 
@@ -203,7 +213,7 @@ return function(area)
         end
 
         -- Only corners of slopes are known to be low or high.
-        function map.height(x, y)
+        function map.heightAt(x, y)
             if not map.heights[key(x, y)] then read(x, y) end
             return map.heights[key(x, y)]
         end
@@ -312,9 +322,11 @@ return function(area)
 
     -- Paints tiles from (left, top), or only that corner when the size is 0, and returns what to place:
     -- { [key] = { x, y, tile } }. Without a level the surface changes, and is as high as what's around.
-    -- `corner(x, y)` and `cell(x, y)` say which of the painted corners and tiles may change, all of them when missing.
-    -- With `careful` nothing else steps back, what's painted does.
-    local function paint(map, left, top, width, height, surface, level, corner, cell, careful)
+    -- `options.corner(x, y)` and `options.cell(x, y)` say which of the painted corners and tiles may change, all of them when missing.
+    -- `options.reach` is how far from the painted tiles corners may change. With `options.careful` nothing else steps back, what's
+    -- painted does. With `options.keeps` only heights change.
+    local function paint(map, left, top, width, height, surface, level, options)
+        local corner, cell, careful, reach = options.corner, options.cell, options.careful, options.reach
         local queue, touched, first = {}, {}, 1
         local sloped = {} -- tiles with a slope, now or after the change
 
@@ -322,11 +334,11 @@ return function(area)
             -- Only slopes are lowered. In the middle of a hill ground stays up there, for example where water was.
             local onSlope = false
             for y = top, top + height do
-                for x = left, left + width do onSlope = onSlope or map.height(x, y) == 1 end
+                for x = left, left + width do onSlope = onSlope or map.heightAt(x, y) == 1 end
             end
             for y = top, top + height do
                 for x = left, left + width do
-                    if map.height(x, y) == UNKNOWN then
+                    if map.heightAt(x, y) == UNKNOWN then
                         local near = 0
                         for _, offset in ipairs(OFFSETS) do
                             local tileX, tileY = x - offset[1], y - offset[2]
@@ -342,15 +354,15 @@ return function(area)
         else
             for y = top, top + height do
                 for x = left, left + width do
-                    if not level and map.height(x, y) ~= UNKNOWN then level = map.height(x, y) end
+                    if not level and map.heightAt(x, y) ~= UNKNOWN then level = map.heightAt(x, y) end
                 end
             end
         end
 
         local function set(x, y, newSurface, newLevel)
-            local oldSurface, oldLevel = map.surface(x, y), map.height(x, y)
+            local oldSurface, oldLevel = map.surface(x, y), map.heightAt(x, y)
             if oldSurface == newSurface and oldLevel == newLevel then return end
-            if x < left - REACH or x > left + width + REACH or y < top - REACH or y > top + height + REACH then return end
+            if x < left - reach or x > left + width + reach or y < top - reach or y > top + height + reach then return end
             local places = {}
             for _, offset in ipairs(OFFSETS) do
                 local tileX, tileY = x - offset[1], y - offset[2]
@@ -361,7 +373,7 @@ return function(area)
                 if newLevel ~= oldLevel and oldLevel ~= UNKNOWN then
                     for _, offset in ipairs(OFFSETS) do
                         local cornerX, cornerY = place[1] + offset[1], place[2] + offset[2]
-                        if map.height(cornerX, cornerY) == UNKNOWN then map.heights[key(cornerX, cornerY)] = oldLevel end
+                        if map.heightAt(cornerX, cornerY) == UNKNOWN then map.heights[key(cornerX, cornerY)] = oldLevel end
                     end
                     sloped[key(place[1], place[2])] = true
                 end
@@ -385,8 +397,8 @@ return function(area)
         for _, place in ipairs(chosen) do
             -- a known height is only changed on purpose, or where the painted tiles lie across a slope
             local x, y = place[1], place[2]
-            old[key(x, y)] = { map.surface(x, y), map.height(x, y) }
-            set(x, y, surface, map.height(x, y) == UNKNOWN and UNKNOWN or level or UNKNOWN)
+            old[key(x, y)] = { map.surface(x, y), map.heightAt(x, y) }
+            set(x, y, options.keeps and map.surface(x, y) or surface, map.heightAt(x, y) == UNKNOWN and UNKNOWN or level or UNKNOWN)
         end
 
         -- A tile can show one kind of edge. Where two would meet, the painted one stays and the other steps back.
@@ -396,7 +408,7 @@ return function(area)
             local surfaces, levels, others, own = {}, {}, {}, false
             for i, offset in ipairs(OFFSETS) do
                 surfaces[i] = map.surface(tileX + offset[1], tileY + offset[2])
-                levels[i] = map.height(tileX + offset[1], tileY + offset[2])
+                levels[i] = map.heightAt(tileX + offset[1], tileY + offset[2])
                 if surfaces[i] == surface then own = true
                 elseif surfaces[i] ~= GROUND then others[#others + 1] = surfaces[i] end
             end
@@ -448,20 +460,6 @@ return function(area)
                 if map.tile(x, y) ~= wmOUTOFBOUND and (not cell or cell(x, y)) then touched[key(x, y)] = { x, y, true } end
             end
         end
-        -- Ramps take three tiles. When one of them goes, so do the others.
-        local more = {}
-        for _, place in pairs(touched) do
-            local ramp = rampOf[map.tile(place[1], place[2])]
-            if ramp then
-                for i = 1, 3 do
-                    local x = place[1] + (i - ramp[2]) * ramp[1].x
-                    local y = place[2] + (i - ramp[2]) * ramp[1].y
-                    if map.tile(x, y) == ramp[1].tiles[i] and not touched[key(x, y)] then more[#more + 1] = { x, y } end
-                end
-            end
-        end
-        for _, place in ipairs(more) do touched[key(place[1], place[2])] = place end
-
         for k, place in pairs(touched) do
             local x, y = place[1], place[2]
             local shown, levels, other, clash = "", "", nil, false
@@ -474,7 +472,7 @@ return function(area)
             end
             for i, offset in ipairs(OFFSETS) do
                 shown = shown .. (map.surface(x + offset[1], y + offset[2]) == other and "1" or "0")
-                levels = levels .. (isSloped(x, y) and map.height(x + offset[1], y + offset[2]) or 0)
+                levels = levels .. (isSloped(x, y) and map.heightAt(x + offset[1], y + offset[2]) or 0)
             end
             local mixed = levels ~= "0000" and levels ~= "1111"
             local tile = map.tile(x, y)
@@ -499,12 +497,70 @@ return function(area)
         return result
     end
 
-    local function place(plane, map, list)
-        for _, change in pairs(list) do
-            local x, y, tile = change[1], change[2], change[3]
-            local now = map.tile(x, y)
-            if now ~= wmOUTOFBOUND and now ~= tile then wmPlaceTile(plane, x, y, tile) end
+    -- What lies in a place when there's nothing on it.
+    local function bare(map, x, y)
+        local kind, pattern = map.meaning(x, y)
+        if kind and pattern ~= "1111" then return nil, choices[kind][pattern] end
+        if kind then return insideTile(kind, x, y) end
+        if area.flatDirt then
+            -- Checkered ground has the same tile on the slant.
+            local near = 0
+            for i = -1, 1, 2 do
+                for j = -1, 1, 2 do near = near + (plain[DIRT][map.tile(x + i, y + j)] and 1 or 0) end
+            end
+            return insideTile((isOnDirt[map.tile(x, y)] or near > 2) and DIRT or GROUND, x, y)
         end
+        for _, offset in ipairs(OFFSETS) do
+            if map.surface(x + offset[1], y + offset[2]) ~= DIRT then return insideTile(GROUND, x, y) end
+        end
+        return insideTile(DIRT, x, y)
+    end
+
+    -- Takes things away from places, a list of { x, y }.
+    local function clear(map, places)
+        local result, edges = {}, {}
+        for _, place in ipairs(places) do
+            local x, y = place[1], place[2]
+            local tile, list = bare(map, x, y)
+            if tile then result[key(x, y)] = { x, y, tile } else edges[#edges + 1] = { x, y, list } end
+        end
+        if edges[1] then chooseVariants(map, edges, result) end
+        map.put(result)
+    end
+
+    -- Whether corner i of a tile lies on a surface or up a hill, or nothing when the tile doesn't say. A shore doesn't say how high it is.
+    local function cornerOf(map, x, y, i, surface)
+        local kind, pattern = map.meaning(x, y)
+        if kind and (kind == "hill" or surface ~= "hill") then return kind == surface and pattern:sub(i, i) == "1" end
+        if surface ~= "hill" and plain[GROUND][map.tile(x, y)] then return false end
+    end
+    -- Two tiles next to each other have to agree about the corners that they share, and a slope can't end beside a flat tile.
+    local function fitsNext(map, x, y, way)
+        local nextX, nextY = x + (way == 1 and 1 or 0), y + (way == 2 and 1 or 0)
+        if map.tile(x, y) == wmOUTOFBOUND or map.tile(nextX, nextY) == wmOUTOFBOUND then return true end
+        local first, last, nextFirst, nextLast = way == 1 and 2 or 3, 4, 1, way == 1 and 3 or 2
+        for _, surface in ipairs({ DIRT, WATER, PIT, "hill" }) do
+            local a, b = cornerOf(map, x, y, first, surface), cornerOf(map, nextX, nextY, nextFirst, surface)
+            local c, d = cornerOf(map, x, y, last, surface), cornerOf(map, nextX, nextY, nextLast, surface)
+            if a ~= nil and b ~= nil and (a ~= b or c ~= d) then return false end
+            if surface == "hill" and (a == nil) ~= (b == nil) and (a ~= c or b ~= d) then return false end
+        end
+        return true
+    end
+
+    -- Whether all edges around the changes are whole. Those that weren't before don't count.
+    local function isWhole(map, before)
+        for k in pairs(map.touched) do
+            local x, y = split(k)
+            if map.tile(x, y) ~= before.tile(x, y) then
+                for way = 1, 2 do
+                    local i, j = x - (way == 1 and 1 or 0), y - (way == 2 and 1 or 0)
+                    if not fitsNext(map, x, y, way) and fitsNext(before, x, y, way)
+                        or not fitsNext(map, i, j, way) and fitsNext(before, i, j, way) then return false end
+                end
+            end
+        end
+        return true
     end
 
     -- The pattern of a tile that is a part of an edge or lies inside of something.
@@ -513,281 +569,14 @@ return function(area)
         if kind == "hill" or pattern and pattern ~= "1111" then return end
         if area.flatDirt and not kind then
             local tile = map.tile(x, y)
-            if tile >= 9 and tile <= 36 or tile >= 81 and tile <= 84 or tile == 192 or tile == 194 or tile == 197
-                or tile == 198 or tile == 200 then return DIRT end
+            if tile >= 9 and tile <= 36 or isOnDirt[tile] then return DIRT end
         end
         return kind or map.tile(x, y) >= 0 and GROUND or nil
     end
 
-    -- "Only where empty" means plain ground here, because the original maps have hardly any empty tiles.
-    local function isEmpty(tile) return tile == wmEMPTY or plain[GROUND][tile] or false end
-
-    -- Which tiles may change with the chosen setting. Everything else in the map stays exactly as it is.
-    local function allowedTiles(plane)
-        local where = wmGetPaintOn and wmGetPaintOn() or EVERYWHERE
-        if where == EVERYWHERE then return end
-        return function(x, y) return isEmpty(wmGetTileBefore(plane, x, y)) == (where == ON_EMPTY) end
-    end
-
-    -- The same for corners. Edges take a tile, so on the ground they stop before anything that isn't ground.
-    local function allowedCorners(map, surface, level)
-        local where = wmGetPaintOn and wmGetPaintOn() or EVERYWHERE
-        if where == EVERYWHERE then return end
-        return function(x, y)
-            if where == ON_TILES then return map.surface(x, y) ~= GROUND end
-            for _, offset in ipairs(OFFSETS) do
-                local tileX, tileY = x - offset[1], y - offset[2]
-                local tile = map.tile(tileX, tileY)
-                if tile ~= wmOUTOFBOUND and not isEmpty(tile) then
-                    local kind, pattern = map.meaning(tileX, tileY)
-                    if not kind or rampOf[tile] or bridgeEnds[tile] then return false end
-                    if kind == "hill" and level ~= 1 or kind ~= "hill" and (level == 1 or kind ~= surface) then
-                        return false
-                    end
-                    if pattern == "1111" and not plain[kind][tile] then return false end
-                end
-            end
-            return true
-        end
-    end
-
-    local result = {}
-    -- `options` is a list to choose from, or "size", or "narrow" for a size that can also be 0. The choice is a number.
-    -- placed(plane, x, y, option, width, height) paints; with a width and height it fills an area from there.
-    -- removed(map, x, y) returns what to put in place of a tile painted with this brush, or nothing if it isn't one:
-    -- a list of { x, y, tile }.
-    local function brush(name, name_PL, icon, placed, removed, options, label, label_PL)
-        local setting, narrow
-        local entry = { name = name, name_PL = name_PL, icon = icon, layer = "ACTION" }
-        if options then
-            function entry.settings()
-                local polish = wmGetLangCode() == "PL"
-                if type(options) == "string" then
-                    setting = wmAddSetting(wmSlider, polish and "Rozmiar" or "Size", 1, SIZES)
-                    -- The narrowest shape is a single corner: edges on both sides and nothing between them.
-                    if options == "narrow" then narrow = wmAddSetting(wmCheckbox, polish and "Wąsko" or "Narrow") end
-                    return
-                end
-                setting = wmAddSetting(wmDropDown, polish and label_PL or label)
-                for _, option in ipairs(options) do wmAddDropDownOption(setting, polish and option[2] or option[1]) end
-            end
-        end
-        function entry.placed(plane, x, y, x2, y2, removing)
-            local option = 1
-            if narrow and wmGetSettingValue(narrow) == 1 then
-                option = 0
-            elseif setting then
-                option = type(options) == "string" and wmGetSettingValue(setting) or math.max(0, wmGetSettingValue(setting)) + 1
-            end
-            if not x2 and wmGetTile(plane, x, y) == wmOUTOFBOUND then return end
-            local width, height = x2 and x2 - x + 1, y2 and y2 - y + 1
-            if not removing then return placed(plane, x, y, option, width, height) end
-            if type(removed) == "function" then
-                local map, list = open(plane), {}
-                for j = y, y2 or y do
-                    for i = x, x2 or x do
-                        if not list[key(i, j)] then
-                            for _, change in ipairs(removed(map, i, j) or {}) do list[key(change[1], change[2])] = change end
-                        end
-                    end
-                end
-                place(plane, map, list)
-            elseif removed then
-                removed.area(plane, x, y, option, width, height)
-            end
-        end
-        result[#result + 1] = entry
-    end
-
-    -- For brushes that change one tile.
-    local function eachTile(placed)
-        return function(plane, x, y, option, width, height)
-            for j = y, y + (height or 1) - 1 do
-                for i = x, x + (width or 1) - 1 do placed(plane, i, j, option) end
-            end
-        end
-    end
-    local function withinTiles(placed)
-        return eachTile(function(plane, x, y, option)
-            local allowed = allowedTiles(plane)
-            if not allowed or allowed(x, y) then placed(plane, x, y, option) end
-        end)
-    end
-    -- Puts ground back where one of these tiles is.
-    local function without(tiles)
-        return function(map, x, y)
-            if not tiles[map.tile(x, y)] then return end
-            local surface = area.flatDirt and GROUND or onSurface(map, x, y)
-            return { { x, y, insideTile(surface == DIRT and DIRT or GROUND, x, y) } }
-        end
-    end
-
-    -- Where the size puts an area around the cursor.
-    local function areaOf(x, y, size, width, height)
-        if width then return x, y, width, height end
-        local shift = math.floor(math.max(0, size - 1) / 2)
-        return x - shift, y - shift, size, size
-    end
-    local function terrain(name, name_PL, icon, surface, level)
-        local removed
-        if surface ~= GROUND or level == 1 then
-            removed = { area = function(plane, x, y, size, width, height)
-                local map = open(plane)
-                local left, top, w, h = areaOf(x, y, size, width, height)
-                local function corner(cornerX, cornerY)
-                    return map.surface(cornerX, cornerY) == surface and (level ~= 1 or map.height(cornerX, cornerY) ~= 0)
-                end
-                local function cell(tileX, tileY)
-                    local kind, pattern = map.meaning(tileX, tileY)
-                    return level ~= 1 and kind == surface and pattern == "1111"
-                end
-                place(plane, map, paint(map, left, top, w, h, GROUND, level == 1 and 0 or nil, corner, cell))
-            end }
-        end
-        brush(name, name_PL, icon, function(plane, x, y, size, width, height)
-            local map = open(plane)
-            local left, top, w, h = areaOf(x, y, size, width, height)
-            place(plane, map, paint(map, left, top, w, h, surface, level, allowedCorners(map, surface, level),
-                allowedTiles(plane), wmGetPaintOn and wmGetPaintOn() == ON_EMPTY))
-        end, removed, "narrow")
-    end
-
-    terrain("Ground", "Podłoże", 1, GROUND, 0)
-    if area.flatDirt then
-        local function flat(name, name_PL, checkered)
-            local function each(change)
-                return function(plane, x, y, size, width, height)
-                    local map, allowed = open(plane), allowedTiles(plane)
-                    local left, top, w, h = areaOf(x, y, size, width, height)
-                    for j = top, top + h - 1 do
-                        for i = left, left + w - 1 do
-                            local tile = change(onSurface(map, i, j), i, j)
-                            if tile and (tile ~= 9 or not allowed or allowed(i, j)) then place(plane, map, { { i, j, tile } }) end
-                        end
-                    end
-                end
-            end
-            brush(name, name_PL, 9, each(function(surface, i, j)
-                return (surface == GROUND or surface == DIRT) and (not checkered or (i + j) % 2 == 0) and 9
-            end), { area = each(function(surface, i, j)
-                return surface == DIRT and insideTile(GROUND, i, j)
-            end) }, "size")
-        end
-        flat("Second ground", "Drugie podłoże")
-        flat("Checkered ground", "Podłoże w kratkę", true)
-    else
-        terrain("Second ground", "Drugie podłoże", 9, DIRT)
-    end
-    terrain("Water", "Woda", 157, WATER)
-    terrain("Pit", "Przepaść", area.corners == "round" and 105 or 101, PIT)
-    terrain("Hill", "Wzgórze", 71, GROUND, 1)
-
-    -- Ramps and bridges only fit on a slope or over water, so it doesn't matter for them where to paint.
-    brush("Ramp up a hill", "Podjazd na wzgórze", 274, eachTile(function(plane, x, y)
-        local map = open(plane)
-        for _, ramp in ipairs(RAMPS) do
-            local list = {}
-            for i = 1, 3 do
-                local tileX, tileY = x + (i - 2) * ramp.x, y + (i - 2) * ramp.y
-                local kind, pattern = map.meaning(tileX, tileY)
-                if kind == "hill" and pattern == ramp.edge and not rampOf[map.tile(tileX, tileY)] then
-                    list[i] = { tileX, tileY, ramp.tiles[i] }
-                end
-            end
-            if list[1] and list[2] and list[3] then place(plane, map, list) end
-        end
-    end), function(map, x, y)
-        local ramp = rampOf[map.tile(x, y)]
-        if not ramp then return end
-        local edges, list, changes = {}, {}, {}
-        for i = 1, 3 do
-            local tileX, tileY = x + (i - ramp[2]) * ramp[1].x, y + (i - ramp[2]) * ramp[1].y
-            if map.tile(tileX, tileY) == ramp[1].tiles[i] then
-                edges[#edges + 1] = { tileX, tileY, choices.hill[ramp[1].edge] }
-            end
-        end
-        chooseVariants(map, edges, list)
-        for _, change in pairs(list) do changes[#changes + 1] = change end
-        return changes
-    end)
-
-    local function bridge(name, name_PL, overWater, overPit)
-        brush(name, name_PL, overWater, eachTile(function(plane, x, y)
-            local map = open(plane)
-            local kind, pattern = map.meaning(x, y)
-            if kind ~= WATER and kind ~= PIT then return end
-            local tile = pattern == "1111" and (kind == WATER and overWater or overPit) or BRIDGE_ENDS[pattern]
-            if tile then place(plane, map, { { x, y, tile } }) end
-        end), function(map, x, y)
-            local tile = map.tile(x, y)
-            local kind = map.meaning(x, y)
-            if bridgeEnds[tile] then return { { x, y, choices[kind][bridgeEnds[tile]][1] } } end
-            if tile == overWater or tile == overPit then return { { x, y, insideTile(kind, x, y) } } end
-        end)
-    end
-    bridge("Bridge", "Most", 257, 259)
-    bridge("Crumbling bridge", "Kruszący się most", 261, 262)
-    bridge("Moving bridge", "Ruchomy most", 263, 265)
-
-    -- Things with one tile for ground and one for dirt.
-    local function thing(name, name_PL, onGround, onDirt)
-        local own = {}
-        for _, tile in ipairs(onGround) do own[tile] = true end
-        for _, tile in ipairs(onDirt) do own[tile] = true end
-        brush(name, name_PL, onGround[1], withinTiles(function(plane, x, y)
-            local map = open(plane)
-            local surface = onSurface(map, x, y)
-            local list = surface == GROUND and onGround or surface == DIRT and onDirt
-            if list then place(plane, map, { { x, y, list[chance(x, y, #list) + 1] } }) end
-        end), without(own))
-    end
-    thing("Rock", "Skała", { 77, 78, 79, 80 }, { 81, 82, 83, 84 })
-    brush("Giant rock", "Wielka skała", 290, function(plane, x, y, _, width, height)
-        local columns, lines = width and math.max(1, math.floor(width / 3)) or 1, height and math.max(1, math.floor(height / 3)) or 1
-        if width then x, y = x + 1, y + 1 end
-        for n = 0, columns * lines - 1 do
-            local centerX, centerY = x + n % columns * 3, y + math.floor(n / columns) * 3
-            local map, allowed, fits = open(plane), allowedTiles(plane), true
-            for i = 0, 8 do
-                local tileX, tileY = centerX - 1 + i % 3, centerY - 1 + math.floor(i / 3)
-                if allowed and map.tile(tileX, tileY) ~= wmOUTOFBOUND and not allowed(tileX, tileY) then fits = false end
-            end
-            if fits then
-                local list = paint(map, centerX - 1, centerY - 1, 3, 3, GROUND, map.flatHeight(centerX, centerY))
-                for i = 0, 8 do
-                    local tileX, tileY = centerX - 1 + i % 3, centerY - 1 + math.floor(i / 3)
-                    list[key(tileX, tileY)] = { tileX, tileY, 286 + i }
-                end
-                place(plane, map, list)
-            end
-        end
-    end, function(map, x, y)
-        local part = map.tile(x, y) - 286
-        if part < 0 or part > 8 then return end
-        local list = {}
-        for i = 0, 8 do
-            local tileX, tileY = x - part % 3 + i % 3, y - math.floor(part / 3) + math.floor(i / 3)
-            if map.tile(tileX, tileY) == 286 + i then
-                list[#list + 1] = { tileX, tileY, insideTile(GROUND, tileX, tileY) }
-            end
-        end
-        return list
-    end)
-    thing("Hole", "Dziura", { 196 }, { 198 })
-    thing("Spikes", "Kolce", { 191 }, { 192 })
-
-    local arrows = {
-        { "Up", "W górę", 205 }, { "Down", "W dół", 206 }, { "Left", "W lewo", 207 }, { "Right", "W prawo", 208 },
-        { "All ways", "W każdą stronę", 209 }, { "Switched, up", "Przełączana, w górę", 201 },
-        { "Switched, down", "Przełączana, w dół", 202 }, { "Switched, left", "Przełączana, w lewo", 203 },
-        { "Switched, right", "Przełączana, w prawo", 204 },
+    return {
+        GROUND = GROUND, DIRT = DIRT, WATER = WATER, PIT = PIT, OFFSETS = OFFSETS, RAMPS = RAMPS, BRIDGE_ENDS = BRIDGE_ENDS,
+        plain = plain, rampOf = rampOf, bridgeEnds = bridgeEnds, chance = chance, insideTile = insideTile,
+        open = open, paint = paint, clear = clear, isWhole = isWhole, onSurface = onSurface,
     }
-    local isArrow = {}
-    for _, arrow in ipairs(arrows) do isArrow[arrow[3]] = true end
-    brush("Arrow", "Strzałka", 205, withinTiles(function(plane, x, y, option)
-        local map = open(plane)
-        local surface = onSurface(map, x, y)
-        if surface == GROUND or surface == DIRT then place(plane, map, { { x, y, arrows[option][3] } }) end
-    end), without(isArrow), arrows, "Direction", "Kierunek")
-    return result
 end

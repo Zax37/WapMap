@@ -36,7 +36,7 @@ int gv_wmGetObjectsCount(lua_State *L); //plane; int
 int gv_wmIsPlaneMain(lua_State *L); //plane; bool
 
 //objects
-int gv_wmCreateObject(lua_State *L); //string logic, string imgset, int x, int y, int z, int i; objptr
+int gv_wmCreateObject(lua_State *L); //string logic, string imgset, int x, int y, int z, int i, table { [objparam] = int } or an object to copy; objptr
 int gv_wmDeleteObject(lua_State *L); //objptr; void
 int gv_wmMoveObject(lua_State *L); //objptr, int x, int y; void
 int gv_wmGetObjectsInArea(lua_State *L); //int x1, int y1, int x2, int y2; array of objptr
