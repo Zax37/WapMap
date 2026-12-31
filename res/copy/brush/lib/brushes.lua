@@ -1264,6 +1264,7 @@ return function(level)
         for far = 0, #list > 0 and FAR or 0 do
             local map, wanted, painted = tools.open(plane), {}, {}
             map.erasing, map.isArea = true, isArea
+            if things and things.prepare then things.prepare(tools, map, x1 - far, y1 - far, x2 + far, y2 + far) end
             if isArea or far > 0 then
                 markEmpty(map, wanted, painted, x1 - far, y1 - far, x2 + far, y2 + far)
             else

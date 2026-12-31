@@ -47,7 +47,12 @@ add("")
 local function findWater(shape)
     local before, right, list, y = shape.before, shape.right, {}, 0
     local function isNew(row) return shape.wanted(0, row) == "a" and before(0, row) ~= "a" end
-    local function isWater(row) return isNew(row) or before(0, row) == "a" or before(right, row) == "a" end
+    -- The surface of water that goes down as a whole becomes something else.
+    local function isOld(x, row)
+        local wanted = shape.wanted(x, row)
+        return before(x, row) == "a" and (shape.erasing or not wanted or wanted == "a")
+    end
+    local function isWater(row) return isNew(row) or isOld(0, row) or isOld(right, row) end
     while y <= shape.bottom do
         if isWater(y) then
             local own = { top = y }
@@ -55,8 +60,9 @@ local function findWater(shape)
             while y < shape.bottom and isWater(y + 1) do y = y + 1 end
             own.last, own.from, own.to = y, 0, right
             -- On the original map it ends far from the right side.
-            while own.from < right and not isNew(y) and before(own.from, y) ~= "a" do own.from = own.from + 1 end
-            while own.to > 0 and not isNew(y) and before(own.to, y) ~= "a" do own.to = own.to - 1 end
+            local function isIn(x) return before(x, y) == "a" or shape.wanted(x, y) == "a" end
+            while own.from < right and not isIn(own.from) do own.from = own.from + 1 end
+            while own.to > 0 and not isIn(own.to) do own.to = own.to - 1 end
             list[#list + 1] = own
         end
         y = y + 1
@@ -268,7 +274,7 @@ local function stand(tools, map, x, y, isBack)
         if map.erasing and letter ~= "p" and map.original(x, row) == letters.p[1] then break end
         if letter == "B" or corners:match("^a") or corners:match("^.a") or corners:match("^r") or corners:match("^.r") then
             last = row - 1
-        elseif not has(".#p", letter) then
+        elseif not has(".#p", letter) and (letter ~= "x" or not has(corners:sub(3), "r")) then
             break
         elseif has(corners:sub(3), "r") then
             last = row - 1
@@ -361,12 +367,12 @@ local function completePier(tools, map, x, y)
     end
 end
 
--- A hut without some of its parts goes away.
 local STARTS, ENDS = { [1] = true, [2] = true, [7] = true, [13] = true, [18] = true, [27] = true, [29] = true },
     { [6] = true, [11] = true, [16] = true, [35] = true }
 local TOPS, BOTTOMS = { [1] = true, [2] = true, [3] = true, [5] = true, [6] = true },
     { [29] = true, [30] = true, [31] = true, [32] = true, [33] = true, [34] = true, [35] = true }
-local function completeHut(tools, map, x, y)
+-- All tiles of the hut in this place, and its area.
+local function findHut(tools, map, x, y)
     local list, seen = { { x, y } }, { [tools.key(x, y)] = true }
     local x1, y1, x2, y2 = x, y, x, y
     for _, place in ipairs(list) do -- it grows on the way
@@ -382,6 +388,11 @@ local function completeHut(tools, map, x, y)
             end
         end
     end
+    return list, x1, y1, x2, y2
+end
+-- A hut without some of its parts goes away.
+local function completeHut(tools, map, x, y)
+    local list, x1, y1, x2, y2 = findHut(tools, map, x, y)
     local width, height = x2 - x1, y2 - y1 + 1
     if width >= 5 and height >= 4 and #list == width * height + 1 and map.get(x1, y1) == 1 and map.get(x1 + 1, y1) == 2
         and map.get(x2, y1) == 6 and map.get(x2, y2) == 35 then
@@ -423,9 +434,18 @@ local function finish(tools, map, x, y)
 end
 
 -- Brushes.
+-- The first and the last row of corners of the water that goes through this row.
+local function findRows(map, at, y)
+    local function isWater(row) return at(0, row) == "a" or at(map.width, row) == "a" end
+    if not isWater(y) then return end
+    local first, last = y, y
+    while isWater(first - 1) and first > 0 do first = first - 1 end
+    while isWater(last + 1) and last < map.height do last = last + 1 end
+    return first, last
+end
+
 local function water(tools, map, x1, y1, _, y2, removing, isArea)
     local at, right, wanted, painted = tools.reader(map), map.width, {}, {}
-    local function isWater(y) return at(0, y) == "a" or at(right, y) == "a" end
     local first, last = y1, max(y1 + 4, y2)
     if removing then
         first, last = y1, y2
@@ -438,17 +458,11 @@ local function water(tools, map, x1, y1, _, y2, removing, isArea)
         first = min(first, map.height - 5)
         last = first + 4
     end
-    -- The rows of the water that this one belongs to.
-    local function findRows(y)
-        local from, to = y, y
-        while isWater(from - 1) and from > 0 do from = from - 1 end
-        while isWater(to + 1) and to < map.height do to = to + 1 end
-        return from, to
-    end
     if not removing and not isArea then
         for y = y1 - 3, y1 + 3 do
-            if isWater(y) then
-                first, last = findRows(y)
+            local from, to = findRows(map, at, y)
+            if from then
+                first, last = from, to
                 if at(x1, last) == "a" then return end -- it's already here, otherwise it gets longer
                 break
             end
@@ -456,10 +470,8 @@ local function water(tools, map, x1, y1, _, y2, removing, isArea)
     end
     local top, bottom = first, last
     for y = first - NEAR, last + NEAR do
-        if isWater(y) and (not removing or y >= first and y <= last) then
-            local from, to = findRows(y)
-            top, bottom = min(top, from), max(bottom, to)
-        end
+        local from, to = findRows(map, at, y)
+        if from and (not removing or y >= first and y <= last) then top, bottom = min(top, from), max(bottom, to) end
     end
     for x = 0, right do
         for y = top, bottom + 1 do
@@ -583,6 +595,124 @@ local function hut(tools, map, x1, y1, x2, y2, removing, isArea)
     tools.finishLines(map)
 end
 
+-- Selecting.
+-- Water goes up and down as a whole. Rocks that stand in it and posts change their length.
+local function findWaterLevel(tools, map, x, y)
+    local at = tools.reader(map)
+    local corners = tools.cornersOf(at, x, y)
+    if not has(corners, "a") or map.get(x, y) == wmEMPTY then return end
+    local first, last = findRows(map, at, has(corners:sub(1, 2), "a") and y or y + 1)
+    if not first then return end
+    local found = { x1 = 0, y1 = first, x2 = map.width - 1, y2 = min(last, map.height - 1), sides = "tb", moves = "y" }
+    function found.belongs(i, j) return tools.letter({ get = map.original }, i, j) == "p" end
+    function found.draw(_, top, _, bottom)
+        if bottom - top < 4 or top < 1 or bottom >= map.height then return false end
+        local wanted, painted = {}, {}
+        for i = 0, map.width do
+            local ground = has("rb", at(i, first - 1)) and at(i, first - 1) or "."
+            for j = min(first, top) - 1, max(last, bottom) do
+                local k = tools.key(i, j)
+                if j >= top and j <= bottom then
+                    if j < first and i < map.width and not has(".#p", tools.letter(map, i, j)) then return false end
+                    wanted[k], painted[k] = "a", true
+                elseif j >= first or at(i, j) == "a" then
+                    wanted[k], painted[k] = j >= first and j < top and ground or ".", true
+                end
+            end
+        end
+        tools.change(map, wanted, painted)
+        tools.finishLines(map)
+        return min(x, map.width - 1), top
+    end
+    return found
+end
+
+local function wholeHut(parts, map, x, y) return (findHut(parts.tools, map, x, y)) end
+-- Does a hut have a pier or a rock under all of its columns? `y` is the row under it.
+local function stands(tools, map, x1, x2, y)
+    local at = tools.reader(map)
+    for x = x1 + 1, x2 do
+        if tools.letter(map, x, y) ~= "B" and not tools.cornersOf(at, x, y):match("^[.b][.b]rr$") then return false end
+    end
+    return true
+end
+local function hutFits(parts, map, left, top, found)
+    return stands(parts.tools, map, left, left + found.x2 - found.x1, top + found.y2 - found.y1 + 1)
+end
+local function canStretchHut(parts, map, left, top, right, bottom)
+    local width, height = right - left, bottom - top + 1
+    return height >= 4 and width >= (height == 4 and 6 or 5) and stands(parts.tools, map, left, right, bottom + 1)
+end
+local function hutShape(_, _, left, top, right, bottom)
+    local list = {}
+    for y = top, bottom do
+        for x = left, right do
+            local tile = hutTile(x - left - 1, y - top, right - left, bottom - top + 1)
+            if tile then list[#list + 1] = { x, y, tile, "h" } end
+        end
+    end
+    return list
+end
+
+-- A pier with ladders that hang from it and with huts that stand on it.
+local function wholePier(parts, map, x, y)
+    local function letter(column, row) return parts.tools.letter(map, column, row) end
+    while letter(x, y) == "p" do y = y - 1 end
+    if has("LMK", letter(x, y)) then y = y - 1 end
+    if letter(x, y) == "J" then x = letter(x + 1, y) == "B" and x + 1 or x - 1 end
+    if letter(x, y) ~= "B" then return end
+    local list, others, isKnown, x1, x2 = {}, {}, {}, parts.row(map, x, y, "B")
+    for column = x1, x2 do
+        list[#list + 1], list[#list + 2] = { column, y }, { column, y + 1 }
+        for row = y + 2, select(2, parts.column(map, column, y + 1, "ML|")) do others[#others + 1] = { column, row } end
+        if letter(column, y - 1) == "h" and not isKnown[column] then
+            for _, cell in ipairs(findHut(parts.tools, map, column, y - 1)) do
+                if cell[2] == y - 1 then isKnown[cell[1]] = true end
+                others[#others + 1] = cell
+            end
+        end
+    end
+    return list, others
+end
+-- Huts have to stay over it.
+local function canStretchPier(_, _, left, _, right, _, found)
+    for _, cell in ipairs(found.all) do
+        if cell[2] == found.y1 - 1 and (cell[1] < left or cell[1] > right) then return false end
+    end
+    return right - left >= 2
+end
+local function pierRoom(parts, map, at, x, y, letter)
+    local corners = parts.tools.cornersOf(at, x, y)
+    if letter == "|" or letter == "h" then return has(".#", parts.tools.letter(map, x, y)) and corners:match("^[.b]+$") ~= nil end
+    return isFree(parts.tools, map, at, x, y) and (letter ~= "B" or not has(corners, "a"))
+end
+-- As many legs reach the ground as before, and a ladder makes room for new ones.
+local function keepLegs(parts, map, found, dx, dy, left, right)
+    local tools, at, row = parts.tools, parts.tools.reader(map), found.y2 + dy + 1
+    for side = -1, right - left < 4 and -1 or 1, 2 do
+        local last = side < 0 and left or right
+        local isLeaning = isSide(function(i, j) return at(last + side + i, row - 2 + j) end, -side, 0)
+        for x = last, last - side, -side do
+            for y = row, row + (isLeaning and -1 or LONGEST) do
+                local tile, column = map.get(x, y), last - 2 * side
+                if not isLadder(tile) or not has(".#", tools.letter(map, column, y)) then break end
+                if tools.cornersOf(at, column, y) == "...." then map.set(column, y, tile) end
+                empty(map, x, y)
+            end
+        end
+    end
+    for x = found.x1, dx == 0 and dy == 0 and -1 or found.x2 do
+        if parts.before(map, x, row - dy) == "p" and isFree(tools, map, at, x + dx, row) then put(map, x + dx, row, "p") end
+    end
+end
+
+local ON_PIERS = { "LEVEL_ARROWSIGN", "LEVEL_BOTTLE", "LEVEL_BUCKET", "LEVEL_CHAINPIECE", "LEVEL_POST", "LEVEL_ROPE", "LEVEL_SIGN" }
+local structures = {
+    { brush = "Hut", letters = "h", sides = "lrt", digs = "b", cells = wholeHut, fits = hutFits, canStretch = canStretchHut, shape = hutShape },
+    { brush = "Pier", letters = "BMLpJK", sides = "lr", digs = "b", shortens = "|", loses = "JKp|", reach = 2, cells = wholePier, room = pierRoom,
+        canStretch = canStretchPier, after = keepLegs, base = function(_, row) return row == 0 and "B" or "M" end },
+}
+
 return include("brushes") {
     terrain = {
         open = "b", flat = "a", tiles = tiles, like = like, complete = complete,
@@ -597,7 +727,7 @@ return include("brushes") {
         },
     },
     things = {
-        letters = letters, draw = draw, complete = finish, columns = "p", yields = "p",
+        letters = letters, draw = draw, complete = finish, columns = "p", yields = "p", structures = structures,
         corners = { J = { [301] = "r.r.", [302] = ".r.r" }, K = { [387] = "r.r.", [388] = ".r.r" } },
     },
     objects = { { logic = "GooCoverup", x = 32, y = 56, z = 0, imageSets = { [337] = "LEVEL_WATERCOVERUP" } } },
@@ -606,9 +736,9 @@ return include("brushes") {
             decorations = { "LEVEL_BEACHGRASS", "LEVEL_BEACHTORCH", "LEVEL_ROPE" } },
         { name = "Rock in the background", name_PL = "Skała w tle", icon = 309, fill = "b",
             limit = function(at, x, y) return at(x, y) ~= "a" and at(x, y + 1) ~= "a" end },
-        { name = "Water", name_PL = "Woda", icon = 363, place = water },
-        { name = "Pier", name_PL = "Pomost", icon = 43, place = pier },
-        { name = "Hut", name_PL = "Chata", icon = 13, place = hut },
+        { name = "Water", name_PL = "Woda", icon = 363, place = water, find = findWaterLevel },
+        { name = "Pier", name_PL = "Pomost", icon = 43, place = pier, decorations = ON_PIERS },
+        { name = "Hut", name_PL = "Chata", icon = 13, place = hut, decorations = ON_PIERS },
         { name = "Ladder", name_PL = "Drabina", icon = 114, decorations = { "LEVEL_POST-MID", "LEVEL_TUNNELCOVERUP" },
             line = { 113, 114, 115, from = "M", on = { b = { 119, 120, 121 } } } },
     },

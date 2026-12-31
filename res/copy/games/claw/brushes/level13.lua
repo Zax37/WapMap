@@ -1,6 +1,6 @@
 -- Brushes of level 13. brush/README.md describes the fields.
 
-local terrain = include("terrain")
+local terrain, own = include("terrain"), include("level13things")
 local split, max, min = terrain.split, math.max, math.min
 
 -- Letters of the terrain: r is the rock, w the wall in the background, c the inside of a cave, a the water.
@@ -287,190 +287,11 @@ local function complete(shape, list)
     end
 end
 
--- Bushes: B is one half of a bush, M a trunk of a palm between them, L leaves above, T leaves with a trunk, P the trunk of a palm,
--- S and s stones on the left and on the right.
-local ALL = "BMLTPSs"
-local function isBush(letter) return letter == "B" or letter == "M" end
-local function isOnWall(corner) return corner(0, 0) == "w" and corner(1, 0) == "w" and corner(0, 1) == "w" and corner(1, 1) == "w" end
-
--- Which half of a bush is in the row `dy`: "L", "R", or "M".
-local function findHalf(near, dy)
-    local first, half = 0, "L"
-    while isBush(near(first - 1, dy)) do first = first - 1 end
-    for x = first, -1 do half = (near(x, dy) == "M" or half == "L") and "R" or "L" end
-    return near(0, dy) == "M" and "M" or half, first == 0
-end
-
-local function drawLeaves(near, tile, corner)
-    if not isBush(near(0, 1)) then return end
-    local half, wall = findHalf(near, 1), isOnWall(corner)
-    if near(0, -1) == "P" then
-        if half == "M" then return wall and 149 or 9 end
-        if half == "L" then return wall and { 145, 147, usual = 145 } or 10 end
-        return wall and { 146, 148, usual = 146 } or 13
-    end
-    if half == "R" then return wall and { 143, 151, usual = 143 } or { 8, 16, usual = 8 } end
-    return wall and { 142, 150, usual = 142 } or { 7, 15, usual = 7 }
-end
-
-local TRUNKS = { -- which ones go with leaves below
-    [9] = { 4, 3, usual = 4 }, [10] = { 4, 3, 1, usual = 4 }, [13] = { 4, 1, usual = 4 },
-    [145] = { 138, usual = 138 }, [146] = { 138, 140, usual = 138 }, [147] = { 140, usual = 140 }, [148] = { 141, usual = 141 },
-    [149] = { 141, usual = 141 },
-}
-
-local draw = { L = drawLeaves, T = drawLeaves }
--- Is there water or a rock right below?
-local function isSupported(corner)
-    local left, right = corner(0, 2), corner(1, 2)
-    return left ~= "." and left ~= "w" and right ~= "." and right ~= "w"
-end
-function draw.B(near, tile, corner)
-    if not isSupported(corner) then return end
-    local half, isFirst = findHalf(near, 0)
-    local isLast, wall, palm = not isBush(near(1, 0)), isOnWall(corner), near(0, -1) == "T"
-    if half == "L" then
-        if isLast then return end
-        if isFirst and near(-1, 0) ~= "S" then
-            if wall then return palm and 157 or 154 end
-            return palm and { 22, 24, usual = 22 } or { 18, 19, usual = 18 }
-        end
-        if wall then return { 153, 159, 162, usual = 153 } end
-        return palm and { 24, 18, usual = 24 } or { 18, 24, usual = 18 }
-    end
-    if isLast and near(1, 0) ~= "s" then
-        if wall then return { 163, 160, usual = 163 } end
-        return palm and { 25, 20, usual = 25 } or { 20, 28, 25, usual = 20 }
-    end
-    return wall and 158 or { 20, 23, 29, usual = 20 }
-end
-function draw.M(near, tile, corner)
-    if not isSupported(corner) then return end
-    -- Without a palm it's a bush like any other.
-    if near(0, -1) ~= "T" or near(0, -2) ~= "P" or not isBush(near(-1, 0)) or not isBush(near(1, 0)) then return 18 end
-    return isOnWall(corner) and 161 or 26
-end
-function draw.P(near, tile)
-    local below = near(0, 1)
-    if below == "P" then return tile(0, 1) end
-    if below ~= "T" and below ~= "L" then return end
-    return TRUNKS[tile(0, 1)] or { 4, 3, 1, 138, 140, 141, usual = 4 }
-end
-function draw.S(near, tile, corner) return near(1, 0) == "B" and (isOnWall(corner) and 152 or 17) or nil end
-function draw.s(near, tile, corner) return near(-1, 0) == "B" and (isOnWall(corner) and 165 or 30) or nil end
-
--- Is there room for a bush, or for anything else that stands there?
-local function isFree(tools, map, at, x, y)
-    local corners = tools.cornersOf(at, x, y)
-    if corners ~= "...." and corners ~= "wwww" then return false end
-    return tools.isEmpty(map, x, y) or ("LTSs"):find(tools.letter(map, x, y), 1, true) ~= nil
-end
-
--- Bushes from x1 to x2 with their lower row in y. They come in pairs, so there may be one more.
-local function plant(tools, map, x1, x2, y)
-    local at = tools.reader(map)
-    local function letter(x, row) return tools.letter(map, x, row) end
-    local function fits(x)
-        return isBush(letter(x, y)) or isFree(tools, map, at, x, y) and isFree(tools, map, at, x, y - 1)
-    end
-    while x1 <= x2 and not fits(x1) do x1 = x1 + 1 end
-    for x = x1, x2 do if not fits(x) then x2 = x - 1 break end end
-    if x1 > x2 then return end
-    local first, last, count = x1, x2, 0
-    while isBush(letter(first - 1, y)) do first = first - 1 end
-    while isBush(letter(last + 1, y)) do last = last + 1 end
-    for x = first, last do if letter(x, y) ~= "M" then count = count + 1 end end
-    if count % 2 == 1 then
-        if fits(last + 1) then
-            x2 = last + 1
-            while isBush(letter(x2 + 1, y)) do x2 = x2 + 1 end
-        elseif fits(first - 1) then
-            x1 = first - 1
-            while isBush(letter(x1 - 1, y)) do x1 = x1 - 1 end
-        end
-        first, last = math.min(first, x1), math.max(last, x2)
-    end
-    for x = first, last do
-        if not isBush(letter(x, y)) then tools.put(map, x, y, "B") end
-        if letter(x, y - 1) ~= "L" and letter(x, y - 1) ~= "T" then tools.put(map, x, y - 1, "L") end
-    end
-    -- Stones lie on the ground at both ends.
-    if isFree(tools, map, at, first - 1, y) and tools.isGround(map, at, first - 1, y + 1) then tools.put(map, first - 1, y, "S") end
-    if isFree(tools, map, at, last + 1, y) and tools.isGround(map, at, last + 1, y + 1) then tools.put(map, last + 1, y, "s") end
-end
-
--- The edge of water is unfinished without bushes in front of it, so they are there from the beginning. When they are erased,
--- the water below them goes too.
-local function finishWater(tools, map, x, row)
-    local tile, before = map.get(x, row), tools.letter({ get = map.original }, x, row - 1)
-    if tile ~= 34 and tile ~= 35 or isBush(tools.letter(map, x, row - 1)) then return end
-    if map.erasing and isBush(before) then
-        local at, wanted = tools.reader(map), {}
-        for column = x, x + 1 do
-            local y = row + 1
-            while y <= map.height and at(column, y) == "a" do
-                wanted[tools.key(column, y)] = "r"
-                y = y + 1
-            end
-        end
-        return tools.change(map, wanted, {}, true)
-    end
-    local first, last = x, x
-    while map.get(first - 1, row) == 34 or map.get(first - 1, row) == 35 do first = first - 1 end
-    while map.get(last + 1, row) == 34 or map.get(last + 1, row) == 35 do last = last + 1 end
-    plant(tools, map, first, last, row - 1)
-end
-
-local function bushes(tools, map, x1, y1, x2, y2, removing)
-    if removing then return tools.remove(map, x1, y1, x2, y2, ALL) end
-    local from, row
-    for x = x1, x2 + 1 do
-        local ground = x <= x2 and tools.isAllowed(map.plane, x, y2) and tools.findGround(map, x, y2, ALL) or nil
-        if from and ground ~= row then
-            plant(tools, map, from, x - 1, row)
-            from = nil
-        end
-        if ground and not from then from, row = x, ground end
-    end
-    tools.finishLines(map)
-end
-
--- A palm grows out of bushes.
-local function palm(tools, map, x1, y1, x2, y2, removing)
-    if removing then return tools.remove(map, x1, y1, x2, y2, "P") end
-    local function letter(x, y) return tools.letter(map, x, y) end
-    local x, y = math.floor((x1 + x2) / 2), y1
-    if not tools.isAllowed(map.plane, x, y) then return end
-    local at, ground = tools.reader(map), y2
-    while ground < map.height and not isBush(letter(x, ground)) and tools.findGround(map, x, ground, ALL) ~= ground do
-        if not isFree(tools, map, at, x, ground) and letter(x, ground) ~= "P" or ground - y2 > 14 then return end
-        ground = ground + 1
-    end
-    y = math.min(y, ground - 2)
-    for row = y, ground - 2 do
-        if not isFree(tools, map, at, x, row) and letter(x, row) ~= "P" then return end
-    end
-    if not isBush(letter(x, ground)) then
-        plant(tools, map, x - 1, x, ground)
-        plant(tools, map, x + 1, x + 1, ground)
-        if not isBush(letter(x, ground)) then return end
-    end
-    for row = y, ground - 2 do if letter(x, row) ~= "P" then tools.put(map, x, row, "P") end end
-    tools.put(map, x, ground - 1, "T")
-    tools.finishLines(map)
-end
-
 -- Without water there's what is above it.
 local function findTop(at, x, y)
     while y > 0 and at(x, y) == "a" do y = y - 1 end
     local above = at(x, y)
     return (above == "." or above == "w") and above or "c"
-end
-
--- The crown of a palm is made of objects.
-local function crown(imageSet)
-    local isTrunk = { [1] = true, [3] = true, [4] = true, [138] = true, [140] = true, [141] = true }
-    return function(get, x, y) return isTrunk[get(x, y)] and not isTrunk[get(x, y - 1)] and imageSet or nil end
 end
 
 return include("brushes") {
@@ -482,27 +303,12 @@ return include("brushes") {
         also = { ["..aa"] = { 35 }, cccc = { 86 } },
         complete = complete,
     },
-    things = {
-        letters = {
-            B = { 18, 19, 20, 22, 23, 24, 25, 28, 29, 153, 154, 157, 158, 159, 160, 162, 163 }, M = { 26, 161 },
-            L = { 7, 8, 15, 16, 142, 143, 150, 151 }, T = { 9, 10, 13, 145, 146, 147, 148, 149 }, P = { 4, 3, 1, 138, 140, 141 },
-            S = { 17, 152 }, s = { 30, 165 },
-        },
-        corners = (function()
-            local wall = {}
-            for tile = 138, 165 do wall[tile] = "wwww" end
-            return { B = wall, M = wall, L = wall, T = wall, P = wall, S = wall, s = wall }
-        end)(),
-        draw = draw,
-        complete = function(tools, map, x, y)
-            for row = y, y + 1 do finishWater(tools, map, x, row) end
-        end,
-    },
+    things = own.things,
     objects = {
         { logic = "GooCoverup", x = 33, y = 96, z = 8000,
             imageSets = { [109] = "LEVEL_WATERCOVERLEFT", [110] = "LEVEL_WATERCOVERMIDDLE", [114] = "LEVEL_WATERCOVERRIGHT" } },
-        { logic = "DoNothingNormal", x = -80, y = 50, z = 990, near = 60, imageSets = crown("LEVEL_PALMLEFT") },
-        { logic = "DoNothingNormal", x = 142, y = 50, z = 990, near = 60, imageSets = crown("LEVEL_PALMRIGHT") },
+        { logic = "DoNothingNormal", x = -80, y = 50, z = 990, near = 60, imageSets = own.crown("LEVEL_PALMLEFT") },
+        { logic = "DoNothingNormal", x = 142, y = 50, z = 990, near = 60, imageSets = own.crown("LEVEL_PALMRIGHT") },
     },
     brushes = {
         { name = "Rock with grass", name_PL = "Skała z trawą", icon = 32, fill = "r",
@@ -510,8 +316,10 @@ return include("brushes") {
         { name = "Wall in the background", name_PL = "Ściana w tle", icon = 125, fill = "w" },
         { name = "Cave", name_PL = "Jaskinia", icon = 87, fill = "c", leaves = "r" },
         { name = "Water", name_PL = "Woda", icon = 66, fill = "a", digs = ".w", leaves = findTop },
-        { name = "Bushes", name_PL = "Krzaki", icon = 20, place = bushes },
-        { name = "Palm", name_PL = "Palma", icon = 3, place = palm },
+        { name = "Bushes", name_PL = "Krzaki", icon = 20, place = own.bushes },
+        { name = "Palm", name_PL = "Palma", icon = 3, place = own.palm },
         { name = "Logs", name_PL = "Kłody", icon = 231, line = { 229, 231, 234, across = true } },
+        { name = "Sand", name_PL = "Piasek", icon = 241, place = own.sand },
+        { name = "Sea", name_PL = "Morze", icon = 254, place = own.sea },
     },
 }

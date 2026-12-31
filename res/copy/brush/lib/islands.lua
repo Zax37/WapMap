@@ -162,7 +162,7 @@ return function(tools, findThing, isInWall)
             end
             for _, cell in ipairs(cells) do
                 local column, isInside = cell[1], isOwn[key(cell[1], cell[2])]
-                for row = cell[2] - 1, cell[2] + 1 do
+                for row = cell[2] - (thing.stands and 0 or 1), cell[2] + 1 do
                     local k = key(column, row)
                     if isOwn[k] and (row == cell[2] or not one.isPart[k]) then
                         one.contacts[#one.contacts + 1] = { column, row }

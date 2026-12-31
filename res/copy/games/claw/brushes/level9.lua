@@ -5,6 +5,7 @@
 --   T and U the left and the right half of a thick post, W boards, K planks on top of boards, L the same with a net, M a net on
 --   boards, S the top of a beach, I sand, J the shore, O water, g grass, X rock.
 
+local masts = include("level9masts")
 local letters = { -- the first tile of each is only what a brush puts before it's drawn
     P = { 32, 33, 34, 43, 111, 143, 65, 67, 68 }, H = { 38, 37, 39, 42, 47, 60, 61 }, D = { 55, 49, 54, 59 }, V = { 52 },
     N = { 58, 64 }, R = { 66 }, C = { 107, 103, 104, 105, 106, 108, 159 }, T = { 40, 44, 50, 56, 62, 109 },
@@ -16,6 +17,7 @@ local kindOf = {} -- [tile] = letter
 for letter, tiles in pairs(letters) do
     for _, tile in ipairs(tiles) do kindOf[tile] = letter end
 end
+local min = math.min
 local LONGEST = 40 -- how far ropes and nets look for something to hang from
 local PLANKS, BOARDS = "DHVKL", "WKLM"
 local function has(list, letter) return list:find(letter, 1, true) ~= nil end
@@ -62,12 +64,13 @@ end
 -- Is there nothing over a thin post that holds it?
 local function isTop(near, tile, dy)
     local above = near(0, dy - 1)
+    if masts.isMast[tile(0, dy - 1)] then return false end
     if above == "C" then return tile(0, dy - 1) ~= 107 and tile(0, dy - 1) ~= 159 end
     return not has("PHDV?" .. BOARDS, above)
 end
 function draw.P(near, tile, _, x, y)
     if isTop(near, tile, 0) then return 111 end
-    if near(0, -1) == "P" and isTop(near, tile, -1) then return 143 end
+    if near(0, -1) == "P" and isTop(near, tile, -1) or masts.isMast[tile(0, -1)] then return 143 end
     if not has("PHDVCSX?" .. BOARDS, near(0, 1)) then return 32 end
     local left, right = near(-1, 0) == "R", near(1, 0) == "R"
     if left or right then return left and right and 67 or left and 68 or 65 end
@@ -554,6 +557,61 @@ local function beach(tools, map, x1, y1, x2, y2, removing)
     tools.finishLines(map)
 end
 
+-- A part of the beach where it's flat, down to the end of the water. What stands on it goes up and down with it: grass moves, posts and
+-- walls change their length.
+local STANDS = "PTUWM"
+local function findBeach(tools, map, x, y)
+    local function letter(i, j) return tools.letter(map, i, j) end
+    local function goDown(i, j, set)
+        while has(set, letter(i, j + 1)) do j = j + 1 end
+        return j
+    end
+    if not has("SIJO", letter(x, y)) then return end
+    local surface = y
+    while has("SIJO", letter(x, surface - 1)) do surface = surface - 1 end
+    if not has("SI", letter(x, surface)) then return end
+    local shore = goDown(x, surface, "SI") + 1
+    local last = goDown(x, shore, "O")
+    local function isSame(i)
+        return has("SI", letter(i, surface)) and not has("SIJO", letter(i, surface - 1)) and goDown(i, surface, "SI") + 1 == shore
+            and goDown(i, shore, "O") == last
+    end
+    local x1, x2, isWhole = x, x, true
+    while isSame(x1 - 1) do x1 = x1 - 1 end
+    while isSame(x2 + 1) do x2 = x2 + 1 end
+    for j = surface, last do isWhole = isWhole and not has("SIJO", letter(x1 - 1, j)) and not has("SIJO", letter(x2 + 1, j)) end
+    local found = { x1 = x1, y1 = surface, x2 = x2, y2 = isWhole and last or surface, sides = isWhole and "tb" or "", moves = "y", edge = not isWhole }
+    function found.belongs(i, j) return has("g" .. STANDS, tools.letter({ get = map.original }, i, j)) end
+    function found.draw(_, top, _, bottom)
+        local isMoved = isWhole and bottom - top == last - surface
+        local newShore, newLast = isMoved and shore + top - surface or shore, isWhole and bottom or last
+        if top < 1 or newShore - top < 2 or newLast <= newShore or newLast >= map.height then return false end
+        local columns = {}
+        for i = x1, x2 do
+            local above, column = letter(i, surface - 1), { [top] = "S", [newShore] = "J" }
+            local own = above == "H" and "P" or has(STANDS, above) and above or "."
+            for j = top + 1, newLast do column[j] = column[j] or j < newShore and "I" or "O" end
+            for j = surface, top - 1 do column[j] = own end
+            for j = newLast + 1, last do column[j] = "." end
+            for j = top, min(surface, newLast + 1) - 1 do if not has(".g" .. STANDS, letter(i, j)) then return false end end
+            for j = last + 1, newLast do if letter(i, j) ~= "." then return false end end
+            if above == "g" then
+                column[surface - 1] = column[surface - 1] or "."
+                if top == surface or top > surface or letter(i, top - 1) == "." then column[top - 1] = "g" end
+            end
+            columns[i] = column
+        end
+        for i, column in pairs(columns) do
+            for j, new in pairs(column) do
+                if new == "." then empty(map, i, j) elseif new ~= letter(i, j) then put(map, i, j, new) end
+            end
+        end
+        tools.finishLines(map)
+        return x, top
+    end
+    return found
+end
+
 local function grass(tools, map, x1, y1, x2, y2, removing)
     if removing then return tools.remove(map, x1, y1, x2, y2, "g") end
     for x = x1, x2 do
@@ -584,7 +642,7 @@ local structures = {
             local y1, y2 = parts.column(map, x, y, "T")
             for row = y1, y2 do
                 list[#list + 1], list[#list + 2] = { x, row }, { x + 1, row }
-                if letter(map, x, row) ~= "T" or letter(map, x + 1, row) ~= "U" then return end
+                if not has("TU", letter(map, x + 1, row)) then return end
             end
             return list
         end },
@@ -604,21 +662,23 @@ local structures = {
         end },
     { brush = "Thin post", letters = "PH", along = "y", sides = "tb", mix = { D = "H", V = "H", H = "H", P = "P" },
         leaves = { H = "D" }, behind = BEHIND, over = "Rg", loses = "Rg", adapts = true },
-    { brush = "Boards", letters = "WMKLDH", middle = true, loses = "Rg", over = "Rg", adapts = true,
+    { brush = "Boards", letters = "WMKLDHV", middle = true, loses = "Rg", over = "Rg", adapts = true,
         cells = function(parts, map, x, y)
             local letter = parts.tools.letter
-            if has("DH", letter(map, x, y)) then x = has("KL", letter(map, x - 1, y)) and x - 1 or x + 1 end
-            local list = parts.joined(map, x, y, "WMKL")
+            if has("DHV", letter(map, x, y)) then x = has("KL", letter(map, x - 1, y)) and x - 1 or x + 1 end
+            local list, nets = parts.joined(map, x, y, "WMKL"), {}
             for i = 1, list and #list or 0 do
                 local column, row = list[i][1], list[i][2]
                 for side = -1, 1, 2 do
-                    if has("KL", letter(map, column, row)) and has("DH", letter(map, column + side, row))
+                    if has("KL", letter(map, column, row)) and has("DHV", letter(map, column + side, row))
                         and not has(PLANKS, letter(map, column + 2 * side, row)) then
                         list[#list + 1] = { column + side, row }
+                        local _, last = parts.column(map, column + side, row, "N")
+                        for j = row + 1, last do nets[#nets + 1] = { column + side, j } end
                     end
                 end
             end
-            return list
+            return list, nets
         end },
     { brush = "Conveyor belt", letters = "C", along = "x", sides = "lr", over = "PRg", behind = BEHIND },
     { brush = "Ropes", letters = "R", along = "x", sides = "", moves = "y", behind = BEHIND },
@@ -634,6 +694,7 @@ local structures = {
 
 return include("brushes") {
     things = { letters = letters, draw = draw, complete = finish, columns = "SIJO", structures = structures },
+    varied = { masts.varied },
     brushes = {
         { name = "Thick post", name_PL = "Gruby pal", icon = 62, place = thickPost },
         { name = "Thin post", name_PL = "Cienki pal", icon = 43, place = thinPost },
@@ -653,16 +714,11 @@ return include("brushes") {
         { name = "Conveyor belt", name_PL = "Taśmociąg", icon = 107, place = belt },
         { name = "Ropes", name_PL = "Liny", icon = 66, place = ropes },
         { name = "Net to climb", name_PL = "Siatka do wspinania", icon = 58, place = net },
-        { name = "Beach", name_PL = "Plaża", icon = 147, place = beach },
+        { name = "Beach", name_PL = "Plaża", icon = 147, place = beach, find = findBeach },
         { name = "Grass on the beach", name_PL = "Trawa na plaży", icon = 152, place = grass },
         { name = "Rock", name_PL = "Skała", icon = 167, place = rock, sizes = true },
-        { name = "Sail", name_PL = "Żagiel", icon = 132, hangs = true, stamp = {
-            { -9, -9, -9, -9, -9, -9, 111, -9, -9, -9, -9, -9 },
-            { 129, 141, 131, 132, 133, 119, 112, 131, 117, 118, 119, 121 },
-            { 134, 142, 136, 137, 138, 124, 113, 136, 122, 123, 124, 126 },
-            { -9, 58, -9, 139, 140, -9, 114, -9, 127, 128, -9, -9 },
-            { -9, 64, -9, -9, -9, -9, 116, -9, -9, -9, -9, -9 },
-        } },
+        masts.brush,
+        { name = "Yard with sails", name_PL = "Reja z żaglami", icon = 118, place = masts.yard, find = masts.findYard, step = { 1, 5 } },
         { name = "Wreck", name_PL = "Wrak", icon = 72, stamp = {
             { -9, 69, 70, -9 },
             { 71, 72, 73, 74 },

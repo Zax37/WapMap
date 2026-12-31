@@ -22,9 +22,10 @@ A brush places tiles that fit what's already on the map. There are two places fo
   the wall behind it. A rectangle makes everything inside of it empty.
 * **The right mouse button** removes what the chosen brush paints and leaves the rest. A door goes as a whole.
 * When something can't be built or erased in a place without leaving a hole, the brush does nothing there.
-* **The select button** selects a whole construction: a ladder, a platform, a door, a rock, or a straight edge of a big rock. It can be
-  dragged to another place or stretched by its sides, and Delete removes it. Objects that belong to it, such as a torch in a
-  window, go with it.
+* **The select button** selects a whole construction: a ladder, a platform, a house, a rock with everything on it, or a straight
+  edge of a big rock. It can be dragged to another place or stretched by its sides, and Delete removes it. Click the same place
+  again to select what else is there: an edge, a part, or what is behind. Objects that belong to it, such as a torch in a window,
+  go with it. When there's no room, or something else would have to go, nothing changes.
 
 ## Brushes of a level
 
@@ -104,14 +105,30 @@ corner of the tile, `z`, and `imageSets` by tile.
 What can't be told by corners has rules in the level file. There are three ways, from the simplest to the most capable:
 
 * `things` gives letters to tiles that aren't terrain. `draw[letter]` returns the tile for a place by what's around it, or
-  nothing when it can't be there without something else. `complete` puts there what is missing. Trees of level 3 are made so.
+  nothing when it can't be there without something else. `complete` puts there what is missing, and `prepare` changes what
+  original maps draw in another way, before it's moved or erased. Trees of level 3 are made so.
 * `lib/grid.lua` reads the whole neighbourhood as letters and has a rule for each of them that says what it has to stand on
   and how it ends. Towers and tar pits of level 2 are made so, and platforms and trees of level 4.
 * `lib/scene.lua` reads tiles as objects, such as a ship with its deck and masts. A brush changes the objects, and all of them are
   drawn anew. When there's no room, nothing changes. Level 8 is made so.
 
-`lib/structures.lua` finds what the select button takes. It knows rocks, lines, stamps and pits of every level. `lib/selecting.lua`
-moves and stretches it; games with other rules use it too, with a function that finds their things.
+### Selecting
+
+`lib/structures.lua` finds what the select button takes. It knows rocks, lines, stamps and pits of every level. A rock that ends on
+all sides is taken as a whole, together with what stands on it or hangs from it (`lib/islands.lua`), or by a straight edge, which
+also takes along what is on it. Very big ones only have edges. For everything else a level file says what belongs together:
+
+| Field | What it's for |
+| --- | --- |
+| `varied` of the level | Pictures that come in many sizes, such as houses. They can have any size that can be put together from the pictures of their brushes and from more examples. All fields are at the top of `lib/varied.lua`. |
+| `things.structures` | What is built of letters, such as a tower, bushes with palms, or falling lava: which letters belong to it, what can be dragged, and how to draw it somewhere else. All fields are at the top of `lib/parts.lua`. |
+| `find` of a brush | What has a shape of its own, such as the water of level 7, whose surface goes up and down: `find(tools, map, x, y)` returns its area and functions that draw and remove it. They are described above `findPainted` in `lib/structures.lua`. |
+| `adapt`, `resize`, `refit` of a brush with a `stamp` | A picture that is different in another place, such as a mast that reaches down to the deck: `adapt(tools, map, picture, left, top)` returns the picture for this place. `resize(tools, map, picture, left, top, newLeft, newTop, newRight, newBottom)` returns one of another size and its place, false when that's not possible, or nothing for the usual way. `refit` paints it anew where the old one doesn't fit, with the fields of `place`. |
+| `things.find` | A function that finds everything in a level that is made in its own way, like the ships of level 8. |
+
+`lib/selecting.lua` moves and stretches what was found; games with other rules use it too, with a function that finds their things.
+A change is only done when all of the thing is there afterwards, everything around is finished, and nothing else has gone away.
+Otherwise the map stays as it was.
 
 ### Tests
 
@@ -132,8 +149,10 @@ same for the other games.
 A level file may also return the brushes themselves, for games whose tiles follow other rules: a list of tables with
 `name`, `name_PL`, `icon`, `layer`, `placed(plane, x, y, x2, y2, removing)` and optionally `settings()`. With `x2` and `y2`
 the brush fills an area, otherwise they are nil. `removing` is true for the right button. `eraser = true` makes it the eraser,
-and its functions `pick` and `reshape` are for selecting. `picture = { width =, tiles... }` shows rows of tiles in place of the
-icon, which helps when a single tile is too small to tell what it is; -1 is an empty place. Gruntz, Get Medieval and Lomax do so.
+and its functions `pick(plane, x, y, level)` and `reshape(plane, x, y, x1, y1, x2, y2, level)` are for selecting, see
+`lib/selecting.lua`; `level` tells which of the things in this place is meant, 0 is the one in front.
+`picture = { width =, tiles... }` shows rows of tiles in place of the icon, which helps when a single tile is too small to tell
+what it is; -1 is an empty place. Gruntz, Get Medieval and Lomax do so.
 
 ### Gruntz
 
