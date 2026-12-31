@@ -11,7 +11,7 @@ return include("chains") {
         { name = "Cross", name_PL = "Krzyż", icon = 215, thing = "cross" },
         { name = "Wooden cross", name_PL = "Drewniany krzyż", icon = 46, thing = "wooden cross" },
         { name = "Small cross", name_PL = "Mały krzyż", icon = 40, thing = "small cross" },
-        { name = "Skull", name_PL = "Czaszka", icon = 174, thing = { "skull", "skull uphill" } },
+        { name = "Skull on a slope", name_PL = "Czaszka na zboczu", icon = 174, thing = { "skull", "skull uphill" } },
         { name = "Post", name_PL = "Słupek", icon = 299, thing = "post" },
         { name = "Stone", name_PL = "Kamień", icon = 172, thing = "stone" },
     },

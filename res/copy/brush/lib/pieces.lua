@@ -15,7 +15,10 @@
 -- the piece, repeat to the bottom of the map; in a column with fewer rows than others nothing does. tiles.fill are other pictures that
 -- can be there, such as stones, and tiles.feet[picture] = tile is what the floor of the other ground looks like with earth above it,
 -- `foot = tile` of a column what it looks like below this one. Earth stands on floors without such tiles only when there's no other way,
--- and without tiles.feet it can't stand on other ground.
+-- and without tiles.feet it can't stand on other ground. `beside = { 1 or -1, tiles }` is what comes in the next or the previous column
+-- in the same rows, where there's only tiles.plain, for example the edges of stones.
+-- `joints = { [name of the piece before] = { { -1 or 0, row, tile }, ... } }` is what looks different where this piece comes after that
+-- one: in the last column of that piece or in the first one of this piece, counted from the floor on the left of this piece.
 -- All earth between two ends has to reach the same ground, or the bottom of the map; after a piece with `apart` it can be another one.
 -- With `tip = { tiles }` earth doesn't repeat: when `down` is too short to reach anything, the tip hangs in the air instead of it.
 -- tiles.stands[picture][picture of a floor] = tile are the only floors that such earth can stand on, with its last tile above them.
@@ -145,8 +148,10 @@ return function(level)
                     if tile == HOLE then isWhole = false else fill[pictureOf(tile)] = true end
                 end
                 for _, tile in ipairs(column.tip or {}) do fill[pictureOf(tile)] = true end
+                for j = 2, #(column.beside or {}) do fill[pictureOf(column.beside[j])] = true end
                 piece.downs[#piece.downs + 1] = {
                     x = i - 1, y = column[1] + #column - 1, again = again, tiles = column.down, tip = column.tip, foot = column.foot,
+                    beside = column.beside,
                     holds = again > 0 or column.tip and isWhole, -- it has to stand on something
                 }
             end
@@ -170,11 +175,14 @@ return function(level)
         end
     end
 
-    -- The tile of a column of earth in a row, from 0.
+    -- The number of a tile in a column of earth, for a row counted from 0.
+    local function numberAt(down, row)
+        local count = #down.tiles
+        return row < count and row + 1 or down.again > 0 and count - down.again + 1 + (row - count) % down.again
+    end
     local function earthAt(down, row, isTip)
         if isTip then return down.tip[row + 1] end
-        local count = #down.tiles
-        return down.tiles[row < count and row + 1 or down.again > 0 and count - down.again + 1 + (row - count) % down.again]
+        return down.tiles[numberAt(down, row)]
     end
 
     -- What a column of earth stands on, when there's `under` as many rows below as `far`: ground with this floor, false for something
@@ -772,6 +780,7 @@ return function(level)
         local grown = {} -- where earth is that wasn't there
         local chainOf, hasExtra, extras = {}, {}, {}
         for _, chain in ipairs(chains) do for _, part in ipairs(chain) do chainOf[idOf(part)] = chain end end
+        if isOld then s.isUsual = {} end
         for _, chain in ipairs(chains) do
             for _, part in ipairs(chain) do
                 local source = idOf(part)
@@ -782,6 +791,24 @@ return function(level)
                         local owner = owners[k]
                         if owner and owner ~= chain and (owner.isNew or chain.isNew) then return end
                         cells[k], owners[k], sources[k] = chain.isClosed and closed[cell.picture] or cell[3], chain, source
+                    end
+                end
+            end
+            for i = 2, #chain do
+                local before, part = chain[i - 1], chain[i]
+                local isInside = part[2] > 0 and part[2] < map.width
+                for _, cell in ipairs(isInside and part[1].joints and part[1].joints[before[1].name] or {}) do
+                    local x, y, tile = part[2] + cell[1], part[3] + cell[2], cell[3]
+                    local k = key(x, y)
+                    local joint = idOf(before) .. " " .. idOf(part) .. " " .. k
+                    -- On the map it can be as usual, and then it stays so.
+                    if isOld and cells[k] and pictureOf(map.get(x, y)) == pictureOf(cells[k]) then s.isUsual[joint] = true end
+                    if owners[k] == chain and not s.isUsual[joint] then
+                        if tile == HOLE then
+                            cells[k], owners[k], sources[k] = nil, nil, nil
+                        else
+                            cells[k] = chain.isClosed and closed[pictureOf(tile)] or tile
+                        end
                     end
                 end
             end
@@ -840,6 +867,7 @@ return function(level)
                     end
                     on = under
                 end
+                one.rows = on == AIR and 0 or far
                 for row = 0, (on == AIR and min(far, #down.tip) or far) - 1 do
                     local tile, k = earthAt(down, row, on == AIR), key(x, one.y + row)
                     if tile ~= HOLE and one.y + row >= 0 then
@@ -849,6 +877,13 @@ return function(level)
                 end
                 if foot and under and under ~= one.chain and on ~= AIR then cells[bottom] = foot end
                 if down.holds then stands[one.chain][x] = on end
+            end
+        end
+        for _, one in ipairs(downs) do
+            local beside = one.down.beside
+            for row = 0, beside and one.rows and one.rows - 1 or -1 do
+                local tile, k = beside[numberAt(one.down, row) + 1], key(one.x + beside[1], one.y + row)
+                if tile ~= HOLE and cells[k] == data.plain and owners[k] == one.chain then cells[k] = tile end
             end
         end
         for _, chain in ipairs(chains) do
