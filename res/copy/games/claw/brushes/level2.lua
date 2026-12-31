@@ -667,6 +667,7 @@ local function painter(own, choose)
         m.clear(list)
         for _, place in ipairs(list) do m.put(place[1], place[2], own) end
         tools.finishLines(map)
+        return grid.isAny(m, list, own)
     end
 end
 local palisade = painter("W", function(letter) return has(".x", letter) end)
@@ -706,6 +707,7 @@ local function post(tools, map, x1, y1, x2, y2, removing, isArea)
     m.clear(list)
     for _, place in ipairs(list) do m.put(place[1], place[2], "P") end
     tools.finishLines(map)
+    return grid.isAny(m, list, "P")
 end
 
 -- A floor in the air gets a palisade under it, and tips at both ends. They move when it gets longer.
@@ -757,6 +759,8 @@ local function planks(tools, map, x1, y1, x2, y2, removing, isArea)
         end
     end
     tools.finishLines(map)
+    for _, place in ipairs(list) do place[2] = y end
+    return grid.isAny(m, list, "F")
 end
 
 -- A tower goes down through the wood it's painted on, and then to the first thing below it. The cursor points at its floor.
@@ -834,6 +838,7 @@ local function tower(tools, map, x1, y1, x2, y2, removing, isArea)
         if not has(BODY, m.at(place[1], place[2])) then m.put(place[1], place[2], "t") end
     end
     tools.finishLines(map)
+    return grid.isAny(m, list, BODY)
 end
 
 -- Windows don't touch each other. An area gets them like towers in the game: every fourth tile, in turns.

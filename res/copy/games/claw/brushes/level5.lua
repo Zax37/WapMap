@@ -286,12 +286,12 @@ return include("brushes") {
     brushes = {
         { name = "Stones", name_PL = "Kamienie", icon = 307, fill = "r", decorations = { "LEVEL_BUSH", "LEVEL_SIGNPOST" } },
         { name = "Spikes in the ground", name_PL = "Kolce w ziemi", icon = 405, pit = "s" },
-        { name = "Roof to walk on", name_PL = "Dach do chodzenia", icon = 203, place = roof },
+        { name = "Roof to walk on", name_PL = "Dach do chodzenia", icon = 203, place = roof, letters = "R" },
         { name = "Ladder", name_PL = "Drabina", icon = 231,
             line = { 516, 231, 498, from = "U", foot = { [300] = 303, [301] = 303, [309] = 303, [310] = 303 } } },
         planks.brush,
         { name = "Clay fence", name_PL = "Gliniany mur", icon = 234, line = { FIRST, MIDDLE, LAST, across = true, joins = "DK" } },
-        { name = "Clay bridge", name_PL = "Gliniany most", icon = 526, place = bridge },
+        { name = "Clay bridge", name_PL = "Gliniany most", icon = 526, place = bridge, letters = "D" },
         { name = "Clay house", name_PL = "Gliniany dom", icon = 246,
             ground = "r", sink = 1, decorations = ON_HOUSES, stamp = {
             { -9, -9, -9, 201, 202, 203, 203, 203, 203, 203, 204, 205, 206 },

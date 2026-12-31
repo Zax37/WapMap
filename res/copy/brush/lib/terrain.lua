@@ -10,7 +10,8 @@ local terrain = {}
 local EMPTY = -2
 local OUTSIDE = -3
 local FAR = 100 -- how many rows down a condition looks
-local ROUNDS = 40 -- how many times a shape is finished anew when finishing it changes something else
+local LONGEST = 10 -- so many repairs one after another at most, in the original maps up to 7 are needed
+local ROUNDS = 14 -- how many times a shape is finished anew when finishing it changes something else
 local AIR = "."
 local floor, min, max = math.floor, math.min, math.max
 
@@ -328,8 +329,9 @@ function terrain.choose(model, at, x, y)
     return choice, corners
 end
 
--- Changes corners that weren't asked for until there's a tile for every place.
-local function repair(model, now, set, locked, cells, erasing, material)
+-- Changes corners that weren't asked for until there's a tile for every place. `chain` says for each corner how many changes one after
+-- another led to it, so that repairs that find no end don't go on along the whole map.
+local function repair(model, now, set, locked, cells, erasing, material, chain)
     local changed = {} -- how many times each corner was changed
     local costs, valid, base = model.costs, model.valid, model.base
     local function solid(x, y) return base[now(x, y)] end
@@ -359,12 +361,19 @@ local function repair(model, now, set, locked, cells, erasing, material)
         if not valid[table.concat(own)] and x >= 0 and y >= 0 and x < model.width and y < model.height then
             steps = steps + 1
             local full = { now(x, y), now(x + 1, y), now(x, y + 1), now(x + 1, y + 1) }
+            local length
+            for n = 1, 4 do
+                local other = chain[key(x + AROUND[n][1], y + AROUND[n][2])]
+                if other and (not length or other < length) then length = other end
+            end
+            length = length or 0
             local found = {}
             for number, letters in ipairs(model.names) do
                 local total = 0
                 for n = 1, 4 do
                     if own[n] ~= letters[n] then
-                        total = total + cost(own[n], letters[n], key(x + AROUND[n][1], y + AROUND[n][2]))
+                        local k = key(x + AROUND[n][1], y + AROUND[n][2])
+                        total = total + cost(own[n], letters[n], k) + (length + 1 >= LONGEST and not chain[k] and 1000 or 0)
                         if total >= 1000 then break end
                     end
                 end
@@ -391,6 +400,7 @@ local function repair(model, now, set, locked, cells, erasing, material)
                     local k = key(cornerX, cornerY)
                     set(cornerX, cornerY, best[n])
                     changed[k] = (changed[k] or 0) + 1
+                    chain[k] = min(chain[k] or length + 1, length + 1)
                     for dy = -1, 0 do
                         for dx = -1, 0 do add(key(cornerX + dx, cornerY + dy)) end
                     end
@@ -727,7 +737,7 @@ end
 -- `needs(x, y)`: the letter of what has to lie on the ground in a corner, such as grass under a hill, or nothing.
 -- Returns { { x, y, tile }, ... }, a function that reads corners after the change, and those of `wanted` that weren't possible,
 -- because something stands in the way.
-function terrain.edit(model, get, wanted, painted, blocked, erasing, needs)
+function terrain.edit(model, get, wanted, painted, blocked, erasing, needs, chain)
     local before, known = terrain.reader(model, get)
     local right, bottom = model.right, model.bottom
     local changes = {}
@@ -838,7 +848,37 @@ function terrain.edit(model, get, wanted, painted, blocked, erasing, needs)
     if #corners == 0 and model.complete then
         completeShapes(model, now, set, changes, wanted, locked, material, 1, notes, before, erasing, allows)
     end
-    repair(model, now, set, locked, cells, erasing, material)
+    -- Chains of repairs begin with what was painted, and with water that flows. What else is changed because of a repair next to it
+    -- belongs to the same chain.
+    chain = chain or {}
+    local function link()
+        local list = {}
+        for k, letter in pairs(changes) do
+            if not chain[k] and model.open[letter] and letter ~= AIR then chain[k] = 0 elseif not chain[k] then list[#list + 1] = k end
+        end
+        table.sort(list)
+        while #list > 0 do
+            local rest, found = {}, {}
+            for _, k in ipairs(list) do
+                local x, y = split(k)
+                local length
+                for dy = -1, 1 do
+                    for dx = -1, 1 do
+                        local other = chain[key(x + dx, y + dy)]
+                        if other and (not length or other < length) then length = other end
+                    end
+                end
+                if length then found[k] = length + 1 else rest[#rest + 1] = k end
+            end
+            if not next(found) then break end
+            for k, length in pairs(found) do chain[k] = length end
+            list = rest
+        end
+        for _, k in ipairs(list) do chain[k] = 0 end
+    end
+    for k in pairs(wanted) do chain[k] = 0 end
+    link()
+    repair(model, now, set, locked, cells, erasing, material, chain)
     if next(model.floors) or model.least or model.complete then
         for round = 1, ROUNDS do
             local again = model.least and smooth(model, now, set, changes, wanted, locked, before, material, round)
@@ -852,7 +892,8 @@ function terrain.edit(model, get, wanted, painted, blocked, erasing, needs)
                 for i = 1, 4 do cells[#cells + 1] = key(x - AROUND[i][1], y - AROUND[i][2]) end
             end
             table.sort(cells)
-            repair(model, now, set, locked, cells, erasing, material)
+            link()
+            repair(model, now, set, locked, cells, erasing, material, chain)
         end
     end
 

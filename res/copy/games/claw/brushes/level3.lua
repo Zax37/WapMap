@@ -408,7 +408,7 @@ return include("brushes") {
         { name = "Dark spikes", name_PL = "Ciemne kolce", icon = 698, pit = "d" },
         { name = "Tree trunk", name_PL = "Pień drzewa", icon = 657, place = tree },
         { name = "Leaves", name_PL = "Liście", icon = 646, place = leaves },
-        { name = "Ladder", name_PL = "Drabina", icon = 669, place = ladder },
+        { name = "Ladder", name_PL = "Drabina", icon = 669, place = ladder, letters = "H" },
         { name = "Hill", ground = "g", name_PL = "Pagórek", icon = 9, stamp = { { 8, 9 } },
             decorations = { "LEVEL_SKULLSIGN", "LEVEL_STARTSKULLPOST" } },
         { name = "Hill with grass", ground = "g", name_PL = "Pagórek z trawą", icon = 601,

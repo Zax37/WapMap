@@ -125,6 +125,7 @@ local function platform(m, x, y)
     local map = m.map
     local x1, x2 = m.row(x, y, SURFACE)
     local isErasing, isCut = map.erasing, false
+    local isNear = m.changedColumns(y - 1, y + 5, 2 * BANK) -- the rest of a long one stays as it is
     for column = x1, x2 do
         local isBelow = has(SURFACE .. BODY .. "cp", m.at(column, y - 1)) -- under another platform
         local isBroken = m.isLost(column, y + 1) and kindOf[map.original(column, y + 1)] ~= "V"
@@ -143,11 +144,17 @@ local function platform(m, x, y)
         return
     end
 
-    -- A trunk doesn't stand on the end.
+    -- A trunk doesn't stand on the end. A new platform ends next to a trunk that was there before.
     for _, side in ipairs({ -1, 1 }) do
         local column = side < 0 and leftEnd or rightEnd
-        if column >= 0 and has("Tk", m.at(column, y - 1)) then
+        if column >= 0 and isNear[column] and has("Tk", m.at(column, y - 1)) then
             if not isErasing and fits(m, column + side, y, 1) then return m.put(column + side, y, "G") end
+            if not isErasing and has("Tk", kindOf[map.original(column, y)] or "-") then
+                for row = y, y + 2 do
+                    if has("Tk", kindOf[map.original(column, row)] or "-") then map.set(column, row, map.original(column, row)) end
+                end
+                return
+            end
             m.fill(column, (m.column(column, y - 1, "Tk")), y - 1, ".")
         end
     end
@@ -197,8 +204,8 @@ local function platform(m, x, y)
     end
 
     for column = x1, x2 do
-        m.put(column, y, isSwamp[column] and "S" or "G")
-        if y + 1 < map.height then
+        if isNear[column] then m.put(column, y, isSwamp[column] and "S" or "G") end
+        if isNear[column] and y + 1 < map.height then
             local isDeadly = isSwamp[column] or isSwamp[column - 1] or isSwamp[column + 1]
             local isEnd, below = column == leftEnd or column == rightEnd, m.at(column, y + 1)
             if isThick[column] then
@@ -294,7 +301,7 @@ local function findSurfaceIn(m, x1, x2, y1, y2)
     return y1
 end
 
--- Puts the ground in columns x1..x2 where there's room for it; returns false if there isn't everywhere.
+-- Puts the ground in columns x1..x2 where there's room for it; returns false if there isn't everywhere, and the places.
 local function putGround(m, x1, x2, y, rows)
     local list, isAll = {}, true
     for x = x1, x2 do
@@ -304,14 +311,15 @@ local function putGround(m, x1, x2, y, rows)
     for _, place in ipairs(list) do
         if not has(SURFACE, m.at(place[1], y)) then m.put(place[1], y, "G") end
     end
-    return isAll
+    return isAll, list
 end
 
 local function ground(tools, map, x1, y1, x2, y2, removing, isArea)
     if removing then return tools.remove(map, x1, y1, x2, y2, SURFACE) end
     local m = grid.open(tools, map)
-    putGround(m, x1, x2, isArea and y1 or findSurface(m, x1, x2, y1), 1)
+    local _, list = putGround(m, x1, x2, isArea and y1 or findSurface(m, x1, x2, y1), 1)
     tools.finishLines(map)
+    return grid.isAny(m, list, SURFACE)
 end
 
 local function thickGround(tools, map, x1, y1, x2, y2, removing, isArea)
@@ -332,10 +340,13 @@ local function thickGround(tools, map, x1, y1, x2, y2, removing, isArea)
         end
     end
     putGround(m, x1 - 1, x2 + 1, y, 2)
+    local list = {}
     for x = x1, x2 do
+        list[#list + 1] = { x, y + 1 }
         if m.at(x, y) == "G" and has(".hVT", m.at(x, y + 1)) and has(".hVT", m.at(x, y + 2)) then m.put(x, y + 1, "B") end
     end
     tools.finishLines(map)
+    return grid.isAny(m, list, BODY)
 end
 
 local function swamp(tools, map, x1, y1, x2, y2, removing, isArea)
@@ -374,8 +385,9 @@ local function swamp(tools, map, x1, y1, x2, y2, removing, isArea)
     for _, x in ipairs(list) do putGround(m, x - BANK, x + BANK, y, 2) end
     for _, x in ipairs(list) do if m.at(x, y) == "G" then m.put(x, y, "S") end end
     tools.finishLines(map)
-    for _, x in ipairs(list) do if m.at(x, y) == "S" then return end end
-    return false
+    local isThere = false
+    for _, x in ipairs(list) do isThere = isThere or m.at(x, y) == "S" end
+    return isThere
 end
 
 -- A trunk goes down to the ground. When there's none nearby, it gets a small piece of it.
@@ -524,6 +536,7 @@ local function bridge(tools, map, x1, y1, x2, y2, removing, isArea)
     m.clear(list)
     for _, place in ipairs(list) do m.put(place[1], y, "b") end
     tools.finishLines(map)
+    return grid.isAny(m, list, "b")
 end
 
 -- A small platform on a stand. Under the cursor is its surface, or the bridge that it stands on. With something

@@ -499,6 +499,7 @@ local function putPier(tools, map, x1, x2, y)
     end
     cut(tools, map, places)
     for i, place in ipairs(places) do put(map, place[1], place[2], i % 2 == 1 and "B" or "M") end
+    return places
 end
 
 local function pier(tools, map, x1, y1, x2, y2, removing, isArea)
@@ -523,8 +524,10 @@ local function pier(tools, map, x1, y1, x2, y2, removing, isArea)
             end
         end
     end
-    putPier(tools, map, x1, x2, y1)
+    local places = putPier(tools, map, x1, x2, y1)
     tools.finishLines(map)
+    for _, place in ipairs(places) do if tools.letter(map, place[1], place[2]) == "B" then return true end end
+    return false -- there's no room for it, so nothing changes
 end
 
 -- A hut stands on a pier or a rock. When there's none, it gets a pier.
@@ -593,6 +596,7 @@ local function hut(tools, map, x1, y1, x2, y2, removing, isArea)
     end
     if not isOnRock then putPier(tools, map, x1, x1 + width + 2, y2 + 1) end
     tools.finishLines(map)
+    return tools.letter(map, x1 + 1, y1) == "h"
 end
 
 -- Selecting.

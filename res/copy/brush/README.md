@@ -22,8 +22,8 @@ A brush places tiles that fit what's already on the map. There are two places fo
   it goes to the nearest place that has some, up to three tiles away. A rock or a wall painted across a ladder or a column cuts it:
   it ends there and goes on behind.
 * **The eraser** has a button of its own. What is left gets new edges. A thing that can't be without the erased part, like a
-  door, spikes or a river, goes as a whole. A click takes what stands in front first: spikes leave the floor, a ladder leaves
-  the wall behind it. A rectangle makes everything inside of it empty.
+  door or spikes, goes as a whole. A click takes what stands in front first: spikes leave the floor, a ladder leaves the wall
+  behind it. A rectangle makes everything inside of it empty.
 * **The right mouse button** removes what the chosen brush paints and leaves the rest. A door goes as a whole.
 * When something can't be built or erased in a place without leaving a hole, the brush does nothing there.
 * **The select button** selects a whole construction: a ladder, a platform, a house, a rock with everything on it, or a straight
@@ -83,7 +83,7 @@ tile repeats in the original in many variants, list only the usual one; doors an
 | `open` | Letters of what's in the background, so that rocks can stand in front of it. In the corners of `tiles` a `*` means the air or any of them. |
 | `flat` | Letters of what has a flat top, like water. Anything can be right above it. |
 | `floors` | Letters for the top of the main material: grass, or spikes with `walls = true`. |
-| `whole` | Letters of what the eraser takes as a whole, such as a river that has to reach from rock to rock. |
+| `whole` | Letters of what has to reach from rock to rock, such as a river. The eraser takes whole columns of it and leaves banks of rock at both sides. |
 | `least` | What a shape can't have: `thin`, `steps`, `narrow`. |
 | `costs`, `cost` | How bad it is to change one letter into another when something doesn't fit. |
 | `complete` | A function for what a list can't tell, such as water that has to reach both walls of a cave. |
@@ -101,9 +101,10 @@ tile repeats in the original in many variants, list only the usual one; doors an
 
 Every brush has a `name` and `name_PL` for the window, and `icon`, the tile next to the name. `sizes` shows the slider also for
 those that don't fill anything. `decorations` lists beginnings of image sets of objects that belong to what it builds. When a
-`place` returns `false`, nothing changes: that's for something that can't be there whole. `settle(tools, map, picture, left, top)`
-of a brush with `stamp` is called when something under a picture has changed; the wooden houses of level 5 use it to show their
-wall in place of tips of spikes when the spikes are gone.
+`place` returns `false`, nothing changes: that's for something that can't be there whole. The same happens when `letters` of a
+brush are given and there's no new thing with any of them in the end. `settle(tools, map, picture, left, top)` of a brush with
+`stamp` is called when something under a picture has changed; the wooden houses of level 5 use it to show their wall in place of
+tips of spikes when the spikes are gone.
 
 `objects` of a level keeps objects in step with tiles, such as the surface of tar in level 2: `logic`, `x` and `y` from the
 corner of the tile, `z`, and `imageSets` by tile.

@@ -77,6 +77,20 @@ local function complete(shape, list)
         return x1, x2
     end
 
+    -- Has anything changed next to a surface or a floor in row y? What was there before stays as it is, also in raw parts of the maps.
+    local function isTouched(x, y)
+        for row = max(0, y - BUSHES), min(bottom, y + 1) do
+            for column = max(0, x - 1), min(right, x + 1) do
+                if at(column, row) ~= shape.before(column, row) then return true end
+            end
+        end
+        return false
+    end
+    local function isAnyTouched(x1, x2, y)
+        for x = x1, x2 do if isTouched(x, y) then return true end end
+        return false
+    end
+
     local function isPuddle(x, y) return at(x, y) == "a" and at(x, y - 1) == "c" and at(x, y + 1) ~= "a" end
     -- A cave that was dug deeper: what was at its old bottom goes to the new one.
     local function drain(x, y)
@@ -120,12 +134,20 @@ local function complete(shape, list)
             if above == "." or above == "w" and top ~= "." or above == "c" and top == "r" then top = above end
             isPainted = isPainted or wanted(i, y) == "a"
         end
+        if not isAnyTouched(x1, x2, y) then return end
+        -- Only the part next to what was painted.
+        local function fillTouched()
+            local list = {}
+            for i = x1, x2 do if isTouched(i, y) then list[#list + 1] = i end end
+            for _, i in ipairs(list) do fill(i, y) end
+        end
         if top == "r" then
             local side = at(x1 - 1, y) == "a" and x1 > 0 and x1 - 1 or at(x2 + 1, y) == "a" and x2 < right and x2 + 1
+            if isStuck then return fillTouched() end
             for i = x1, x2 do
-                if not side and not isStuck then
+                if not side then
                     put(i, y, "c")
-                elseif side and isPainted and not isStuck then
+                elseif isPainted then
                     -- Under a bank of higher water: the bank goes away.
                     local row = y - 1
                     while row > 0 and at(side, row) == "a" do
@@ -148,7 +170,11 @@ local function complete(shape, list)
                 end
             end
         elseif isStuck then
-            for i = x1, x2 do fill(i, y) end
+            local isFine = x1 < x2
+            for i = max(0, x1 - 1), min(right, x2 + 1) do
+                for row = max(0, y - (top == "." and BUSHES or 1)), y - 1 do isFine = isFine and at(i, row) == top end
+            end
+            if not isFine then fillTouched() end
         else
             -- Next to a higher wall there's a ledge.
             if x1 > 0 and at(x1 - 1, y - 1) == "r" then
@@ -316,10 +342,10 @@ return include("brushes") {
         { name = "Wall in the background", name_PL = "Ściana w tle", icon = 125, fill = "w" },
         { name = "Cave", name_PL = "Jaskinia", icon = 87, fill = "c", leaves = "r" },
         { name = "Water", name_PL = "Woda", icon = 66, fill = "a", digs = ".w", leaves = findTop },
-        { name = "Bushes", name_PL = "Krzaki", icon = 20, place = own.bushes },
-        { name = "Palm", name_PL = "Palma", icon = 3, place = own.palm },
+        { name = "Bushes", name_PL = "Krzaki", icon = 20, place = own.bushes, letters = "B" },
+        { name = "Palm", name_PL = "Palma", icon = 3, place = own.palm, letters = "P" },
         { name = "Logs", name_PL = "Kłody", icon = 231, line = { 229, 231, 234, across = true } },
-        { name = "Sand", name_PL = "Piasek", icon = 241, place = own.sand },
-        { name = "Sea", name_PL = "Morze", icon = 254, place = own.sea },
+        { name = "Sand", name_PL = "Piasek", icon = 241, place = own.sand, letters = "I" },
+        { name = "Sea", name_PL = "Morze", icon = 254, place = own.sea, letters = "O" },
     },
 }

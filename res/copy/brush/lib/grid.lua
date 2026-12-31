@@ -99,6 +99,20 @@ return function(letters)
         m.lost = {}
         function m.isLost(x, y) return m.lost[tools.key(x, y)] and m.at(x, y) == "." end
 
+        -- Columns near places in these rows where something else is now than before. The rest of a long construction can stay as it is,
+        -- also when it isn't quite right in an old map.
+        function m.changedColumns(y1, y2, reach)
+            local near = {}
+            for k in pairs(map.touched) do
+                local x, y = tools.split(k)
+                local now, was = map.get(x, y), map.original(x, y)
+                if y >= y1 and y <= y2 and (kindOf[now] or now) ~= (kindOf[was] or was) then
+                    for column = x - reach, x + reach do near[column] = true end
+                end
+            end
+            return near
+        end
+
         -- The first and the last place of a row or a column of the same letters.
         function m.row(x, y, set)
             local x1, x2 = x, x

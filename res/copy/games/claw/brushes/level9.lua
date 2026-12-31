@@ -8,8 +8,8 @@
 local masts = include("level9masts")
 local letters = { -- the first tile of each is only what a brush puts before it's drawn
     P = { 32, 33, 34, 43, 111, 143, 65, 67, 68 }, H = { 38, 37, 39, 42, 47, 60, 61 }, D = { 55, 49, 54, 59 }, V = { 52 },
-    N = { 58, 64 }, R = { 66 }, C = { 107, 103, 104, 105, 106, 108, 159 }, T = { 40, 44, 50, 56, 62, 109 },
-    U = { 41, 45, 51, 57, 63, 110 }, W = { 10, 13, 14, 81, 82, 160, 162 }, K = { 91, 89, 90, 92 }, L = { 95 },
+    N = { 58, 64 }, R = { 66 }, C = { 107, 103, 104, 105, 106, 108, 159 }, T = { 62, 40, 44, 50, 56, 109 },
+    U = { 63, 41, 45, 51, 57, 110 }, W = { 10, 13, 14, 81, 82, 160, 162 }, K = { 91, 89, 90, 92 }, L = { 95 },
     M = { 96, 97, 161 }, S = { 148, 146, 144, 145, 149, 154, 155, 156 }, I = { 147 }, J = { 157 }, O = { 158 },
     g = { 152, 151, 153 }, X = { 167, 163, 164, 165, 166, 168 },
 }
@@ -22,25 +22,29 @@ local LONGEST = 40 -- how far ropes and nets look for something to hang from
 local PLANKS, BOARDS = "DHVKL", "WKLM"
 local function has(list, letter) return list:find(letter, 1, true) ~= nil end
 
+-- Thick posts may hang right under each other: a lower end and then a top. A new piece between them joins them.
+local function isGap(tile, dx, dy) return tile(dx, dy) == 109 and tile(dx, dy + 1) == 40 or tile(dx, dy) == 110 and tile(dx, dy + 1) == 41 end
+
 -- Can planks or a belt lean on the thick post next to it? Not at its top, and not at its lower end.
-local function isBody(near, dx)
+local function isBody(near, dx, tile)
     local letter = near(dx, 0)
+    for dy = -2, 0 do if isGap(tile, dx, dy) then return false end end
     return near(dx, -1) == letter and near(dx, -2) == letter and has("S?" .. letter, near(dx, 1))
 end
 
 -- Do planks go on from this side?
-local function joins(near, dx)
+local function joins(near, dx, tile)
     local letter = near(dx, 0)
     if has(PLANKS, letter) or letter == "?" then return true end
     if letter == "X" then return dx > 0 and near(dx, -1) == "X" end
-    return letter == (dx < 0 and "U" or "T") and isBody(near, dx)
+    return letter == (dx < 0 and "U" or "T") and isBody(near, dx, tile)
 end
 
 local draw = {}
 
 local function planks(letter)
-    return function(near)
-        local left, right = joins(near, -1) or near(-1, 0) == "C", joins(near, 1) or near(1, 0) == "C"
+    return function(near, tile)
+        local left, right = joins(near, -1, tile) or near(-1, 0) == "C", joins(near, 1, tile) or near(1, 0) == "C"
         local above = near(0, -1) == "P" or letter == "H" and near(0, -1) == "H"
         local below = near(0, 1) == "P" or letter == "H" and has("HS", near(0, 1))
         if has("WM", near(0, 1)) then return 91 end
@@ -54,9 +58,9 @@ local function planks(letter)
 end
 draw.D, draw.H, draw.V = planks("D"), planks("H"), planks("V")
 
-function draw.C(near)
-    if not has("C?", near(-1, 0)) then return joins(near, -1) and 103 or 105 end
-    if not has("C?", near(1, 0)) then return joins(near, 1) and 104 or 108 end
+function draw.C(near, tile)
+    if not has("C?", near(-1, 0)) then return joins(near, -1, tile) and 103 or 105 end
+    if not has("C?", near(1, 0)) then return joins(near, 1, tile) and 104 or 108 end
     if near(-1, 0) == "C" and not has("C?", near(-2, 0)) then return 106 end
     return near(0, 1) == "P" and 159 or 107
 end
@@ -77,11 +81,12 @@ function draw.P(near, tile, _, x, y)
     return { 43, 33, 34, usual = (x * 7 + y * 5) % 23 == 0 and 34 or (x * 7 + y * 5) % 23 == 11 and 33 or 43 }
 end
 
--- Both halves of a thick post go together.
+-- Both halves of a thick post go together. In a few places the original map has the left one twice.
+local function isTwice(tile, dx) return tile(dx, 0) == 44 and tile(dx + 1, 0) == 44 end
 local function half(letter, other, side, tiles)
     return function(near, tile, _, x, y)
-        if near(-side, 0) ~= other then return end
-        local function goesOn(dy) return near(0, dy) == letter or near(0, dy) == "?" end
+        if near(-side, 0) ~= other and not isTwice(tile, 0) then return end
+        local function goesOn(dy) return near(0, dy) == "?" or near(0, dy) == letter and not isGap(tile, 0, math.min(dy, 0)) end
         if not goesOn(-1) then return tiles.top end
         if not goesOn(-2) and near(0, -1) ~= "?" then return tiles.rope end
         if not goesOn(1) and near(0, 1) ~= "S" then return tiles.bottom end
@@ -91,7 +96,8 @@ local function half(letter, other, side, tiles)
         return { tiles.middle, tiles.ring, usual = (y + x * 3) % 6 == 0 and tiles.ring or tiles.middle }
     end
 end
-draw.T = half("T", "U", -1, { top = 40, rope = 44, middle = 62, ring = 56, planks = 50, bottom = 109 })
+local drawLeft = half("T", "U", -1, { top = 40, rope = 44, middle = 62, ring = 56, planks = 50, bottom = 109 })
+function draw.T(near, tile, ...) return isTwice(tile, -1) and 45 or drawLeft(near, tile, ...) end
 draw.U = half("U", "T", 1, { top = 41, rope = 45, middle = 63, ring = 57, planks = 51, bottom = 110 })
 
 function draw.R(near)
@@ -239,8 +245,8 @@ end
 local function completePlanks(tools, map, x, y)
     local x1, x2 = follow(tools, map, x, y, -1, 0, "DHV"), follow(tools, map, x, y, 1, 0, "DHV")
     local function isJoined(column, side)
-        local near = seen(tools, map, column, y)
-        return joins(near, side) or near(side, 0) == "C"
+        local near, tile = seen(tools, map, column, y)
+        return joins(near, side, tile) or near(side, 0) == "C"
     end
     local left, right = isJoined(x1, -1), isJoined(x2, 1)
     local first, last = x1, x2 -- a net hangs only from planks that go on to both sides
@@ -331,13 +337,23 @@ function complete.K(tools, map, x, y)
 end
 complete.L = complete.K
 
+-- The first and the last row of a thick post.
+local function findThick(tools, map, x, y)
+    local function goesOn(row, dy)
+        return tools.letter(map, x, row + dy) == "T" and (tools.letter(map, x + 1, row + dy) == "U" or map.get(x + 1, row + dy) == 44)
+            and not isGap(function(dx, j) return map.get(x + dx, j) end, 0, min(row, row + dy))
+    end
+    local y1, y2 = y, y
+    while goesOn(y1, -1) do y1 = y1 - 1 end
+    while goesOn(y2, 1) do y2 = y2 + 1 end
+    return y1, y2
+end
+
 local function completeThick(tools, map, x, y)
     if tools.letter(map, x, y) == "U" then x = x - 1 end
     local function isPost(row) return tools.letter(map, x, row) == "T" and tools.letter(map, x + 1, row) == "U" end
     if not isPost(y) then return end
-    local y1, y2 = y, y
-    while isPost(y1 - 1) do y1 = y1 - 1 end
-    while isPost(y2 + 1) do y2 = y2 + 1 end
+    local y1, y2 = findThick(tools, map, x, y)
     local stands = tools.letter(map, x, y2 + 1) == "S" and tools.letter(map, x + 1, y2 + 1) == "S"
     local function grow(row)
         if map.erasing or tools.letter(map, x, row) ~= "." or tools.letter(map, x + 1, row) ~= "." then return false end
@@ -413,6 +429,12 @@ local function clear(tools, map, x1, y1, x2, y2, isTaken)
     if next(painted) then tools.change(map, {}, painted) end
 end
 
+-- Is any of it left in the end? When not, there was no room for it, and nothing changes.
+local function isThere(tools, map, list, own)
+    for _, one in ipairs(list) do if has(own, tools.letter(map, one[1], one[2])) then return true end end
+    return false
+end
+
 local function painter(own, choose)
     return function(tools, map, x1, y1, x2, y2, removing, isArea)
         if removing then return tools.remove(map, x1, y1, x2, y2, own) end
@@ -429,6 +451,7 @@ local function painter(own, choose)
         end)
         for _, one in ipairs(list) do put(map, one[1], one[2], one[3]) end
         tools.finishLines(map)
+        return isThere(tools, map, list, own)
     end
 end
 
@@ -451,7 +474,7 @@ local function thinPost(tools, map, x1, y1, x2, y2, removing, isArea)
         x1 = align(tools, map, x1, y1, "P")
         x2 = x1
     end
-    paintThin(tools, map, x1, y1, x2, y2, removing, isArea)
+    return paintThin(tools, map, x1, y1, x2, y2, removing, isArea)
 end
 
 local function thickPost(tools, map, x1, y1, x2, y2, removing, isArea)
@@ -460,8 +483,9 @@ local function thickPost(tools, map, x1, y1, x2, y2, removing, isArea)
         x1 = align(tools, map, x1, y1, "T")
         if x1 + 1 >= map.width then x1 = x1 - 1 end
     end
+    local list = {}
     for x = x1, math.max(x1, x2 - 1), 2 do
-        local function isTaken(letter) return not has(".SIJO?", letter) end
+        local function isTaken(letter, column) return not has(".SIJO?", letter) and letter ~= (column == x and "T" or "U") end
         for y = y1, y2 do
             if has("SIJO?", tools.letter(map, x, y)) or has("SIJO?", tools.letter(map, x + 1, y))
                 or not tools.isAllowed(map.plane, x, y) then
@@ -473,9 +497,11 @@ local function thickPost(tools, map, x1, y1, x2, y2, removing, isArea)
         for y = y1, y2 do
             put(map, x, y, "T")
             put(map, x + 1, y, "U")
+            list[#list + 1] = { x, y }
         end
     end
     tools.finishLines(map)
+    return isThere(tools, map, list, "T")
 end
 
 local boards = painter(BOARDS, function(letter) return not has("TUSIJO", letter) and "W" or nil end)
@@ -638,12 +664,10 @@ local structures = {
         base = function(column) return column == 0 and "T" or "U" end,
         cells = function(parts, map, x, y)
             local letter, list = parts.tools.letter, {}
-            if letter(map, x, y) == "U" then x = x - 1 end
-            local y1, y2 = parts.column(map, x, y, "T")
-            for row = y1, y2 do
-                list[#list + 1], list[#list + 2] = { x, row }, { x + 1, row }
-                if not has("TU", letter(map, x + 1, row)) then return end
-            end
+            if letter(map, x, y) == "U" or map.get(x, y) == 44 and map.get(x - 1, y) == 44 then x = x - 1 end
+            if letter(map, x, y) ~= "T" or not has("TU", letter(map, x + 1, y)) then return end
+            local y1, y2 = findThick(parts.tools, map, x, y)
+            for row = y1, y2 do list[#list + 1], list[#list + 2] = { x, row }, { x + 1, row } end
             return list
         end },
     { brush = "Planks", letters = "DHV", sides = "lr", mix = { P = "H", N = "V", D = "D", H = "H", V = "V" }, leaves = { H = "P" },
@@ -712,10 +736,10 @@ return include("brushes") {
             tools.finishLines(map)
         end },
         { name = "Conveyor belt", name_PL = "Taśmociąg", icon = 107, place = belt },
-        { name = "Ropes", name_PL = "Liny", icon = 66, place = ropes },
-        { name = "Net to climb", name_PL = "Siatka do wspinania", icon = 58, place = net },
-        { name = "Beach", name_PL = "Plaża", icon = 147, place = beach, find = findBeach },
-        { name = "Grass on the beach", name_PL = "Trawa na plaży", icon = 152, place = grass },
+        { name = "Ropes", name_PL = "Liny", icon = 66, place = ropes, letters = "R" },
+        { name = "Net to climb", name_PL = "Siatka do wspinania", icon = 58, place = net, letters = "NVM" },
+        { name = "Beach", name_PL = "Plaża", icon = 147, place = beach, letters = "SI", find = findBeach },
+        { name = "Grass on the beach", name_PL = "Trawa na plaży", icon = 152, place = grass, letters = "g" },
         { name = "Rock", name_PL = "Skała", icon = 167, place = rock, sizes = true },
         masts.brush,
         { name = "Yard with sails", name_PL = "Reja z żaglami", icon = 118, place = masts.yard, find = masts.findYard, step = { 1, 5 } },
