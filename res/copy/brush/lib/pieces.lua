@@ -1,0 +1,1258 @@
+-- Ground made of pieces that follow each other, as in Lomax: flat ones, slopes and both ends. Not every piece can come after every
+-- other one, so a brush looks for a way through them: from what is already on the map, or from an end, to another end, as near as
+-- possible to where it was painted. Things such as trees change tiles of the ground under them and only fit in some places of it.
+--
+--     local pieces = include("pieces") { tiles = include("villagetiles"), near = 12, reach = 60, spans = "c" }
+--
+-- tiles.pieces is a list of { name =, from = "states", to = "state", rise =, floor =, kind =, cost =, columns... }. Without `from` or
+-- `to` a piece is an end. Each column is { row of its first tile, tiles... }, counted from the floor on the left of the piece; -1 is
+-- a hole. `rise` is how much lower the floor is behind the piece, `floor` has its row in each column, false where nothing can stand.
+-- `like` has names of columns that look the same to things, so that what stands on one of them can stand on the other.
+--
+-- A column can have `down = { tiles }` too: earth below it that ends where other ground begins. The last tiles, as many as `again` of
+-- the piece, repeat to the bottom of the map; in a column with fewer rows than others nothing does. tiles.fill are other pictures that
+-- can be there, such as stones, and tiles.feet[picture] = tile is what the floor of the other ground looks like with earth above it.
+-- All earth between two ends has to reach the same ground, or the bottom of the map; after a piece with `apart` it can be another one.
+-- With `tip = { tiles }` earth doesn't repeat: when `down` is too short to reach anything, the tip hangs in the air instead of it.
+-- tiles.stands[picture][picture of a floor] = tile are the only floors that such earth can stand on, with its last tile above them.
+-- tiles.things[name] is a list of variants { on = "columns of the ground", x =, columns... }, `x` is where its first column is.
+-- tiles.same[tile] is a tile with the same picture and another collision, tiles.other[picture] a list of those that it can be instead of.
+--
+-- `near` is how far from the floor something painted still changes this ground instead of making another one, `reach` how far to the
+-- sides it can change, `spans` a kind of ground that goes from edge to edge of the map, such as clouds. `instead[kind]` is a kind of
+-- ground for places where there's no room for the earth of another kind.
+--
+-- Ground on the map is a list of { piece, x, y } from left to right. Its `first` and `last` tell where it stops: "end", "edge" of the
+-- map or "rest", which is something unknown that it has to go on with.
+
+local terrain = include("terrain")
+local openMap = include("map")
+
+local HOLE = -1
+local HIGHEST = 16 -- rows above the floor that things can take
+local MOST = 4096 -- pieces and variants of things
+local EARTH = 4 -- rows of earth that tell what ground it is
+local LEAST = 3 -- rows of ground that have to be on the map, so that it can be recognized
+-- How bad it is to change or remove a column of ground, to remove one that was just painted, or to have another kind of ground there.
+local CHANGED, GONE, PAINTED, OTHER = 3, 5, 12, 3
+local END, EDGE = { 1 }, { 0.5 } -- ground that is finished, and ground that goes on behind the edge of the map
+local AIR = "air" -- what a tip stands on
+local SIDES = { { -1, 0 }, { 1, 0 }, { 0, 1 }, { 0, -1 } }
+local floor, min, max, abs, huge = math.floor, math.min, math.max, math.abs, math.huge
+local key, split = terrain.key, terrain.split
+
+local function words(text)
+    local list = {}
+    for word in (text or ""):gmatch("%S+") do list[#list + 1] = word end
+    return list
+end
+
+local function addTo(list, name, value)
+    list[name] = list[name] or {}
+    table.insert(list[name], value)
+end
+
+return function(level)
+    local data = level.tiles
+    local same, near, reach, spans, instead = data.same or {}, level.near or 5, level.reach or 30, level.spans, level.instead or {}
+    local other, fill = {}, {} -- [picture] = { [picture that it can be instead of] = true }, pictures of earth
+    for picture, list in pairs(data.other or {}) do
+        other[picture] = {}
+        for _, usual in ipairs(list) do other[picture][usual] = true end
+    end
+    for _, picture in ipairs(data.fill or {}) do fill[picture] = true end
+    local follow, precede, starts = {}, {}, {} -- pieces by the state before and after them, and those that can begin ground
+    local where, thingAt = {}, {} -- [picture] = { { piece or variant, cell }, ... }
+    local looksAt = {} -- [name of a column] = { { piece, number }, ... } of all columns like that
+    local hasEarth, lowest = false, 0
+    local depths = {} -- [picture] = { [row below the floor where it can be] = true }
+    local looksLike = {} -- [name of a column] = { [row below the floor] = { cells of all columns like that } }
+    local period, widest = level.period or 1, 1 -- the longest part that repeats, the widest piece
+
+    local function pictureOf(tile) return same[tile] or tile end
+
+    -- Cells of a piece or a thing: { x, y, tile, picture =, also = pictures that can be there because of a thing }.
+    local function readCells(columns, left)
+        local cells = {}
+        for i, column in ipairs(columns) do
+            for j = 2, #column do
+                if column[j] ~= HOLE then
+                    cells[#cells + 1] = {
+                        left + i - 1, column[1] + j - 2, column[j], picture = pictureOf(column[j]), also = {}, weight = j < 6 and 2 or 1,
+                    }
+                end
+            end
+        end
+        return cells
+    end
+
+    for n, piece in ipairs(data.pieces) do
+        local rows = piece.floor
+        piece.index, piece.width, piece.cells = n, #piece, readCells(piece, 0)
+        piece.rise, piece.kind, piece.cost = piece.rise or 0, piece.kind or "g", piece.cost or 0
+        widest = max(widest, piece.width)
+        piece.rows, piece.names, piece.before = {}, {}, {}
+        for i = 1, piece.width do
+            piece.rows[i] = not rows and 0 or rows[i]
+            piece.names[i] = piece.width == 1 and piece.name or piece.name .. "/" .. i
+        end
+        piece.tops = {} -- pictures of its floor
+        for _, cell in ipairs(piece.cells) do
+            if cell[2] == piece.rows[cell[1] + 1] then piece.tops[cell[1] + 1] = cell.picture end
+        end
+        piece.looks, piece.downs = words(piece.like), {}
+        local bottom = 0
+        for _, column in ipairs(piece) do bottom = max(bottom, column.down and column[1] + #column + #column.down or 0) end
+        for i, column in ipairs(piece) do
+            local look = piece.looks[i]
+            piece.looks[i] = look and look ~= "." and look or piece.names[i]
+            addTo(looksAt, piece.looks[i], { piece, i })
+            if column.down then
+                local again, isWhole = column[1] + #column + #column.down == bottom and piece.again or 0, true
+                hasEarth = true
+                for _, tile in ipairs(column.down) do
+                    if tile == HOLE then isWhole = false else fill[pictureOf(tile)] = true end
+                end
+                for _, tile in ipairs(column.tip or {}) do fill[pictureOf(tile)] = true end
+                piece.downs[#piece.downs + 1] = {
+                    x = i - 1, y = column[1] + #column - 1, again = again, tiles = column.down, tip = column.tip,
+                    holds = again > 0 or column.tip and isWhole, -- it has to stand on something
+                }
+            end
+        end
+        for _, state in ipairs(words(piece.from)) do
+            piece.before[state] = true
+            addTo(follow, state, piece)
+        end
+        if not piece.from then starts[#starts + 1] = piece end
+        if piece.to then addTo(precede, piece.to, piece) end
+        for _, cell in ipairs(piece.cells) do
+            local look, row = piece.looks[cell[1] + 1], cell[2] - (piece.rows[cell[1] + 1] or 0)
+            addTo(where, cell.picture, { piece, cell })
+            depths[cell.picture], looksLike[look] = depths[cell.picture] or {}, looksLike[look] or {}
+            depths[cell.picture][row] = true
+            addTo(looksLike[look], row, cell)
+        end
+    end
+
+    -- The tile of a column of earth in a row, from 0.
+    local function earthAt(down, row, isTip)
+        if isTip then return down.tip[row + 1] end
+        local count = #down.tiles
+        return down.tiles[row < count and row + 1 or down.again > 0 and count - down.again + 1 + (row - count) % down.again]
+    end
+
+    -- What a column of earth stands on, when there's `under` as many rows below as `far`: ground with this floor, false for something
+    -- unknown or nothing, which is the bottom of the map. AIR is for its tip, and nothing for earth that can't be there. The second
+    -- value is the tile that the floor gets, if any. `last` is what the map has now in the last row above it.
+    local function standOf(down, far, under, top, last)
+        if not down.tip then return under == nil and 0 or under, data.feet and data.feet[top] end
+        if far > #down.tiles then return AIR end
+        if under == nil then return 0 end
+        if under == false and fill[pictureOf(last)] then return false end
+        local own = earthAt(down, far - 1)
+        local foot = under and own and data.stands and data.stands[pictureOf(own)]
+        foot = foot and foot[top]
+        if foot then return under, foot end
+        return far >= #down.tip and AIR or nil
+    end
+
+    -- A piece of one column that goes on straight, after or before a state.
+    local function flat(list, kind)
+        for _, piece in ipairs(list or {}) do
+            if piece.width == 1 and piece.kind == kind and piece.from and piece.to then return piece end
+        end
+    end
+    for _, piece in ipairs(data.pieces) do
+        local one, count = piece, 1
+        while one and one.width == 1 and one.to and not piece.before[one.to] and count < 64 do
+            one, count = flat(follow[one.to], piece.kind), count + 1
+        end
+        if one and one.width == 1 and count < 64 then period = max(period, count) end
+    end
+
+    -- Pieces that a thing can stand on, for each kind of ground: lists of { piece, x, y } with `skip` columns before the thing and `row` of
+    -- the floor under it.
+    local function basesOf(variant)
+        local result, best, on = {}, {}, variant.on
+        local function go(parts, width, rise, skip)
+            local last = parts[#parts]
+            for i = last[2] + 1, width do
+                if i > skip and on[i - skip] and last[1].looks[i - last[2]] ~= on[i - skip] then return end
+            end
+            if width - skip < #on then
+                for _, piece in ipairs(follow[last[1].to] or {}) do
+                    if piece.looks[1] == on[width - skip + 1] then
+                        parts[#parts + 1] = { piece, width, rise }
+                        go(parts, width + piece.width, rise + piece.rise, skip)
+                        parts[#parts] = nil
+                    end
+                end
+                return
+            end
+            local first = parts[1][1]
+            local base = {
+                variant = variant, width = width, rise = rise, skip = skip, row = first.rows[skip + 1] or 0,
+                from = first.from, before = first.before, to = last[1].to,
+            }
+            for i, part in ipairs(parts) do base[i] = part end
+            local kind = first.kind .. " " .. last[1].kind
+            if not best[kind] or width < result[best[kind]].width then
+                best[kind] = best[kind] or #result + 1
+                result[best[kind]] = base
+            end
+        end
+        for _, one in ipairs(looksAt[on[1]] or {}) do go({ { one[1], 0, 0 } }, one[1].width, one[1].rise, one[2] - 1) end
+        return result
+    end
+
+    local count, names = 0, {}
+    for name in pairs(data.things or {}) do names[#names + 1] = name end
+    table.sort(names) -- so that everything goes the same way each time
+    for _, name in ipairs(names) do
+        for _, variant in ipairs(data.things[name]) do
+            count = count + 1
+            variant.name, variant.on, variant.index = name, words(variant.on), #data.pieces + count
+            variant.cells = readCells(variant, variant.x or 0)
+            -- Columns of the two lowest rows above the floor, and the lower one of these. They show in a map where it stands.
+            local left, right, row = huge, -huge, -HIGHEST
+            for _, cell in ipairs(variant.cells) do
+                addTo(thingAt, cell.picture, { variant, cell })
+                if cell[2] <= 0 then row = max(row, cell[2]) end
+            end
+            for _, cell in ipairs(variant.cells) do
+                if cell[2] == row or cell[2] == row - 1 then left, right = min(left, cell[1]), max(right, cell[1]) end
+            end
+            variant.foot, lowest = { left, right, row }, min(lowest, row - 1)
+            variant.bases = basesOf(variant)
+            -- Tiles that it changes in the ground still belong to it.
+            for _, base in ipairs(variant.bases) do
+                for _, part in ipairs(base) do
+                    for i = 1, part[1].width do
+                        for _, own in ipairs(variant.cells) do
+                            if own[1] == part[2] + i - 1 - base.skip then
+                                local row = own[2] + base.row - part[3] - (part[1].rows[i] or 0)
+                                for _, cell in ipairs(looksLike[part[1].looks[i]][row] or {}) do cell.also[own.picture] = true end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    -- [x] = { row of the floor or false, kind, name of the column, picture of the floor }
+    local function columnsOf(chain)
+        if chain.columns then return chain.columns end
+        chain.columns = {}
+        for _, part in ipairs(chain) do
+            local piece = part[1]
+            for i = 1, piece.width do
+                local row = piece.rows[i]
+                chain.columns[part[2] + i - 1] = { row and part[3] + row, piece.kind, piece.looks[i], piece.tops[i] }
+            end
+        end
+        chain.x1, chain.x2 = chain[1][2], chain[#chain][2] + chain[#chain][1].width - 1
+        return chain.columns
+    end
+
+    local function isInside(map, variant, x, y)
+        local foot = variant.foot
+        return x + foot[1] >= 0 and x + foot[2] < map.width and y + foot[3] >= 0
+    end
+
+    -- The first variant of a thing that fits on these columns.
+    local function findVariant(map, name, columns, x)
+        for _, variant in ipairs(data.things[name] or {}) do
+            local fits = columns[x] and columns[x][1] and isInside(map, variant, x, columns[x][1])
+            for i, column in ipairs(variant.on) do
+                local under = columns[x + i - 1]
+                fits = fits and under and under[3] == column
+            end
+            if fits then return variant end
+        end
+    end
+
+    -- What is on a plane: ground and things on it, as far as it was looked for. Everything else is in the way.
+    local function open(plane)
+        local map = openMap(plane)
+        local s = { map = map, chains = {}, things = {} }
+        local grounds, tops = {}, {} -- what has a place: ground, and a thing in front of it or above it
+        local inWay = {}
+        local scores, before, after = {}, {}, {} -- what was found out about pieces in places
+        local below = {} -- places where earth of known ground ends
+        s.extras = {} -- [place of a piece] = { { x, y, tile }, ... }, what else is around its earth
+        local isExtra = {} -- other ground can come there
+        local columns = {} -- [x] = { { row, ground or false }, ... } for s.under
+
+        -- Is there this picture or one that can be in its place?
+        local function isLike(picture, cell)
+            return picture == cell.picture or cell.also[picture] or other[picture] and other[picture][cell.picture]
+        end
+
+        -- How many tiles are like that. The top of the ground counts more, because it's always there.
+        local function match(object, x, y)
+            local good, count = 0, 0
+            for _, cell in ipairs(object.cells) do
+                local tile = map.get(x + cell[1], y + cell[2])
+                if tile ~= wmOUTOFBOUND then
+                    count = count + cell.weight
+                    if isLike(pictureOf(tile), cell) then good = good + cell.weight end
+                end
+            end
+            for _, down in ipairs(object.downs or {}) do
+                local most, least = 0, 0
+                for _, tiles in ipairs { down.tiles, down.tip } do
+                    local alike, rows = 0, 0
+                    for row = 0, min(#tiles, EARTH) - 1 do
+                        local picture = pictureOf(map.get(x + down.x, y + down.y + row))
+                        -- Other ground can begin there, or this isn't earth but the lower part of another piece.
+                        local isLower = depths[picture] and depths[picture][down.y + row - (object.rows[down.x + 1] or 0)]
+                        if picture ~= wmEMPTY and not fill[picture] and not isLower then break end
+                        if tiles[row + 1] ~= HOLE then
+                            rows = rows + 1
+                            if picture == pictureOf(tiles[row + 1]) then alike = alike + 1 end
+                        end
+                    end
+                    if tiles == down.tiles or 2 * alike - rows > 2 * most - least then most, least = alike, rows end
+                end
+                good, count = good + most, count + least
+            end
+            return good, count
+        end
+
+        -- How well a piece explains what is in a place, nothing when something else is there.
+        local function score(piece, x, y)
+            local k = key(x, y) * MOST + piece.index
+            if scores[k] == nil then
+                local good, count = match(piece, x, y)
+                scores[k] = good * 10 >= count * 6 and (count == 0 or good > 0) and good - 1.5 * (count - good)
+            end
+            return scores[k] or nil
+        end
+
+        -- The best pieces on one side of a place, as { how well they explain what is there, the nearest of them }.
+        local function goRight(x, y, state)
+            if x >= map.width then return EDGE end
+            local k = key(x, y)
+            after[state] = after[state] or {}
+            if not after[state][k] then
+                local best, found = 0, nil
+                for _, piece in ipairs(follow[state] or {}) do
+                    local own = score(piece, x, y)
+                    own = own and own + (piece.to and goRight(x + piece.width, y + piece.rise, piece.to)[1] or 1)
+                    if own and (not found or own > best) then best, found = own, piece end
+                end
+                after[state][k] = { best, found }
+            end
+            return after[state][k]
+        end
+        local goLeft
+        local function goLeftOf(piece, x, y)
+            local result = not piece.from and END or x <= 0 and EDGE
+            for state in pairs(result and {} or piece.before) do
+                local one = goLeft(x, y, state)
+                if not result or one[1] > result[1] or one[1] == result[1] and one[2] and one[2].index < (result[2] or one[2]).index then
+                    result = one
+                end
+            end
+            return result
+        end
+        function goLeft(x, y, state)
+            local k = key(x, y)
+            before[state] = before[state] or {}
+            if not before[state][k] then
+                local best, found = 0, nil
+                for _, piece in ipairs(precede[state] or {}) do
+                    local left, top = x - piece.width, y - piece.rise
+                    local own = score(piece, left, top)
+                    own = own and own + goLeftOf(piece, left, top)[1]
+                    if own and (not found or own > best) then best, found = own, piece end
+                end
+                before[state][k] = { best, found }
+            end
+            return before[state][k]
+        end
+
+        local function readThings(chain)
+            local columns = columnsOf(chain)
+            for x = max(0, chain.x1), min(map.width - 1, chain.x2) do
+                local bottom = columns[x][1]
+                for y = bottom or 0, bottom and bottom + lowest or 1, -1 do
+                    local tile, found, most = map.get(x, y), nil, nil
+                    for _, one in ipairs(not tops[key(x, y)] and tile ~= wmOUTOFBOUND and thingAt[pictureOf(tile)] or {}) do
+                        local variant, left = one[1], x - one[2][1]
+                        local base = columns[left]
+                        if base and base[1] and base[2] ~= spans and base[1] + one[2][2] == y then
+                            local good, count = match(variant, left, base[1])
+                            local share = good / count + good / 1000
+                            for i, name in ipairs(variant.on) do
+                                local under = columns[left + i - 1]
+                                if not under or under[3] ~= name then share = share - 0.1 end
+                            end
+                            if good * 10 >= count * 7 and (not most or share > most) then
+                                found, most = { variant = variant, x = left, y = base[1], chain = chain }, share
+                            end
+                        end
+                    end
+                    if found then
+                        s.things[#s.things + 1] = found
+                        for _, cell in ipairs(found.variant.cells) do
+                            local i, j = found.x + cell[1], found.y + cell[2]
+                            if pictureOf(map.get(i, j)) == cell.picture then tops[key(i, j)] = found end
+                        end
+                    end
+                end
+            end
+        end
+
+        -- Finds other earth that touches earth with a tip. It goes when the piece does.
+        local function readAround(chain, part)
+            local places, extras = {}, {}
+            for _, down in ipairs(part[1].downs) do
+                local i, j = part[2] + down.x, part[3] + down.y
+                for row = 0, down.tip and #down.tiles - 1 or -1 do
+                    if grounds[key(i, j + row)] ~= chain then break end
+                    places[#places + 1] = { i, j + row }
+                end
+            end
+            for _, place in ipairs(places) do -- which gets longer
+                for _, step in ipairs(SIDES) do
+                    local x, y = place[1] + step[1], place[2] + step[2]
+                    local k, tile = key(x, y), map.get(x, y)
+                    if fill[pictureOf(tile)] and not grounds[k] and not tops[k] then
+                        grounds[k], isExtra[k] = chain, true
+                        places[#places + 1], extras[#extras + 1] = { x, y }, { x, y, tile }
+                    end
+                end
+            end
+            s.extras[key(part[2], part[3]) * MOST + part[1].index] = extras
+        end
+
+        -- Reads the ground that a tile belongs to: the pieces that explain best what is there.
+        local function read(x, y)
+            local picture, found, most, tried = pictureOf(map.get(x, y)), nil, nil, {}
+            local function try(list)
+                for _, one in ipairs(list or {}) do
+                    local piece, left, top = one[1], x - one[2][1], y - one[2][2]
+                    local good, count = match(piece, left, top)
+                    if good >= min(5, count) and good * 10 >= count * 7 and not tried[key(left, top) * MOST + piece.index] then
+                        tried[key(left, top) * MOST + piece.index] = true
+                        local share = score(piece, left, top) + goLeftOf(piece, left, top)[1]
+                            + (piece.to and goRight(left + piece.width, top + piece.rise, piece.to)[1] or 1)
+                        if not most or share > most then found, most = { piece, left, top }, share end
+                    end
+                end
+            end
+            try(where[picture])
+            for _, usual in ipairs(data.other and data.other[picture] or {}) do try(where[usual]) end
+            if not found then return end
+            local chain, part = { found, first = "rest", last = "rest" }, found
+            while part do
+                local left = goLeftOf(part[1], part[2], part[3])
+                if left == END or left == EDGE then chain.first = left == END and "end" or "edge" end
+                part = left[2] and { left[2], part[2] - left[2].width, part[3] - left[2].rise }
+                if part then table.insert(chain, 1, part) end
+            end
+            part = found
+            while part do
+                local right = part[1].to and goRight(part[2] + part[1].width, part[3] + part[1].rise, part[1].to) or END
+                if right == END or right == EDGE then chain.last = right == END and "end" or "edge" end
+                part = right[2] and { right[2], part[2] + part[1].width, part[3] + part[1].rise }
+                if part then chain[#chain + 1] = part end
+            end
+            s.chains[#s.chains + 1] = chain
+            for _, part in ipairs(chain) do
+                for _, cell in ipairs(part[1].cells) do
+                    local i, j = part[2] + cell[1], part[3] + cell[2]
+                    if isLike(pictureOf(map.get(i, j)), cell) then grounds[key(i, j)] = grounds[key(i, j)] or chain end
+                end
+                for _, down in ipairs(part[1].downs) do
+                    local i, j, row = part[2] + down.x, part[3] + down.y, 0
+                    while earthAt(down, row) do
+                        local isHole, k, picture = earthAt(down, row) == HOLE, key(i, j + row), pictureOf(map.get(i, j + row))
+                        if isHole and picture ~= wmEMPTY or not isHole and (not fill[picture] or grounds[k]) then break end
+                        if not isHole then grounds[k] = chain end
+                        row = row + 1
+                    end
+                    if earthAt(down, row) then below[#below + 1] = { i, j + row } end
+                end
+            end
+            for _, part in ipairs(chain) do readAround(chain, part) end
+            readThings(chain)
+            return chain
+        end
+
+        -- Reads ground under a thing that a tile can belong to.
+        local function readUnder(x, y)
+            local tried = {}
+            for _, one in ipairs(thingAt[pictureOf(map.get(x, y))] or {}) do
+                local left, bottom = x - one[2][1], y - one[2][2]
+                if not tried[key(left, bottom)] then
+                    tried[key(left, bottom)] = true
+                    for i = 0, #one[1].on - 1 do
+                        for row = bottom + 1, bottom, -1 do
+                            if left + i >= 0 and left + i < map.width and row >= 0 and row < map.height then s.find(left + i, row) end
+                            if tops[key(x, y)] then return end
+                        end
+                    end
+                end
+            end
+        end
+
+        -- What is in a place: a thing or ground. The second value is the ground under a thing.
+        function s.find(x, y)
+            local k = key(x, y)
+            if tops[k] == nil and grounds[k] == nil then
+                local tile, top = map.get(x, y), y
+                grounds[k] = false
+                -- Earth belongs to what is above it.
+                while fill[pictureOf(map.get(x, top))] and not grounds[key(x, top)] do top = top - 1 end
+                if top < y and map.get(x, top) ~= wmEMPTY and map.get(x, top) ~= wmOUTOFBOUND then s.find(x, top) end
+                if not grounds[k] and tile ~= wmEMPTY and tile ~= wmOUTOFBOUND and not read(x, y) then readUnder(x, y) end
+            end
+            return tops[k] or grounds[k] or nil, grounds[k] or nil
+        end
+        -- The first thing below a place that isn't one of these grounds or a thing on them: ground, false for something unknown or nil.
+        -- The second value is its row.
+        function s.under(x, y, gone)
+            if not columns[x] then
+                columns[x] = {}
+                for row = 0, map.height - 1 do
+                    if map.get(x, row) ~= wmEMPTY then
+                        local object, ground = s.find(x, row)
+                        if (ground or not object) and not isExtra[key(x, row)] then table.insert(columns[x], { row, ground or false }) end
+                    end
+                end
+            end
+            for _, one in ipairs(columns[x]) do
+                if one[1] >= y and not gone[one[2]] then return one[2], one[1] end
+            end
+        end
+        -- What is where a piece or a thing would be: false for something unknown, or a list of { object, first and last column, count }.
+        -- For a piece that's the ground there, also under a thing.
+        function s.obstacles(piece, x, y)
+            local k = key(x, y) * MOST + piece.index
+            if inWay[k] == nil then
+                local list, places = {}, {}
+                for _, cell in ipairs(piece.cells) do
+                    local cellX, cellY = x + cell[1], y + cell[2]
+                    local tile = map.get(cellX, cellY)
+                    local object, ground
+                    if tile ~= wmEMPTY and tile ~= wmOUTOFBOUND then
+                        object, ground = s.find(cellX, cellY)
+                        object = not piece.on and ground or object
+                        if not object then
+                            list = false
+                            break
+                        end
+                    end
+                    if object and not (isExtra[key(cellX, cellY)] and object == ground) then
+                        if not places[object] then
+                            places[object] = { object, cellX, cellX, 0 }
+                            list[#list + 1] = places[object]
+                        end
+                        local place = places[object]
+                        place[2], place[3], place[4] = min(place[2], cellX), max(place[3], cellX), place[4] + 1
+                    end
+                end
+                inWay[k] = list
+            end
+            return inWay[k]
+        end
+        -- Finds all ground whose earth stands on what is changed, and all on which earth stands or would stand.
+        function s.lookAround(chains)
+            local isThere = {}
+            for _, chain in ipairs(chains) do isThere[chain] = true end
+            for i = 1, #s.chains do
+                local chain = s.chains[i]
+                for _, part in ipairs(not isThere[chain] and chain or {}) do
+                    for _, cell in ipairs(part[1].cells) do
+                        local x, y = part[2] + cell[1], part[3] + cell[2] - 1
+                        if hasEarth and map.get(x, y) ~= wmEMPTY then s.find(x, y) end
+                    end
+                end
+            end
+            local function lookUnder(chain)
+                for _, part in ipairs(chain) do
+                    for _, down in ipairs(part[1].downs) do
+                        local x, y, row = part[2] + down.x, part[3] + down.y, 0
+                        while (chain.isNew or down.tip) and x >= 0 and x < map.width and y + row < map.height
+                            and (earthAt(down, row) or down.tip and row == #down.tiles) do
+                            if y + row >= 0 then s.find(x, y + row) end
+                            row = row + 1
+                        end
+                    end
+                end
+            end
+            for _, chain in ipairs(chains) do lookUnder(chain) end
+            for _, chain in ipairs(s.chains) do lookUnder(chain) end -- which gets longer
+            while #below > 0 do
+                local place = table.remove(below)
+                s.find(place[1], place[2])
+            end
+        end
+        function s.look(x1, y1, x2, y2)
+            for y = max(0, y1), min(map.height - 1, y2) do
+                for x = max(0, x1), min(map.width - 1, x2) do s.find(x, y) end
+            end
+        end
+        return s
+    end
+
+    -- What ground and things look like together: [key] = tile, who has each place, and things that there is room for. Returns nothing
+    -- when there's no room for new ground or a new thing.
+    local function draw(s, chains, things, isOld)
+        local map, cells, owners, kept = s.map, {}, {}, {}
+        local grown = {} -- where earth is that wasn't there
+        for _, chain in ipairs(chains) do
+            for _, part in ipairs(chain) do
+                for _, cell in ipairs(part[1].cells) do
+                    local x, y = part[2] + cell[1], part[3] + cell[2]
+                    if x >= 0 and y >= 0 and x < map.width and y < map.height then
+                        local k = key(x, y)
+                        local owner = owners[k]
+                        if owner and owner ~= chain and (owner.isNew or chain.isNew) then return end
+                        cells[k], owners[k] = cell[3], chain
+                    end
+                end
+            end
+        end
+        -- Earth goes down to other ground, whose floor looks a bit different there, or to something unknown.
+        local downs, stands = {}, {} -- stands[ground][x] is what its earth in a column reaches: ground, false for something unknown or 0
+        for _, chain in ipairs(chains) do
+            stands[chain] = {}
+            for _, part in ipairs(chain) do
+                for _, down in ipairs(part[1].downs) do
+                    downs[#downs + 1] = { x = part[2] + down.x, y = part[3] + down.y, down = down, chain = chain }
+                end
+            end
+        end
+        table.sort(downs, function(a, b)
+            if a.y ~= b.y then return a.y < b.y end
+            return a.x < b.x
+        end)
+        if isOld then s.contacts = {} end
+        for _, one in ipairs(downs) do
+            local down, x, far, under, isFar = one.down, one.x, 0, nil, false
+            local limit = down.again > 0 and huge or #down.tiles
+            while x >= 0 and x < map.width and one.y + far < map.height do
+                local k = key(x, one.y + far)
+                under = owners[k]
+                if not under and one.y + far >= 0 and map.get(x, one.y + far) ~= wmEMPTY and not s.find(x, one.y + far) then
+                    under = false
+                end
+                isFar = under == nil and far >= limit
+                if under ~= nil or isFar then break end
+                far = far + 1
+            end
+            if x >= 0 and x < map.width then
+                local bottom = key(x, one.y + far)
+                local top = under and pictureOf(cells[bottom])
+                local on, foot = standOf(down, isFar and huge or far, under, top, map.get(x, one.y + far - 1))
+                if on == nil then
+                    -- Only what was already like that can stay.
+                    local last, was = earthAt(down, far - 1), s.contacts[bottom]
+                    if isOld then
+                        s.contacts[bottom] = { last, top }
+                    elseif not was or was[1] ~= last or was[2] ~= top then
+                        return
+                    end
+                    on = under
+                end
+                for row = 0, (on == AIR and min(far, #down.tip) or far) - 1 do
+                    local tile, k = earthAt(down, row, on == AIR), key(x, one.y + row)
+                    if tile ~= HOLE and one.y + row >= 0 then
+                        cells[k], owners[k] = tile, one.chain
+                        grown[k] = not fill[pictureOf(map.get(x, one.y + row))]
+                    end
+                end
+                if foot and under and under ~= one.chain and on ~= AIR then cells[bottom] = foot end
+                if down.holds then stands[one.chain][x] = on end
+            end
+        end
+        for _, chain in ipairs(chains) do
+            for _, part in ipairs(chain) do
+                for _, cell in ipairs(s.extras[key(part[2], part[3]) * MOST + part[1].index] or {}) do
+                    local k = key(cell[1], cell[2])
+                    if not owners[k] then cells[k], owners[k] = cell[3], chain end
+                end
+            end
+        end
+        for _, thing in ipairs(things) do
+            local fits, columns = true, columnsOf(thing.chain)
+            for _, cell in ipairs(thing.variant.cells) do
+                local x, y = thing.x + cell[1], thing.y + cell[2]
+                local owner, under = owners[key(x, y)], columns[x]
+                local isBase = owner == thing.chain and under and under[1]
+                    and (y >= under[1] or cell[1] >= 0 and cell[1] < #thing.variant.on)
+                -- What was like that on the map stays, for example leaves of two trees.
+                if owner and not isBase and (thing.isMoved or owner.isNew or owner.isMoved or grown[key(x, y)]) then fits = false end
+            end
+            if fits or isOld then
+                kept[#kept + 1] = thing
+                for _, cell in ipairs(thing.variant.cells) do
+                    local x, y = thing.x + cell[1], thing.y + cell[2]
+                    if x >= 0 and y >= 0 and x < map.width and y < map.height then
+                        cells[key(x, y)], owners[key(x, y)] = cell[3], thing
+                    end
+                end
+            elseif thing.isNew then
+                return
+            end
+        end
+        return cells, owners, kept, stands
+    end
+
+    -- Finds earth that partly stands on something and partly goes on beside it, which it didn't before. Returns its columns.
+    local function findHanging(chains, stands, was)
+        for _, chain in ipairs(chains) do
+            local now, before = stands[chain], was[chain] or {}
+            local first, isMixed, isChanged
+            for x = columnsOf(chain) and chain.x1, chain.x2 + 1 do
+                if now[x] == nil then
+                    if first and isMixed and isChanged then return first, x - 1 end
+                    first = nil
+                else
+                    if not first then first, isMixed, isChanged = x, false, false end
+                    isMixed = isMixed or now[x] ~= now[first]
+                    local from = type(now[x]) == "table" and now[x].from
+                    isChanged = isChanged or now[x] ~= before[x] and not (from and before[x] and from[before[x]])
+                end
+            end
+        end
+    end
+
+    -- Things stay on their ground when it changes: in the same place if they can, or as near as possible.
+    local function settle(map, chains, things)
+        local result, isThere = {}, {}
+        for _, chain in ipairs(chains) do isThere[chain] = true end
+        for _, thing in ipairs(things) do
+            local place = isThere[thing.chain] and thing
+            local old = columnsOf(thing.chain)
+            for step = 0, place and -1 or 2 * period do
+                local x = thing.x + (step % 2 == 0 and 1 or -1) * floor((step + 1) / 2)
+                for _, chain in ipairs(chains) do
+                    local columns = columnsOf(chain)
+                    if not place and chain.from and chain.from[thing.chain] and columns[x] and columns[x][1]
+                        and abs(columns[x][1] - thing.y) <= 2 * near then
+                        local isSame = step == 0
+                        for i = 0, #thing.variant.on - 1 do
+                            isSame = isSame and old[x + i] and columns[x + i] and old[x + i][3] == columns[x + i][3]
+                        end
+                        local variant = isSame and thing.variant or findVariant(map, thing.variant.name, columns, x)
+                        if variant then
+                            place = {
+                                variant = variant, x = x, y = columns[x][1], chain = chain,
+                                isMoved = not isSame or columns[x][1] ~= thing.y,
+                            }
+                        end
+                    end
+                end
+            end
+            if place then result[#result + 1] = place end
+        end
+        return result
+    end
+
+    -- Changes the map to what ground and things are now. Returns false and changes nothing when something is in the way, with columns of
+    -- earth that wouldn't have anything to stand on.
+    local function commit(s, chains, things)
+        local map, chainCount, thingCount = s.map, #s.chains, #s.things
+        s.lookAround(chains)
+        for i = chainCount + 1, chains ~= s.chains and #s.chains or 0 do chains[#chains + 1] = s.chains[i] end
+        for i = thingCount + 1, things ~= s.things and #s.things or 0 do things[#things + 1] = s.things[i] end
+        if #s.chains > chainCount then s.drawn = nil end
+        if not s.drawn then
+            local cells, _, _, stands = draw(s, s.chains, s.things, true)
+            s.drawn, s.stands = cells, stands
+        end
+        local old = s.drawn
+        local cells, kept, owners
+        things = settle(map, chains, things)
+        for _ = 1, 50 do
+            local stands
+            cells, owners, kept, stands = draw(s, chains, things)
+            if not cells then return false end
+            local first, last = findHanging(chains, stands, s.stands)
+            if first then return false, first, last end
+            local inWay
+            for k, tile in pairs(cells) do
+                if old[k] ~= tile and not old[k] and map.get(split(k)) ~= wmEMPTY then
+                    inWay = owners[k]
+                    if not inWay.variant or inWay.isNew then return false end
+                end
+            end
+            things = {}
+            for _, thing in ipairs(kept) do if thing ~= inWay then things[#things + 1] = thing end end
+            if not inWay then break end
+        end
+        for k, tile in pairs(cells) do
+            if old[k] ~= tile then
+                local x, y = split(k)
+                map.set(x, y, tile)
+            end
+        end
+        for k in pairs(old) do
+            if not cells[k] then
+                local x, y = split(k)
+                local thing, ground = s.find(x, y)
+                if thing or ground then map.set(x, y, wmEMPTY) end
+                -- Earth can have changed the floor below it.
+                local floor = key(x, y + 1)
+                if hasEarth and cells[floor] and owners[floor] and not owners[floor].variant then map.set(x, y + 1, cells[floor]) end
+            end
+        end
+        return true
+    end
+
+    -- Other ground stays as it is, `new` comes in place of `gone`.
+    local function replace(s, gone, new)
+        local isGone, list = {}, {}
+        for _, chain in ipairs(gone) do isGone[chain] = true end
+        for _, chain in ipairs(s.chains) do if not isGone[chain] then list[#list + 1] = chain end end
+        for _, chain in ipairs(new) do list[#list + 1] = chain end
+        return list
+    end
+
+    -- The best way for ground through a place. `want` has:
+    --     x1, x2, rows, kind   what was painted: columns, the row of the floor in each of them and its kind. Without a kind nothing can
+    --                          be in these columns
+    --     keep                 rows of the floor painted by the same move of the mouse before, which have to stay ground
+    --     bases                or a list of what the ground needs for a thing that was put at these columns and rows
+    --     left, right          ground that it goes on with on both sides, may be the same one
+    --     chains               all ground that is replaced
+    --     limit                how bad it can't be
+    -- Returns the new ground and how good it is, less is better. `place` of the ground is where the thing stands.
+    local function search(s, want)
+        local map, x1, x2, bases, right = s.map, want.x1, want.x2, want.bases, want.right
+        local old, was, isReplaced, isFresh, isBusy, keep = {}, {}, {}, {}, {}, want.keep or {}
+        for _, chain in ipairs(want.chains) do
+            isReplaced[chain] = true
+            for _, part in ipairs(chain) do old[key(part[2], part[3]) * MOST + part[1].index] = true end
+            for x, column in pairs(columnsOf(chain)) do was[x] = column end
+        end
+        -- What was made by the same move of the mouse, such as the end of a platform that isn't finished yet, changes easily.
+        for x, column in pairs(was) do
+            isFresh[x] = column[1] and wmGetTileBefore and wmGetTileBefore(map.plane, x, column[1]) == wmEMPTY
+        end
+        for _, thing in ipairs(s.things) do
+            for x = thing.x, isReplaced[thing.chain] and thing.x + #thing.variant.on - 1 or -huge do isBusy[x] = true end
+        end
+        local from, to = max(x1 - reach, -period), min(x2 + reach, map.width + period)
+        local top, bottom = huge, -huge
+        for x = from, to do
+            local row = want.rows and want.rows[x] or was[x] and was[x][1]
+            if row then top, bottom = min(top, row), max(bottom, row) end
+        end
+        top, bottom = top - 5, bottom + 5
+
+        -- Columns of ground that would be gone.
+        local function dropping(first, last)
+            local cost = 0
+            for x = max(0, first), min(map.width - 1, last) do
+                local column = was[x]
+                if column and column[1] and column[2] ~= spans and (bases or x < x1 or x > x2) then
+                    cost = cost + (keep[x] and PAINTED or isFresh[x] and 0.3 or GONE)
+                end
+            end
+            return cost
+        end
+
+        -- What the earth of a piece stands on: a number, 0 when it has none and nothing when it can't stand there. New earth has to be on
+        -- the same thing everywhere.
+        local ids, idCount = { [0] = 1 }, 1
+        local function supportOf(piece, x, y)
+            local result, isOld = 0, old[key(x, y) * MOST + piece.index]
+            for _, down in ipairs(piece.downs) do
+                local column, row = x + down.x, y + down.y
+                if (down.holds or down.tip) and column >= 0 and column < map.width then
+                    local under, top = s.under(column, row, isReplaced)
+                    local ground = under and columnsOf(under)[column]
+                    local on = standOf(down, (top or map.height) - row, under, ground and ground[1] == top and ground[4],
+                        map.get(column, (top or map.height) - 1))
+                    if not on and not isOld then return end
+                    if on and not ids[on] then idCount, ids[on] = idCount + 1, idCount + 1 end
+                    local id = ids[on or 0]
+                    if down.holds then
+                        if result ~= 0 and result ~= id and not isOld then return end
+                        result = id
+                    end
+                end
+            end
+            return result
+        end
+
+        local function isBeside(x, y)
+            local _, ground = s.find(x, y)
+            return ground and not isReplaced[ground]
+        end
+
+        -- How bad a piece is in a place, nothing when it can't be there. `row` is where it was wanted, when it's under a thing.
+        local function price(piece, x, y, wanted)
+            if y < top or y > bottom then return end
+            local isOld = old[key(x, y) * MOST + piece.index]
+            local cost = isOld and 0 or piece.cost + 0.01
+            for i = 1, piece.width do
+                local column, row = x + i - 1, piece.rows[i]
+                row = row and y + row
+                if column < 0 or column >= map.width then
+                    -- Nobody sees it.
+                elseif row and not isOld and piece.kind ~= spans and (row < 0 or row > map.height - LEAST) then
+                    return
+                elseif not bases and column >= x1 and column <= x2 then
+                    if not want.kind or not row or piece.kind ~= want.kind and piece.kind ~= instead[want.kind] then return end
+                    local far = abs(row - want.rows[column])
+                    if far > near then return end
+                    cost = cost + far * 5 + (isOld and 0 or 0.1) + (piece.kind == want.kind and 0 or OTHER)
+                elseif isOld then
+                    cost = cost + (keep[column] and row and piece.kind ~= want.kind and OTHER or 0)
+                else
+                    local before = was[column]
+                    before = before and before[1] and before
+                    local wasGround, far = before and before[2] ~= spans, before and row and abs(row - before[1])
+                    if isBusy[column] then cost = cost + 3 end
+                    if row and want.kind and piece.kind ~= want.kind and piece.kind ~= spans then cost = cost + 0.5 end
+                    if not want.kind and #piece.downs > 0 then cost = cost + 0.05 end
+                    if keep[column] then
+                        cost = cost + (row and piece.kind ~= spans and 0.1 + abs(row - keep[column]) or PAINTED)
+                            + (piece.kind == want.kind and 0 or OTHER)
+                    elseif wasGround and row and piece.kind ~= spans then
+                        cost = cost + (isFresh[column] and 0.15 + far / 2 or CHANGED + far) + (before[2] == piece.kind and 0 or OTHER)
+                    elseif wasGround then
+                        cost = cost + (isFresh[column] and 0.3 or GONE)
+                    elseif piece.kind == spans then
+                        far = far or abs(row - want.rows[column < x1 and x1 or x2])
+                        cost = cost + (before and 0.3 or 0.02) + far * 0.15
+                    elseif wanted then
+                        cost = cost + 0.1
+                    else
+                        cost = cost + (row and 1.5 + (far or 0) * 0.15 or 0.2)
+                    end
+                end
+            end
+            if isOld then return cost end
+            -- An end can't be right beside other ground, they have to be joined.
+            if not piece.from and isBeside(x - 1, y + (piece.rows[1] or 0)) then return end
+            if not piece.to and isBeside(x + piece.width, y + (piece.rows[piece.width] or piece.rise)) then return end
+            local obstacles = s.obstacles(piece, x, y)
+            if not obstacles then return end
+            for _, one in ipairs(obstacles) do
+                local object = one[1]
+                if not object.variant then
+                    if not isReplaced[object] then return end
+                elseif not isReplaced[object.chain] then
+                    -- A tree in the way of what was painted will go, elsewhere it stays.
+                    if bases or one[2] < x1 - 1 or one[3] > x2 + 1 then return end
+                    cost = cost + one[4]
+                end
+            end
+            return cost
+        end
+
+        -- The same for all pieces under a thing.
+        local function priceOfBase(base, x, y)
+            local left, row = x + base.skip, y + base.row
+            local cost = abs(left - (x1 + x2 - #base.variant.on + 1) / 2) * 1.5 + abs(row - want.rows[x1]) * 2
+            if left < 0 or left + #base.variant.on > map.width or not isInside(map, base.variant, left, row) then return end
+            if abs(row - want.rows[x1]) > near then return end
+            for _, part in ipairs(base) do
+                local own = price(part[1], x + part[2], y + part[3], true)
+                if not own then return end
+                cost = cost + own
+            end
+            for _, one in ipairs(s.obstacles(base.variant, left, row) or { { {} } }) do
+                if not isReplaced[one[1]] then return end
+            end
+            return cost
+        end
+
+        -- Places between pieces: x, y, the state, what earth there stands on and if the painted columns or the thing are already behind.
+        local count, numberOf, stateOf, supports = 0, {}, {}, {}
+        local least, back, by, seen = {}, {}, {}, {}
+        local buckets, highest = {}, 0
+        local done
+        local function reachNode(cost, x, y, state, support, isPast, previous, piece)
+            if cost >= (done and done.cost or want.limit or huge) then return end
+            numberOf[support] = numberOf[support] or {}
+            local n = numberOf[support][state]
+            if not n then
+                count = count + 1
+                n, numberOf[support][state], stateOf[count], supports[count] = count, count, state, support
+            end
+            local k = (key(x, y) * MOST + n) * 2 + (isPast and 1 or 0)
+            if not least[k] or cost < least[k] - 1e-9 then
+                least[k], back[k], by[k] = cost, previous, piece
+                local b = floor(cost * 50)
+                highest = max(highest, b)
+                buckets[b] = buckets[b] or {}
+                table.insert(buckets[b], k)
+            end
+        end
+        local function finish(cost, previous, part, index)
+            if cost < (done and done.cost or want.limit or huge) then
+                done = { cost = cost, previous = previous, part = part, index = index }
+            end
+        end
+        -- What earth stands on after pieces, nothing when it can't be there.
+        local function supportAfter(piece, x, y, support)
+            for i = 1, piece.variant and #piece or 1 do
+                local part, partX, partY = piece, x, y
+                if piece.variant then part, partX, partY = piece[i][1], x + piece[i][2], y + piece[i][3] end
+                local own = #part.downs == 0 and 0 or supportOf(part, partX, partY)
+                if part.apart then support = 0 end
+                if not own or own ~= 0 and support ~= 0 and own ~= support and not old[key(partX, partY) * MOST + part.index] then return end
+                support = own
+            end
+            return support
+        end
+        local function step(x, y, piece, cost, support, isPast, previous)
+            local after = x + piece.width
+            if after - 1 > to and after < map.width then return end
+            local own = piece.variant and priceOfBase(piece, x, y) or not piece.variant and price(piece, x, y)
+            if not own or cost + own >= (done and done.cost or want.limit or huge) then return end
+            support = supportAfter(piece, x, y, support)
+            if not support then return end
+            cost = cost + own
+            if bases then isPast = isPast or piece.variant ~= nil else isPast = after > x2 end
+            if piece.to then
+                reachNode(cost, after, y + piece.rise, piece.to, support, isPast, previous, piece)
+            elseif (isPast or not want.kind and not bases) and not (right and right.last == "rest") then
+                local far = want.kind and after - 1 - x2 or 0
+                finish(cost + dropping(after, map.width) + far * far * 0.01, previous, { piece, x, y })
+            end
+        end
+        local function begin(x, y, cost)
+            for _, piece in ipairs(starts) do step(x, y, piece, cost, 0, false, nil) end
+            for _, base in ipairs(bases or {}) do if not base.from then step(x, y, base, cost, 0, false, nil) end end
+        end
+
+        -- Where it can begin: after a piece that is already there, with an end, or at the edge of the map.
+        local left = want.left
+        local lastStart = bases and x1 + period or x1
+        for i = 2, left and #left + 1 or 0 do
+            local last = left[i - 1]
+            local x, state = last[2] + last[1].width, last[1].to
+            if state and x <= lastStart and x >= from then
+                reachNode(0, x, last[3] + last[1].rise, state, supportAfter(last[1], last[2], last[3], 0), false, nil, i)
+            end
+        end
+        local isOpen = not (left and left.first == "rest")
+        local isBuilding = want.kind or bases
+        if isOpen and isBuilding then
+            for x = max(1 - widest, x1 - period - 8), lastStart do
+                local cost = dropping(0, x - 1) + (bases and 0 or (x1 - x) * (x1 - x) * 0.01)
+                for d = -2, 2 do begin(x, want.rows[x1] + d, cost) end
+            end
+        elseif isOpen then
+            for x = x2 + 1, min(map.width - 1, x2 + period + 8) do
+                local column = was[x] and was[x][1] and was[x] or was[x + 1]
+                for d = -2, column and column[1] and 2 or -3 do begin(x, column[1] + d, dropping(x2 + 1, x - 1)) end
+            end
+        end
+        local isAtEdge = left and left.first == "edge"
+        if isOpen and from <= 0 and (isAtEdge or spans or isBuilding and x1 <= period + 8) then
+            local rows = {}
+            for d = -2, isBuilding and 2 or -3 do rows[want.rows[x1] + d] = true end
+            if isAtEdge then rows[left[1][3]] = true end
+            for row in pairs(rows) do
+                for _, piece in ipairs(data.pieces) do
+                    for x = 1 - piece.width, 0 do
+                        if piece.from then step(x, row, piece, (isAtEdge or spans or x1 <= 1) and 0 or 4, 0, false, nil) end
+                    end
+                end
+            end
+        elseif spans and not left then
+            for d = -2, 2 do
+                for _, piece in ipairs(data.pieces) do
+                    if piece.kind == spans and piece.width == 1 then
+                        step(from, want.rows[x1] + d, piece, abs(d) / 10, 0, false, nil)
+                    end
+                end
+            end
+        end
+
+        local rightAt = {} -- parts of the ground on the right that it can go on with
+        for i, part in ipairs(right or {}) do rightAt[key(part[2], part[3])] = i end
+        local b = 0
+        while b <= highest and not (done and b > done.cost * 50) do
+            local list, i = buckets[b] or {}, 1
+            while i <= #list do
+                local k = list[i]
+                local cost = least[k]
+                i = i + 1
+                if not seen[k] or cost < seen[k] then
+                    seen[k] = cost
+                    local isPast, n = k % 2 == 1, floor(k / 2)
+                    local state, support = stateOf[n % MOST], supports[n % MOST]
+                    local x, y = split(floor(n / MOST))
+                    if isPast or not isBuilding and x > x2 then
+                        if x >= map.width then finish(cost, k) end
+                        local index = rightAt[key(x, y)]
+                        local part = right and right[index]
+                        if part and part[1].before[state] and supportAfter(part[1], part[2], part[3], support) then
+                            finish(cost, k, nil, index)
+                        end
+                        if spans and not right and x >= x2 + reach - period and flat(follow[state], spans) then finish(cost, k) end
+                    end
+                    for _, piece in ipairs(x < map.width and follow[state] or {}) do step(x, y, piece, cost, support, isPast, k) end
+                    if bases and not isPast and x <= lastStart then
+                        for _, base in ipairs(bases) do
+                            if base.before[state] then step(x, y, base, cost, support, false, k) end
+                        end
+                    end
+                end
+            end
+            b = b + 1
+        end
+        if not done then return end
+
+        local parts, source, k = {}, nil, done.previous
+        local result = { from = {}, isNew = true }
+        local function add(piece, x, y)
+            if not piece.variant then
+                parts[#parts + 1] = { piece, x, y }
+                return
+            end
+            for i = #piece, 1, -1 do parts[#parts + 1] = { piece[i][1], x + piece[i][2], y + piece[i][3] } end
+            result.place = { variant = piece.variant, x = x + piece.skip, y = y + piece.row }
+        end
+        if done.part then add(done.part[1], done.part[2], done.part[3]) end
+        while k do
+            local piece = by[k]
+            if type(piece) == "number" then
+                source = piece
+            else
+                local x, y = split(floor(floor(k / 2) / MOST))
+                add(piece, x - piece.width, y - piece.rise)
+            end
+            k = back[k]
+        end
+        for _, chain in ipairs(want.chains) do result.from[chain] = true end
+        for i = 1, source and source - 1 or 0 do result[i] = left[i] end
+        for i = #parts, 1, -1 do result[#result + 1] = parts[i] end
+        for i = done.index or 1, done.index and #right or 0 do result[#result + 1] = right[i] end
+        if #result == 0 then return end
+        -- What goes from edge to edge of the map does so in a straight line where nothing was painted.
+        while spans and result[1][2] > 0 do
+            local first, piece = result[1], nil
+            for _, state in ipairs(words(first[1].from)) do piece = piece or flat(precede[state], spans) end
+            if not piece or not price(piece, first[2] - 1, first[3]) then return end
+            table.insert(result, 1, { piece, first[2] - 1, first[3] })
+        end
+        while spans and result[#result][2] + result[#result][1].width < map.width do
+            local last = result[#result]
+            local piece = flat(follow[last[1].to], spans)
+            local x, y = last[2] + last[1].width, last[3] + last[1].rise
+            if not piece or not price(piece, x, y) then return end
+            result[#result + 1] = { piece, x, y }
+        end
+        local first, last = result[1], result[#result]
+        result.first = source and left.first or first[1].from and "edge" or "end"
+        result.last = done.index and right.last or last[1].to and "edge" or "end"
+        return result, done.cost
+    end
+
+    -- Makes ground in columns x1 to x2: of a kind, or with a place for a thing. Returns the list of all ground with it, the new one and
+    -- how good it is.
+    local function make(s, want)
+        local x1, x2, rows = want.x1, want.x2, want.rows
+        local top, bottom = huge, -huge
+        for x = x1, x2 do top, bottom = min(top, rows[x]), max(bottom, rows[x]) end
+        s.look(x1 - period - 6, top - near, x2 + period + 6, bottom + near)
+        -- Which ground is changed: the nearest one on each side and what is between them. Ground a few columns away may be joined.
+        local both, left, right, farLeft, farRight, inside = nil, nil, nil, nil, nil, {}
+        local function isNear(chain, x, side, row)
+            local columns = columnsOf(chain)
+            while columns[x] and not columns[x][1] do x = x + side end -- the last column of an end may have no floor
+            return columns[x] and abs(columns[x][1] - row) <= near
+        end
+        for _, chain in ipairs(s.chains) do
+            local columns, least = columnsOf(chain), huge
+            for x = x1 - 1, x2 + 1 do
+                local column = columns[x]
+                if column and column[1] then least = min(least, abs(column[1] - rows[max(x1, min(x2, x))])) end
+            end
+            local isLeft, isRight = chain.x1 < x1, chain.x2 > x2
+            if least <= near then
+                chain.far = least
+                if isLeft and isRight then
+                    if not both or least < both.far then both = chain end
+                elseif isLeft then
+                    if not left or least < left.far then left = chain end
+                elseif isRight then
+                    if not right or least < right.far then right = chain end
+                else
+                    inside[#inside + 1] = chain
+                end
+            elseif chain.x2 < x1 and x1 - chain.x2 <= period + 6 and isNear(chain, chain.x2, -1, rows[x1]) then
+                if not farLeft or chain.x2 > farLeft.x2 then farLeft = chain end
+            elseif chain.x1 > x2 and chain.x1 - x2 <= period + 6 and isNear(chain, chain.x1, 1, rows[x2]) then
+                if not farRight or chain.x1 < farRight.x1 then farRight = chain end
+            end
+        end
+        if both and not (left and left.far < both.far) and not (right and right.far < both.far) then left, right = both, both end
+        local best, gone
+        local least = 100 + 3 * (x2 - x1)
+        for try = 0, 3 do
+            local isLeft, isRight = try % 2 == 1, try >= 2
+            if not (isLeft and (left or not farLeft)) and not (isRight and (right or not farRight)) then
+                want.left, want.right = left or isLeft and farLeft or nil, right or isRight and farRight or nil
+                want.chains, want.limit = {}, least - try / 2
+                for _, chain in ipairs(inside) do want.chains[#want.chains + 1] = chain end
+                want.chains[#want.chains + 1] = want.left
+                if want.right ~= want.left then want.chains[#want.chains + 1] = want.right end
+                local found, cost = search(s, want)
+                if found then best, least, gone = found, cost + try / 2, want.chains end
+            end
+        end
+        if best then return replace(s, gone, { best }), best, least end
+    end
+
+    local function paint(s, kind, x1, x2, rows, keep)
+        x1, x2 = max(0, x1), min(s.map.width - 1, x2)
+        if x2 >= x1 then return make(s, { x1 = x1, x2 = x2, rows = rows, kind = kind, keep = keep }) end
+    end
+
+    -- Makes ground for a thing with one of these names. Returns the list of all ground and the thing.
+    local function found(s, names, x, y)
+        local bases, width = {}, huge
+        for _, name in ipairs(names) do
+            local isThere = {}
+            for _, variant in ipairs(data.things[name] or {}) do
+                local id = table.concat(variant.on, " ")
+                if not isThere[id] then
+                    isThere[id], width = true, min(width, #variant.on)
+                    for _, base in ipairs(variant.bases) do bases[#bases + 1] = base end
+                end
+            end
+        end
+        if #bases == 0 then return end
+        local x1 = max(0, x - floor((width - 1) / 2))
+        local want = { x1 = x1, x2 = min(s.map.width - 1, x1 + width - 1), rows = {}, bases = bases }
+        for column = want.x1, want.x2 do want.rows[column] = y end
+        local list, chain = make(s, want)
+        if not list then return end
+        local thing = chain.place
+        thing.chain, thing.isNew, thing.isMoved = chain, true, true
+        return list, thing
+    end
+
+    -- Takes columns x1 to x2 out of ground. Returns a list of what is left of it.
+    local function cut(s, chain, x1, x2)
+        columnsOf(chain)
+        local list = {}
+        if chain.x1 < x1 then
+            list[1] = search(s, { x1 = x1, x2 = max(x2, chain.x2), left = chain, chains = { chain } })
+        end
+        if chain.x2 > x2 then
+            list[#list + 1] = search(s, { x1 = min(x1, chain.x1), x2 = x2, right = chain, chains = { chain } })
+        end
+        return list
+    end
+
+    return {
+        open = open, paint = paint, cut = cut, commit = commit, draw = draw, replace = replace, findVariant = findVariant,
+        columnsOf = columnsOf, found = found, things = data.things or {}, period = period, near = near, highest = HIGHEST,
+    }
+end
