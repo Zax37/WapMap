@@ -5,7 +5,7 @@
 -- is on them.
 
 local terrain = include("terrain")
-local min, max = math.min, math.max
+local min, max, abs = math.min, math.max, math.abs
 local key, split, AIR = terrain.key, terrain.split, "."
 local LARGEST = 60 -- corners in a row or in a column
 local REACH = 2 -- objects from `decorations` of its brush stand up to so many tiles over it
@@ -237,33 +237,122 @@ return function(tools, findThing, isInWall)
         end
         found.reach = REACH
 
-        -- What goes on in its place when it's taken away: whatever is next to it, the air, the wall of a cave, water.
-        local function findBack()
-            local back = {}
-            local function getBack(i, j)
-                local letter = at(i, j)
-                return (model.open[letter] or model.flat[letter]) and letter
+        local function isWater(letter) return model.flatBottom:find(letter, 1, true) ~= nil end
+        -- Water beside the rock and above it keeps its bank and its bottom, unless the rock is hardly more than that.
+        local function keepBanks(list, back)
+            local kept, count = {}, 0
+            local function keep(i, j)
+                local k = key(i, j)
+                if letters[k] and not kept[k] then kept[k], count = true, count + 1 end
             end
-            for j = y1, y2 do
-                local i = x1
-                while i <= x2 do
-                    if letters[key(i, j)] then
-                        local last = i
-                        while letters[key(last + 1, j)] do last = last + 1 end
-                        local left, right = getBack(i - 1, j), getBack(last + 1, j)
-                        -- Water doesn't go up from one side.
-                        if left and right and model.flat[left] ~= model.flat[right] then
-                            if model.flat[left] then left = right else right = left end
-                        end
-                        for column = i, last do
-                            local isLeft = column - i <= last - column
-                            back[key(column, j)] = isLeft and left or right or left or AIR
-                        end
-                        i = last
+            local function isRock(i, j) return kept[key(i, j)] or not letters[key(i, j)] and not model.open[at(i, j)] end
+            -- Water in a cave has banks, but not when it comes from above.
+            local function isPool(x, y)
+                while y > 0 and isWater(at(x, y - 1)) do y = y - 1 end
+                return model.inside:find(at(x, y - 1), 1, true) ~= nil
+            end
+            for _, k in ipairs(list) do
+                local i, j = split(k)
+                for _, side in ipairs(STRAIGHT) do
+                    local x, y = i + side[1], j + side[2]
+                    local letter, isBelow = at(x, y), side[2] > 0
+                    if not letters[key(x, y)] and isWater(letter) and (
+                        side[2] == 0 and isPool(x, y)
+                        or not model.canMeet(isBelow and back[k] or letter, isBelow and letter or back[k], side[2] ~= 0)
+                    ) then
+                        keep(i, j)
+                        keep(i - side[1], j - side[2])
                     end
-                    i = i + 1
                 end
             end
+            for _, k in ipairs(list) do
+                local i, j = split(k)
+                for dx = -1, 1, 2 do
+                    if isWater(at(i + dx, j - 1)) and isRock(i + dx, j) and isRock(i, j - 1) then keep(i, j) end
+                end
+            end
+            if count * 2 <= #list then
+                for k in pairs(kept) do back[k] = nil end
+            end
+        end
+        -- What goes on in its place when it's taken away: the air, or a wall, a cave or water that is on both sides of it. When it only
+        -- goes a little further, by dx and dy, what was behind this side of it comes after it.
+        local function findBack(dx, dy)
+            local open, flat, whole, back, known = model.open, model.flat, model.whole, {}, {}
+            local pours = false -- water that goes on would fall into a cave below
+            -- What is behind the rock in this direction, false when nothing can go on from there, and how far it is.
+            local function look(i, j, side)
+                local k = key(i, j) * 8 + side
+                if not known[k] then
+                    local x, y = i + STRAIGHT[side][1], j + STRAIGHT[side][2]
+                    if letters[key(x, y)] then
+                        local one = look(x, y, side)
+                        known[k] = { one[1], one[2] + 1 }
+                    else
+                        local letter = at(x, y)
+                        known[k] = { (open[letter] or flat[letter]) and not (pours and isWater(letter)) and letter or false, 1 }
+                    end
+                end
+                return known[k]
+            end
+            local isNear, list, joined, nearest = dx and abs(dx) <= x2 - x1 and abs(dy) <= y2 - y1, {}, {}, {}
+            for k in pairs(letters) do list[#list + 1] = k end
+            table.sort(list)
+            for _, k in ipairs(model.flatBottom ~= "" and list or {}) do
+                local i, j = split(k)
+                local side, below = look(i, j, 2)[1], look(i, j, 3)[1]
+                if side and side == look(i, j, 1)[1] and below and isWater(side) and model.inside:find(below, 1, true) then
+                    pours, known = true, {}
+                    break
+                end
+            end
+            for _, k in ipairs(list) do
+                local i, j = split(k)
+                local ways = { look(i, j, 1), look(i, j, 2), look(i, j, 3), look(i, j, 4) }
+                local right, left, below, above = ways[1][1], ways[2][1], ways[3][1], ways[4][1]
+                local far
+                for _, way in ipairs(ways) do
+                    -- Water doesn't go up from one side.
+                    local letter = open[way[1]] and way[1]
+                    if letter and (not far or nearest[k] ~= AIR and (letter == AIR or way[2] < far)) then nearest[k], far = letter, way[2] end
+                end
+                if isNear then
+                    local side, other = ways[dx > 0 and 2 or 1], ways[dy > 0 and 4 or 3]
+                    if dx == 0 or dy ~= 0 and other[2] < side[2] then side = other end
+                    back[k] = open[side[1]] and side[1] or nil
+                end
+                if left and left == right and (flat[left] or whole:find(left, 1, true)) then
+                    back[k] = back[k] or left
+                elseif not back[k] then
+                    joined[k] = left and left == right and left ~= AIR and left or above and above == below and above ~= AIR and open[above] and above
+                end
+            end
+            -- A wall goes on behind the rock unless it would only be a long thin strip.
+            for _, start in ipairs(list) do
+                local letter = joined[start]
+                local part, edge, cut = letter and { start } or {}, 0, 0
+                if letter then joined[start], back[start] = nil, letter end
+                for _, k in ipairs(part) do -- it grows on the way
+                    local i, j = split(k)
+                    for _, side in ipairs(STRAIGHT) do
+                        local next = key(i + side[1], j + side[2])
+                        if joined[next] == letter then
+                            joined[next], back[next], part[#part + 1] = nil, letter, next
+                        elseif letters[next] then
+                            edge = edge + (back[next] == letter and 0 or 1)
+                        elseif at(i + side[1], j + side[2]) == letter then
+                            cut = cut + 1
+                        else
+                            edge = edge + 1
+                        end
+                    end
+                end
+                if letter and edge - #part / 2 >= cut then
+                    for _, k in ipairs(part) do back[k] = nil end
+                end
+            end
+            for _, k in ipairs(list) do back[k] = back[k] or nearest[k] or AIR end
+            if model.flatBottom ~= "" then keepBanks(list, back) end
             return back
         end
         -- Its tiles that have to be drawn anew then.
@@ -382,7 +471,10 @@ return function(tools, findThing, isInWall)
             end
             -- Both at once, the old place and the new one, without what is inside before and after.
             local changed = {}
-            for k, letter in pairs(findBack()) do
+            local moveX, moveY = left - found.x1, top - found.y1
+            if moveX == 0 then moveX = right - found.x2 end
+            if moveY == 0 then moveY = bottom - found.y2 end
+            for k, letter in pairs(findBack(moveX, moveY)) do
                 if not wanted[k] then changed[k] = letter end
             end
             for k, letter in pairs(wanted) do
@@ -398,7 +490,7 @@ return function(tools, findThing, isInWall)
                 local newX, newY = split(k)
                 local corners, fits = model.corners[one] or "????", one ~= wmEMPTY and isEmpty(map, newX, newY)
                 -- A tile that is used for more than one shape doesn't tell enough.
-                if model.plain[one] and corners:find("?", 1, true) then fits = false end
+                if model.plain[one] and corners:find("?", 1, true) or not terrain.isPossible(model, at, one, newX, newY) then fits = false end
                 for n = 1, 4 do
                     local letter, own = corners:sub(n, n), at(newX + AROUND[n][1], newY + AROUND[n][2])
                     fits = fits and (letter == "?" or base[letter] == base[own])

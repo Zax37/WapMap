@@ -81,13 +81,13 @@ tile repeats in the original in many variants, list only the usual one; doors an
 
 | Field of `terrain` | Meaning |
 | --- | --- |
-| `also` | Tiles by corners that are never chosen, but may be there, such as a window in a wall. |
+| `also` | Tiles by corners that are never chosen, but may be there, such as a window in a wall. `{ condition, tiles... }` keeps them only as long as the condition is true, like the end of a shadow that needs the edge of the rock beside it. |
 | `like` | Which corners to use when there are no tiles for some. |
 | `open` | Letters of what's in the background, so that rocks can stand in front of it. In the corners of `tiles` a `*` means the air or any of them. |
 | `flat` | Letters of what has a flat top and goes as a whole, like a sea. Anything can be right above it. |
 | `floors` | Letters for the top of the main material: grass, or spikes with `walls = true`. |
 | `inside` | Those letters of `open` that can't be right next to the air, such as the inside of a cave. The eraser fills them with rock. |
-| `flatBottom` | Letters of water that's in the background. It comes to an erased place from the side, and nothing is dug out from under it. |
+| `flatBottom` | Letters of water that's in the background. It comes to an erased place from the side, nothing is dug out from under it, and a rock that is taken away leaves its banks and its bottom. |
 | `whole` | Letters of what has to reach from rock to rock, such as a river. The eraser takes whole columns of it and leaves banks of rock at both sides. |
 | `least` | What a shape can't have: `thin`, `steps`, `narrow`. |
 | `costs`, `cost` | How bad it is to change one letter into another when something doesn't fit. |
@@ -139,7 +139,7 @@ also takes along what is on it. Very big ones only have edges. For everything el
 | `varied` of the level | Pictures that come in many sizes, such as houses. They can have any size that can be put together from the pictures of their brushes and from more examples. All fields are at the top of `lib/varied.lua`. |
 | `things.structures` | What is built of letters, such as a tower, bushes with palms, or falling lava: which letters belong to it, what can be dragged, and how to draw it somewhere else. All fields are at the top of `lib/parts.lua`. |
 | `find` of a brush | What has a shape of its own, such as the water of level 7, whose surface goes up and down: `find(tools, map, x, y)` returns its area and functions that draw and remove it. They are described above `findPainted` in `lib/structures.lua`. |
-| `adapt`, `resize`, `refit` of a brush with a `stamp` | A picture that is different in another place, such as a mast that reaches down to the deck: `adapt(tools, map, picture, left, top)` returns the picture for this place. `resize(tools, map, picture, left, top, newLeft, newTop, newRight, newBottom)` returns one of another size and its place, false when that's not possible, or nothing for the usual way. `refit` paints it anew where the old one doesn't fit, with the fields of `place`. |
+| `adapt`, `resize`, `refit`, `cut` of a brush with a `stamp` | A picture that is different in another place, such as a mast that reaches down to the deck: `adapt(tools, map, picture, left, top)` returns the picture for this place. `resize(tools, map, picture, left, top, newLeft, newTop, newRight, newBottom)` returns one of another size and its place, false when that's not possible, or nothing for the usual way. `refit` paints it anew where the old one doesn't fit, with the fields of `place`. `cut(tools, map, x, y)` is asked when one of its tiles is painted over or erased: it takes away only a part, such as one yard of a mast, and returns `true` when the rest can stay. Without it the picture goes whole. |
 | `things.find` | A function that finds everything in a level that is made in its own way, like the ships of level 8. |
 
 `lib/selecting.lua` moves and stretches what was found; games with other rules use it too, with a function that finds their things.

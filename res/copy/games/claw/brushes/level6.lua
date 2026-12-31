@@ -3,6 +3,7 @@
 local max, min, floor, abs = math.max, math.min, math.floor, math.abs
 local REACH = 12 -- how far away a street, the floor of a sewer or the other end of a pipe is looked for
 local NEARBY = { 0, -1, 1, -2, 2, -3, 3 } -- where else a house or a pipe is looked for
+local WALLS = "rotwb" -- letters of a wall and of what is on top of one
 local function has(list, letter) return list:find(letter, 1, true) ~= nil end
 
 -- Letters of the terrain: r is the wall, k the sewer behind it, p a pipe that joins two sewers. What lies on top of a wall in
@@ -76,6 +77,16 @@ local function openPipe(shape, x, y)
     end
 end
 
+-- Has nothing changed there? Then it stays as it is, because original maps have some shapes that these rules wouldn't make.
+local function isAsBefore(shape, x1, y1, x2, y2)
+    for y = max(0, y1), min(shape.bottom, y2) do
+        for x = max(0, x1), min(shape.right, x2) do
+            if shape.now(x, y) ~= shape.before(x, y) then return false end
+        end
+    end
+    return true
+end
+
 -- The floor of a sewer from one wall or drop to the next one. A round floor needs walls. Behind a pipe or a round pool it has to
 -- be round, in front of them it can also be flat.
 local function finishFloor(shape, x, y, seen)
@@ -86,6 +97,7 @@ local function finishFloor(shape, x, y, seen)
     if seen[shape.key(first, y)] then return end
     seen[shape.key(first, y)] = true
     while last < right and at(last + 1, y) == "k" do last = last + 1 end
+    if isAsBefore(shape, first - 1, y - 1, last + 1, y + 2) then return end
     local function isPool(i) return at(i, y + 1) == "k" and has("tw", now(i, y + 2)) end
     local function kind(i)
         local below = at(i, y + 1)
@@ -155,6 +167,7 @@ local function finishPool(shape, x, y)
     local x1, x2 = x, x
     while x1 > 0 and has("tw", now(x1 - 1, y)) do x1 = x1 - 1 end
     while x2 < shape.right and has("tw", now(x2 + 1, y)) do x2 = x2 + 1 end
+    if isAsBefore(shape, x1 - 1, y - 2, x2 + 1, y + 1) then return end
     -- There's always a sewer right above it.
     local isCut = false
     for i = x1, x2 do
@@ -181,6 +194,7 @@ local function finishStreet(shape, x, y, seen)
     if seen[shape.key(x1, y - 1)] then return end
     seen[shape.key(x1, y - 1)] = true
     while x2 < right and isStreet(x2 + 1) do x2 = x2 + 1 end
+    if isAsBefore(shape, x1 - 2, y - 1, x2 + 2, y + 2) then return end
     local function isAir(i) return i >= 0 and i <= right and at(i, y - 1) == "." end
     local function isLevel(i) return isAir(i) and at(i, y) == "r" end
     local function isHollow(i) return at(i, y + 1) == "k" or has("tw", now(i, y + 1)) end
@@ -233,6 +247,12 @@ local function findWay(shape, letter, x, y, isAcross)
     return 1
 end
 
+-- Original maps have some places that are one tile wide or high, and they stay: such a one between walls in this direction.
+local function wasNarrow(shape, x, y, dx, dy)
+    local before = shape.before
+    return before(x, y) == shape.at(x, y) and has(WALLS, before(x - dx, y - dy)) and has(WALLS, before(x + dx, y + dy))
+end
+
 -- A sewer is at least two tiles wide and high. When it's being dug it grows, and what is left of another one gets filled.
 local function finishSewer(shape, x, y)
     local at, put, notes = shape.at, shape.put, shape.notes
@@ -251,10 +271,12 @@ local function finishSewer(shape, x, y)
         return true
     end
     if at(x, y - 1) == "r" and at(x, y + 1) == "r" then
+        if wasNarrow(shape, x, y, 0, 1) then return end
         local d = at(x, y + 2) == "r" and findWay(shape, "k", x, y) or -1
         if d == -1 and at(x, y - 2) == "r" and grow(0, -1) or grow(0, 1) or grow(0, -1) then return end
         put(x, y, "r")
     elseif at(x - 1, y) == "r" and at(x + 1, y) == "r" then
+        if wasNarrow(shape, x, y, 1, 0) then return end
         local d = findWay(shape, "k", x, y, true)
         if grow(d, 0) or grow(-d, 0) then return end
         put(x, y, "r")
@@ -268,9 +290,11 @@ local function finishHole(shape, x, y)
     if x < 1 or y < 1 or x >= shape.right or y >= shape.bottom or at(x, y) ~= "." then return end
     local function grow(dx, dy) return shape.erasing and put(x + dx, y + dy, ".") end
     if at(x, y - 1) == "r" and at(x, y + 1) == "r" then
+        if wasNarrow(shape, x, y, 0, 1) then return end
         local d = findWay(shape, ".", x, y)
         if not grow(0, d) and not grow(0, -d) then put(x, y, "r") end
     elseif at(x - 1, y) == "r" and at(x + 1, y) == "r" then
+        if wasNarrow(shape, x, y, 1, 0) then return end
         local d = findWay(shape, ".", x, y, true)
         if not grow(d, 0) and not grow(-d, 0) then put(x, y, "r") end
     end
@@ -753,7 +777,7 @@ local function findPool(tools, map, x, y)
                     if isNew and at(i, j) == "." or j <= row then wanted[k] = "r" end
                 elseif isNew and not isOld then
                     if j < row and at(i, j) ~= "r" then return false end
-                    wanted[k] = j < row and "k" or "t"
+                    wanted[k] = j < row and "k" or at(x1, row)
                 end
             end
         end

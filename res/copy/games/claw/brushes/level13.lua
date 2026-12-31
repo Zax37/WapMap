@@ -125,11 +125,16 @@ local function complete(shape, list)
         end
     end
 
-    -- From water to a rock, down to its bottom.
+    local function isWater(x, y) return at(x, y) == "a" end
+    -- From water to a rock, down to its bottom. In a cave that the water goes through there's a cave again.
     local function fill(x, y)
+        local isInCave = false
         while y <= bottom and at(x, y) == "a" do
-            put(x, y, "r")
-            y = y + 1
+            local x1, x2 = findRow(x, y, isWater)
+            local isCave = x1 > 0 and x2 < right and at(x1 - 1, y) == "c" and at(x2 + 1, y) == "c"
+            if isInCave and not isCave then return end
+            put(x, y, isCave and "c" or "r")
+            y, isInCave = y + 1, isCave
         end
     end
 
@@ -215,7 +220,7 @@ local function complete(shape, list)
     end
 
     local function finishWidth(x, y)
-        local x1, x2 = findRow(x, y, function(i, row) return at(i, row) == "a" end)
+        local x1, x2 = findRow(x, y, isWater)
         if x1 == x2 and x > 0 and x < right and at(x - 1, y) == "r" and at(x + 1, y) == "r" then
             local side = at(x + 2, y) == "r" and 1 or -1
             if isStuck or shape.erasing or shape.material == "r" then

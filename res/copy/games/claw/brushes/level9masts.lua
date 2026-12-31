@@ -256,15 +256,20 @@ local function putYard(tools, map, mast, y, cells)
     return true
 end
 
+-- Takes a yard from its mast.
+local function strip(map, own)
+    for _, cell in ipairs(own.cells) do map.set(cell[1], cell[2], cell[1] == own.mast and bodyTile(cell[1], cell[2]) or wmEMPTY) end
+end
+
 function result.yard(tools, map, x1, y1, x2, y2, removing, isArea)
     if removing then
         for y = y1, y2 do
             for x = x1, x2 do
                 local own = readYard(map.get, x, y)
-                if own then result.removeYard(tools, map, own) end
+                if own then strip(map, own) end
             end
         end
-        return
+        return tools.finishLines(map)
     end
     local x, left, right = nil, PARTS[1], PARTS[2]
     for column = x1, x2 do if map.get(column, y1) == BODY or map.get(column, y1) == KNOT then x = x or column end end
@@ -275,9 +280,73 @@ function result.yard(tools, map, x1, y1, x2, y2, removing, isArea)
     putYard(tools, map, x, y1, cells)
 end
 
-function result.removeYard(tools, map, own)
-    for _, cell in ipairs(own.cells) do map.set(cell[1], cell[2], cell[1] == own.mast and bodyTile(cell[1], cell[2]) or wmEMPTY) end
-    tools.finishLines(map)
+-- What is left of a yard when something is built in one of its places, or when it's erased there: a net ends higher, a sail goes, and
+-- otherwise the yard ends next to that place. Returns its tiles, or nothing when all of it has to go.
+local function cutYard(own, x, y)
+    local columns, row = {}, y - own.y + 1
+    for column = own.x1, own.x2 do columns[column] = {} end
+    for _, cell in ipairs(own.cells) do columns[cell[1]][cell[2] - own.y + 1] = cell[3] end
+    if row > 2 then
+        local first, last = x, x
+        if columns[x][1] == TIED[1] then
+            if row > 3 then
+                for i = #columns[x], row, -1 do columns[x][i] = nil end
+                columns[x][row - 1] = NET[2]
+            end
+        else
+            while columns[first - 1] and columns[first][1] ~= SAILS[1][1][1] do first = first - 1 end
+            last = min(first + #SAILS[1] - 1, own.x2)
+        end
+        if columns[x][row] then
+            for column = first, last do columns[column] = BEAM end
+        end
+        local family = result.varied
+        local isRight = first > own.x1 and last < own.x2 and family.meets(family.across, columns[first - 1][1], columns[first][1])
+            and family.meets(family.across, columns[last][1], columns[last + 1][1])
+        if isRight then
+            local cells = {}
+            for column = own.x1, own.x2 do
+                for i, tile in ipairs(columns[column]) do cells[#cells + 1] = { column, own.y + i - 1, tile } end
+            end
+            return cells
+        end
+    end
+    return resizeYard(own, x < own.mast and x + 1 or own.x1, x > own.mast and x - 1 or own.x2)
+end
+-- Something is built across a mast, or erases a part of a yard. What is below that place goes, and the mast stands on what was built
+-- there or ends above it. Returns true when the rest can stay.
+function result.cut(tools, map, x, y)
+    local own = readYard(map.get, x, y)
+    if own and x ~= own.mast then
+        local cells = cutYard(own, x, y)
+        strip(map, own)
+        for _, cell in ipairs(cells or {}) do map.set(cell[1], cell[2], cell[3]) end
+        return true
+    end
+    if map.erasing or not isMast[map.get(x, y)] then return false end
+    local top, last, isKept, gone = y, y, false, {}
+    while isMast[map.get(x, top - 1)] do top = top - 1 end
+    while isMast[map.get(x, last + 1)] do last = last + 1 end
+    for row = top, last do
+        if map.get(x, row) == CROSS[1] then
+            if row + 2 < y then isKept = true else gone[#gone + 1] = readYard(map.get, x, row) end
+        end
+    end
+    if not isKept then return false end
+    for _, one in ipairs(gone) do strip(map, one) end
+    for row = y, last do map.set(x, row, wmEMPTY) end
+    return true
+end
+-- The lowest tile of a mast: it goes down to a belt and to a thin post, and has an end of its own over everything else.
+function result.finish(tools, map, x, y)
+    local tile, below = map.get(x, y), tools.letter(map, x, y + 1)
+    if not isMast[tile] or isMast[map.get(x, y + 1)] or below == "?" then return end
+    local isHeld = below == "P" or below == "C"
+    if tile == CROSS[2] then
+        if below == "." then map.set(x, y + 1, BOTTOM) end
+    elseif isHeld ~= (tile ~= BOTTOM) then
+        map.set(x, y, isHeld and bodyTile(x, y) or BOTTOM)
+    end
 end
 
 -- For selecting: a yard goes up and down its mast and has any width.
@@ -289,7 +358,10 @@ function result.findYard(tools, map, x, y)
     local found = { x1 = own.x1, y1 = own.y, x2 = own.x2, y2 = last, sides = "lr", moves = "y" }
     function found.has(i, j) return isPart[tools.key(i, j)] == true end
     found.belongs = found.has
-    function found.remove() result.removeYard(tools, map, own) end
+    function found.remove()
+        strip(map, own)
+        tools.finishLines(map)
+    end
     function found.draw(left, top, right)
         local cells = resizeYard(own, min(left, own.mast - 1), max(right, own.mast + 1))
         if not cells then return false end
@@ -302,7 +374,7 @@ function result.findYard(tools, map, x, y)
 end
 
 result.brush = {
-    name = "Mast with sails", name_PL = "Maszt z żaglami", icon = 132, place = result.mast, adapt = result.adapt, resize = result.resize,
+    name = "Mast with sails", name_PL = "Maszt z żaglami", icon = 132, place = result.mast, adapt = result.adapt, resize = result.resize, cut = result.cut,
     hangs = true, stamp = {
         { -9, -9, -9, -9, -9, -9, 111, -9, -9, -9, -9, -9 },
         { 129, 141, 131, 132, 133, 119, 112, 131, 117, 118, 119, 121 },

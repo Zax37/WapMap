@@ -38,6 +38,7 @@ return function(tools, find)
         local map = tools.open(plane)
         local found = find(map, x, y, level or 0)
         if not found then return end
+        if x1 == found.x1 and y1 == found.y1 and x2 == found.x2 and y2 == found.y2 then return describe(found, x, y) end
         local moveObjects = tools.attach and tools.attach(found, map) or function() end
         if not x1 then
             if found.remove then

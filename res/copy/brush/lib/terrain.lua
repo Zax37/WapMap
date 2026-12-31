@@ -68,7 +68,8 @@ end
 
 -- `level.tiles` lists tiles by corners. Plain numbers are to choose from; a table is a rule, { condition, tiles... }, and the
 -- first one that's true goes before the numbers.
--- `level.also` lists tiles that have such corners, but are placed only by hand or by other brushes: a window in a wall.
+-- `level.also` lists tiles that have such corners, but are placed only by hand or by other brushes: a window in a wall. Those from
+-- { condition, tiles... } go when a change makes the condition false.
 -- `level.like` says which corners to use when there's no tile for some. With `level.complete` such shapes are there only until it
 -- changes them.
 -- `level.floors` lists letters for the top of the main material: grass, spikes.
@@ -79,7 +80,7 @@ end
 function terrain.learn(level)
     local model = {
         choices = {}, plain = {}, valid = {}, list = {}, corners = {}, at = { {}, {}, {}, {} },
-        maybe = { {}, {}, {}, {} }, base = {}, tips = {},
+        maybe = { {}, {}, {}, {} }, base = {}, tips = {}, needs = {},
         whole = level.whole or "", costs = level.costs or {}, single = level.single, main = level.main or "r", names = {}, floors = level.floors or {},
         open = { [AIR] = true }, hasBack = level.open ~= nil and not level.keepsGaps, cost = level.cost, least = level.least, complete = level.complete, flat = {},
         cover = level.cover, hasBehind = level.open ~= nil, flatBottom = level.flatBottom or "", inside = level.inside or "",
@@ -170,7 +171,14 @@ function terrain.learn(level)
         model.valid["...."] = true
     end
     for corners, list in pairs(level.also or {}) do
-        for _, tile in ipairs(list) do label(tile, (corners:gsub("*", "?"))) end
+        for _, entry in ipairs(list) do
+            local isRule = type(entry) == "table"
+            for i = isRule and 2 or 1, isRule and #entry or 1 do
+                local tile = isRule and entry[i] or entry
+                label(tile, (corners:gsub("*", "?")))
+                if isRule then model.needs[tile] = readCondition(entry[1], model.main) end
+            end
+        end
     end
     for corners, other in pairs(level.like or {}) do
         expand(corners, function(one)
@@ -203,6 +211,11 @@ function terrain.learn(level)
         return false
     end
     for letter in pairs(model.floors) do model.base[letter] = model.main end
+    -- Can these two materials be right next to each other, side by side or the first one above the second one?
+    function model.canMeet(first, second, isAbove)
+        local corners = toBase(isAbove and first .. first .. second .. second or first .. second .. first .. second)
+        return model.valid[corners] ~= nil and not unfinished[corners]
+    end
     -- Can a tile have these corners? Those that aren't known are nil. Any other tile can be anywhere.
     function model.canBe(tile, first, second, third, fourth)
         local list, base = meanings[tile], model.base
@@ -307,6 +320,22 @@ local function endsWith(base, at, x, y, wanted)
     return false
 end
 
+-- Is a condition true in a place?
+local function isTrue(base, at, x, y, tests)
+    for _, test in ipairs(tests) do
+        if test.down then
+            if not endsWith(base, at, x, y, test.down) then return false end
+        else
+            local letter = at(x + test[1], y + test[2])
+            if test[3] and letter ~= test[3] and base[letter] ~= test[3] or not test[3] and base[letter] == test[4] then return false end
+        end
+    end
+    return true
+end
+
+-- Can an unusual tile from `also` be in this place?
+function terrain.isPossible(model, at, tile, x, y) return not model.needs[tile] or isTrue(model.base, at, x, y, model.needs[tile]) end
+
 -- Tiles that fit in a place: a table with `tiles` and `set`, or nil.
 function terrain.choose(model, at, x, y)
     local corners, base, choices = cornersOf(at, x, y), model.base, model.choices
@@ -314,19 +343,7 @@ function terrain.choose(model, at, x, y)
         or choices[model.toBase(corners)]
     if not choice then return nil, corners end
     for _, rule in ipairs(choice.rules) do
-        local fits = true
-        for _, test in ipairs(rule.when) do
-            local letter = test.down or at(x + test[1], y + test[2])
-            if test.down then
-                fits = endsWith(base, at, x, y, test.down)
-            elseif test[3] then
-                fits = letter == test[3] or base[letter] == test[3]
-            else
-                fits = base[letter] ~= test[4]
-            end
-            if not fits then break end
-        end
-        if fits then return rule, corners end
+        if isTrue(base, at, x, y, rule.when) then return rule, corners end
     end
     return choice, corners
 end
@@ -761,9 +778,10 @@ end
 -- `painted`: { [key of a tile] = true } for tiles that are drawn anew even if they fit, windows and all.
 -- `blocked(x, y)`: true for tiles that belong to something else and have to stay.
 -- `needs(x, y)`: the letter of what has to lie on the ground in a corner, such as grass under a hill, or nothing.
+-- `keepsGaps`: true when the air stays between a rock and a wall next to it.
 -- Returns { { x, y, tile }, ... }, a function that reads corners after the change, and those of `wanted` that weren't possible,
 -- because something stands in the way.
-function terrain.edit(model, get, wanted, painted, blocked, erasing, needs, chain, first)
+function terrain.edit(model, get, wanted, painted, blocked, erasing, needs, chain, first, keepsGaps)
     local before, known = terrain.reader(model, get)
     local right, bottom = model.right, model.bottom
     local changes = {}
@@ -813,7 +831,7 @@ function terrain.edit(model, get, wanted, painted, blocked, erasing, needs, chai
         addCells(x, y)
     end
     -- A cave that ends just before a rock reaches it.
-    if model.hasBack and not erasing then
+    if model.hasBack and not erasing and not keepsGaps then
         local open, base, main = model.open, model.base, model.main
         local filled = {}
         local function fill(x, y, back)
@@ -950,7 +968,8 @@ function terrain.edit(model, get, wanted, painted, blocked, erasing, needs, chai
             if not touched and after == terrain.choose(model, before, x, y) then return end
             -- A window or a hole that someone put there stays as long as there's a wall around it, and a grate in a floor as long as
             -- nothing else lies on it.
-            if not model.plain[tile] and model.fits(tile, model.toBase(own:sub(1, 2)) .. own:sub(3)) then return end
+            local isPossible = terrain.isPossible(model, now, tile, x, y) or not terrain.isPossible(model, before, tile, x, y)
+            if not model.plain[tile] and isPossible and model.fits(tile, model.toBase(own:sub(1, 2)) .. own:sub(3)) then return end
         end
         result[#result + 1] = { x, y, after.tiles[chance(x, y, #after.tiles)] }
     end

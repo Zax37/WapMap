@@ -711,12 +711,36 @@ return function(tools)
                     for step = 0, far + 1, -1 do change(a, step) end
                     if isFloor then change(a, far, own) end
                 end
-                -- What covers the edge and is only one corner high, like a pavement, goes along too. When it comes to the top of a wall
-                -- at its end, it covers the wall.
+                -- What covers the edge and is only one corner high everywhere, like a pavement, goes along too. When it comes to the
+                -- top of a wall at its end, it covers the wall.
+                local function isThin(x)
+                    local letter = at(x, fromY + dy)
+                    for side = -1, 1, 2 do
+                        local i = x
+                        while at(i, fromY + dy) == letter and i >= 0 and i <= right do
+                            if at(i, fromY + 2 * dy) ~= AIR then return false end
+                            i = i + side
+                        end
+                    end
+                    return true
+                end
                 local hasCover = false
                 for a = 0, isMain and dx == 0 and far ~= 0 and toX - fromX or -1 do
                     local cover, row = at(fromX + a, fromY + dy), fromY + (far + 1) * dy
-                    if model.open[cover] and cover ~= AIR and at(fromX + a, fromY + 2 * dy) == AIR then
+                    local isCover = model.open[cover] and cover ~= AIR
+                    if isCover and not isThin(fromX + a) then
+                        -- Under a rock a wall is always as wide as the rock, so a bit of it stays in sight when the rock comes lower,
+                        -- also around its corners.
+                        for x = fromX + a - (a == 0 and 1 or 0), fromX + a + (a == toX - fromX and 1 or 0) do
+                            local isCorner = x < fromX or x > toX
+                            if dy > 0 and far > 0 and (not isCorner or at(x, fromY) == cover and at(x, fromY + 1) == cover) then
+                                hasCover = true
+                                for j = isCorner and fromY + 2 or row, row do
+                                    if at(x, j) == AIR then wanted[key(x, j)] = cover end
+                                end
+                            end
+                        end
+                    elseif isCover then
                         hasCover = true
                         for step = far + 1, 1 do wanted[key(fromX + a, fromY + step * dy)] = AIR end
                         wanted[key(fromX + a, row)] = cover
@@ -730,7 +754,8 @@ return function(tools)
                 local now = tools.reader(map)
                 for _, cell in ipairs(tiles) do
                     local corners, fits = cell.corners or model.corners[cell[3]] or "....", isEmpty(map, cell[1], cell[2])
-                    if cell.isEdge and corners:find("?", 1, true) then fits = false end -- it's used for more than one shape
+                    -- It can be used for more than one shape.
+                    if cell.isEdge and (corners:find("?", 1, true) or not terrain.isPossible(model, now, cell[3], cell[1], cell[2])) then fits = false end
                     for n = 1, 4 do
                         local letter, own = corners:sub(n, n), now(cell[1] + tools.AROUND[n][1], cell[2] + tools.AROUND[n][2])
                         fits = fits and (letter == "?" or base[letter] == base[own])
@@ -893,7 +918,12 @@ return function(tools)
     end
 
     return selecting({
-        open = tools.open, close = tools.close,
+        open = function(plane)
+            local map = tools.open(plane)
+            map.keepsGaps = true -- nothing grows between a rock and the wall next to it, original maps have such gaps
+            return map
+        end,
+        close = tools.close,
         attach = function(found, map)
             local list = findObjects(found, map)
             return function(new) moveObjects(map, list, found, new) end

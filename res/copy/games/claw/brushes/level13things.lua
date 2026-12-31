@@ -136,17 +136,24 @@ local function finishTrunk(tools, map, x, y)
 end
 
 -- The edge of water is unfinished without bushes in front of it, so they are there from the beginning. When they are erased,
--- the water below them goes too.
+-- the water below them goes too, and in a cave that it goes through there's a cave again.
 local function finishWater(tools, map, x, row)
     local tile, before = map.get(x, row), tools.letter({ get = map.original }, x, row - 1)
     if tile ~= 34 and tile ~= 35 or isBush(tools.letter(map, x, row - 1)) then return end
     if map.erasing and isBush(before) then
         local at, wanted = tools.reader(map), {}
+        -- What is beside the water in row y?
+        local function side(column, y, step)
+            while at(column, y) == "a" and tools.isAllowed(map.plane, column, y) do column = column + step end
+            return at(column, y)
+        end
         for column = x, x + 1 do
-            local y = row + 1
+            local y, isInCave = row + 1, false
             while y <= map.height and at(column, y) == "a" do
-                wanted[tools.key(column, y)] = "r"
-                y = y + 1
+                local isCave = side(column, y, -1) == "c" and side(column, y, 1) == "c"
+                if isInCave and not isCave then break end -- it's the water at the bottom of the cave
+                wanted[tools.key(column, y)] = isCave and "c" or "r"
+                y, isInCave = y + 1, isCave
             end
         end
         return tools.change(map, wanted, {}, true)

@@ -298,7 +298,12 @@ local function testLevel()
             if side == "l" then a = min(a + far, c) elseif side == "r" then c = max(c + far, a) end
             if side == "t" then b = min(b + far, d) elseif side == "b" then d = max(d + far, b) end
         end
-        if a == x1 and b == y1 and c == x2 and d == y2 then return end
+        if a == x1 and b == y1 and c == x2 and d == y2 then
+            local old = copy()
+            assert(eraser.reshape(nil, x, y, a, b, c, d, depth) and not difference(old),
+                "level " .. level .. ", " .. name .. ": it was put back where it was, but the map has changed")
+            return
+        end
         what = ("%s%s from %d, %d..%d, %d to %d, %d..%d, %d"):format(what, name, x1, y1, x2, y2, a, b, c, d)
         local coin = { logic = "TreasurePowerup", imageSet = "GAME_TREASURE_COINS", x = random(x1, x2) * 64 + 32, y = y1 * 64 - 32, params = {} }
         local coinX, coinY, old = coin.x, coin.y, copy()
@@ -369,6 +374,48 @@ local function testLevel()
         size = 3
         strokeOfEraser(21, 16, 31, 24)
         assert(not difference(empty), "level " .. level .. ": a rock in the background hasn't left it as it was")
+    end
+    -- The air between a rock and a wall stays there when the rock comes nearer.
+    if names["Wall in the background"] then
+        clear()
+        use(names["Wall in the background"], 8, 24, 46, 34)
+        local wall = copy()
+        use(brushes[1], 20, 10, 32, 15)
+        local x1, y1, x2, y2 = eraser.pick(nil, 26, 13, 0)
+        for down = 6, 8 do
+            local with = copy()
+            assert(eraser.reshape(nil, 26, 13, x1, y1 + down, x2, y2 + down, 0), "level " .. level .. ": a rock can't come near a wall")
+            check("a rock moved to a wall")
+            for y = 24, HEIGHT - 1 do
+                for x = 0, WIDTH - 1 do
+                    assert(map[y][x] == wall[y][x], "level " .. level .. ": a wall has changed under a rock that came nearer")
+                end
+            end
+            map = with
+        end
+    end
+    -- Water that goes away together with the bushes in front of it leaves the cave that it goes through.
+    if names["Bushes"] and names["Cave"] and names["Water"] then
+        clear()
+        use(brushes[1], 0, 10, WIDTH - 1, HEIGHT - 1)
+        use(names["Cave"], 8, 20, 46, 32)
+        local cave = copy()
+        use(names["Water"], 24, 10, 30, 24)
+        check("water that goes through a cave")
+        assert(difference(cave), "level " .. level .. ": no water in the cave")
+        eraser.reshape(nil, 27, 9, nil, nil, nil, nil, 0)
+        assert(not difference(cave), "level " .. level .. ": a cave isn't as it was when the water in it has gone")
+    end
+    -- Something that is built across a yard only makes it shorter, and a mast stands on a belt that is built across it.
+    if names["Mast with sails"] and names["Conveyor belt"] then
+        clear()
+        use(names["Mast with sails"], 25, 14, 25, 28)
+        use(names["Conveyor belt"], 28, 16, 34, 16)
+        check("a belt across a yard")
+        assert(map[14][25] ~= wmEMPTY and map[28][25] ~= wmEMPTY, "level " .. level .. ": a mast has gone because of its yard")
+        use(names["Conveyor belt"], 20, 22, 30, 22)
+        check("a belt across a mast")
+        assert(map[14][25] ~= wmEMPTY and map[21][25] ~= wmEMPTY and map[23][25] == wmEMPTY, "level " .. level .. ": a mast doesn't stand on a belt")
     end
     if names["Deadly river"] then
         clear()

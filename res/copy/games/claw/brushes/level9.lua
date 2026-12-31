@@ -411,6 +411,7 @@ function complete.O(tools, map, x, y)
 end
 
 local function finish(tools, map, x, y)
+    for row = y - 1, y do masts.finish(tools, map, x, row) end
     for row = y - 1, y + 1 do
         for column = x - 1, x + 1 do
             local own = complete[tools.letter(map, column, row)]

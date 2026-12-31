@@ -177,7 +177,8 @@ return function(level)
                 end
             end
         end
-        for corners in pairs(also) do table.sort(also[corners]) end
+        local function first(entry) return type(entry) == "table" and entry[2] or entry end
+        for corners in pairs(also) do table.sort(also[corners], function(a, b) return first(a) < first(b) end) end
         model = terrain.learn(setmetatable({ also = also }, { __index = ground }))
         single = model.single
         local function addStamp(stamp)
@@ -747,7 +748,11 @@ return function(level)
         table.sort(list)
         for _, k in ipairs(list) do
             local x, y = split(k)
-            for _, other in ipairs(findStamp(map, x, y) or {}) do painted[other], ofPicture[other] = true, true end
+            local cells, stamp = findStamp(map, x, y)
+            local cut = cells and stamp.brush and stamp.brush.cut
+            if cells and not (cut and cut(tools, map, x, y)) then
+                for _, other in ipairs(cells) do painted[other], ofPicture[other] = true, true end
+            end
             if (erasing or isWhole) and things and (things.whole or things.columns) then markWhole(map, x, y, wanted, painted) end
             -- Half of a column can't stand.
             local own = lineOf[map.get(x, y)]
@@ -783,7 +788,7 @@ return function(level)
         map.chain, map.first = map.chain or {}, map.first or terrain.reader(model, map.original)
         local changes, now, refused = terrain.edit(model, map.get, wanted, painted, blocked, erasing, needsFloor and function(x, y)
             return findNeeded(map, x, y, painted)
-        end, map.chain, map.first)
+        end, map.chain, map.first, map.keepsGaps)
         for k, letter in pairs(refused) do map.held[k] = letter end
         local kept = {}
         if keepLines then
