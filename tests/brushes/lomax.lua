@@ -1,5 +1,5 @@
 -- Uses all brushes of Lomax at random places. After each step the map has to be made only of pieces that follow each other and of
--- things that fit on them, with both ends everywhere.
+-- things that fit on them, with both ends everywhere. A stroke has to leave ground wherever the mouse has been.
 --
 --     lua tests/brushes/lomax.lua res/copy [tile set] [seed] [steps]
 local root = assert(arg[1], "path of res/copy expected")
@@ -9,7 +9,7 @@ local SETS = { "village-tiles-1", "ed-tiles-1", "bonus-tiles-1", "medieval-tiles
 wmEMPTY, wmFILLED, wmOUTOFBOUND, wmDropDown, wmSlider = -2, -1, -3, 3, 5
 local WIDTH, HEIGHT = 90, 44
 local floor, min, max = math.floor, math.min, math.max
-local map, before, loaded, size, where, pieces, level
+local map, before, preview, loaded, size, where, pieces, level
 
 -- The same numbers in every version of Lua.
 local state
@@ -18,13 +18,13 @@ local function random(from, to)
     return from + floor(state / 7) % (to - from + 1)
 end
 
-function wmGetTile(_, x, y) return map[y] and map[y][x] or wmOUTOFBOUND end
+function wmGetTile(_, x, y) return preview and preview[y * WIDTH + x] or map[y] and map[y][x] or wmOUTOFBOUND end
 function wmGetTileBefore(_, x, y) return before[y] and before[y][x] or wmOUTOFBOUND end
 function wmGetPaintOn() return where end
 function wmPlaceTile(_, x, y, tile)
     assert(map[y] and map[y][x], "a tile outside the map")
     assert(type(tile) == "number" and tile >= wmEMPTY and tile ~= wmFILLED, "not a tile: " .. tostring(tile))
-    map[y][x] = tile
+    if preview then preview[y * WIDTH + x] = tile else map[y][x] = tile end
 end
 function wmGetLangCode() return "EN" end
 function wmAddSetting() return "size" end
@@ -93,34 +93,72 @@ local function check()
     end
 end
 
+-- Like the editor: `far` tiles between places where the mouse was noticed, a preview at each of them and then the brush at every
+-- tile on the way there.
+local function stroke(brush, points, far, removing)
+    local x, y
+    local function go(toX, toY)
+        preview = {}
+        brush.placed(0, toX, toY, nil, nil, removing)
+        preview = nil
+        local fromX, fromY = x or toX, y or toY
+        local steps = max(math.abs(toX - fromX), math.abs(toY - fromY), x and 0 or 1)
+        for i = 1, steps do
+            brush.placed(0, floor(fromX + (toX - fromX) * i / steps + 0.5), floor(fromY + (toY - fromY) * i / steps + 0.5), nil, nil, removing)
+        end
+        x, y = toX, toY
+    end
+    for _, point in ipairs(points) do
+        local fromX, fromY = x or point[1], y or point[2]
+        local parts = math.ceil(max(math.abs(point[1] - fromX), math.abs(point[2] - fromY), 1) / far)
+        for i = 1, parts do
+            go(floor(fromX + (point[1] - fromX) * i / parts + 0.5), floor(fromY + (point[2] - fromY) * i / parts + 0.5))
+        end
+    end
+end
+
 local uses, changed = 0, 0
 local function use(brush, points, removing, area)
     before = copy()
     local text = string.format("%s%s", removing and "right button, " or "", brush.name)
     local ok, message = pcall(function()
         if area then
-            brush.placed(0, area[1], area[2], area[3], area[4], removing)
             text = string.format("%s, area %d,%d - %d,%d", text, area[1], area[2], area[3], area[4])
+            brush.placed(0, area[1], area[2], area[3], area[4], removing)
         else
-            local lastX, lastY
-            for _, point in ipairs(points) do
-                local far = lastX and max(math.abs(point[1] - lastX), math.abs(point[2] - lastY)) or 1
-                for i = 1, far do
-                    local x = floor((lastX or point[1]) + (point[1] - (lastX or point[1])) * i / far + 0.5)
-                    local y = floor((lastY or point[2]) + (point[2] - (lastY or point[2])) * i / far + 0.5)
-                    brush.placed(0, x, y, nil, nil, removing)
-                end
-                lastX, lastY = point[1], point[2]
-                text = text .. string.format(" %d,%d", lastX, lastY)
-            end
+            for _, point in ipairs(points) do text = text .. string.format(" %d,%d", point[1], point[2]) end
+            stroke(brush, points, random(1, 12), removing)
         end
     end)
+    preview = nil
     uses = uses + 1
     local isChanged = false
     for y = 0, HEIGHT - 1 do for x = 0, WIDTH - 1 do isChanged = isChanged or map[y][x] ~= before[y][x] end end
     if isChanged then changed = changed + 1 end
     local problem = not ok and message or check()
     return problem and string.format("%s (size %d, where %d): %s", text, size, where, problem), isChanged
+end
+
+-- A straight stroke on an empty map leaves ground at its height all the way, however fast the mouse is.
+local function checkStraight(brush)
+    for _, far in ipairs({ 1, 7, 50 }) do
+        for _, from in ipairs({ 20, 70 }) do
+            map = nil
+            map = copy()
+            before = copy()
+            stroke(brush, { { from, 20 }, { 90 - from, 20 } }, far)
+            local s, rows = pieces.open(0), {}
+            s.look(0, 0, WIDTH - 1, HEIGHT - 1)
+            for _, chain in ipairs(s.chains) do
+                for x, under in pairs(pieces.columnsOf(chain)) do rows[x] = under[1] end
+            end
+            for x = 20, 70 do
+                if not rows[x] or math.abs(rows[x] - 20) > 3 then
+                    return string.format("%s: a stroke in row 20 has %s in column %d (from %d, %d at once)", brush.name, tostring(rows[x]), x, from, far)
+                end
+            end
+        end
+    end
 end
 
 local failed = 0
@@ -132,7 +170,16 @@ for _, name in ipairs(SETS) do
             state = SEED * 7919 + #name + (empty and 1 or 0)
             random(1, 2)
             local brushes = include(name)
-            for _, brush in ipairs(brushes) do if brush.settings then brush.settings() end end
+            for i, brush in ipairs(brushes) do
+                if brush.settings then brush.settings() end
+                local problem = empty and level.brushes[i] and level.brushes[i].ground and checkStraight(brush)
+                if problem then
+                    failed = failed + 1
+                    print(name .. ", " .. problem)
+                end
+            end
+            map = nil
+            map = copy()
             for step = 1, STEPS do
                 if empty then map = nil map = copy() end
                 local brush = brushes[random(1, #brushes)]

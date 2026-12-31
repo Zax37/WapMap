@@ -9,6 +9,7 @@
 
 local SIZES = 10
 local MARGIN = 3 -- columns beside earth of other ground where ends of what it stands on are
+local BESIDE = 3 -- how far from the mouse a thing stands without changing the ground
 local EVERYWHERE, ON_EMPTY = 0, 1 -- what wmGetPaintOn returns, 2 is for only on tiles
 local floor, min, max, abs, huge = math.floor, math.min, math.max, math.abs, math.huge
 
@@ -28,31 +29,46 @@ return function(level)
         return tile == wmOUTOFBOUND or (where == ON_EMPTY) == (tile == wmEMPTY)
     end
 
-    -- Where the mouse has already been in the same move: { plane, kind, x, y, rows = { [column] = row } }.
+    -- Where the mouse has already been in the same move: { plane, kind, rows = { [column] = place } }. A place has the row of the `mouse`
+    -- and that of the ground: before the last use of the brush, and after it if that wasn't only a preview.
     local move = { rows = {} }
 
-    local function paintGround(plane, kind, x1, y, x2)
-        local s, rows, x = pieces.open(plane), {}, floor((x1 + x2) / 2)
-        if move.plane ~= plane or move.kind ~= kind or abs(x - move.x) > 1 or abs(y - move.y) > 1 then move = { rows = {} } end
-        move.plane, move.kind, move.x, move.y = plane, kind, x, y
-        for column, row in pairs(move.rows) do
-            -- It isn't there any more after an undo, and with another move it was there before.
-            local isThere, wasThere = false, not wmGetTileBefore
-            for y = row - 1, row + 1 do
-                isThere = isThere or s.map.get(column, y) ~= wmEMPTY
-                wasThere = wasThere or wmGetTileBefore(plane, column, y) ~= wmEMPTY
+    -- Is there ground made by the same move? Its row then becomes the first one of the place.
+    local function isMade(map, column, place)
+        for i = wmGetTileBefore and 2 or 0, 1, -1 do
+            local isThere, isChanged = false, false
+            for y = (place[i] or -10) - 1, (place[i] or -10) + 1 do
+                local tile = map.get(column, y)
+                isThere = isThere or tile ~= wmEMPTY and tile ~= wmOUTOFBOUND
+                isChanged = isChanged or tile ~= wmGetTileBefore(map.plane, column, y)
             end
-            if wasThere or not isThere then move.rows[column] = nil end
+            if isThere and isChanged then
+                place[1] = place[i]
+                return true
+            end
+        end
+    end
+
+    local function paintGround(plane, kind, x1, y, x2)
+        local s, rows, keep = pieces.open(plane), {}, {}
+        if move.plane ~= plane or move.kind ~= kind then move = { plane = plane, kind = kind, rows = {} } end
+        for column, place in pairs(move.rows) do
+            -- After an undo it isn't there, and with another move it was there before.
+            if isMade(s.map, column, place) then keep[column] = place.mouse else move.rows[column] = nil end
         end
         while x1 <= x2 and not isAllowed(s, x1, y) do x1 = x1 + 1 end
         while x1 <= x2 and not isAllowed(s, x2, y) do x2 = x2 - 1 end
         for column = x1, x2 do rows[column] = y end
-        local list, chain = pieces.paint(s, kind, x1, x2, rows, move.rows)
+        local list, chain = pieces.paint(s, kind, x1, x2, rows, keep)
         if not list or not commit(s, list, s.things) then return end
         s.map.place()
         for column = x1, x2 do
+            move.rows[column] = move.rows[column] or {}
+            move.rows[column].mouse = y
+        end
+        for column, place in pairs(move.rows) do
             local under = columnsOf(chain)[column]
-            move.rows[column] = under and under[1] or nil
+            place[2] = under and under[1] or place[1]
         end
     end
 
@@ -64,7 +80,7 @@ return function(level)
     end
 
     -- Puts a thing on ground as near as possible to a place under which it was asked for. Returns it.
-    local function put(s, chains, things, names, x, y, isNear)
+    local function put(s, chains, things, names, x, y, most, isNear)
         local places = {}
         for _, chain in ipairs(chains) do
             local columns = columnsOf(chain)
@@ -75,7 +91,7 @@ return function(level)
                         local variant = pieces.findVariant(s.map, name, columns, left)
                         if variant then
                             local far = abs(left + (#variant.on - 1) / 2 - x) + abs(under[1] - y) * (isNear and 1 or 0.3)
-                            if far <= period + 2 then
+                            if far <= most then
                                 local allowed = true
                                 for _, cell in ipairs(variant.cells) do
                                     allowed = allowed and isAllowed(s, left + cell[1], under[1] + cell[2])
@@ -114,17 +130,22 @@ return function(level)
         if thing and thing.variant then
             for _, name in ipairs(names) do if thing.variant.name == name then return end end
         end
-        if put(s, s.chains, s.things, names, x, y) then return s.map.place() end
+        if put(s, s.chains, s.things, names, x, y, BESIDE) then return s.map.place() end
+        local ground, row
         for _, chain in ipairs(s.chains) do
             local under = columnsOf(chain)[x]
-            if under and under[1] and under[2] ~= spans and under[1] >= y - 2 and under[1] <= y + drop then return end -- no room on it
+            if under and under[1] and under[2] ~= spans and under[1] >= y - 2 and under[1] <= min(y + drop, (row or huge) - 1) then
+                ground, row = chain, under[1]
+            end
         end
-        -- With no ground it brings its own.
-        local list, own = pieces.found(s, names, x, y)
-        if not list then return end
-        local all = { own }
-        for _, other in ipairs(s.things) do all[#all + 1] = other end
-        if commit(s, list, all) then s.map.place() end
+        -- The ground changes a bit to make room, and with no ground the thing brings its own.
+        local list, own = pieces.found(s, names, x, row or y, ground)
+        if list then
+            local all = { own }
+            for _, other in ipairs(s.things) do all[#all + 1] = other end
+            if commit(s, list, all) then return s.map.place() end
+        end
+        if put(s, s.chains, s.things, names, x, y, period + 2) then s.map.place() end
     end
 
     -- Removes things and ground that have a tile in the area. A click takes only what is in front.

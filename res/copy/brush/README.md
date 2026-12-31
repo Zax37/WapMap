@@ -170,10 +170,11 @@ below it reaches other ground or ends in the air, and slopes lead from one heigh
 from that.
 
 * One stroke is enough for an island. It follows the mouse up and down with slopes, which need a few columns, and joins ground
-  that is near.
-* Trees, stones, chests and other things change the ground under them and fit only in some places of it. A click puts them in the
-  nearest place that fits. Where there's no ground they bring their own.
-* In the village ground grows out of clouds, which go from one side of the room to the other. Painting far above them raises them.
+  that is near. A stroke a few rows above or below old ground moves this ground there.
+* Trees, stones, chests and other things change the ground under them and fit only in some places of it. A click puts them in a
+  place that fits next to the mouse. When there's none, the ground changes a bit to make room, and where there's no ground they
+  bring their own.
+* In the village ground grows out of clouds, which go from one side of the room to the other. Painting above them raises them.
 * When ground changes under a tree, the tree moves to the nearest place that fits, or goes when there's none.
 * The brushes do nothing where they would have to change something they don't know, such as ghost ships.
 

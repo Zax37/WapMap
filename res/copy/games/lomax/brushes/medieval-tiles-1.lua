@@ -4,7 +4,7 @@ return include("chains") {
         { name = "Ground", name_PL = "Ziemia", icon = 29, ground = "g" },
         { name = "White rocks", name_PL = "Białe skały", icon = 1061, ground = "w" },
         { name = "Tree", name_PL = "Drzewo", icon = 200, thing = "tree" },
-        { name = "Berry tree", name_PL = "Drzewko z owocami", icon = 996, thing = "berry tree" },
+        { name = "Berry tree on white rocks", name_PL = "Drzewko z owocami na białych skałach", icon = 996, thing = "berry tree" },
         { name = "Big stone", name_PL = "Duży kamień", icon = 142, thing = "big stone" },
         { name = "Small stone", name_PL = "Mały kamień", icon = 129, thing = "small stone" },
         { name = "Stones in the grass", name_PL = "Kamienie w trawie", icon = 330, thing = "bare stones" },
