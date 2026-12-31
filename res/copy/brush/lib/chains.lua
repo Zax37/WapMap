@@ -18,7 +18,8 @@ local LONG = 48 -- columns that are painted anew when the mouse moves on
 local EVERYWHERE, ON_EMPTY = 0, 1 -- what wmGetPaintOn returns, 2 is for only on tiles
 local floor, min, max, abs, huge = math.floor, math.min, math.max, math.abs, math.huge
 
-local split = include("terrain").split
+local terrain = include("terrain")
+local key, split = terrain.key, terrain.split
 
 return function(level)
     local pieces = include("pieces")(level)
@@ -372,8 +373,8 @@ return function(level)
         end
     end
 
-    -- Removes things and ground that have a tile in the area. A click takes only what is in front. What isn't known goes tile by tile, and
-    -- ground that went on there gets an end.
+    -- Removes things and ground that have a tile in the area. A click takes only what is in front, also something unknown as a whole. In an
+    -- area, or when there's a lot of it, that goes tile by tile. Ground that went on there gets an end.
     local function erase(plane, x1, y1, x2, y2, isArea, brush)
         local s, gone, hit = pieces.open(plane), {}, {} -- hit = { { ground, first and last column }, ... }
         local unknown = {}
@@ -398,12 +399,16 @@ return function(level)
                 end
                 local column = ground and (not brush or brush.ground) and s.columnAt(x, y)
                 if column then add(ground, column) end
-                local tile = s.map.get(x, y)
-                if not s.find(x, y) and not brush and tile ~= wmEMPTY and tile ~= wmOUTOFBOUND then unknown[#unknown + 1] = { x, y } end
+                local loose = not brush and s.looseAt(x, y)
+                if loose and not isArea and #loose.variant.cells <= pieces.BIG then
+                    for _, cell in ipairs(loose.variant.cells) do unknown[#unknown + 1] = { loose.x + cell[1], loose.y + cell[2] } end
+                elseif loose then
+                    unknown[#unknown + 1] = { x, y }
+                end
             end
         end
         if isAny and not isArea then hit, unknown = {}, {} end
-        for _, place in ipairs(unknown) do
+        for _, place in ipairs(unknown) do -- some of them can be there twice
             for _, one in ipairs(s.restAt(place[1], place[2])) do add(one[1], one[2]) end
             s.map.set(place[1], place[2], wmEMPTY)
         end
@@ -441,10 +446,11 @@ return function(level)
         return fixed
     end
 
-    -- Selecting: a thing, an island between clouds, or ground that stops with an end or at the edge of the map.
+    -- Selecting: a thing, an island between clouds, ground that stops with an end or at the edge of the map, or something unknown.
     local function findWhole(s, x, y)
         local object, ground = s.find(x, y)
         if object and object.variant then return object end
+        if not object and not ground then return s.looseAt(x, y) or nil end
         if spans and ground then
             local column, isMixed = s.columnAt(x, y), false
             for _, one in pairs(columnsOf(ground)) do isMixed = isMixed or one[2] == spans end
@@ -566,6 +572,33 @@ return function(level)
     local function lookFor(s, chain)
         s.lookOn(chain)
         s.lookAround({})
+    end
+
+    -- Something unknown goes to where nothing is. It doesn't come right beside something else that isn't known, because then nobody could
+    -- tell them apart any more.
+    local function moveLoose(s, loose, dx, dy)
+        local map, cells, isOwn, isSeen = s.map, loose.variant.cells, {}, false
+        if isStuck(s, loose, dx, dy) then return end
+        for _, cell in ipairs(cells) do isOwn[key(loose.x + cell[1], loose.y + cell[2])] = true end
+        for _, cell in ipairs(cells) do
+            local x, y = loose.x + cell[1] + dx, loose.y + cell[2] + dy
+            local tile = map.get(x, y)
+            if tile ~= wmOUTOFBOUND then
+                if tile ~= wmEMPTY and not isOwn[key(x, y)] then return end
+                for _, side in ipairs(pieces.AROUND) do
+                    local nextX, nextY = x + side[1], y + side[2]
+                    if not isOwn[key(nextX, nextY)] and s.looseAt(nextX, nextY) then return end
+                end
+                isSeen = true
+            end
+        end
+        if not isSeen then return end
+        for _, cell in ipairs(cells) do map.set(loose.x + cell[1], loose.y + cell[2], wmEMPTY) end
+        for _, cell in ipairs(cells) do
+            local x, y = loose.x + cell[1] + dx, loose.y + cell[2] + dy
+            if map.get(x, y) ~= wmOUTOFBOUND then map.set(x, y, cell[3]) end
+        end
+        return { variant = loose.variant, x = loose.x + dx, y = loose.y + dy, isLoose = true }
     end
 
     local function moveGround(s, chain, dx, dy)
@@ -710,10 +743,29 @@ return function(level)
         end
     end
 
+    -- The same for something unknown, as long as it's still something of its own. It can stand on ground now.
+    local function findLoose(s, object)
+        local found, count = nil, 0
+        for _, cell in ipairs(object.variant.cells) do
+            local x, y = object.x + cell[1], object.y + cell[2]
+            if s.map.get(x, y) ~= wmOUTOFBOUND then
+                local one = findWhole(s, x, y)
+                if not one or found and one ~= found then return end
+                found, count = one, count + 1
+            end
+        end
+        return found and found.variant and found.variant.isStrange and #found.variant.cells == count and found or nil
+    end
+
     local function reshape(plane, x, y, x1, y1, x2, y2)
         local s = pieces.open(plane)
         local object = findWhole(s, whole(x), whole(y))
         if not object then return end
+        if not x1 and object.isLoose then
+            for _, cell in ipairs(object.variant.cells) do s.map.set(object.x + cell[1], object.y + cell[2], wmEMPTY) end
+            s.map.place()
+            return
+        end
         if not x1 then
             local gone, hit = object.variant and { [object] = true } or {}, object.variant and {} or { { object, -huge, huge } }
             if object.chain and not object.variant then hit = { { object.chain, object.x1, object.x2 } } end
@@ -726,7 +778,8 @@ return function(level)
         local isMoved = dx == x2 - box[3] and dy == y2 - box[4]
         if isMoved and dx == 0 and dy == 0 then return describe(s, object) end
         if isMoved then
-            new = (object.variant and moveThing or object.chain and moveIsland or moveGround)(s, object, dx, dy)
+            local move = object.isLoose and moveLoose or object.variant and moveThing or object.chain and moveIsland or moveGround
+            new = move(s, object, dx, dy)
         elseif not object.variant and object.chain then
             new = stretchIsland(s, object, x1, x2)
         elseif not object.variant then
@@ -737,7 +790,7 @@ return function(level)
             new = putTall(s, s.chains, places, object)
         end
         local after = new and pieces.open(plane, s.map)
-        local found = after and findAgain(after, new)
+        local found = after and (new.isLoose and findLoose or findAgain)(after, new)
         if not found then return end
         s.map.place()
         return describe(after, found)

@@ -252,8 +252,9 @@ from that.
 * The eraser takes out ground with what stands on it and gives new ends to what is left. When the ground above would partly stand on
   nothing then, more goes. In the village it leaves the clouds, until nothing else is left on them.
 * Rare things that `<world>tiles.lua` doesn't have, such as single crosses or unusual pillars, belong to the ground that they stand
-  on or hang from: they go and move with it, and can be selected and erased. Bigger ones, such as ghost ships, stay as they are. The
-  brushes do nothing where they would have to change them, and the eraser takes them away tile by tile.
+  on or hang from: they go and move with it, and can be selected and erased. Others, such as ghost ships and bushes that grow from
+  below the map, are one thing as far as their tiles touch: they can be selected, moved to an empty place and erased as a whole. The
+  brushes do nothing where they would have to change them.
 
 `<world>tiles.lua` has the pieces and what stands on them, only as numbers of tiles. `tools/brushes/lomax.py` makes these files
 from the maps of the game. `lua tests/brushes/lomax.lua res/copy [set of tiles] [seed] [steps]` checks them in the same way as

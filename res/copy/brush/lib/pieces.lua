@@ -1112,6 +1112,27 @@ return function(level)
             end
             return tops[k] or grounds[k] or nil, grounds[k] or nil
         end
+        -- All tiles that aren't known around one of them, like a thing without ground: { variant =, x =, y =, isLoose = true }, or false when
+        -- there's something known or nothing.
+        local loose = {}
+        function s.looseAt(x, y)
+            local start = key(x, y)
+            if loose[start] == nil then
+                local list, one = {}, { variant = { isStrange = true, on = {}, cells = {} }, x = x, y = y, isLoose = true }
+                local function add(i, j)
+                    local k, tile = key(i, j), map.get(i, j)
+                    if loose[k] == nil and tile ~= wmEMPTY and tile ~= wmOUTOFBOUND and not s.find(i, j) then
+                        loose[k], list[#list + 1], one.variant.cells[#list + 1] = one, { i, j }, { i - x, j - y, tile }
+                    end
+                end
+                add(x, y)
+                for _, place in ipairs(list) do -- which gets longer
+                    for _, side in ipairs(AROUND) do add(place[1] + side[1], place[2] + side[2]) end
+                end
+                loose[start] = loose[start] or false
+            end
+            return loose[start]
+        end
         -- The first thing below a place that isn't one of these grounds or a thing on them: ground, false for something unknown or nil.
         -- The second value is its row.
         function s.under(x, y, gone)
@@ -2664,7 +2685,7 @@ return function(level)
     end
 
     return {
-        open = open, paint = paint, cut = cut, commit = commit, draw = draw, replace = replace, findVariant = findVariant,
+        open = open, AROUND = AROUND, BIG = BIG, paint = paint, cut = cut, commit = commit, draw = draw, replace = replace, findVariant = findVariant,
         otherHalf = otherHalf, hasRest = hasRest, carry = carry, goOn = goOn,
         isInside = isInside, show = show, columnsOf = columnsOf, found = found, things = things, tall = data.tall or {}, talls = talls,
         period = period, near = near, highest = HIGHEST, least = LEAST,

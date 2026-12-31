@@ -324,6 +324,59 @@ local function checkUnknown(brushes)
     end
 end
 
+-- Tiles that nobody knows and that touch nothing else are one thing: it's selected, moved and removed as a whole, only to where nothing
+-- is, and what is behind the edge of the map stays there.
+local function checkLoose(eraser)
+    local ONE, OTHER, ATEDGE = { { 30, 20 }, { 31, 20 }, { 32, 21 }, { 32, 22 } }, { { 40, 20 }, { 41, 20 } }, { { 0, 30 }, { 1, 30 } }
+    -- Does something with the map that has all three and says whether the first ones are away from where they were as far as expected.
+    -- Without a distance they have to be gone.
+    local function try(text, what, moved, dx, dy)
+        local old, wanted = map, {}
+        map = nil
+        map = copy()
+        for i, list in ipairs({ ONE, OTHER, ATEDGE }) do
+            for j, place in ipairs(list) do
+                map[place[2]][place[1]] = 900000 + 10 * i + j
+                local x, y = place[1] + (list == moved and dx or 0), place[2] + (list == moved and dy or 0)
+                if (list ~= moved or dx) and x >= 0 and y < HEIGHT then wanted[y * WIDTH + x] = 900000 + 10 * i + j end
+            end
+        end
+        before = copy()
+        what()
+        local problem
+        for y = 0, HEIGHT - 1 do
+            for x = 0, WIDTH - 1 do
+                local tile = wanted[y * WIDTH + x] or wmEMPTY
+                if map[y][x] ~= tile then problem = string.format("unknown tiles, %s: %d at %d,%d instead of %d", text, map[y][x], x, y, tile) end
+            end
+        end
+        map = old
+        return problem
+    end
+    local function drag(list, dx, dy, isRefused)
+        return try(string.format("moved by %d,%d", dx, dy), function()
+            for _, place in ipairs(list) do
+                local x1, y1, x2, y2, sides, moves = eraser.pick(0, place[1], place[2])
+                assert(x1 == list[1][1] and y1 == list[1][2] and x2 == list[#list][1] and y2 == list[#list][2], "they aren't selected whole")
+                assert(sides == "" and moves == "xy", "they can't be moved")
+            end
+            local x, y = list[2][1], list[2][2]
+            local new = { eraser.reshape(0, x, y, list[1][1] + dx, list[1][2] + dy, list[#list][1] + dx, list[#list][2] + dy) }
+            assert(isRefused == (new[1] == nil), isRefused and "something was in the way" or "nothing was in the way")
+        end, list, isRefused and 0 or dx, isRefused and 0 or dy)
+    end
+    return drag(ONE, 3, 5, false) or drag(ONE, 1, 0, false) or drag(ONE, 0, 22, false) -- partly below the map
+        or drag(ONE, 9, 0, true) or drag(ONE, 7, 0, true) -- on the other ones, right beside them
+        or drag(ATEDGE, 2, 0, true) or drag(ATEDGE, -1, 2, false)
+        or try("removed", function() eraser.reshape(0, 31, 20) end, ONE)
+        or try("clicked with the eraser", function() stroke(eraser, { { 32, 21 } }, 1) end, ONE)
+        or try("one of them erased in an area", function()
+            eraser.placed(0, 30, 20, 30, 20)
+            assert(map[20][30] == wmEMPTY, "it's still there")
+            map[20][30] = 900011
+        end, ONE, 0, 0)
+end
+
 local failed = 0
 for _, name in ipairs(SETS) do
     if not ONLY or name:sub(1, #ONLY) == ONLY then
@@ -342,7 +395,7 @@ for _, name in ipairs(SETS) do
                     print(name .. ", " .. problem)
                 end
             end
-            local problem = empty and checkUnknown(brushes)
+            local problem = empty and (checkLoose(brushes[#brushes]) or checkUnknown(brushes))
             if problem then
                 failed = failed + 1
                 print(name .. ", " .. problem)
