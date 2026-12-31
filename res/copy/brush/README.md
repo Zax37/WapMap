@@ -90,7 +90,7 @@ tile repeats in the original in many variants, list only the usual one; doors an
 | `fill` | A material, given by its letter. `digs`, `leaves` and `limit` say what it can replace, what is left when it's removed, and where it can be. |
 | `pit` | Spikes at the bottom of a pit. They get walls on both sides. |
 | `line` | A ladder, a post or a platform: `{ first, middle, last }`. `across = true` for a horizontal one, `spans = true` for a column from the floor to the ceiling, `on` for other tiles in front of a wall, `foot` for tiles of the floor under it, `shortest` for the least length. |
-| `stamp` | A picture, as rows of tiles, or a list of pictures to choose from. -9 is a place that doesn't belong to it. `hangs = true` puts the cursor at its top, `ground` is the letter of the ground that it brings when there's none. |
+| `stamp` | A picture, as rows of tiles, or a list of pictures to choose from. -9 is a place that doesn't belong to it. `hangs = true` puts the cursor at its top, `ground` is the letter of the ground that it brings when there's none. With `exact = true` it's only placed where everything around it fits already, such as a door in the corner of a wall and a floor. |
 | `place` | Whatever a function builds: `place(tools, map, x1, y1, x2, y2, removing, isArea)`. |
 
 Every brush has a `name` and `name_PL` for the window, and `icon`, the tile next to the name. `sizes` shows the slider also for

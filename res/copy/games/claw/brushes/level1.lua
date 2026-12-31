@@ -18,7 +18,7 @@ return include("brushes") {
             ["r.rs"] = { 322, 328 }, ["..ss"] = { { "<r*", 323 }, 327 }, [".rsr"] = { 925 },
         },
         also = {
-            ["r???"] = { 926, 922 },
+            ["rr??"] = { 926 }, ["r???"] = { 922 },
             ["r.r."] = { 401 }, ["r.rr"] = { 403 }, ["..rr"] = { 404, 407 }, [".r.r"] = { 406 }, [".rrr"] = { 408 }, -- doors
         },
     },
@@ -30,10 +30,10 @@ return include("brushes") {
         { name = "Ladder", name_PL = "Drabina", icon = 311, line = { 310, 311, 312 } },
         { name = "Column", name_PL = "Kolumna", icon = 934, line = { 933, 934, {}, foot = { [304] = 935, [305] = 935 }, spans = true },
             decorations = { "LEVEL_ARCHESFRONT" } },
-        { name = "Window in a wall", name_PL = "Okno w ścianie", icon = 926, stamp = { { 926 } },
+        { name = "Window in a wall", name_PL = "Okno w ścianie", icon = 926, stamp = { { 926 } }, exact = true,
             decorations = { "LEVEL_TORCH" } },
         { name = "Block", name_PL = "Klocek", icon = 313, stamp = { { 313 } } },
-        { name = "Door on the left", name_PL = "Drzwi po lewej", icon = 402, stamp = { { 401, 402 }, { 403, 404 } } },
-        { name = "Door on the right", name_PL = "Drzwi po prawej", icon = 405, stamp = { { 405, 406 }, { 407, 408 } } },
+        { name = "Door on the left", name_PL = "Drzwi po lewej", icon = 402, stamp = { { 401, 402 }, { 403, 404 } }, exact = true },
+        { name = "Door on the right", name_PL = "Drzwi po prawej", icon = 405, stamp = { { 405, 406 }, { 407, 408 } }, exact = true },
     },
 }

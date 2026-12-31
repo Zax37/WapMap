@@ -29,9 +29,9 @@ return include("brushes") {
     },
     brushes = {
         { name = "Rock", name_PL = "Skała", icon = 51, fill = "r", decorations = { "LEVEL_LITTLEPUDDLE", "LEVEL_TUBE" } },
-        { name = "Hole in a rock", name_PL = "Dziura w skale", icon = 223, stamp = { { 223 } }, inside = true },
+        { name = "Hole in a rock", name_PL = "Dziura w skale", icon = 223, stamp = { { 223 } }, inside = true, exact = true },
         { name = "Cave", name_PL = "Jaskinia", icon = 19, fill = "c" },
-        { name = "Dark place in a cave", name_PL = "Ciemne miejsce w jaskini", icon = 18, stamp = { { 18 } }, inside = true },
+        { name = "Dark place in a cave", name_PL = "Ciemne miejsce w jaskini", icon = 18, stamp = { { 18 } }, inside = true, exact = true },
         { name = "Crack in a cave", name_PL = "Szczelina w jaskini", icon = 221, line = { on = { c = { 220, 221, 222 } } } },
         { name = "Spikes", name_PL = "Kolce", icon = 142, pit = "s" },
         { name = "Ladder", name_PL = "Drabina", icon = 154, line = { 153, 154, 155, on = { c = { 156, 157, 158 } } } },

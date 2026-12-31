@@ -1291,13 +1291,16 @@ return function(level)
                         y = y - height + 1
                     end
                     local exactX, exactY = findPlace(map, stamps[terrain.chance(x, y, #stamps)], x, y)
-                    if exactX then x, y, isExact = exactX, exactY, true end
+                    if exactX then x, y, isExact = exactX, exactY, true elseif brush.exact then lines = 0 end
                 end
                 for line = 0, lines - 1 do
                     for column = 0, columns - 1 do
                         local left, top = x + column * width, y + line * height
                         local stamp = stamps[terrain.chance(left, top, #stamps)]
                         local fits = isAllowedAll(plane, stamp, left, top)
+                        if brush.exact and not isExact then
+                            fits = fits and select(2, checkPlace(map, terrain.reader(model, map.get), stamp, left, top))
+                        end
                         for _, cell in ipairs(brush.avoids and stamp or {}) do
                             fits = fits and not brush.avoids:find(letterAt(map, left + cell[1], top + cell[2]), 1, true)
                         end

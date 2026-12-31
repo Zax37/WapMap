@@ -116,9 +116,9 @@ return include("brushes") {
         { name = "Lava", name_PL = "Lawa", icon = 43, pit = "l" },
         { name = "Falling lava", name_PL = "Spadająca lawa", icon = 41, place = fall },
         { name = "Ladder", name_PL = "Drabina", icon = 58, line = { 65, 58, 59 } },
-        { name = "Face in a ceiling", name_PL = "Twarz w suficie", icon = 55, stamp = { { 55 } } },
-        { name = "Grate in a floor", name_PL = "Krata w podłodze", icon = 57, stamp = { { 57 } } },
-        { name = "Ring on the right", name_PL = "Obręcz po prawej", icon = 62, stamp = { { 62 } } },
-        { name = "Ring on the left", name_PL = "Obręcz po lewej", icon = 66, stamp = { { 66 } } },
+        { name = "Face in a ceiling", name_PL = "Twarz w suficie", icon = 55, stamp = { { 55 } }, exact = true },
+        { name = "Grate in a floor", name_PL = "Krata w podłodze", icon = 57, stamp = { { 57 } }, exact = true },
+        { name = "Ring on the right", name_PL = "Obręcz po prawej", icon = 62, stamp = { { 62 } }, exact = true },
+        { name = "Ring on the left", name_PL = "Obręcz po lewej", icon = 66, stamp = { { 66 } }, exact = true },
     },
 }
