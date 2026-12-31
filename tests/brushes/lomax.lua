@@ -245,6 +245,85 @@ local function checkStraight(brush, below)
     end
 end
 
+-- Tiles that no piece or thing of the level has go with what they belong to: beside a thing, for example a branch, with that thing, and
+-- on ground or below it with the ground.
+local function checkUnknown(brushes)
+    local eraser, FIRST, SECOND = brushes[#brushes], 900001, 900002
+    local function places()
+        local result = {}
+        for y = 0, HEIGHT - 1 do
+            for x = 0, WIDTH - 1 do
+                local tile = map[y][x]
+                if tile == FIRST or tile == SECOND then
+                    if result[tile] then return {} end
+                    result[tile] = { x, y }
+                end
+            end
+        end
+        return result
+    end
+    local function isEmpty(x, y) return map[y] and (map[y][x] or wmOUTOFBOUND) == wmEMPTY end
+    -- Moves what is in a place. The two tiles have to go as far as it does.
+    local function drag(what, x, y, dx, dy)
+        local was, old, picked = places(), copy(), { eraser.pick(0, x, y) }
+        if not picked[1] then return what .. " can't be selected" end
+        local new = { eraser.reshape(0, x, y, picked[1] + dx, picked[2] + dy, picked[3] + dx, picked[4] + dy) }
+        local now = places()
+        map = old
+        -- Something tall can end elsewhere, its foot counts.
+        dx, dy = (new[3] or picked[3]) - picked[3], (new[4] or picked[4]) - picked[4]
+        for _, tile in ipairs({ FIRST, SECOND }) do
+            local from, to = was[tile], now[tile]
+            if not to or to[1] ~= from[1] + dx or to[2] ~= from[2] + dy then
+                return string.format("%s moved by %d, %d without an unknown tile at %d,%d", what, dx, dy, from[1], from[2])
+            end
+        end
+        return nil, new[1] ~= nil
+    end
+    for i, brush in ipairs(brushes) do
+        local own, thing, start = level.brushes[i], nil, nil
+        map = nil
+        map = copy()
+        before = copy()
+        if own then stroke(brush, own.thing and { { 45, 22 } } or { { 30, 22 }, { 60, 22 } }, 1) end
+        local s = pieces.open(0)
+        s.look(0, 0, WIDTH - 1, HEIGHT - 1)
+        for _, one in ipairs(own and s.things or {}) do
+            for _, name in ipairs(own.names or {}) do if one.variant.name == name then thing = one end end
+        end
+        for _, cell in ipairs(thing and thing.variant.cells or {}) do
+            local x, y = thing.x + cell[1], thing.y + cell[2]
+            for side = -1, 1, 2 do
+                local isFree = cell[2] < -4 and (not start or y > start[2])
+                for row = y - 1, y + 1 do isFree = isFree and isEmpty(x + side, row) and isEmpty(x + 2 * side, row) and isEmpty(x + 3 * side, row) end
+                if isFree then start = { x, y, side } end
+            end
+        end
+        if start then
+            local x, y, side = start[1], start[2], start[3]
+            map[y][x + side], map[y][x + 2 * side] = FIRST, SECOND
+            local a, b = { eraser.pick(0, x, y) }, { eraser.pick(0, x + 2 * side, y) }
+            for n = 1, 10 do if a[n] ~= b[n] then return brush.name .. " can't be selected by its branch" end end
+            local count = 0
+            for _, far in ipairs({ { 4, 0 }, { -4, 0 }, { 8, 1 }, { -8, -1 } }) do
+                local problem, isDone = drag(brush.name, x, y, far[1], far[2])
+                if problem then return problem end
+                count = count + (isDone and 1 or 0)
+            end
+            for _, far in ipairs({ { 0, 2 }, { 0, -2 }, { 5, 1 } }) do
+                for column, under in pairs(pieces.columnsOf(thing.chain)) do
+                    if under[1] and column == thing.x then
+                        local problem = drag("ground with " .. brush.name, column, under[1] + 1, far[1], far[2])
+                        if problem then return problem end
+                    end
+                end
+            end
+            eraser.reshape(0, x, y)
+            if next(places()) then return brush.name .. " was removed without its branch" end
+        end
+    end
+end
+
 local failed = 0
 for _, name in ipairs(SETS) do
     if not ONLY or name:sub(1, #ONLY) == ONLY then
@@ -262,6 +341,11 @@ for _, name in ipairs(SETS) do
                     failed = failed + 1
                     print(name .. ", " .. problem)
                 end
+            end
+            local problem = empty and checkUnknown(brushes)
+            if problem then
+                failed = failed + 1
+                print(name .. ", " .. problem)
             end
             map = nil
             map = copy()

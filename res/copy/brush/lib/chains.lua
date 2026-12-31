@@ -170,6 +170,7 @@ return function(level)
             for _, one in ipairs(s.obstacles(place.variant, place.x, place.y) or { {} }) do
                 isFree = isFree and (one[1] == place.chain or one[1] == old)
             end
+            place.came, place.canBeCut = old, true
             if isFree and commit(s, s.chains, without(s, { [old or 0] = true }, place), old ~= nil) then return place end
         end
     end
@@ -192,6 +193,7 @@ return function(level)
         end
         if ground or not old then
             local list, own = pieces.found(s, names, column, row or y, ground)
+            if own then own.came, own.canBeCut = old, true end
             if list and commit(s, list, without(s, { [old or 0] = true }, own), old ~= nil) then return own end
         end
         return most < period + 2 and put(s, names, x, y, period + 2, old) or nil
@@ -236,7 +238,7 @@ return function(level)
         for _, place in ipairs(places) do
             if isSamePlace(place, old) then return old end
             if count < TRIES and isFree(place) then
-                place.isNew, place.isMoved, count = true, true, count + 1
+                place.isNew, place.isMoved, place.came, place.canBeCut, count = true, true, old, true, count + 1
                 if commit(s, chains, without(s, { [old or 0] = true }, place), true) then return place end
             end
         end
@@ -484,7 +486,9 @@ return function(level)
     local function isStuck(s, thing, dx, dy)
         for _, cell in ipairs(thing.variant.isStrange and thing.variant.cells or {}) do
             local x, y = thing.x + cell[1], thing.y + cell[2]
-            if dx ~= 0 and (x <= 0 or x >= s.map.width - 1) or dy ~= 0 and (y <= 0 or y >= s.map.height - 1) then return true end
+            if dx > 0 and x <= 0 or dx < 0 and x >= s.map.width - 1 or dy > 0 and y <= 0 or dy < 0 and y >= s.map.height - 1 then
+                return true
+            end
         end
         return thing.links ~= nil and (dx ~= 0 or dy ~= 0)
     end
@@ -515,7 +519,9 @@ return function(level)
         end
         if variant then
             sides = variant.tall and variant.stands and "t" or ""
-            moves = (object.isBelow or isStuck(s, object, 1, 1)) and "" or variant.join and not variant.stands and "x" or "xy"
+            local canX, canY = not isStuck(s, object, 1, 0) or not isStuck(s, object, -1, 0), not (variant.join and not variant.stands)
+            canY = canY and (not isStuck(s, object, 0, 1) or not isStuck(s, object, 0, -1))
+            moves = not object.isBelow and (canX and "x" or "") .. (canY and "y" or "") or ""
             for _, cell in ipairs(variant.cells) do try(object.x + cell[1], object.y + cell[2]) end
         else
             sides = (object.first == "end" and "l" or "") .. (object.last == "end" and "r" or "")
@@ -556,6 +562,12 @@ return function(level)
         return putTall(s, s.chains, places, thing)
     end
 
+    -- Finds everything that has to go with ground.
+    local function lookFor(s, chain)
+        s.lookOn(chain)
+        s.lookAround({})
+    end
+
     local function moveGround(s, chain, dx, dy)
         local talls, map = pieces.talls, s.map
         local left, right = isHidden(s, chain, true), isHidden(s, chain, false)
@@ -572,6 +584,7 @@ return function(level)
         end
         local box = boxOf(s, chain)
         s.look(isShown and 0 or box[1] + dx - 1, box[2] + dy - 1, isShown and map.width - 1 or box[3] + dx + 1, box[4] + dy + 1)
+        lookFor(s, chain)
         local list, things = pieces.replace(s, { chain }, { new }), { known = #s.things }
         -- Everything on it goes with it. Tall things keep their upper end, if it's at other ground, and those from below reach for it.
         for i, thing in ipairs(s.things) do
@@ -584,7 +597,7 @@ return function(level)
                     variant = variant, x = thing.x + dx, y = thing.y + dy, chain = new, isMoved = true, isNew = not variant.tall, was = thing,
                 }
             elseif isUnder then
-                things[i] = { variant = variant, x = thing.x, y = thing.y, chain = thing.chain, isMoved = true }
+                things[i] = { variant = variant, x = thing.x, y = thing.y, chain = thing.chain, isMoved = true, came = thing }
             end
             local top = variant.tall and thing.y + variant.first
             if variant.stands and (isUnder or isOn and variant.join) then
@@ -604,6 +617,7 @@ return function(level)
     local function moveIsland(s, island, dx, dy)
         local list, new, farX, farY = pieces.carry(s, island.chain, island, dx, dy, othersOf(island))
         if not list or abs(farX - dx) > BESIDE or abs(farY - dy) > BESIDE or farX == 0 and farY == 0 then return end
+        lookFor(s, island.chain)
         local things = { known = #s.things }
         for i, thing in ipairs(s.things) do
             local isOn = thing.chain == island.chain and thing.x >= island.x1 and thing.x <= island.x2

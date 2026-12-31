@@ -291,7 +291,10 @@ return function(data, help)
                             or variant.stands and talls.heights(chains, tall, rows, x, y, top, isSame and variant or nil)[1].variant
                         if new then
                             local isMoved = thing.isMoved or not isSame or new ~= variant
-                            return { variant = new, x = x, y = y, chain = chain, isNew = thing.isNew, isMoved = isMoved }
+                            return {
+                                variant = new, x = x, y = y, chain = chain, isNew = thing.isNew, isMoved = isMoved, came = thing,
+                                canBeCut = thing.canBeCut,
+                            }
                         end
                     end
                 end
