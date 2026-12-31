@@ -56,6 +56,14 @@ private:
     int settingsHeight = 0;
     bool reload = false;
 
+    // One tile of a picture in the list and where it goes.
+    struct PicturePart {
+        hgeSprite *sprite;
+        float x1, y1, x2, y2;
+    };
+
+    static std::vector<PicturePart> GetPictureParts(cBrush *brush, cTileImageSet *set, float x, float y);
+
 #ifdef WAPMAP_ENABLE_IMGUI
     bool open = false, positionOnOpen = false, stopRequested = false;
     int scrolledTo = 0;

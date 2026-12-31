@@ -232,15 +232,20 @@ void cBankTile::ReloadBrushes() {
         vszLayers.emplace_back(m_vhSet->m_szName);
     }
 
-    // Brushes of the game come first, all brushes of a level are in one file.
+    // Brushes of the game come first, all brushes of a level or of a set of tiles are in one file.
     const std::string directory = "games/" + game.directory.filename().string() + "/brushes";
-    const std::string level = "level" + std::to_string(hDC->GetBaseLevel());
-    std::error_code error;
-    if (!game.directory.empty() && std::filesystem::exists(directory + "/" + level + ".lua", error)) {
+    std::vector<std::string> levels{"level" + std::to_string(hDC->GetBaseLevel())};
+    for (const auto &layer : vszLayers) {
+        const auto file = Games::GetBrushFile(layer);
+        if (!file.empty() && std::find(levels.begin(), levels.end(), file) == levels.end()) levels.push_back(file);
+    }
+    for (const auto &level : levels) {
+        const std::string name = directory + "/" + level + ".lua";
+        std::error_code error;
+        if (game.directory.empty() || !std::filesystem::exists(name, error)) continue;
         for (int i = 1;; i++) {
             const std::string source = "include('editor')('" + level + "', " + std::to_string(i) + ", "
                                        + std::to_string(hDC->GetGame()) + ", " + std::to_string(hDC->GetBaseLevel()) + ")";
-            const std::string name = directory + "/" + level + ".lua";
             auto *brush = new cBrush(name.c_str(), hDC, vszLayers, source.c_str(), directory);
             if (brush->GetStatus() == BrushOK) {
                 cTileImageSet *set = GetSet(brush->GetLayerName());

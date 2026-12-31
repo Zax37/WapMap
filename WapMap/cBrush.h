@@ -89,6 +89,12 @@ struct cBrushStructure {
     std::string name;
 };
 
+// What a brush makes, for the list of brushes: rows of tiles from top to bottom, negative ones are empty.
+struct cBrushPicture {
+    int width = 0;
+    std::vector<int> tiles;
+};
+
 class cBrush {
 private:
     std::vector<cBrushSetting *> vSettings;
@@ -96,6 +102,7 @@ private:
     int m_iBaseLvl;
     char *m_szName, *m_szFilename;
     int m_iIconTile;
+    cBrushPicture picture;
     lua_State *m_L;
     cTileImageSet *m_hOwner;
     enBrushStatus m_enStatus;
@@ -176,6 +183,9 @@ public:
     const char *GetName() { return (const char *) m_szName; };
 
     int GetIcon() { return m_iIconTile; };
+
+    // Empty when the tile of the icon is enough.
+    const cBrushPicture &GetPicture() const { return picture; }
 
     const char *GetLayerName() { return m_szLayerName; };
 

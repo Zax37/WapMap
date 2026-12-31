@@ -3,6 +3,7 @@
 --     return include("chains") { tiles = include("villagetiles"), brushes = { ... } }
 --
 -- Fields of the level are those of lib/pieces.lua and:
+--     layer         name of the set of tiles
 --     brushes       { name =, name_PL =, icon =, ground = kind } paints ground, { ..., thing = name or list of names } puts a thing on it
 --     drop          how far down a thing looks for ground
 
@@ -182,9 +183,12 @@ return function(level)
 
     local result = {}
     for _, brush in ipairs(level.brushes) do
-        local entry = { name = brush.name, name_PL = brush.name_PL, icon = brush.icon, layer = level.layer or "Action" }
-        local size
         brush.names = type(brush.thing) == "string" and { brush.thing } or brush.thing or {}
+        local entry = {
+            name = brush.name, name_PL = brush.name_PL, icon = brush.icon, layer = level.layer,
+            picture = pieces.show(brush.names[1] or brush.ground),
+        }
+        local size
         if brush.ground then
             function entry.settings()
                 size = wmAddSetting(wmSlider, wmGetLangCode() == "PL" and "Rozmiar" or "Size", 1, SIZES)
@@ -209,7 +213,7 @@ return function(level)
         result[#result + 1] = entry
     end
 
-    local eraser = { name = "Eraser", name_PL = "Gumka", icon = main.icon, layer = level.layer or "Action", eraser = true }
+    local eraser = { name = "Eraser", name_PL = "Gumka", icon = main.icon, layer = level.layer, eraser = true }
     do
         local size
         function eraser.settings()

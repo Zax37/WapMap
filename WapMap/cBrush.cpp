@@ -27,6 +27,8 @@ static std::map<cBrushPlace, int> mTilesBefore; // what the current stroke has c
 static enBrushPaintOn enPaintOn = BrushPaintEverywhere;
 
 static int GetTileForScript(WWD::Plane *plane, int x, int y) {
+    // Brushes look for edges of a plane, also of one that repeats behind them.
+    if (x < 0 || y < 0 || x >= plane->GetPlaneWidth() || y >= plane->GetPlaneHeight()) return BRUSH_OUTOFBOUND;
     WWD::Tile *tile = plane->GetTile(x, y);
     if (!tile) return BRUSH_OUTOFBOUND;
     return tile->IsInvisible() ? BRUSH_EMPTY : tile->IsFilled() ? BRUSH_FILLED : tile->GetID();
@@ -449,6 +451,22 @@ cBrush::cBrush(const char *pszName, cDataController *hDC, std::vector<std::strin
 
     lua_getglobal(m_L, "brushIcon");
     m_iIconTile = lua_tointeger(m_L, 1);
+    lua_pop(m_L, 1);
+
+    lua_getglobal(m_L, "brushPicture");
+    if (lua_istable(m_L, 1)) {
+        constexpr int most = 4096;
+        lua_getfield(m_L, 1, "width");
+        picture.width = std::clamp(static_cast<int>(lua_tointeger(m_L, 2)), 0, most);
+        lua_pop(m_L, 1);
+        for (int i = 1; picture.width > 0 && i <= most; ++i) {
+            lua_rawgeti(m_L, 1, i);
+            const bool isTile = lua_isnumber(m_L, 2);
+            if (isTile) picture.tiles.push_back(static_cast<int>(lua_tointeger(m_L, 2)));
+            lua_pop(m_L, 1);
+            if (!isTile) break;
+        }
+    }
     lua_pop(m_L, 1);
 
     lua_getglobal(m_L, "brushTools");

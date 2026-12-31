@@ -1,5 +1,5 @@
 return include("chains") {
-    tiles = include("villagetiles"), near = 12, reach = 60, spans = "c",
+    layer = "VILLAGE-TILES-1", tiles = include("villagetiles"), near = 12, reach = 60, spans = "c",
     brushes = {
         { name = "Ground", name_PL = "Ziemia", icon = 199, ground = "g" },
         { name = "Clouds", name_PL = "Chmury", icon = 395, ground = "c" },

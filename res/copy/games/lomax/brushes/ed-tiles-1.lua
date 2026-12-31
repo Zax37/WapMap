@@ -1,5 +1,5 @@
 return include("chains") {
-    tiles = include("edtiles"), near = 5, reach = 40,
+    layer = "ED-TILES-1", tiles = include("edtiles"), near = 5, reach = 40,
     brushes = {
         { name = "Ground", name_PL = "Ziemia", icon = 21, ground = "g" },
         { name = "Horns", name_PL = "Rogi", icon = 110, thing = "horns" },

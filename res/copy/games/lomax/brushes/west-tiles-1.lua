@@ -1,5 +1,5 @@
 return include("chains") {
-    tiles = include("westtiles"), near = 5, reach = 40, period = 8, instead = { d = "s" },
+    layer = "WEST-TILES-1", tiles = include("westtiles"), near = 5, reach = 40, period = 8, instead = { d = "s" },
     brushes = {
         { name = "Rocks", name_PL = "Skały", icon = 71, ground = "s" },
         { name = "Deep rocks", name_PL = "Głębokie skały", icon = 98, ground = "d" },

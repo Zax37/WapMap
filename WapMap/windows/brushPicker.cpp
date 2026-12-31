@@ -8,6 +8,7 @@
 #include "../imguiTheme.h"
 #endif
 
+#include <algorithm>
 #include <cmath>
 
 #define BRUSH_PICKER_WIDTH 290
@@ -22,6 +23,7 @@
 #define TOOLS_X 6
 #define SHAPES_X 96 // after the buttons of tools
 #define BUTTON_STEP 35
+#define NO_TILE -1000 // only the frame of a tile
 
 winBrushPicker::winBrushPicker() : cWindow(GETL2S("BrushPicker", "WinCaption"), BRUSH_PICKER_WIDTH, 300) {
     vp = new WIDG::Viewport(this, 0);
@@ -91,6 +93,27 @@ cTileImageSet *winBrushPicker::GetSet() {
     auto *es = GV->editState;
     if (!es->hParser || !es->hTileset || !es->MDI->GetActiveDoc() || !es->GetActivePlane()) return nullptr;
     return es->hTileset->GetSet(es->GetActivePlane()->GetImageSet(0));
+}
+
+std::vector<winBrushPicker::PicturePart> winBrushPicker::GetPictureParts(cBrush *brush, cTileImageSet *set, float x, float y) {
+    const auto &[width, tiles] = brush->GetPicture();
+    if (width <= 0 || tiles.empty()) return {};
+    const int height = (int(tiles.size()) + width - 1) / width;
+    auto *plane = GV->editState->GetActivePlane();
+    const float tileWidth = plane->GetTileWidth(), tileHeight = plane->GetTileHeight();
+    const float scale = std::min({BRUSH_ICON / (width * tileWidth), BRUSH_ICON / (height * tileHeight), 1.f});
+    x += (BRUSH_ICON - width * tileWidth * scale) / 2;
+    y += (BRUSH_ICON - height * tileHeight * scale) / 2;
+    std::vector<PicturePart> parts;
+    for (int i = 0; i < int(tiles.size()); ++i) {
+        auto *tile = tiles[i] >= 0 ? set->GetTile(tiles[i]) : nullptr;
+        if (!tile || !tile->GetImage()) continue;
+        // Whole pixels, so that there are no lines between tiles.
+        const auto at = [&](float start, float size, int n) { return std::round(start + size * scale * n); };
+        const int column = i % width, row = i / width;
+        parts.push_back({tile->GetImage(), at(x, tileWidth, column), at(y, tileHeight, row), at(x, tileWidth, column + 1), at(y, tileHeight, row + 1)});
+    }
+    return parts;
 }
 
 void winBrushPicker::SetShape(enBrushShape newShape) {
@@ -284,7 +307,14 @@ void winBrushPicker::Draw(int) {
         } else if (i == set->GetPickedBrushIndex() && GetTool() == BrushToolPaint) {
             color = TILE_PICK_COLOR;
         }
-        es->hwinTilePicker->RenderSingleTile(brush->GetIcon(), x, y, BRUSH_ICON, color, false, true);
+        const auto parts = GetPictureParts(brush, set, x, y);
+        es->hwinTilePicker->RenderSingleTile(parts.empty() ? brush->GetIcon() : NO_TILE, x, y, BRUSH_ICON, color, false, true);
+        for (const auto &part : parts) {
+            part.sprite->SetFlip(0, 0);
+            part.sprite->SetHotSpot(0, 0);
+            part.sprite->SetColor(0xFFFFFFFF);
+            part.sprite->RenderStretch(part.x1, part.y1, part.x2, part.y2);
+        }
         GV->fntMyriad16->SetColor(color == GV->colLineBright ? 0xFFe1e1e1 : color);
         GV->fntMyriad16->Render(x + BRUSH_ICON + 8, y + BRUSH_ICON / 2 - 10, HGETEXT_LEFT, brush->GetName(), 0);
     }
@@ -395,7 +425,10 @@ void winBrushPicker::DrawImGui() {
                 const bool hovered = ImGui::IsItemHovered() || WapMapImGui::IsKeyboardFocused();
                 if (selected || hovered)
                     list->AddRectFilled(p, {p.x + width, p.y + BRUSH_ROW}, ImGui::GetColorU32(WapMapImGui::Grey(selected ? 0x3e : 0x37)));
-                e.hwinTilePicker->DrawTileImGui(brush->GetIcon(), {p.x + 2, p.y + 2}, BRUSH_ICON, selected, hovered, false, true);
+                const auto parts = GetPictureParts(brush, set, p.x + 2, p.y + 2);
+                e.hwinTilePicker->DrawTileImGui(parts.empty() ? brush->GetIcon() : NO_TILE, {p.x + 2, p.y + 2}, BRUSH_ICON, selected, hovered, false, true);
+                for (const auto &part : parts)
+                    WapMapImGui::StretchSprite(list, *hge, part.sprite, {part.x1, part.y1}, {part.x2, part.y2}, IM_COL32_WHITE);
                 WapMapImGui::BitmapText(list, *hge, font, {p.x + BRUSH_ICON + 10, p.y + BRUSH_ICON / 2 - 8}, brush->GetName());
                 if (selected && scrolledTo != i) {
                     // Only as far as it takes to see the whole row, so that a clicked one doesn't move away from the cursor.

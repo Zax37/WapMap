@@ -52,7 +52,7 @@ namespace Mcp {
     private:
         friend struct Script;
         Script *Load(const std::string &file, const std::string &directory);
-        void LoadLevel(const std::string &directory, int level);
+        void LoadLevel(const std::string &directory, const std::string &file);
         void LoadFile(const std::string &directory, const std::string &file);
 
         Workspace &workspace;

@@ -2,7 +2,8 @@
 
 A brush places tiles that fit what's already on the map. There are two places for them:
 
-* `games/<id>/brushes/level<N>.lua` has all brushes of one level of a game. They come with the editor.
+* `games/<id>/brushes/level<N>.lua` has all brushes of one level of a game. They come with the editor. In a game without numbers of
+  levels the file has the name of a set of tiles in lower case, such as `village-tiles-1.lua` in Lomax.
 * `brush/*.lua` is for your own scripts, one brush in a file. The name has to begin with the letter of the game: `c` for
   Claw, `g` for Gruntz, `m` for Get Medieval.
 
@@ -130,7 +131,8 @@ Medieval.
 A level file may also return the brushes themselves, for games whose tiles follow other rules: a list of tables with
 `name`, `name_PL`, `icon`, `layer`, `placed(plane, x, y, x2, y2, removing)` and optionally `settings()`. With `x2` and `y2`
 the brush fills an area, otherwise they are nil. `removing` is true for the right button. `eraser = true` makes it the eraser,
-and its functions `pick` and `reshape` are for selecting. Gruntz and Get Medieval do so.
+and its functions `pick` and `reshape` are for selecting. `picture = { width =, tiles... }` shows rows of tiles in place of the
+icon, which helps when a single tile is too small to tell what it is; -1 is an empty place. Gruntz, Get Medieval and Lomax do so.
 
 ### Gruntz
 
@@ -160,12 +162,31 @@ All dungeons share `dungeon.lua`. In the original maps a tile follows from its n
 `tools/brushes/getmedieval.py`) says which. "Floor" makes walls around itself where the map is empty; "Wall" removes
 floor, doors and tables. Brushes don't add objects.
 
+### Lomax
+
+Ground of Lomax doesn't follow corners. It's made of pieces that come one after another: a beginning, columns that repeat, slopes
+and an end. `lib/pieces.lua` looks for the best way through them near what was painted. So ground always has both ends, earth
+below it reaches other ground or ends in the air, and slopes lead from one height to another. `lib/chains.lua` makes brushes
+from that.
+
+* One stroke is enough for an island. It follows the mouse up and down with slopes, which need a few columns, and joins ground
+  that is near.
+* Trees, stones, chests and other things change the ground under them and fit only in some places of it. A click puts them in the
+  nearest place that fits. Where there's no ground they bring their own.
+* In the village ground grows out of clouds, which go from one side of the room to the other. Painting far above them raises them.
+* When ground changes under a tree, the tree moves to the nearest place that fits, or goes when there's none.
+* The brushes do nothing where they would have to change something they don't know, such as ghost ships.
+
+`<world>tiles.lua` has the pieces and what stands on them, only as numbers of tiles. `tools/brushes/lomax.py` makes these files
+from the maps of the game. `lua tests/brushes/lomax.lua res/copy [set of tiles] [seed] [steps]` checks them in the same way as
+the test for Claw.
+
 ## Your own scripts
 
 The script sets `gameID` (`wmCLAW`, `wmGRUNTZ`, `wmGETMEDIEVAL`), `levelID`, `layerName` (such as `"ACTION"`), `brushName`,
 optionally `brushName_PL`, and `brushIcon`. The editor calls `cbBrushPlaced(plane, x, y)`, also to show a preview.
 
-`wmGetTile(plane, x, y)` returns a tile, `wmEMPTY`, `wmFILLED` or `wmOUTOFBOUND`, and `wmPlaceTile(plane, x, y, tile)`
+`wmGetTile(plane, x, y)` returns a tile, `wmEMPTY`, `wmFILLED` or `wmOUTOFBOUND` (also behind the edges of a plane that repeats), and `wmPlaceTile(plane, x, y, tile)`
 changes it. `brushStepX` and `brushStepY` say how far the mouse has to be dragged before the brush is used again, for
 brushes that place a whole house. The editor repeats the brush to fill an area and checks the tile under the cursor when it may
 not paint everywhere. A script that does it better sets `brushTools = true`: then `cbBrushPlaced(plane, x, y, x2, y2, removing)`
