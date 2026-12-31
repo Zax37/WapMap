@@ -29,6 +29,11 @@ def numbers(text):
     return result
 
 
+def shifted(text, columns):
+    """Rows with so many empty columns on the left."""
+    return "\n".join(". " * columns + row for row in text.strip().split("\n"))
+
+
 def parse(row):
     """Tiles of a floor from left to right: "269 270 ^1 230 231" goes up by a row, "v2" down by two, "*" is any tile, "." none."""
     result, y = [], 0
@@ -50,6 +55,7 @@ class Piece:
         self.rise, self.cost, self.kind = more.get("rise", 0), more.get("cost"), more.get("kind", "g")
         self.again, self.like, self.apart = more.get("again", 0), more.get("like", "").split(), more.get("apart", False)
         self.link, self.kept = more.get("link", False), more.get("kept", False)
+        self.level, self.chosen = more.get("level", False), more.get("chosen", False)
         self.bottom = max((max(column) for column in columns if column), default=0)
         # The first row in each column that ends where there is other ground, and what is there instead when it's in the air.
         soft = more.get("soft")
@@ -104,9 +110,9 @@ class World:
         return self.picture_of(self.raw(room, x, y))
 
     def identity(self, tile):
-        """The number of a tile in the editor, which has one list for all tile sets of a map."""
+        """The number of a tile in the editor, which has one list for all tile sets of a map. -2 is a place that has to be empty."""
         stride = 32768 // len(self.sets)
-        return (tile >> 16) * stride + (tile & 0xFFFF)
+        return (tile >> 16) * stride + (tile & 0xFFFF) if tile >= 0 else tile
 
     def usual(self, picture, raws):
         """The number for a picture: the picture itself if it's as good to walk on as the ones on the maps."""
@@ -565,11 +571,12 @@ class World:
         thing["made"].append((tuple(on.split()), cells, 0))
         self.owned |= thing["tiles"]
 
-    def tall(self, name, again, top, feet, joins=(), left=0, merge=(), ground=""):
+    def tall(self, name, again, top, feet=(), joins=(), left=0, merge=(), ground="", lean=0, most=None, free=False):
         """A thing of any height, such as a vine, by its rows, see lib/tall.lua: the ones that repeat, its end in the air, and for each
         kind of ground those at its foot and those that reach the ground above, with the first of them counted from the floor and how
         bad that place is. Their first column is `left` from the first one of the ground. `merge` has (tile of the ground, tile of the
-        thing, both of them), `ground` tiles that the ground has without it too."""
+        thing, both of them), `ground` tiles that the ground has without it too. `lean` is how many columns further to the right is what
+        comes above rows that repeat, and `most` how often they can do so. With `free` it can stand below the edge of the map."""
         def read(text, first=None):
             rows = [[tile for tile, _ in parse(line)] for line in text.strip().split("\n") if line]
             for y, row in enumerate(rows):
@@ -580,7 +587,7 @@ class World:
                             or self.usual(tile, Counter({raw: self.uses[raw] for raw in self.raws[tile] | {tile}}))
             return rows
         self.owned |= {both for _, _, both in merge}
-        self.talls.append(dict(name=name, left=left, again=read(again), top=read(top), merge=merge, feet=[
+        self.talls.append(dict(name=name, left=left, lean=lean, most=most, free=free, again=read(again), top=read(top), merge=merge, feet=[
             (on, first, read(text, first), *cost) for on, first, text, *cost in feet], joins=[
             (on, first, read(text), *cost) for on, first, text, *cost in joins]))
 
@@ -819,6 +826,10 @@ class World:
                 head.append("kept = true")
             if piece.link:
                 head.append("link = true")
+            if piece.level:
+                head.append("level = true")
+            if piece.chosen:
+                head.append("chosen = true")
             if piece.joints:
                 head += ["%s[%s] = { %s }%s" % ("joints = { " if name == [*piece.joints][0] else "", json.dumps(name), ", ".join(
                     "{ %d, %d, %d }" % (x, row, tile if tile == EMPTY else self.identity(tile)) for x, row, tile in cells),
@@ -841,8 +852,10 @@ class World:
                 same = lambda tile: str(tile if tile == EMPTY else self.identity(tile))
                 rows = lambda rows: ["{ %s }" % ", ".join(map(same, row)) for row in rows]
                 lines.append('        ["%s"] = {' % tall["name"])
-                if tall["left"]:
-                    lines.append("            x = %d," % tall["left"])
+                fields = ["%s = %d," % (key, tall[one]) for key, one in (("x", "left"), ("lean", "lean"), ("most", "most")) if tall[one]]
+                fields += ["free = true,"] if tall["free"] else []
+                if fields:
+                    lines.append("            " + " ".join(fields))
                 if tall["merge"]:
                     lines.append("            merge = { %s }," % ", ".join(
                         "[%d] = { [%d] = %d }" % tuple(map(self.identity, tiles)) for tiles in tall["merge"]))
@@ -1336,6 +1349,262 @@ def haunted(world):
     world.pieces.append(Piece("earth gargoyles", "a10", "g0", left + columns[2:], floor=wall.floor[:2] + slope.floor, rise=slope.rise,
                               cost=0, kept=True, again=9, soft=wall.soft[:4] + slope.soft[2:], feet=wall.feet[:4] + [None] * 18,
                               like=" ".join(wall.like[:2] + slope.like)))
+
+
+    ships(world)
+    stakes(world)
+
+
+def ships(world):
+    """Ghost ships of HAUNTED: a rib in every sixth column, and the rail behind the deck goes a row above it. Most of them are broken
+    in the middle, so on the left there's a stern or splinters, and on the right a bow or splinters."""
+    world.drawn("s", None, None, -1, """
+2204 2210 2211 2236 2237 2219
+2262 2263 2264 2294 2295 2273
+2350 2353 2354 2332 2355 2356
+2403 2385 2405 2406 2407 2408
+2455 2438 2457 2458 2459 2460
+2505 2491 2492 2507 2508 2480
+2522 2528 2539 2525 2526 2527
+2566 2567 2577 2563 2564 2565
+2595 2596 2597 2598 2599 2600
+2613 2614 2615
+""", "= = = = = =", flat=True, kind="ship")
+    world.drawn("splinters", "", "b", -1, """
+. . . 2216 2217
+. . 2269 2270 2271
+. 2326 2327 2328 2329
+. 2381 2382 2383 2384
+. 2434 2435 2436 2437
+. 2487 2488 2489 2490
+. 2535 2536 2537 2538
+. 2574 2575 2576 2566
+2604 2605 2606 2600 2595
+. . . . 2613
+""", ". . . = =", kind="ship")
+    # The first rib after them has another rail, also when there's no other one.
+    world.drawn("first rib", "b", "s2", -1, "2218 | 2272 | 2353 | 2385 | 2438 | 2491 | 2528 | 2567 | 2596 | 2614".replace(" | ", "\n"), "=",
+                kind="ship", like="s1")
+    end = """
+{} 2211 2212 2213 2214 2215
+{} 2264 2265 2266 2267 2268
+2352 2322 2323 2324 2325
+2404 2377 2378 2379 2380
+2456 2430 2431 2432 2433
+2506 2482 2483 2484 2485 2486
+2528 2529 2530 2531 2532 2533 2534
+2567 2568 2569 2570 2571 2572 2573
+2596 2597 2598 2601 2602 2603
+2614 2615
+"""
+    world.drawn("broken", "s1", None, -1, end.format(2210, 2263), "= = = 224", kind="ship")
+    world.drawn("broken rib", "b", None, -1, end.format(2218, 2272), "= = = 224", kind="ship", like="broken/1 broken/2 broken/3 broken/4 broken/5")
+    world.piece("stern", "", "s0", "* * * 2197 2198 2199 2200 2201 v1 2254 2255", -5, 8, at=-1, kind="ship", level=True, chosen=True,
+                floor=[None] * 3 + [-1] * 5 + [0] * 2)
+    world.piece("bow", "s6", None, "* ^1 2221 2222 2223 2224 2225 2226 * * * * * * * * * * *", -11, 7, kind="ship", level=True, chosen=True,
+                floor=[0] + [-1] * 6 + [-3, -3, -4, -4, -5, -5, -6, -6, -7, -7, None])
+    # What hangs on its side, and rails that are broken between two ribs.
+    world.made("cloth", "s1 s2 s3 s4 s5", 1, """
+2351 2331 . 2333 2334
+. 2386 2387 2388 2389
+. 2439 2440 2441 2442
+. . 2493 2494 2495
+""")
+    moss = """
+{} 2316 2317 2318 2319 2320
+{} 2371 2372 2373 2374 2375
+{} 2424 2425 2426 2427 2428
+{} 2476 2477 2478 2479
+. 2523 2524
+{} 2561 2562
+"""
+    world.made("moss", "s0 s1 s2 s3 s4 s5", 1, moss.format(2315, 2370, 2423, 2475, 2560))
+    world.made("moss", "splinters/5 s1 s2 s3 s4 s5", 1, moss.format(*"....."))
+    world.made("gap", "s2 s3 s4 s5 s0", 1, """
+2678 2679 2680 2681 2682
+2693 2694 2695 2696 2697
+""")
+    world.made("gap behind", "s2 s3 s4 s5 s0", -1, """
+2234 -2 -2 -2 2235
+2289 2290 2291 2292 2293
+""")
+    world.instead("2210 2211 2236 2237 2219 2263 2264 2294 2295 2273 2262", "2205 2206 2651 2652 2209 2257 2258 2666 2667 2261 2256")
+    # Masts lean to the right or to the left by a column every four rows, and there are two kinds of each. Some have a yard with a sail,
+    # and it's lower on some of them. Without a ship they go on behind the lower edge of the map.
+    world.instead("2066-2068 2090-2092 2111 2112 2041", "2057-2059 2081-2083 2105 2106 2128")
+    world.instead("2346 2347 2401 2402 2616 2617", "2546 2547 2583 2584 2503 2504")
+    body = """
+. 2111 2112
+. 2040 2041
+2066 2067 2068
+2090 2091 2092
+"""
+    feet = [("s3 s4 s5", -1, "2207 2208\n2259 2260"), ("broken/2 broken/3 broken/4", -1, "2207 2208\n2259 2260")]
+    world.tall("mast", body, """
+. . 2618
+. 2619 2620
+. 2621 2622
+. 2623 2624
+2625 2626 2627
+2090 2091 2092
+""", feet, lean=1, free=True)
+    tip = """
+. . . . . . . . 1954
+. . . . . . . 1955 1956
+. . . . . . . 1957 1958
+. . . . . . . 1959 1960
+. . . . . . . 1961 1962
+. . . . . . 1963 1964 1965
+"""
+    yard = """
+. 1966 . . . . 1969 1970 1971
+1978 1979 1980 1981 . . 1982 1983
+. 1984 1991 1992 1993 1994 1995 1996
+. 1997 2003 2004 2005 2006 2007 2008 2009
+. . 2016 2017 2018 2019 2020 2021 2022 2023
+. . . 2028 2029 2030 2031 2032 2033 2034 2035 2036
+. . . . . 2040 2041 2042 2043 2044 2045 2046 2047 2048
+. . . . 2066 2067 2068 . 2060 2061 2062 2063 2064 2065
+. . . . 2090 2091 2092 . 2084 2085 2086 2087 2088 2089
+. . . . 2111 2112 . . 2107 2108 2109 2110
+. . . . 2040 2041 . . 2129 2130
+. . . 2066 2067 2068
+. . . 2090 2091 2092
+"""
+    lower = """
+. . . . . . . 1969 1970 1971
+. . . . . . . 2055 2056
+. . . . . . 2076 2077 2078
+. . . . . . 2099 2100 2101
+"""
+    feet = [(on, first, shifted(text, 3)) for on, first, text in feet]
+    world.tall("mast with a sail", shifted(body, 3), tip + yard, feet, left=-3, lean=1, free=True)
+    world.tall("mast with a low sail", shifted(body, 3), shifted(tip, 1) + "\n" + lower + yard, feet, left=-3, lean=1, free=True)
+    body = """
+. 2357 2358 2359
+. 2409 2410 2411
+. 2461 2462
+. 2298 2299
+"""
+    feet = [("s3 s4 s5", -1, "2649 2358 2650\n2663 2664 2665"), ("broken/2 broken/3 broken/4", -1, "2740 2358 2741\n2744 2664 2745"),
+            ("s4 s5 s0", -1, "2926 2358 2927\n2928 2664 2929")]
+    world.tall("thin mast", body, """
+. . 2122
+. . 2142
+. 2162 2163
+. 2189 2190
+. 2240 2241
+. 2298 2299
+""", feet, lean=1, free=True)
+    world.tall("thin mast 3", body, """
+. . 2930
+. . 2140
+. . 2160
+. 2186 2187
+. 2232 2233
+. 2938 2939
+""", feet, lean=1, free=True)
+    world.tall("thin mast 2", """
+2345 2346 2347
+2400 2401 2402
+2452 2453 2454
+2616 2617
+""", """
+. 2121
+. 2140
+. 2160
+2186 2187
+2232 2233
+2284 2285
+""", lean=1, free=True)
+    body = """
+2038 2039
+2053 2054
+2073 2074 2075
+2025 2026 2027
+"""
+    feet = [("s3 s4 s5", -1, ". 2238 2239\n. 2296 2297"), ("broken/1 broken/2 broken/3", -1, ". 2238 2239\n. 2296 2297")]
+    world.tall("mast leaning left", body, """
+1968
+1976 1977
+1988 1989
+2001 2002
+2012 2013 2014
+2025 2026 2027
+""", feet, lean=-1, free=True)
+    tip = """
+2931
+2932 2933
+2934 2935
+2936 2937
+2940 2941
+2943 2944 2945
+2946 2947 2948
+"""
+    world.tall("mast leaning left 2", """
+2949 2950
+2951 2952 2953
+2954 2955 2956
+2946 2947 2948
+""", tip, lean=-1, free=True)
+    world.tall("mast with a sail leaning left", shifted(body, 8), shifted(tip, 5) + """ . . . . 2961
+. . . . . . 2962 2963 . . 2964 2965 2966 2967
+. . . . . . 2968 2969 2970 2971 2972 2973 2974
+. . . . . 2975 2976 2977 2978 2979 2980 2981 2982
+. . . . 2983 2984 2985 2986 2987 2988 2989 2990
+. . 2991 2992 2993 2994 2995 2996 2997 2998 2999
+3000 3001 3002 3003 3004 3005 3006 2053 2054
+3007 3008 3009 3010 3011 3012 . 2073 2074 2075
+3013 3014 3015 3016 3017 3018 . 2025 2026 2027
+. . 3019 3020 3021 3022 . . 2038 2039
+. . . . 3023 3024 . . 2053 2054
+. . . . . . . . 2073 2074 2075
+. . . . . . . . 2025 2026 2027
+""", [(on, first, shifted(text, 8)) for on, first, text in feet], left=-8, lean=-1, free=True)
+    world.tall("thin mast leaning left", """
+2463 2464 2465
+2509 2510 2511
+. 2548 2549
+. 2412 2413
+""", """
+. 2164
+. 2191
+. 2242 2243
+. 2300 2301
+. 2360 2361
+. 2412 2413
+""", [("s3 s4 s5", -1, ". 2742 2464 2743\n. 2746 2747 2748"), ("s2 s3 s4", -1, ". 2957 2464 2958\n. 2959 2747 2960")], left=-1, lean=-1,
+               free=True)
+    world.tall("thin mast leaning left 2", """
+2720 2721 2722
+2727 2728 2729
+2730 2731 2732
+. 2733 2734
+""", """
+. 2648
+. 2662
+. 2677
+. 2691 2692
+. 2705 2706
+. 2714 2715
+""", lean=-1, free=True)
+    # What is left of a thick one, with or without an iron ring.
+    base = "2192 2193 2194 2195\n{} 2245 2246 2247\n2302 2303 2304 2305"
+    world.tall("stump", ". 2123 2124\n. 2143 2144", ". 2079 2080\n. 2102 2103", [
+        ("s3 s4 s5 s0", -3, ". 2165 2166\n" + base.format(2244)), ("s3 s4 s5 bow/1", -3, ". 2165 2166\n" + base.format(2244)),
+        ("s2 s3 s4 s5", -3, ". 2165 2166\n" + base.format(2653)),
+    ], most=1)
+    world.tall("short stump", "", ". 2079 2080\n. 2102 2103", [(on, -2, base.format(first).replace("2193 2194", "2640 2124")) for on, first in (
+        ("s3 s4 s5 s0", 2244), ("s3 s4 s5 bow/1", 2244), ("s2 s3 s4 s5", 2653))])
+
+
+def stakes(world):
+    """Stakes that hold ropes in HAUNTED. Most of them go on behind the lower edge of the map."""
+    world.tall("stake", "1772\n1775", "1801\n1808\n1775", [(on, -1, "1779\n1783") for on in ("a2", "a9")], free=True)
+    world.tall("wide stake", "1692 1693\n1710 1711", "2852 2853\n1710 1711", free=True)
+    world.tall("low stake", "1787\n1793", "1798\n1793", free=True)
+    world.tall("stake on two", "1579 1580\n1574 1575", "1566 1567\n3108 3109", [
+        ("a3 a4", -2, "1579 1580\n1574 1593\n1607 1608"), ("a5 a6", -2, "1579 1580\n1574 1593\n3140 3141")], free=True)
 
 
 def west(world):

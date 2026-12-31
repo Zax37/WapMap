@@ -1,8 +1,8 @@
 return include("chains") {
-    layer = "HAUNTED-TILES-1", tiles = include("hauntedtiles"), near = 5, reach = 40, instead = { g = "a" },
+    layer = "HAUNTED-TILES-1", tiles = include("hauntedtiles"), near = 5, reach = 40, instead = { g = "a" }, alone = { ship = true },
     brushes = {
         { name = "Ground", name_PL = "Ziemia", icon = 79, ground = "g" },
-        { name = "Floating ground", name_PL = "Ziemia w powietrzu", icon = 234, ground = "a" },
+        { name = "Floating ground", name_PL = "Ziemia w powietrzu", icon = 234, ground = "a", flat = true },
         { name = "Tree", name_PL = "Drzewo", icon = 26, thing = "tree" },
         { name = "Leaning tree by a slope", name_PL = "Pochylone drzewo przy zboczu", icon = 1639, thing = { "leaning tree", "tree leaning left" } },
         { name = "Small tree by a slope", name_PL = "Małe drzewo przy zboczu", icon = 573, thing = "small tree" },
@@ -14,5 +14,23 @@ return include("chains") {
         { name = "Skull on a slope", name_PL = "Czaszka na zboczu", icon = 174, thing = { "skull", "skull uphill" } },
         { name = "Post", name_PL = "Słupek", icon = 299, thing = "post" },
         { name = "Stone", name_PL = "Kamień", icon = 172, thing = "stone" },
+        { name = "Ship", name_PL = "Statek", icon = 2470, ground = "ship", flat = true, ends = "stern bow" },
+        { name = "Shipwreck", name_PL = "Wrak statku", icon = 2383, ground = "ship", flat = true },
+        { name = "Mast", name_PL = "Maszt", icon = 2091, thing = { "mast", "thin mast", "thin mast 2", "thin mast 3" } },
+        {
+            name = "Mast leaning left", name_PL = "Maszt pochylony w lewo", icon = 2026,
+            thing = { "mast leaning left", "mast leaning left 2", "thin mast leaning left", "thin mast leaning left 2" },
+        },
+        { name = "Mast with a sail", name_PL = "Maszt z żaglem", icon = 2085, thing = { "mast with a sail", "mast with a low sail" } },
+        {
+            name = "Mast with a sail leaning left", name_PL = "Maszt z żaglem pochylony w lewo", icon = 3016,
+            thing = "mast with a sail leaning left",
+        },
+        { name = "Broken mast", name_PL = "Kikut masztu", icon = 2193, thing = { "stump", "short stump" } },
+        { name = "Hole in a ship's side", name_PL = "Dziura w burcie", icon = 2678, thing = "gap" },
+        { name = "Hole in a ship's rail", name_PL = "Dziura w relingu", icon = 2234, thing = "gap behind" },
+        { name = "Cloth on a ship's side", name_PL = "Płótno na burcie", icon = 2440, thing = "cloth" },
+        { name = "Moss on a ship's side", name_PL = "Mech na burcie", icon = 2373, thing = "moss" },
+        { name = "Stake", name_PL = "Pal", icon = 1775, thing = { "stake", "wide stake", "low stake", "stake on two" } },
     },
 }

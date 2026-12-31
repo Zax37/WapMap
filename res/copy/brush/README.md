@@ -233,6 +233,9 @@ from that.
 * One stroke is enough for an island. It follows the mouse up and down with slopes, which need a few columns, and joins ground
   that is near. A stroke a few rows above or below old ground moves this ground there. When too much would change, for example
   rocks with trees, it makes ground of its own instead, and only takes the old one out of these columns.
+* A stroke that begins on the side of ground goes on with it at the same height, as if the mouse was on its floor. A click on ground
+  that is there already changes nothing.
+* Only things right where one paints can go. Under others the ground stays as it is, and when that's not possible, nothing changes.
 * As long as the button is down, the ground is painted anew after each move of the mouse, from what was there before the stroke. So
   its shape doesn't depend on how fast the mouse is, and where nothing fits yet, going on makes room for it.
 * Trees, stones, chests and other things change the ground under them and fit only in some places of it. A click puts them in a
@@ -241,6 +244,10 @@ from that.
 * In the village ground grows out of clouds, which go from one side of the room to the other. Painting above them raises them.
 * In the haunted world earth goes down to the ground below when all of it is flat there, or to the edge of the map. Where neither
   works, the ground hangs in the air.
+* Ghost ships of the haunted world are ground as well. "Ship" makes one with a stern and a bow, "Shipwreck" one that is broken on both
+  sides. They stay in the row where the stroke began, like floating ground and white rocks (`flat`), and never join other ground
+  (`alone`). What the eraser leaves of a ship keeps the stern or the bow that is on its side, and gets a broken end on the other one.
+  Masts lean to one side and end at the mouse. Away from ships a mast or a stake stands behind the lower edge of the map.
 * When ground changes under a tree, the tree moves to the nearest place that fits, or goes when there's none.
 * Vines, sharpened trunks and piles of old coins grow from the ground to the mouse (`lib/tall.lua`). Near the ground above they join
   it, where the pieces of both fit. A vine repeats every four rows, so moving the ground above by a row or two can help. With no
@@ -252,9 +259,9 @@ from that.
 * The eraser takes out ground with what stands on it and gives new ends to what is left. When the ground above would partly stand on
   nothing then, more goes. In the village it leaves the clouds, until nothing else is left on them.
 * Rare things that `<world>tiles.lua` doesn't have, such as single crosses or unusual pillars, belong to the ground that they stand
-  on or hang from: they go and move with it, and can be selected and erased. Others, such as ghost ships and bushes that grow from
-  below the map, are one thing as far as their tiles touch: they can be selected, moved to an empty place and erased as a whole. The
-  brushes do nothing where they would have to change them.
+  on or hang from: they go and move with it, and can be selected and erased. Others, such as ropes between masts and bushes that grow
+  from below the map, are one thing as far as their tiles touch: they can be selected, moved to an empty place and erased as a whole.
+  The brushes do nothing where they would have to change them.
 
 `<world>tiles.lua` has the pieces and what stands on them, only as numbers of tiles. `tools/brushes/lomax.py` makes these files
 from the maps of the game. `lua tests/brushes/lomax.lua res/copy [set of tiles] [seed] [steps]` checks them in the same way as

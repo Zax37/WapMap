@@ -99,7 +99,9 @@ local function check()
     for y = 0, HEIGHT - 1 do
         for x = 0, WIDTH - 1 do
             local wanted = cells[(y + 16) * 65536 + x + 16] or wmEMPTY
-            if picture(map[y][x]) ~= picture(wanted) then
+            local loose = wanted == wmEMPTY and s.looseAt(x, y)
+            -- Some tall things also stand without ground, behind the lower edge of the map.
+            if picture(map[y][x]) ~= picture(wanted) and not (loose and loose.variant.tall) then
                 return string.format("%d at %d,%d instead of %d", map[y][x], x, y, wanted)
             end
         end
@@ -235,12 +237,153 @@ local function checkStraight(brush, below)
             s.look(0, 0, WIDTH - 1, HEIGHT - 1)
             for _, chain in ipairs(s.chains) do
                 for x, under in pairs(pieces.columnsOf(chain)) do rows[x] = under[1] end
+                for _, part in ipairs(chain) do -- the bow of a ship goes up
+                    for x = part[2], part[1].level and part[2] + part[1].width - 1 or -1 do rows[x] = part[3] end
+                end
             end
             for x = 20, 70 do
                 if not rows[x] or math.abs(rows[x] + below - 20) > 3 then
                     return string.format("%s: a stroke in row 20 has %s in column %d (from %d, %d at once)", brush.name, tostring(rows[x]), x, from, far)
                 end
             end
+        end
+    end
+end
+
+-- Ground of the kind that a brush paints: { { [column] = row of the floor, x = the first column, first =, last = names of the pieces at
+-- both ends, level = the rows without what goes up at the ends of a ship }, ... } from left to right.
+local function groundOf(brush)
+    local s, list = pieces.open(0), {}
+    s.look(0, 0, WIDTH - 1, HEIGHT - 1)
+    for _, chain in ipairs(s.chains) do
+        local columns, one = pieces.columnsOf(chain), nil
+        for x = max(0, chain.x1), min(WIDTH - 1, chain.x2) do
+            local under = columns[x]
+            if under and under[1] and under[2] == brush.ground then
+                one = one or { x = x, first = chain[1][1].name, last = chain[#chain][1].name, level = {} }
+                one[x], one.level[x], list[#list + (list[#list] == one and 0 or 1)] = under[1], under[7] or under[1], one
+            elseif under and under[1] then
+                one = nil -- an island ends here, clouds go on
+            end
+        end
+    end
+    table.sort(list, function(a, b) return a.x < b.x end)
+    return list, s
+end
+
+local function clear()
+    map = nil
+    map = copy()
+    before = copy()
+end
+
+local function draw(brush, ...)
+    before = copy()
+    stroke(brush, { ... }, 6, false, true)
+end
+
+-- Ground alone on the map, in one go.
+local function lay(brush, x1, y, x2)
+    clear()
+    brush.placed(0, x1, y, x2, y)
+end
+
+local function isAsBefore()
+    for y = 0, HEIGHT - 1 do for x = 0, WIDTH - 1 do if map[y][x] ~= before[y][x] then return false end end end
+    return true
+end
+
+-- What is there already stays: a click on ground with its brush changes nothing, a stroke that begins on its side goes on with it at the
+-- same height, and one that is painted beside it leaves the rest, with everything that stands there. Brushes for flat ground stay in
+-- one row.
+local function checkBeside(brushes, brush, own)
+    local ROW, below = 22, own.below or 0
+    lay(brush, 10, ROW, 35)
+    brush.placed(0, 43, ROW, 75, ROW)
+    for _, ground in ipairs(groundOf(own)) do
+        for x = 0, WIDTH - 1 do
+            if ground[x] then
+                draw(brush, { x, ground[x] + below })
+                if not isAsBefore() then return string.format("%s: a click on its floor at %d,%d changes it", brush.name, x, ground[x]) end
+            end
+        end
+    end
+    for deep = 0, own.below and 0 or 2 do
+        lay(brush, 15, ROW, 45)
+        local first = groundOf(own)[1]
+        draw(brush, { 43, first[30] + below + deep }, { 75, first[30] + below + deep })
+        local ground = groundOf(own)
+        for x = 30, 60 do
+            if #ground ~= 1 or not ground[1][x] or math.abs(ground[1][x] - first[30]) > 1 then
+                return string.format("%s: a stroke from %d,%d to the right doesn't go on with the ground in column %d", brush.name, 43,
+                    first[30] + below + deep, x)
+            end
+        end
+    end
+    for _, y in ipairs({ ROW - 9, ROW - 6, ROW + 6, ROW + 9 }) do
+        lay(brush, 5, ROW, 85)
+        local old = groundOf(own)[1]
+        draw(brush, { 42, y }, { 48, y })
+        local ground = groundOf(own)
+        for x = 5, 85 do
+            local isThere = x > 20 and x < 70
+            for _, one in ipairs(ground) do isThere = isThere or one[x] and old[x] and math.abs(one[x] - old[x]) <= 1 end
+            if not isThere then return string.format("%s: a stroke in row %d removes ground in row %d, column %d", brush.name, y, ROW, x) end
+        end
+    end
+    for i, other in ipairs(brushes) do
+        local names = level.brushes[i] and level.brushes[i].names or {}
+        local function find()
+            local _, s = groundOf(own)
+            for _, thing in ipairs(names[1] and s.things or {}) do
+                if thing.x + #thing.variant.on < 40 and (thing.variant.name == names[1] or thing.variant.name == names[2]) then return thing end
+            end
+        end
+        lay(brush, 5, ROW, 85)
+        if names[1] then draw(other, { 30, ROW - 1 }) end
+        if find() then
+            draw(brush, { 46, ROW - 4 }, { 56, ROW - 4 })
+            if not find() then return string.format("%s: a stroke that ends at 46,%d removes a thing: %s", brush.name, ROW - 4, other.name) end
+        end
+    end
+    if own.flat then
+        clear()
+        draw(brush, { 20, 15 }, { 60, 27 })
+        local ground = groundOf(own)
+        for x = 21, 59 do
+            if #ground ~= 1 or ground[1].level[x] ~= ground[1].level[40] then return brush.name .. " isn't flat after a slanting stroke" end
+        end
+    end
+end
+
+-- A ship gets both of its ends from one click. What the eraser leaves of it keeps the end that is on its side, and masts stand on it.
+local function checkShips(brushes, brush, own)
+    local eraser = brushes[#brushes]
+    local function has(name) return name and own.isEnd[name] end
+    for _, to in ipairs({ 45, 80 }) do
+        lay(brush, 90 - to, 25, to)
+        local ground = groundOf(own)
+        if #ground ~= 1 or not has(ground[1].first) or not has(ground[1].last) then
+            return string.format("%s from %d to %d has no ends", brush.name, 90 - to, to)
+        end
+        before = copy()
+        eraser.placed(0, 44, 0, 46, HEIGHT - 1)
+        ground = groundOf(own)
+        local isLeft, isRight = has(ground[1] and ground[1].first), has(ground[#ground] and ground[#ground].last)
+        if not (isLeft or isRight) or to == 80 and not (#ground == 2 and isLeft and isRight and not has(ground[1].last) and not has(ground[2].first)) then
+            return string.format("%s from %d to %d loses its ends under the eraser", brush.name, 90 - to, to)
+        end
+    end
+    for i, other in ipairs(brushes) do
+        local name = level.brushes[i] and level.brushes[i].names[1]
+        local tall = name and pieces.tall[name]
+        if name and name:find("mast") then
+            lay(brush, 10, 34, 80)
+            draw(other, { 45, 14 })
+            local _, s = groundOf(own)
+            local isThere = false
+            for _, thing in ipairs(s.things) do isThere = isThere or thing.variant.tall == tall and thing.chain ~= nil end
+            if not isThere then return other.name .. " doesn't stand on a ship" end
         end
     end
 end
@@ -389,7 +532,8 @@ for _, name in ipairs(SETS) do
             for i, brush in ipairs(brushes) do
                 if brush.settings then brush.settings() end
                 local own = level.brushes[i]
-                local problem = empty and own and own.ground and checkStraight(brush, own.below or 0)
+                local problem = empty and own and own.ground and (checkStraight(brush, own.below or 0)
+                    or own.ground ~= level.spans and checkBeside(brushes, brush, own) or own.isEnd and checkShips(brushes, brush, own))
                 if problem then
                     failed = failed + 1
                     print(name .. ", " .. problem)
