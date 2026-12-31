@@ -25,6 +25,7 @@ typedef std::tuple<WWD::Plane *, int, int> cBrushPlace;
 static std::map<cBrushPlace, int> mPreviewTiles; // changes of the preview
 static std::map<cBrushPlace, int> mTilesBefore; // what the current stroke has changed, as it was before
 static enBrushPaintOn enPaintOn = BrushPaintEverywhere;
+static int iUsesLeft = 0; // how many uses follow the current one at once
 
 static int GetTileForScript(WWD::Plane *plane, int x, int y) {
     // Brushes look for edges of a plane, also of one that repeats behind them.
@@ -195,6 +196,11 @@ static int wmGetPaintOn(lua_State *L) {
     return 1;
 }
 
+static int wmGetUsesLeft(lua_State *L) {
+    lua_pushinteger(L, iUsesLeft);
+    return 1;
+}
+
 int wmPlaceTile(lua_State *L) {
     int argc = lua_gettop(L);
     if (argc < 4) {
@@ -310,6 +316,7 @@ cBrush::cBrush(const char *pszName, cDataController *hDC, std::vector<std::strin
     lua_register(m_L, "wmGetTile", wmGetTile);
     lua_register(m_L, "wmGetTileBefore", wmGetTileBefore);
     lua_register(m_L, "wmGetPaintOn", wmGetPaintOn);
+    lua_register(m_L, "wmGetUsesLeft", wmGetUsesLeft);
     lua_register(m_L, "wmRandInt", gv_wmRandInt);
     lua_register(m_L, "wmAddSetting", wmAddSetting);
     lua_register(m_L, "wmGetSettingValue", wmGetSettingValue);
@@ -591,8 +598,12 @@ bool cBrush::Apply(WWD::Plane *phPlane, const std::vector<cBrushUse> &uses, bool
     hGhostingBank = preview;
     GV->jmp_val = setjmp(GV->jmp_env);
     if (!GV->jmp_val) {
-        for (size_t i = 0; i < uses.size(); ++i) Place(phPlane, uses[i], remove);
+        for (size_t i = 0; i < uses.size(); ++i) {
+            iUsesLeft = int(uses.size() - i) - 1;
+            Place(phPlane, uses[i], remove);
+        }
     }
+    iUsesLeft = 0;
     hGhostingBank = 0;
     CollectPreview(preview);
     return GV_BRUSH_bChanges;

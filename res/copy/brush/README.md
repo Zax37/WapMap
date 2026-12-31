@@ -172,12 +172,26 @@ from that.
 * One stroke is enough for an island. It follows the mouse up and down with slopes, which need a few columns, and joins ground
   that is near. A stroke a few rows above or below old ground moves this ground there. When too much would change, for example
   rocks with trees, it makes ground of its own instead, and only takes the old one out of these columns.
+* As long as the button is down, the ground is painted anew after each move of the mouse, from what was there before the stroke. So
+  its shape doesn't depend on how fast the mouse is, and where nothing fits yet, going on makes room for it.
 * Trees, stones, chests and other things change the ground under them and fit only in some places of it. A click puts them in a
   place that fits next to the mouse. When there's none, the ground changes a bit to make room, and where there's no ground they
   bring their own.
 * In the village ground grows out of clouds, which go from one side of the room to the other. Painting above them raises them.
+* In the haunted world earth goes down to the ground below when all of it is flat there, or to the edge of the map. Where neither
+  works, the ground hangs in the air.
 * When ground changes under a tree, the tree moves to the nearest place that fits, or goes when there's none.
-* The brushes do nothing where they would have to change something they don't know, such as ghost ships.
+* Vines, sharpened trunks and piles of old coins grow from the ground to the mouse (`lib/tall.lua`). Near the ground above they join
+  it, where the pieces of both fit. A vine repeats every four rows, so moving the ground above by a row or two can help. With no
+  ground below they hang down to the edge of the map. When the ground around changes, they get longer or shorter.
+* Selecting takes a thing, or ground that has an end. All of an island can be moved with what stands on it, and its sides can be
+  dragged. A tree goes to the nearest place that fits, a vine can be dragged by its upper end. What is dragged never removes anything
+  else: when there's no room, it stays in the last good place.
+* The eraser takes out ground with what stands on it and gives new ends to what is left. When the ground above would partly stand on
+  nothing then, more goes. In the village it leaves the clouds, until nothing else is left on them.
+* Rare things that `<world>tiles.lua` doesn't have, such as single crosses or unusual pillars, belong to the ground that they stand
+  on or hang from: they go and move with it, and can be selected and erased. Bigger ones, such as ghost ships, stay as they are. The
+  brushes do nothing where they would have to change them, and the eraser takes them away tile by tile.
 
 `<world>tiles.lua` has the pieces and what stands on them, only as numbers of tiles. `tools/brushes/lomax.py` makes these files
 from the maps of the game. `lua tests/brushes/lomax.lua res/copy [set of tiles] [seed] [steps]` checks them in the same way as
@@ -188,14 +202,17 @@ the test for Claw.
 The script sets `gameID` (`wmCLAW`, `wmGRUNTZ`, `wmGETMEDIEVAL`), `levelID`, `layerName` (such as `"ACTION"`), `brushName`,
 optionally `brushName_PL`, and `brushIcon`. The editor calls `cbBrushPlaced(plane, x, y)`, also to show a preview.
 
-`wmGetTile(plane, x, y)` returns a tile, `wmEMPTY`, `wmFILLED` or `wmOUTOFBOUND` (also behind the edges of a plane that repeats), and `wmPlaceTile(plane, x, y, tile)`
-changes it. `brushStepX` and `brushStepY` say how far the mouse has to be dragged before the brush is used again, for
-brushes that place a whole house. The editor repeats the brush to fill an area and checks the tile under the cursor when it may
-not paint everywhere. A script that does it better sets `brushTools = true`: then `cbBrushPlaced(plane, x, y, x2, y2, removing)`
-gets the corners of an area, `removing` is true for the right button, `wmGetPaintOn()` returns 0 for everywhere, 1 for only on
-empty and 2 for only on tiles, and `wmGetTileBefore(plane, x, y)` returns the tile from before the current stroke. With `enableSettings = 1` the editor calls `cbInitSettings()`, which can add settings with `wmAddSetting(type,
-label)` and read them later with `wmGetSettingValue(setting)`. The type is `wmCheckbox`, `wmDropDown`, `wmInput` or `wmSlider`,
-which takes the lowest and the highest number after the label and shows up at the top of the window. `include("name")` returns the result of `name.lua` from
-`brush` or `brush/lib`.
+`wmGetTile(plane, x, y)` returns a tile, `wmEMPTY`, `wmFILLED` or `wmOUTOFBOUND` (also behind the edges of a plane that
+repeats), and `wmPlaceTile(plane, x, y, tile)` changes it. `brushStepX` and `brushStepY` say how far the mouse has to be dragged
+before the brush is used again, for brushes that place a whole house. The editor repeats the brush to fill an area and checks
+the tile under the cursor when it may not paint everywhere. A script that does it better sets `brushTools = true`: then
+`cbBrushPlaced(plane, x, y, x2, y2, removing)` gets the corners of an area, `removing` is true for the right button,
+`wmGetPaintOn()` returns 0 for everywhere, 1 for only on empty and 2 for only on tiles, and `wmGetTileBefore(plane, x, y)`
+returns the tile from before the current stroke. When the mouse is fast, the brush is used in all places on its way at once.
+`wmGetUsesLeft()` returns how many of these uses are still to come, so a slow script can only remember the place then, and do
+its work in the last one. With `enableSettings = 1` the editor calls `cbInitSettings()`, which can add settings with
+`wmAddSetting(type, label)` and read them later with `wmGetSettingValue(setting)`. The type is `wmCheckbox`, `wmDropDown`,
+`wmInput` or `wmSlider`, which takes the lowest and the highest number after the label and shows up at the top of the window.
+`include("name")` returns the result of `name.lua` from `brush` or `brush/lib`.
 
 Save the files in UTF-8.

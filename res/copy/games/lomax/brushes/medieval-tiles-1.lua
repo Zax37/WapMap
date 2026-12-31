@@ -8,5 +8,7 @@ return include("chains") {
         { name = "Big stone", name_PL = "Duży kamień", icon = 142, thing = "big stone" },
         { name = "Small stone", name_PL = "Mały kamień", icon = 129, thing = "small stone" },
         { name = "Stones in the grass", name_PL = "Kamienie w trawie", icon = 330, thing = "bare stones" },
+        { name = "Vine", name_PL = "Pnącze", icon = 22, thing = { "vine", "other vine" } },
+        { name = "Sharpened trunk", name_PL = "Zaostrzony pień", icon = 830, thing = "trunk" },
     },
 }

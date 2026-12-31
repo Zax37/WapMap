@@ -155,6 +155,7 @@ public:
     bool HasTools() { return m_bTools; };
 
     // Uses the brush in all these places, one after another. With `preview` the map stays as it is and the changes go there.
+    // wmGetUsesLeft() tells the script how many of them are left, so it can do slow work only once, in the last one.
     bool Apply(WWD::Plane *phPlane, const std::vector<cBrushUse> &uses, bool remove, enBrushPaintOn paintOn,
                std::vector<TileGhost> *preview = NULL);
 

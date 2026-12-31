@@ -285,7 +285,9 @@ void State::EditingWW::BrushThink(int hx, int hy) {
     if (released) cBrush::StartStroke();
     if (hx != lastbrushx || hy != lastbrushy) {
         vTileGhosting.clear();
-        if (overMap) brush->Apply(plane, {{hx, hy}}, remove, paintOn, &vTileGhosting);
+        // While the button is down, the brush itself comes here below.
+        const bool painting = shape == BrushShapePoint && iBrushButton;
+        if (overMap && !painting) brush->Apply(plane, {{hx, hy}}, remove, paintOn, &vTileGhosting);
         lastbrushx = hx;
         lastbrushy = hy;
         vPort->MarkToRedraw();

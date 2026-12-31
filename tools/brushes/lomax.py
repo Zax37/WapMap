@@ -49,7 +49,7 @@ class Piece:
         self.floor = more.get("floor") or [0] * self.width
         self.rise, self.cost, self.kind = more.get("rise", 0), more.get("cost"), more.get("kind", "g")
         self.again, self.like, self.apart = more.get("again", 0), more.get("like", "").split(), more.get("apart", False)
-        self.link = more.get("link", False)
+        self.link, self.kept = more.get("link", False), more.get("kept", False)
         self.bottom = max((max(column) for column in columns if column), default=0)
         # The first row in each column that ends where there is other ground, and what is there instead when it's in the air.
         soft = more.get("soft")
@@ -59,6 +59,7 @@ class Piece:
         self.feet = more.get("feet") or [None] * self.width  # what the floor of other ground looks like below each column
         self.beside = more.get("beside") or {}  # {column: (1 or -1, {row: tile})}, earth in the next column on that side
         self.joints = {}  # {what comes before it: [(-1 or 0 for the column on the left or on the right, row, tile)]}
+        self.meets = {}  # see World.meet()
 
     def ids(self):
         names = [self.name] if self.width == 1 else ["%s/%d" % (self.name, i + 1) for i in range(self.width)]
@@ -71,7 +72,8 @@ class World:
             data = json.load(file)
         self.name, self.pieces, self.things, self.rooms, self.only = name, [], [], {}, None
         self.report, self.owned, self.other, self.fill, self.feet, self.stands = [], set(), {}, set(), {}, {}
-        self.closed, self.below, self.edges, self.plain = {}, None, set(), None
+        self.parts = set()  # see mixed()
+        self.closed, self.below, self.edges, self.plain, self.talls = {}, None, set(), None, []
         tiles = {int(number): tile for number, tile in data.get("tiles", {}).items()}
         self.picture = {number: tile["picture"] for number, tile in tiles.items() if "picture" in tile}
         self.collision = {number: tile.get("collision", 0) for number, tile in tiles.items()}
@@ -299,6 +301,15 @@ class World:
         """Tiles of what no brush can draw yet. They don't count when pieces are made."""
         self.owned |= set(numbers(tiles))
 
+    def mixed(self, tiles):
+        """Floors with a part of a thing on them, such as grass around a trunk. They aren't there just because two pieces meet."""
+        self.parts |= set(numbers(tiles))
+
+    def meet(self, before, after, tile):
+        """The last floor of some pieces where others come after them, for those that the maps don't have together."""
+        for name in after.split():
+            self.named(name).meets.update(dict.fromkeys(before.split(), tile))
+
     # Reading ground from a map, to find out what things stand on and what isn't known yet
 
     def learn(self):
@@ -452,6 +463,7 @@ class World:
         column = lambda piece, i, rise: {y - rise: tile for y, tile in piece.columns[i].items() if y < piece.soft[i]}
         look = lambda cells: {row: self.picture_of(tile) for row, tile in cells.items()}
         votes, before, after = defaultdict(Counter), defaultdict(Counter), defaultdict(Counter)
+        beside = defaultdict(Counter)  # tiles near a joint that neither of its pieces has, such as the end of a root
         for room, chains in self.grounds.items():
             for chain in chains:
                 for (one, _, _), (other, x, y) in zip(chain, chain[1:]):
@@ -460,9 +472,14 @@ class World:
                     left, right = look(column(one, -1, one.rise)), look(column(other, 0, 0))
                     for row in {*left, *right}:
                         now = self.at(room, x - 1, y + row), self.at(room, x, y + row)
-                        if None not in now and not self.owned & {*now}:
+                        if None not in now and not (self.owned | self.parts) & {*now}:
                             votes[left.get(row, EMPTY), right.get(row, EMPTY)][now] += 1
                             votes[one, other, row][now] += 1
+                    rows = sorted({*left, *right}) or [0]
+                    for row in range(rows[0] - 2, rows[-1] + 3):
+                        for i, own in (-1, left), (0, right):
+                            if row not in own and row < (one.soft[-1] - one.rise if i else other.soft[0]):
+                                beside[(*left.items(), 0, *right.items()), i, row][self.at(room, x + i, y + row)] += 1
         count = 0
         for one in self.pieces:
             for other in self.pieces:
@@ -505,14 +522,30 @@ class World:
                         if now != self.picture_of(old) and old != EMPTY and tile is not None and isKnown:
                             cells.append((i - 2, row, tile))
                             new[i][row] = now
+                more = []
+                for row in range(rows[0] - 2, rows[-1] + 3) if rows else ():
+                    for i in -1, 0:
+                        vote = beside[(*look(left).items(), 0, *look(right).items()), i, row]
+                        best = max(vote, key=vote.get, default=None)
+                        if best is not None and best != EMPTY and vote[best] >= max(2, 0.9 * sum(vote.values())) \
+                                and best not in self.where and best not in self.owned and best not in self.fill:
+                            more.append((i, row, self.with_collision(best, 0)))
+                if more:
+                    other.joints[one.name] = more
                 if cells and (odd(new) < odd(sides) or isSure and odd(new) == 0):
-                    other.joints[one.name] = cells
+                    other.joints[one.name] = cells + more
                     count += 1
                     for i, row, tile in cells:
                         if tile != EMPTY and self.picture_of(tile) not in self.where:
                             self.other.setdefault(self.picture_of(tile), set()).add(sides[i + 2][row])
                     self.report.append("%s: %s > %s, %d strange neighbours and not %d: %s" % (
                         self.name, one.name, other.name, odd(new), odd(sides), " ".join("%d,%d:%d" % cell for cell in cells)))
+        for other in self.pieces:
+            for name, picture in other.meets.items():
+                usual = column(self.named(name), -1, self.named(name).rise)[0]
+                other.joints[name] = [(-1, 0, self.with_collision(picture, self.collision.get(usual, 0)))]
+                self.other.setdefault(picture, set()).add(self.picture_of(usual))
+                count += 1
         self.report.append("%s: %d pairs of pieces look different where they meet" % (self.name, count))
 
     # Things: which columns of the ground they stand on, and all their tiles there
@@ -531,6 +564,25 @@ class World:
         thing["tiles"] |= set(cells.values())
         thing["made"].append((tuple(on.split()), cells, 0))
         self.owned |= thing["tiles"]
+
+    def tall(self, name, again, top, feet, joins=(), left=0, merge=(), ground=""):
+        """A thing of any height, such as a vine, by its rows, see lib/tall.lua: the ones that repeat, its end in the air, and for each
+        kind of ground those at its foot and those that reach the ground above, with the first of them counted from the floor and how
+        bad that place is. Their first column is `left` from the first one of the ground. `merge` has (tile of the ground, tile of the
+        thing, both of them), `ground` tiles that the ground has without it too."""
+        def read(text, first=None):
+            rows = [[tile for tile, _ in parse(line)] for line in text.strip().split("\n") if line]
+            for y, row in enumerate(rows):
+                self.owned |= set(row) - {EMPTY} - set(numbers(ground))
+                for x, tile in enumerate(row):
+                    if tile != EMPTY:
+                        row[x] = first is not None and y + first == 0 and self.with_collision(tile, 192) \
+                            or self.usual(tile, Counter({raw: self.uses[raw] for raw in self.raws[tile] | {tile}}))
+            return rows
+        self.owned |= {both for _, _, both in merge}
+        self.talls.append(dict(name=name, left=left, again=read(again), top=read(top), merge=merge, feet=[
+            (on, first, read(text, first), *cost) for on, first, text, *cost in feet], joins=[
+            (on, first, read(text), *cost) for on, first, text, *cost in joins]))
 
     def find_things(self):
         self.lay_out()
@@ -707,6 +759,9 @@ class World:
                  "-- lib/chains.lua describes the fields.", "return {"]
         used = {self.picture_of(tile) for piece in self.pieces for column in piece.columns for tile in column.values()}
         used |= {self.picture_of(tile) for thing in self.things for _, cells, _ in thing["on"] for tile in cells.values()}
+        for tall in self.talls:
+            for rows in [tall["again"], tall["top"]] + [rows for _, _, rows, *_ in tall["feet"] + tall["joins"]]:
+                used |= {self.picture_of(tile) for row in rows for tile in row if tile != EMPTY}
         used |= self.fill | set(self.other) | {self.picture_of(tile) for tile in self.feet.values()}
         used |= {self.picture_of(tile) for floors in self.stands.values() for tile in floors.values()}
         same = ["[%d] = %d" % (self.identity(tile), self.identity(picture)) for tile, picture in sorted(self.picture.items())
@@ -760,6 +815,8 @@ class World:
                 head.append("again = %d" % piece.again)
             if piece.apart:
                 head.append("apart = true")
+            if piece.kept:
+                head.append("kept = true")
             if piece.link:
                 head.append("link = true")
             if piece.joints:
@@ -777,7 +834,29 @@ class World:
                 columns = [{y: tile for (cx, y), tile in cells.items() if cx == x} for x in range(left, right + 1)]
                 lines += self.table(['on = "%s"' % " ".join(on)] + (["x = %d" % left] if left else []), columns, 12)
             lines.append("        },")
-        lines += ["    },", "}", ""]
+        lines.append("    },")
+        if self.talls:
+            lines.append("    tall = {")
+            for tall in self.talls:
+                same = lambda tile: str(tile if tile == EMPTY else self.identity(tile))
+                rows = lambda rows: ["{ %s }" % ", ".join(map(same, row)) for row in rows]
+                lines.append('        ["%s"] = {' % tall["name"])
+                if tall["left"]:
+                    lines.append("            x = %d," % tall["left"])
+                if tall["merge"]:
+                    lines.append("            merge = { %s }," % ", ".join(
+                        "[%d] = { [%d] = %d }" % tuple(map(self.identity, tiles)) for tiles in tall["merge"]))
+                for part in "again", "top":
+                    lines += ["            %s = {" % part] + wrap(rows(tall[part]), 16) + ["            },"] if tall[part] else []
+                for part in "feet", "joins":
+                    lines += ["            %s = {" % part] if tall[part] else []
+                    for on, first, tiles, *cost in tall[part]:
+                        fields = ['on = "%s"' % on, "y = %d" % first] + ["cost = %g" % one for one in cost]
+                        lines += ["                {"] + wrap(fields + rows(tiles), 20) + ["                },"]
+                    lines += ["            },"] if tall[part] else []
+                lines.append("        },")
+            lines.append("    },")
+        lines += ["}", ""]
         with open(path, "w", encoding="utf-8", newline="\n") as file:
             file.write("\n".join(lines))
 
@@ -812,6 +891,10 @@ def wrap(items, indent, width=128):
         if line and indent + len(line) + len(item) + 2 > width:
             lines.append(" " * indent + line)
             line = ""
+        if indent + len(item) + 1 > width:  # a deep column
+            first, *others = wrap(item.split(", "), indent + 4, width)
+            lines += [first[4:]] + others
+            continue
         line += (" " if line else "") + item + ","
     return lines + ([" " * indent + line] if line else [])
 
@@ -873,8 +956,10 @@ def ed(world):
 def bonus(world):
     world.thing("big chest", "76-91 95-97")
     world.thing("small chest", "63-65 68-71")
-    world.thing("cone", "0-8 14 15", top=0)
-    world.thing("pillar", "38-41 52-55 60-62")
+    # A pile, whose tip can be in the coins above.
+    foot, join = ". 2 3 4 \n 5 6 7 8 9 \n 14 15", "38 39 40 41 \n 52 53 54 55 \n . 60 61 62"
+    world.tall("cone", "", ". 0 1", [("b0 b1 b2 b3", -2, foot), ("b0 b1 b2 right/1", -2, foot + " . 72 73")],
+               [("b0 b1 b2 b3", 2, join), ("b0 b1 b2 right/1", 2, join)], ground="9 72 73")
     world.instead("22 23", "72 73")
     world.flat("b", "20 21 16 17 18 19", -1, 3, known={-1: ". . 66 67 9 ."})
     world.piece("left", "", "b0", "24 ^1 12 13", -1, 3, at=1)
@@ -896,7 +981,35 @@ def medieval(world):
 337 338 376
 . . 384
 """)
-    world.not_ground("0-25 33-40 49-52 55-58 83-86 98-101 109-112 115-118 125-128")  # vines
+    world.made("bare stones", "right/1 right/2 right/3", 0, """
+328 329 367
+337 1604 376
+353 383
+""")
+    middle = ". 13 14 15 16 17 \n 20 21 22 23 24 25 \n"
+    foot, join = middle + "0 36 37 38 39 5 \n .", "\n . 109 110 111 112 \n . 115 116 117 118 \n . 125 126 127 128 10"
+    world.instead("31 66 69 395 94 94 756 53", "58 86 395 69 98 566 53 756")
+    world.tall("vine", middle + "0 1 2 3 4 5 \n . 6 7 8 9 10", ". . 11 12 \n . . 18 19 \n . . 33 34 35 \n . . 49 50 51 52", [
+        ("m0 m1 m2 m3", -3, foot + " 55 56 57 58"),
+        ("left/2 left/3 m2 m3", -3, foot + " 385 56 57 58"),
+        ("right/1 right/2 right/3 right/4", -3, foot + " 55 56 57 558"),
+        ("small/2 small/3 small/4 small/5", -3, foot + " 385 56 57 558"),
+        ("m2 m3 m0 m1", -3, foot + " 55 56 57 58", 1.5),
+        ("m2 m3 right/1 right/2", -3, foot + " 55 56 57 58", 1.5),
+        ("m3 m0 m1 m2", -3, foot + " 55 56 57 58", 1.5),
+        ("m3 right/1 right/2 right/3", -3, foot + " 55 56 57 58", 1.5),
+    ], [
+        ("m0 m1 m2 m3", 2, ". 83 84 85 86 \n . 98 99 100 101" + join),
+        ("left/2 left/3 m2 m3", 2, ". 81 84 85 86 \n . 566 99 100 101" + join),
+        ("right/1 right/2 right/3 right/4", 2, ". 83 84 85 546 \n . 98 99 100 101" + join),
+        ("small/2 small/3 small/4 small/5", 2, ". 81 84 85 546 \n . 98 99 100 101" + join),
+    ], left=-1, merge=[(155, 0, 550)], ground="81")
+    world.tall("trunk", ". 844 845 846 \n . 887 855 888", ". 822 823 \n . 829 830 831 \n . 836 837 838", [
+        ("m0 m1 m2 m3", -1, ". 896 845 907 \n 903 904 905 906"),
+        ("left/2 left/3 m2 m3", -1, ". 896 845 907 \n 908 904 905 906"),
+        ("right/1 right/2 right/3 right/4", -1, ". 896 845 907 \n 903 904 905 1544"),
+        ("small/2 small/3 small/4 small/5", -1, ". 896 845 907 \n 908 904 905 909"),
+    ])
     world.thing("berry tree", "988-1010 1016-1019 1026 1038 1039 1053 1054 1068 1069", common=True)
     world.instead("107 108 82 82 97", "812 813 66 1588 78")
     world.flat("m", "28 29 30 54", 0, 5)
@@ -910,6 +1023,17 @@ def medieval(world):
     world.piece("down right", "m0 m2 m3 m4", None, "152 153 v1 169 170 31 32", 0, 7, at=1)
     world.piece("down right short", "m0 m2 m3 m4", None, "152 153 v1 169 170 32", 0, 7, at=1)
     world.piece("left up low", "", "m0", "782 1487 60 ^1 42 43", -2, 5, rise=-2)
+    world.tall("other vine", ". 1333 1334 1335 1336 \n 1343 1344 1345 1346 1347 \n 1358 1359 1360 1361 1362 \n 1372 1373 1374 1375 1376",
+        ". 1307 1308 \n . . 1311 1312 \n . 1316 1317 1318 \n . 1324 1325 1326 1327", [(on, -3, """
+         . 1333 1334 1335 1336
+         1343 1344 1345 1346 1347
+         1570 1571 1572 1573 1574
+         1575 1576 1577 1578 1579""") for on in ("left/2 left/3 m2 m3 right/1", "left/2 left/3 m2 m3 m0")])
+    # Lower ground whose ends are behind the ends of higher ground, only in rooms 7 and 10.
+    world.drawn("left behind", "", "m1", 0, ". 1523 \n 1531 44 \n 1536 63 \n 1539 75 \n . 206", ". 200", like=". m0", cost=0, kept=True)
+    world.drawn("right behind", "m1", None, 0, "1524 \n 1532 1533 \n 1537 1538 \n 1540 1541 \n 1542", "=", like="m1", cost=0, kept=True)
+    world.drawn("left in front", "", "m2", 0, ". 53 29 \n 68 69 45 \n . 81 64 \n . . 95 \n . . 207", ". 200 200", like=". left/2 left/3",
+                cost=0, kept=True)
     # Long slopes: one steep part up, any number of them down.
     world.piece("steep up", "m0 m4", "u0", "59 60 ^1 42 602 ^1 595 ^1 553", -5, 5, rise=-4)
     world.piece("left steep up", "", "u0", "671 59 60 ^1 42 602 ^1 595 ^1 553", -5, 5, rise=-4)
@@ -919,6 +1043,7 @@ def medieval(world):
     world.piece("steeper down", "d0", "d1", "232 v1 247 v1 261 v1 276", -2, 7, rise=3, skip=1)
     world.piece("steeper down again", "d1", "d1", "276 v1 247 v1 261 v1 276", -2, 7, rise=3, skip=1)
     world.piece("down end", "d1", "m0", "247 v1 298 v1 308 153 v1 169 170", -2, 9, at=1, rise=4)
+    world.piece("down end steep", "d1", "d0", "247 v1 298 v1 308 153 v1 169 212 v1 232", -2, 10, at=1, rise=5)
     # White rocks, dark below down to the bottom.
     world.drawn("w", None, None, 0, """
 1071 1035 1036 1067
@@ -1189,6 +1314,26 @@ def haunted(world):
 1417 1458 1459 1460
 1933 1468 1469 1470
 """, "= = 224 208", beside=-1, soft=[4, 4, 4, 1000], again=3, feet="1379 1380 1381", like="a0 a1 a2 a3")
+    # A steep slope with gargoyles and a gap below it, always between the same two hills. It's as deep as in most rooms, the walls of the
+    # gap further down are from room 1. The left one repeats after 9 rows there and the right one after 3.
+    slope = "132 * v1 193 * v1 263 264 v1 323 v1 379 v1 433 v1 480 v1 535 v1 611 v1 704 v1 792 v1 132 * v1 193 * v1 263 338"
+    world.piece("gargoyles", "g0 g7 g12", "g0", slope, -1, 24, at=1, rise=14, cost=0, kept=True, again=9,
+                soft=[5, 5, 6, 6, 7, 7, 10, 10, 10, 11, 11, 13, 13, 14, 16, 16, 17, 17, 18, 18],
+                like="down/1 down/2 down/3 down/4 down/5 " + ". " * 9 + "down/1 down/2 down/3 down/4 down/5 down/6")
+    columns, walls = world.pieces[-1].columns, world.cut(slope, 19, 24, 1, rooms=[1], name="gargoyles far down")
+    for y in range(6, 34):
+        columns[0][y] = 603 if y > 6 else 1116
+        for i, column in enumerate(columns[1:], 1):
+            tile = walls[i].get(y) if 7 <= i <= 13 and 19 <= y <= 24 else column.get(y if y < 25 else y - (9 if i < 10 else 3))
+            column.pop(y, None)
+            if tile:
+                column[y] = tile
+    # The same after ground in the air: then the earth begins with a wall there, as below other slopes.
+    slope, wall = world.pieces[-1], world.named("earth-down")
+    left = [{y: tile for y in range(34) if (tile := column.get(y if y < 13 else 10 + (y - 10) % 3))} for column in wall.columns[:4]]
+    world.pieces.append(Piece("earth gargoyles", "a10", "g0", left + columns[2:], floor=wall.floor[:2] + slope.floor, rise=slope.rise,
+                              cost=0, kept=True, again=9, soft=wall.soft[:4] + slope.soft[2:], feet=wall.feet[:4] + [None] * 18,
+                              like=" ".join(wall.like[:2] + slope.like)))
 
 
 def west(world):
@@ -1205,6 +1350,7 @@ def west(world):
     world.instead("119 124 231 106 119 242 114 126 295 126", "163 173 413 405 236 321 381 382 1179 1179")
     world.instead("71 76 89 77 336 336", "418 908 913 964 909 972")
     world.instead("76 77 665 131 135 364", "981 284 1023 84 71 406")
+    world.mixed("118 890 891 903 904 921 971 1010 1309 1323 1353")
     world.earth("243 266 271 298 327-329 381 383-385 388-392 394-399 417 425 426 429 439 440 462-465 504 505 553-556 603-611 622 623 638 639 "
                 "644-647 652 659 660 750 751 755 756 761-763 767-771 784 787-789 792 797-802 807-809 816-824 826-832 840-851 854-857 "
                 "859-870 876 884 887 889 895 897 918 919 924-927 929-932 934-936 939-941 943-945 948 968 985-987 989 991-1004 1008 1009 "
@@ -1298,6 +1444,8 @@ def west(world):
                                                   ("338 341 347 354 360 367 373 377", 0, "")], "= = 240 240", "s", rise=2)
     rock("four-left-steep", "steep", "four", steep[:2] + [(0, 2, "344 350 357 | 363 370 376 405"), (1, 2, "351 358 | 406 371")],
          "240 240 = =", "s", rise=2)
+    for kind in "", "deep-":
+        world.meet(kind + "small-first", kind + "right-up " + kind + "right-down", 966)
 
 
 WORLDS = {"VILLAGE": village, "ED": ed, "BONUS": bonus, "MEDIEVAL": medieval, "HAUNTED": haunted, "WEST": west}

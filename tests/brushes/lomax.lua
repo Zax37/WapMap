@@ -1,14 +1,16 @@
 -- Uses all brushes of Lomax at random places. After each step the map has to be made only of pieces that follow each other and of
--- things that fit on them, with both ends everywhere. A stroke has to leave ground wherever the mouse has been.
+-- things that fit on them, with both ends everywhere. A stroke has to leave ground wherever the mouse has been. Then things and
+-- ground are selected, moved, stretched and removed.
 --
 --     lua tests/brushes/lomax.lua res/copy [tile set] [seed] [steps]
 local root = assert(arg[1], "path of res/copy expected")
-local ONLY, SEED, STEPS = arg[2], tonumber(arg[3]) or 1, tonumber(arg[4]) or 60
+local ONLY, SEED, STEPS = arg[2], tonumber(arg[3]) or 1, tonumber(arg[4]) or 30
 local SETS = { "village-tiles-1", "ed-tiles-1", "bonus-tiles-1", "medieval-tiles-1", "haunted-tiles-1", "west-tiles-1" }
 
 wmEMPTY, wmFILLED, wmOUTOFBOUND, wmDropDown, wmSlider = -2, -1, -3, 3, 5
 local WIDTH, HEIGHT = 90, 44
 local floor, min, max = math.floor, math.min, math.max
+local unpack = unpack or table.unpack
 local map, before, preview, loaded, size, where, pieces, level
 
 -- The same numbers in every version of Lua.
@@ -20,6 +22,8 @@ end
 
 function wmGetTile(_, x, y) return preview and preview[y * WIDTH + x] or map[y] and map[y][x] or wmOUTOFBOUND end
 function wmGetTileBefore(_, x, y) return before[y] and before[y][x] or wmOUTOFBOUND end
+local usesLeft = 0
+function wmGetUsesLeft() return usesLeft end
 function wmGetPaintOn() return where end
 function wmPlaceTile(_, x, y, tile)
     assert(map[y] and map[y][x], "a tile outside the map")
@@ -120,17 +124,18 @@ local function check()
     end
 end
 
--- Like the editor: `far` tiles between places where the mouse was noticed, a preview at each of them and then the brush at every
--- tile on the way there.
-local function stroke(brush, points, far, removing)
+-- Like the editor: a preview where the mouse goes down, then the brush at every tile on its way. `far` is how many tiles there are
+-- between places where the mouse was noticed. With `isTogether` the brush knows how many are left until the next one.
+local function stroke(brush, points, far, removing, isTogether)
     local x, y
+    preview = {}
+    brush.placed(0, points[1][1], points[1][2], nil, nil, removing)
+    preview = nil
     local function go(toX, toY)
-        preview = {}
-        brush.placed(0, toX, toY, nil, nil, removing)
-        preview = nil
         local fromX, fromY = x or toX, y or toY
         local steps = max(math.abs(toX - fromX), math.abs(toY - fromY), x and 0 or 1)
         for i = 1, steps do
+            usesLeft = isTogether and steps - i or 0
             brush.placed(0, floor(fromX + (toX - fromX) * i / steps + 0.5), floor(fromY + (toY - fromY) * i / steps + 0.5), nil, nil, removing)
         end
         x, y = toX, toY
@@ -144,7 +149,7 @@ local function stroke(brush, points, far, removing)
     end
 end
 
-local uses, changed = 0, 0
+local uses, changed, reshaped = 0, 0, 0
 local function use(brush, points, removing, area)
     before = copy()
     local text = string.format("%s%s", removing and "right button, " or "", brush.name)
@@ -154,7 +159,7 @@ local function use(brush, points, removing, area)
             brush.placed(0, area[1], area[2], area[3], area[4], removing)
         else
             for _, point in ipairs(points) do text = text .. string.format(" %d,%d", point[1], point[2]) end
-            stroke(brush, points, random(1, 12), removing)
+            stroke(brush, points, random(1, 12), removing, random(1, 4) > 1)
         end
     end)
     preview = nil
@@ -166,21 +171,73 @@ local function use(brush, points, removing, area)
     return problem and string.format("%s (size %d, where %d): %s", text, size, where, problem), isChanged
 end
 
--- A straight stroke on an empty map leaves ground at its height all the way, however fast the mouse is.
-local function checkStraight(brush)
+-- Selects something, then moves it, drags one of its sides or removes it.
+local function reshape(eraser)
+    before = copy()
+    local picked, x, y = {}, nil, nil
+    for _ = 1, 10 do
+        for _ = 1, picked[1] and 0 or 100 do
+            x, y = random(0, WIDTH - 1), random(0, HEIGHT - 1)
+            if map[y][x] ~= wmEMPTY then
+                picked = { eraser.pick(0, x, y) }
+                break
+            end
+        end
+    end
+    if not picked[1] then return end
+    local x1, y1, x2, y2, sides, moves, name = unpack(picked)
+    local text = string.format("%s at %d,%d (%d,%d - %d,%d)", name, x, y, x1, y1, x2, y2)
+    local result
+    if random(1, 10) == 1 then
+        text = text .. " removed"
+        eraser.reshape(0, picked[9], picked[10])
+    else
+        local n = random(1, #sides + 2)
+        local side, dx, dy = sides:sub(n, n), random(-9, 9), random(-6, 6)
+        if side == "" then
+            dx, dy = moves:find("x") and dx or 0, moves:find("y") and dy or 0
+            x1, y1, x2, y2 = x1 + dx, y1 + dy, x2 + dx, y2 + dy
+        elseif side == "l" then
+            x1 = min(x1 + dx, x2)
+        elseif side == "r" then
+            x2 = max(x2 + dx, x1)
+        elseif side == "t" then
+            y1 = min(y1 + dy, y2)
+        end
+        text = string.format("%s to %d,%d - %d,%d", text, x1, y1, x2, y2)
+        result = { eraser.reshape(0, picked[9], picked[10], x1, y1, x2, y2) }
+    end
+    uses = uses + 1
+    local isChanged = false
+    for y = 0, HEIGHT - 1 do for x = 0, WIDTH - 1 do isChanged = isChanged or map[y][x] ~= before[y][x] end end
+    if isChanged then changed, reshaped = changed + 1, reshaped + 1 end
+    local problem = check()
+    if not problem and result and result[1] then
+        for i, value in ipairs({ eraser.pick(0, result[9], result[10]) }) do
+            if value ~= result[i] then problem = string.format("value %d is %s, not %s", i, tostring(result[i]), tostring(value)) end
+        end
+    elseif not problem and result and isChanged then
+        problem = "the map has changed for nothing"
+    end
+    return problem and text .. ": " .. problem
+end
+
+-- A straight stroke on an empty map leaves ground at its height all the way, however fast the mouse is. `below` is how many rows below
+-- the floor the mouse is.
+local function checkStraight(brush, below)
     for _, far in ipairs({ 1, 7, 50 }) do
         for _, from in ipairs({ 20, 70 }) do
             map = nil
             map = copy()
             before = copy()
-            stroke(brush, { { from, 20 }, { 90 - from, 20 } }, far)
+            stroke(brush, { { from, 20 }, { 90 - from, 20 } }, far, false, far > 1)
             local s, rows = pieces.open(0), {}
             s.look(0, 0, WIDTH - 1, HEIGHT - 1)
             for _, chain in ipairs(s.chains) do
                 for x, under in pairs(pieces.columnsOf(chain)) do rows[x] = under[1] end
             end
             for x = 20, 70 do
-                if not rows[x] or math.abs(rows[x] - 20) > 3 then
+                if not rows[x] or math.abs(rows[x] + below - 20) > 3 then
                     return string.format("%s: a stroke in row 20 has %s in column %d (from %d, %d at once)", brush.name, tostring(rows[x]), x, from, far)
                 end
             end
@@ -190,7 +247,7 @@ end
 
 local failed = 0
 for _, name in ipairs(SETS) do
-    if not ONLY or name:find(ONLY, 1, true) then
+    if not ONLY or name:sub(1, #ONLY) == ONLY then
         for _, empty in ipairs({ false, true }) do
             loaded, map, size, where = {}, nil, 1, 0
             map = copy()
@@ -199,7 +256,8 @@ for _, name in ipairs(SETS) do
             local brushes = include(name)
             for i, brush in ipairs(brushes) do
                 if brush.settings then brush.settings() end
-                local problem = empty and level.brushes[i] and level.brushes[i].ground and checkStraight(brush)
+                local own = level.brushes[i]
+                local problem = empty and own and own.ground and checkStraight(brush, own.below or 0)
                 if problem then
                     failed = failed + 1
                     print(name .. ", " .. problem)
@@ -224,6 +282,7 @@ for _, name in ipairs(SETS) do
                     end
                 end
                 local problem = use(brush, points, random(1, 6) == 1, area)
+                for _ = 1, 3 do problem = problem or reshape(brushes[#brushes]) end
                 if problem then
                     failed = failed + 1
                     print(string.format("%s, seed %d, step %d%s: %s", name, SEED, step, empty and " on an empty map" or "", problem))
@@ -237,4 +296,4 @@ for _, name in ipairs(SETS) do
     end
 end
 if failed > 0 then os.exit(1) end
-print(string.format("ok, %d of %d uses changed something", changed, uses))
+print(string.format("ok, %d of %d uses changed something, %d after selecting", changed, uses, reshaped))
