@@ -178,7 +178,7 @@ return function(tools)
         local model, varied, brush = tools.model(), tools.varied, stamp.brush or {}
         local found = {
             brush = brush, x1 = left, y1 = top, x2 = left + stamp.width - 1, y2 = top + stamp.height - 1, moves = "xy",
-            sides = varied and varied.sides(stamp) or "", family = varied and varied.familyOf(stamp), adapts = brush.refit ~= nil,
+            sides = varied and varied.sides(stamp) or "", family = varied and varied.familyOf(stamp), adapts = (brush.refit or brush.adapt) ~= nil,
         }
         -- The picture as it is on the map, because someone could have changed it a little.
         local copy, at = { width = stamp.width, height = stamp.height, brush = stamp.brush, varied = stamp.varied }, tools.reader(map)
@@ -214,20 +214,33 @@ return function(tools)
             local isStretched = width ~= copy.width or height ~= copy.height
             if isStretched then
                 local isFromLeft, isFromTop = newLeft ~= found.x1, newTop ~= found.y1
-                local shift
-                picture, shift = varied.resize(copy, width, height, isFromLeft, isFromTop)
+                local shift, own, ownLeft, ownTop
+                if brush.resize then own, ownLeft, ownTop = brush.resize(tools, map, copy, found.x1, found.y1, newLeft, newTop, newRight, newBottom) end
+                if own == false then return end
+                if own then
+                    picture, newLeft, newTop = own, ownLeft, ownTop
+                else
+                    picture, shift = varied.resize(copy, width, height, isFromLeft, isFromTop)
+                end
                 if not picture or picture.width == copy.width and picture.height == copy.height then return end
-                newLeft = isFromLeft and found.x2 - picture.width + 1 or found.x1
-                newTop = isFromTop and found.y2 - picture.height + 1 or found.y1
-                function found.follow(i, j) return shift(i - found.x1, j - found.y1) end
+                if shift then
+                    newLeft = isFromLeft and found.x2 - picture.width + 1 or found.x1
+                    newTop = isFromTop and found.y2 - picture.height + 1 or found.y1
+                    function found.follow(i, j) return shift(i - found.x1, j - found.y1) end
+                end
             end
             found.remove()
+            if brush.adapt and not isStretched then picture = brush.adapt(tools, map, copy, newLeft, newTop) end
             -- A house from the ground doesn't stand in the air or in spikes.
             local now = tools.reader(map)
             local function isRight(i, j) return not base or findBase(now, picture, i, j) == base end
             local exactX, exactY
             if not isStretched then
                 exactX, exactY = tools.findPlace(map, picture, newLeft, newTop, true, isRight)
+                if exactX and brush.adapt and (exactX ~= newLeft or exactY ~= newTop) then
+                    picture = brush.adapt(tools, map, copy, exactX, exactY)
+                    if not select(2, tools.checkPlace(map, now, picture, exactX, exactY)) then return end
+                end
             elseif select(2, tools.checkPlace(map, now, picture, newLeft, newTop)) and isRight(newLeft, newTop) then
                 exactX, exactY = newLeft, newTop
             end
@@ -258,7 +271,7 @@ return function(tools)
             local tile = map.get(i, j)
             return tile ~= wmEMPTY and model.plain[tile] == "...."
         end
-        for _, row in ipairs({ y + 1, y + 2, y }) do
+        for _, row in ipairs({ y + 1, y + 2, y, y - 1 }) do -- in the last two it has to be deep
             local letter = at(x, row)
             local kind = model.floors[letter]
             if not kind then letter = at(x + 1, row) kind = model.floors[letter] end
@@ -269,7 +282,7 @@ return function(tools)
                 while at(x2 + 1, row) == letter and x2 < map.width do x2 = x2 + 1 end
                 local isTall = kind.tall
                 for i = x1 - 1, x2 do isTall = isTall or isTip(i, row - 2) end
-                local found = { x1 = x1 - 1, y1 = row - (isTall and 2 or 1), x2 = x2, y2 = row - 1, moves = "", sides = "" }
+                local found = { x1 = x1 - 1, y1 = row - (isTall and 2 or 1), x2 = x2, y2 = row - 2 + (kind.depth or 1), moves = "", sides = "" }
                 for _, brush in ipairs(tools.brushes) do if brush.pit == letter then found.brush = brush end end
                 if found.brush and y >= found.y1 and y <= found.y2 then
                     function found.remove()
@@ -277,7 +290,7 @@ return function(tools)
                         for i = x1, x2 do wanted[key(i, row)] = model.main end
                         -- What reaches down to it goes too.
                         local painted = {}
-                        for j = found.y1, found.y2 do
+                        for j = found.y1, row - 1 do
                             for i = found.x1, found.x2 do
                                 if not isEmpty(map, i, j) then painted[key(i, j)] = true end
                             end
@@ -460,10 +473,14 @@ return function(tools)
                 if dx == 0 then y1, y2 = min(y1, y1 + dy * far), max(y2, y2 + dy * far) else x1, x2 = min(x1, x1 + dx * far), max(x2, x2 + dx * far) end
                 local zones = { { x1 - 2 - abs(dx), y1 - 2 - abs(dy), x2 + 2 + abs(dx), y2 + 2 + abs(dy) } }
                 for _, one in ipairs(held) do zones[#zones + 1] = { one.x1 - 2, one.y1 - 2, one.x2 + 2, one.y2 + 2 } end
-                local before, now = tools.reader({ get = map.original }), tools.reader(map)
+                local before, now, corners = tools.reader({ get = map.original }), tools.reader(map), model.corners
                 for k in pairs(map.touched) do
                     local i, j = terrain.split(k)
-                    local isNear = map.original(i, j) == map.get(i, j)
+                    local old, new = map.original(i, j), map.get(i, j)
+                    local isNear = old == new
+                    -- When a rock changes, other things keep what is behind them.
+                    local isThing = isMain and not isLoad[k] and not (".#?|x"):find(tools.letter({ get = map.original }, i, j), 1, true)
+                    if isThing and (corners[old] or "....") ~= (corners[new] or "....") then return false end
                     for _, zone in ipairs(zones) do isNear = isNear or i >= zone[1] and j >= zone[2] and i <= zone[3] and j <= zone[4] end
                     if not isNear and tools.cornersOf(before, i, j) ~= tools.cornersOf(now, i, j) then return false end
                 end
@@ -665,7 +682,7 @@ return function(tools)
             local tile = map.get(i, j)
             return tile ~= wmOUTOFBOUND and not isEmpty(map, i, j) and tools.letter(map, i, j) == "x" and not footOf[tile]
         end
-        if not isOther(x, y) then return end
+        if not isOther(x, y) or findPicture(map, x, y) then return end
         local list, seen, at = { { x, y } }, { [key(x, y)] = true }, tools.reader(map)
         local x1, y1, x2, y2 = x, y, x, y
         for _, cell in ipairs(list) do -- it grows on the way

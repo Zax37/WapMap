@@ -8,7 +8,7 @@
 --                              and maybe a table with `brush`, `sides`, `moves` and others that are different for this one; or
 --                              nothing when it isn't such a thing. A place can also have a letter for when it's outside the map
 --     sides, moves             as in selecting.lua, "lrtb" and "xy" when they are missing
---     largest = 40             the most tiles in a row or a column
+--     largest = 40             the most tiles in a row or a column, when `along` is missing
 --     edges = true             what isn't a rectangle can be stretched by its straight edges
 --     base = "F"               the letter of new places when it's stretched, or a function(column, row, columns, rows), which returns
 --                              nothing where there's no tile
@@ -24,13 +24,20 @@
 --     fits = function(parts, map, left, top, found)   tells if it can stand there
 --     adapts = true            it can have another size in another place
 --     cuts = "T"               letters that can go out of the map, what is outside is cut
+--     digs = "b"               letters of the terrain that are cut where it's put
+--     room = function(parts, map, at, x, y, letter)   tells if a tile with this letter can go there, instead of the usual rule: only where
+--                              there's nothing but the terrain, with the same corners
+--     shortens = "|"           letters of what gets shorter when it meets something below
+--     canStretch = function(parts, map, left, top, right, bottom, found)   tells if it can have another size
 --     reach = 2                objects from `decorations` of its brush stand up to so many tiles over it
 --     loses = "R"              letters that may go away because of it, everything else has to stay
 --     heals = true             when it's removed, what is left is finished as after painting, not as after erasing
---     after = function(parts, map, found, dx, dy)   called when it was moved, before everything around is finished
+--     after = function(parts, map, found, dx, dy, left, right)   called before everything around is finished: how far it was moved and
+--                              its new sides
+--     stands = true            nothing holds it from above, even if it reaches up to something there
 --     pieces = true            every column stands on its own, so when a part of the ground goes up or down, only those above it go along
 local floor, min, max, abs = math.floor, math.min, math.max, math.abs
-local LARGEST, NEAR = 40, 3
+local LARGEST, LONGEST, NEAR = 40, 1000, 3
 local STEPS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
 local ITSELF = "!" -- the thing that was moved, for `behind`
 
@@ -48,7 +55,7 @@ return function(tools, things)
     -- Everything that is joined with a place by letters from `set`: a list and its area. Nothing when it's too big.
     function parts.joined(map, x, y, set, along, largest)
         if not has(set, letterAt(map, x, y)) then return end
-        largest = largest or LARGEST
+        largest = largest or along and LONGEST or LARGEST
         local list, seen, x1, y1, x2, y2 = { { x, y } }, { [key(x, y)] = true }, x, y, x, y
         for _, place in ipairs(list) do -- it grows on the way
             for i = along == "y" and 3 or 1, along == "x" and 2 or 4 do
@@ -139,39 +146,55 @@ return function(tools, things)
         for _, one in ipairs(list) do tools.put(map, one[1], one[2], one[3]) end
     end
 
-    -- Can { x, y, tile } be put on the map, `dx` and `dy` further? Returns tiles for all of them, because some are different when
+    -- The tile that a cell { x, y, tile, letter } becomes in another place, false when it's cut there, and nothing when it can't be there.
+    local function joined(map, at, kind, cell, x, y)
+        local now, tile, model = letterAt(map, x, y), cell[3], tools.model()
+        if now == "?" then return kind.cuts and cell[4] and has(kind.cuts, cell[4]) and false or nil end
+        if kind.room then return kind.room(parts, map, at, x, y, cell[4]) and tile or nil end
+        if kind.mix and kind.mix[now] then
+            tile = letters[kind.mix[now]][1]
+        elseif not tools.isEmpty(map, x, y) and not (kind.over and has(kind.over, now)) then
+            return
+        end
+        local corners = model.corners[tile] or "...."
+        for n = 1, 4 do
+            local letter, own = corners:sub(n, n), at(x + tools.AROUND[n][1], y + tools.AROUND[n][2])
+            local isCut = letter == "." and kind.digs and has(kind.digs, own)
+            if letter ~= "?" and model.base[letter] ~= model.base[own] and not isCut then return end
+        end
+        return tile
+    end
+    -- Can { x, y, tile, letter } be put on the map, `dx` and `dy` further? Returns tiles for all of them, because some are different when
     -- they join with what is there.
     local function join(map, at, kind, cells, dx, dy)
-        local model, result = tools.model(), {}
+        local result, isShort = {}, {}
         for i, cell in ipairs(cells) do
-            local x, y, tile = cell[1] + dx, cell[2] + dy, cell[3]
-            local now = letterAt(map, x, y)
-            if now == "?" then
-                if not (kind.cuts and cell[4] and has(kind.cuts, cell[4])) then return end
-                tile = nil
-            elseif kind.mix and kind.mix[now] then
-                tile = letters[kind.mix[now]][1]
-            elseif not tools.isEmpty(map, x, y) and not (kind.over and has(kind.over, now)) then
-                return
+            local x, tile = cell[1], nil
+            if not isShort[x] then tile = joined(map, at, kind, cell, x + dx, cell[2] + dy) end
+            if tile == nil then
+                if not (kind.shortens and cell[4] and has(kind.shortens, cell[4])) then return end
+                isShort[x], tile = true, false
             end
-            local corners = tile and (model.corners[tile] or "....") or ""
-            for n = 1, #corners do
-                local letter, own = corners:sub(n, n), at(x + tools.AROUND[n][1], y + tools.AROUND[n][2])
-                if letter ~= "?" and model.base[letter] ~= model.base[own] then return end
-            end
-            result[i] = tile or false
+            result[i] = tile
         end
         return result
     end
     local function put(map, kind, cells, dx, dy, isNew)
-        local tiles = join(map, tools.reader(map), kind, cells, dx, dy)
+        local at = tools.reader(map)
+        local tiles = join(map, at, kind, cells, dx, dy)
         if not tiles then return false end
-        local old, isAny = {}, false
-        for _, cell in ipairs(cells) do
+        local old, isAny, wanted = {}, false, {}
+        for i, cell in ipairs(cells) do
             local x, y = cell[1] + dx, cell[2] + dy
             if letterAt(map, x, y) == "x" then old[key(x, y)], isAny = true, true end
+            for n = 1, kind.digs and tiles[i] and 4 or 0 do
+                local column, row = x + tools.AROUND[n][1], y + tools.AROUND[n][2]
+                if has(kind.digs, at(column, row)) then
+                    wanted[key(column, row)], old[key(x, y)], isAny = ".", true, true
+                end
+            end
         end
-        if isAny then tools.change(map, {}, old) end
+        if isAny then tools.change(map, wanted, old) end
         for i, cell in ipairs(cells) do
             local x, y = cell[1] + dx, cell[2] + dy
             if tiles[i] then
@@ -196,7 +219,7 @@ return function(tools, things)
         options = options or kind
         local found = {
             brush = brushOf(options.brush and options or kind), kind = kind, sides = options.sides or kind.sides or "lrtb", moves = options.moves or kind.moves or "xy",
-            adapts = kind.adapts, cells = {}, options = options,
+            adapts = kind.adapts, stands = kind.stands, cells = {}, options = options,
         }
         local own, all, isMine, isNew = found.cells, {}, {}, {}
         local function add(cell, list)
@@ -224,7 +247,9 @@ return function(tools, things)
             end
             return false
         end
+        local function prepare() if things.prepare then things.prepare(tools, map, x1, y1, x2, y2) end end
         function found.remove()
+            prepare()
             map.erasing = not kind.heals or nil
             take(map, kind.heals and all or own, kind.leaves)
             fillBehind(map, kind, kind.heals and all or own, {})
@@ -296,7 +321,7 @@ return function(tools, things)
                 for x = left, right do
                     local isInside = x >= x1 and x <= x2 and y >= y1 and y <= y2
                     local letter = not isOwn[key(x, y)] and (not isInside or type(base) ~= "string") and letterFor(x, y)
-                    if letter then added[#added + 1] = { x, y, letters[letter][1] } end
+                    if letter then added[#added + 1] = { x, y, letters[letter][1], letter } end
                 end
             end
             return put(map, kind, added, 0, 0, isNew)
@@ -346,12 +371,14 @@ return function(tools, things)
 
         function found.place(left, top, right, bottom)
             local isMoved = right - left == x2 - x1 and bottom - top == y2 - y1
+            if not isMoved and kind.canStretch and not kind.canStretch(parts, map, left, top, right, bottom, found) then return end
+            prepare()
             if isMoved and not (kind.build and kind.always) then
                 take(map, all, kind.leaves)
                 local dx, dy = moveTo(left, top)
                 if not dx then return end
                 fillBehind(map, kind, all, isNew)
-                if kind.after then kind.after(parts, map, found, dx, dy) end
+                if kind.after then kind.after(parts, map, found, dx, dy, x1 + dx, x2 + dx) end
                 tools.finishLines(map)
                 local x, y = anchor(own, dx, dy)
                 return x, y, x1 + dx, y1 + dy
@@ -370,6 +397,7 @@ return function(tools, things)
             elseif not stretch(left, top, right, bottom) then
                 return
             end
+            if kind.after then kind.after(parts, map, found, 0, 0, left, right) end
             tools.finishLines(map)
             local list = {}
             for y = top, bottom do

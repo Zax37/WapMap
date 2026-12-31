@@ -77,6 +77,60 @@ local function fall(tools, map, x1, y1, x2, y2, removing)
     tools.finishLines(map)
 end
 
+-- Original maps also have the inside of a lake where lava falls on its surface or the other way round, and lava that comes out of the
+-- lower edge of a rock. Brushes put lava on the surface and take it from one row higher, which tells what is there without it.
+local function prepare(tools, map, x1, y1, x2, y2)
+    local list, seen, at = {}, {}, tools.reader(map)
+    local function add(x, y)
+        local letter = tools.letter(map, x, y)
+        if seen[tools.key(x, y)] or letter ~= "W" and letter ~= "S" then return end
+        seen[tools.key(x, y)] = true
+        list[#list + 1] = { x, y, letter }
+    end
+    for y = y1, y2 do
+        for x = x1, x2 do add(x, y) end
+    end
+    local function isEdge(x, y) return tools.letter(map, x, y) == "#" and tools.cornersOf(at, x, y):find("^[r.][r.]%.%.$") ~= nil end
+    local lowest = {} -- rows of the edge of a rock where lava comes out
+    for _, place in ipairs(list) do -- it grows on the way
+        local x, y = place[1], place[2]
+        for far = -1, 1, 2 do
+            add(x + far, y)
+            add(x, y + far)
+        end
+        if place[3] == "S" and (isEdge(x - 1, y) or isEdge(x + 1, y)) then lowest[y] = true end
+    end
+    for _, place in ipairs(list) do
+        local x, y = place[1], place[2]
+        if place[3] == "S" and lowest[y] and tools.cornersOf(at, x, y - 1) == "rrrr" and tools.isEmpty(map, x, y - 1) then
+            tools.put(map, x, y - 1, "S")
+            map.set(x, y, 51)
+        elseif place[3] == "W" and map.get(x, y + 1) == 9 then
+            map.set(x, y, 45)
+        elseif place[3] == "W" and map.get(x, y + 1) == 45 and map.get(x, y + 2) ~= 9 then
+            tools.put(map, x, y + 1, "W")
+        end
+    end
+end
+
+-- For selecting: it goes from one place under a rock and above a lake to another.
+local function findFall(parts, map, x, y) return (parts.joined(map, x, y, "SW", nil, 200)) end
+local function fallAgain(parts, map, left, _, right, _, found)
+    local tools, y = parts.tools, math.floor((found.y1 + found.y2) / 2)
+    tools.finishLines(map) -- the lake without it
+    local at, top, bottom = tools.reader(map), y, y
+    local function isRow(corners, row)
+        for x = left, right do
+            if tools.cornersOf(at, x, row) ~= corners or not tools.isEmpty(map, x, row) then return false end
+        end
+        return true
+    end
+    if right == left or not isRow("....", y) then return end
+    while isRow("....", top - 1) do top = top - 1 end
+    while isRow("....", bottom + 1) do bottom = bottom + 1 end
+    if isRow("rr..", top - 1) and isRow("rrrr", top - 2) and isRow("..ll", bottom + 1) then fall(tools, map, left, y, right, y) end
+end
+
 return include("brushes") {
     terrain = {
         floors = { l = { walls = true, depth = 3 } }, -- a lake of lava
@@ -99,7 +153,8 @@ return include("brushes") {
     things = {
         letters = { S = { 49, 48, 50 }, W = { 41, 40, 42, 51, 52, 54, 44, 46 } },
         corners = { S = "rrrr", W = { [51] = "rr..", [52] = "rr..", [54] = "rr.r", [44] = "..ll", [46] = "..ll", [41] = "????" } },
-        draw = draw, complete = finish,
+        draw = draw, complete = finish, prepare = prepare,
+        structures = { { brush = "Falling lava", letters = "SW", cells = findFall, sides = "lr", moves = "x", build = fallAgain, always = true, adapts = true } },
     },
     -- The surface of a lake of lava.
     objects = {
