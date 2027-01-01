@@ -84,6 +84,10 @@ local function waterfall(tools, map, x1, y1, x2, y2, removing, isMoved)
         if not last or last < top + 2 then return end
         ends[x] = { last, letter }
         for y = top, last do painted[tools.key(x, y)] = true end
+        -- There's some wall between two of them.
+        for column = x - 1, x + 1, 2 do
+            for y = top, last do if ("TFGC"):find(tools.letter(map, column, y), 1, true) then return end end
+        end
     end
     for x = x1, x2 + 1 do
         wanted[tools.key(x, top)], wanted[tools.key(x, top + 1)] = "w", "w"
@@ -116,13 +120,44 @@ local function findWaterfall(tools, map, x, y)
         adapts = true, stays = true,
     }
     function found.has(column, row) return has(column, row, "TFGC") end
-    function found.draw(left, top, right)
+    -- A piece of the wall that is there only for the beginning of the water goes along.
+    function found.remove()
         waterfall(tools, map, x1, y1, x2, y2, true)
+        local at, wanted = tools.reader(map), {}
+        for column = x1 - 1, x2 + 2 do
+            for row = y1 - 1, y1 + 2 do
+                local isOwn = column >= x1 and column <= x2 + 1 and (row == y1 or row == y1 + 1)
+                if (at(column, row) == "w") ~= isOwn then return end
+                if isOwn then wanted[tools.key(column, row)] = "." end
+            end
+        end
+        tools.change(map, wanted, {})
+        tools.finishLines(map)
+    end
+    function found.draw(left, top, right)
+        found.remove()
         top = right - left >= 2 and waterfall(tools, map, left, top, right, top, false, true)
         if not top then return false end
         return math.floor((left + right) / 2), top
     end
     return found
+end
+
+-- A stroke that begins next to a waterfall makes that one wider or higher. Otherwise it begins under a ceiling like after a click, as
+-- long as the mouse stays in its row.
+local function paintWaterfall(tools, map, x1, y1, x2, y2, removing, isArea)
+    local press = not removing and map.press
+    for _, row in ipairs(press and { 0, 1, -1 } or {}) do
+        for _, side in ipairs({ 0, -1, 1, -2, 2 }) do
+            local found = findWaterfall(tools, map, press[1] + side, press[2] + row)
+            if found and found.sides ~= "" then
+                local top = y1 < found.y1 - 1 and y1 or found.y1
+                return found.draw(math.min(x1, found.x1), top, math.max(x2, found.x2))
+            end
+        end
+    end
+    if press and y2 - y1 < 2 then y1, isArea = press[2], false end
+    return waterfall(tools, map, x1, y1, x2, y2, removing, isArea)
 end
 
 -- Objects: what moves in a waterfall and the water over crystals.
@@ -235,7 +270,7 @@ return include("brushes") {
             line = { across = true, on = { w = { 149, 150, 151 } } } },
         { name = "Crack in the wall", name_PL = "Pęknięcie w ścianie", icon = 100,
             line = { across = true, on = { w = { 99, 100, 101 } } } },
-        { name = "Waterfall", name_PL = "Wodospad", icon = 103, place = waterfall, find = findWaterfall },
+        { name = "Waterfall", name_PL = "Wodospad", icon = 103, place = paintWaterfall, find = findWaterfall },
         { name = "Stone pillar", name_PL = "Kamienny słup", icon = 128, line = { 128, 129, 130, foot = {
             [2] = 131, [3] = 131, [4] = 131, [5] = 131, [6] = 131, [7] = 131,
             [41] = 131, [42] = 131, [43] = 131, [44] = 131, [45] = 131, [46] = 131,

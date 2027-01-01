@@ -285,7 +285,8 @@ end
 
 -- The row where something that was begun goes on: the surface of the ground that the cursor is on, or next to it.
 local function findSurface(m, x1, x2, y)
-    for x = x1, x2 do
+    local press = m.map.press
+    for x = press and press[1] or x1, press and press[1] or x2 do
         local row = y
         while row > y - 2 and has(BODY .. "hV", m.at(x, row)) do row = row - 1 end
         if has(SURFACE, m.at(x, row)) then return row end
@@ -331,14 +332,32 @@ local function thickGround(tools, map, x1, y1, x2, y2, removing, isArea)
         end
         return tools.finishLines(map)
     end
-    if isArea and x2 - x1 >= 4 then
-        x1, x2 = x1 + 1, x2 - 1
-    else
-        while x2 - x1 < 2 do
-            x2 = x2 + 1
-            if x2 - x1 < 2 then x1 = x1 - 1 end
+    -- It goes on with thick ground that is near, also when that one is a row higher or lower. Otherwise it's at least five tiles wide
+    -- together with its ends.
+    local isNear, columns = false, { x1, x1 - 1, x1 - 2, x1 - 3, x2, x2 + 1, x2 + 2, x2 + 3 }
+    for x = x1 + 1, x2 - 1 do columns[#columns + 1] = x end -- one that is in its way
+    for _, row in ipairs({ y, y - 1, y + 1 }) do
+        for _, x in ipairs(isNear and {} or columns) do
+            if m.at(x, row + 1) == "B" and m.at(x, row) == "G" then
+                local left, right = m.row(x, row + 1, "B")
+                isNear, x1, x2, y = true, min(x1, left - 1), max(x2, right + 1), row
+            end
         end
     end
+    local function isFree(x) return fits(m, x, y, 2) end
+    if map.press then
+        -- A stroke ends in front of what it can't go over.
+        local first, last = map.press[1], map.press[1]
+        while first > x1 and isFree(first - 1) do first = first - 1 end
+        while last < x2 and isFree(last + 1) do last = last + 1 end
+        x1, x2 = max(x1, first), min(x2, last)
+    end
+    while not isNear and x2 - x1 < 4 do
+        local isLeft, isRight = isFree(x1 - 1), isFree(x2 + 1)
+        if isRight or not isLeft then x2 = x2 + 1 end
+        if x2 - x1 < 4 and (isLeft or not isRight) then x1 = x1 - 1 end
+    end
+    x1, x2 = x1 + 1, x2 - 1
     putGround(m, x1 - 1, x2 + 1, y, 2)
     local list = {}
     for x = x1, x2 do
@@ -347,6 +366,12 @@ local function thickGround(tools, map, x1, y1, x2, y2, removing, isArea)
     end
     tools.finishLines(map)
     return grid.isAny(m, list, BODY)
+end
+
+-- Only its ends are thin.
+local function isThick(tools, map, x, y)
+    local function at(dx, dy) return tools.letter(map, x + dx, y + dy) end
+    return at(0, 0) == "B" or at(0, 0) == "G" and (at(-1, 1) == "B" or at(1, 1) == "B")
 end
 
 local function swamp(tools, map, x1, y1, x2, y2, removing, isArea)
@@ -402,8 +427,12 @@ local function putTrunk(m, x, y1, y2)
         putGround(m, x - 1, x + 1, row, 1)
     elseif not has("Tk?", m.at(x, row)) then
         if row - y2 < REACH then return false end -- something is in the way
+        -- Right below the mouse, or as low as after a click.
         row = max(y2, y1 + 2) + 1
-        for column = x - 1, x + 1 do if not fits(m, column, row, 1) then return false end end
+        while not (fits(m, x - 1, row, 1) and fits(m, x, row, 1) and fits(m, x + 1, row, 1)) do
+            if row >= y2 + 3 then return false end
+            row = row + 1
+        end
         putGround(m, x - 1, x + 1, row, 1)
     end
     local list = {}
@@ -416,7 +445,7 @@ end
 local function tree(tools, map, x1, y1, x2, y2, removing, isArea)
     if removing then return tools.remove(map, x1, y1, x2, y2, "T") end
     local m, x = grid.open(tools, map), floor((x1 + x2) / 2)
-    if has(".x", m.at(x, y1)) and tools.isAllowed(map.plane, x, y1) then putTrunk(m, x, y1, isArea and y2 or y1) end
+    if has(".x", m.at(x, y1)) and tools.isAllowed(map.plane, x, y1) then putTrunk(m, x, y1, y2) end
     tools.finishLines(map)
     return has("Tk", m.at(x, y1))
 end
@@ -874,16 +903,16 @@ return include("brushes") {
     things = { letters = letters, draw = draw, complete = grid.finish(complete), structures = structures },
     objects = { { logic = "GooCoverup", x = 32, y = 83, z = 8000, imageSets = cover } },
     brushes = {
-        { name = "Ground", name_PL = "Ziemia", icon = 104, place = ground,
+        { name = "Ground", name_PL = "Ziemia", icon = 104, drag = "row", place = ground,
             decorations = { "LEVEL_BUSH", "LEVEL_FRONTWEEDS", "LEVEL_SMALLPLANT", "LEVEL_BIGPLANT", "LEVEL_TORCH", "LEVEL_SINGLEGOO",
                 "LEVEL_TRIPLEGOO" } },
-        { name = "Thick ground", name_PL = "Gruba ziemia", icon = 227, place = thickGround },
-        { name = "Swamp", name_PL = "Bagno", icon = 229, place = swamp },
-        { name = "Tree", name_PL = "Drzewo", icon = 184, place = tree, step = { 4, 1 } },
+        { name = "Thick ground", name_PL = "Gruba ziemia", icon = 227, drag = "row", place = thickGround, own = isThick },
+        { name = "Swamp", name_PL = "Bagno", icon = 229, drag = "row", place = swamp },
+        { name = "Tree", name_PL = "Drzewo", icon = 184, drag = "column", place = tree },
         { name = "Leaves", name_PL = "Liście", icon = 206, place = leaves({ LEAVES, MIRRORED }), step = { 4, 3 } },
-        { name = "Many leaves", name_PL = "Dużo liści", icon = 219, place = leaves({ MANY }), step = { 5, 4 } },
-        { name = "Vines", name_PL = "Pnącza", icon = 182, place = vines },
-        { name = "Bridge", name_PL = "Kładka", icon = 159, place = bridge },
+        { name = "Many leaves", name_PL = "Dużo liści", icon = 219, place = leaves({ MANY }), step = { 5, 4 }, own = "kl" },
+        { name = "Vines", name_PL = "Pnącza", icon = 182, drag = "column", place = vines },
+        { name = "Bridge", name_PL = "Kładka", icon = 159, drag = "row", place = bridge },
         { name = "Platform on a bridge", name_PL = "Podium", icon = 150, place = stand, step = { 5, 6 } },
         { name = "Small platform", name_PL = "Mała platforma", icon = SMALL, place = smallPlatform, step = { 3, 3 } },
         { name = "Hollow tree", name_PL = "Dziupla", icon = 119, place = cave, step = { 6, 6 } },

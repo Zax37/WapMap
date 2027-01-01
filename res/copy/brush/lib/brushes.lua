@@ -16,9 +16,11 @@ local FAR = 2 -- how much more the eraser takes when it can't take only what is 
 local AS_BEFORE = 4 -- how far around a thing everything has to stay the same for it to stay as it is, although it didn't fit there
 local ASIDE = 3 -- how far from the cursor painted ground may be in the end
 local NEARBY = 8 -- how far from the cursor `prepare` of `things` looks
+local MANY = 120 -- how many places of a stroke are filled anew after each move of the mouse
+local TRIES = 24 -- in how many places of a long line something is tried, until it's possible
 local EVERYWHERE, ON_EMPTY = 0, 1 -- what wmGetPaintOn returns, 2 is for only on tiles
 local AIR = "."
-local floor, min, max = math.floor, math.min, math.max
+local floor, min, max, abs = math.floor, math.min, math.max, math.abs
 local key, split = terrain.key, terrain.split
 local AROUND = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } }
 
@@ -262,6 +264,14 @@ return function(level)
             if cell.own and map.get(cellX, cellY) == cell[3] then cells[#cells + 1] = key(cellX, cellY) end
         end
         return cells, best[1], best[2], best[3]
+    end
+
+    -- Where a picture of this brush begins that has a tile in a place, or nothing.
+    local function findOwn(map, x, y, brush)
+        local window = windows[map.get(x, y)]
+        if window and window.brush == brush then return x, y end
+        local _, there, left, top = findStamp(map, x, y)
+        if there and there.brush == brush then return left, top end
     end
 
     -- Can a tile be a part of a picture?
@@ -917,7 +927,48 @@ return function(level)
         end
     end
 
-    -- What is dug in the ground starts at its level. `open` are letters of what is above the ground.
+    -- An area of something such as water that begins next to another one goes on with it: on the same level, without a bank between
+    -- them, and a narrow one stays as wide as it is. When it goes up, all of the surface does. Otherwise it goes down to the row
+    -- `deep`, where it ends after a click, if the other one is so deep. Returns the changed rectangle and whether it goes up, or
+    -- nothing when there isn't any near.
+    local function goOn(map, letter, press, x1, y1, x2, y2, deep)
+        local at = terrain.reader(model, map.get)
+        local function isSame(x, y) return at(x, y) == letter end
+        local rows = { press[2], press[2] + 1, press[2] - 1, press[2] + 2 }
+        for j = press[2] + 3, press[2] + 5 do
+            if not model.open[at(press[1], j - 1)] then break end
+            rows[#rows + 1] = j -- there's no room for a new one so near above it
+        end
+        local columns = { press[1], press[1] + 1, press[1] - 1, press[1] + 2 }
+        for i = press[1] + 3, x2 + 1 do columns[#columns + 1] = i end -- one that is in its way
+        for i = press[1] - 2, x1, -1 do columns[#columns + 1] = i end
+        for _, j in ipairs(rows) do
+            for _, i in ipairs(columns) do
+                if isSame(i, j) then
+                    local top, bottom, left, right = j, j, i, i
+                    while top > 0 and isSame(i, top - 1) do top = top - 1 end
+                    while bottom < model.bottom and isSame(i, bottom + 1) do bottom = bottom + 1 end
+                    local goesUp = y1 < min(top - 2, press[2]) -- its surface is one row below the upper edge of the rectangle
+                    local row = goesUp and top or j
+                    while left > 0 and isSame(left - 1, row) do left = left - 1 end
+                    while right < model.right and isSame(right + 1, row) do right = right + 1 end
+                    if not goesUp then
+                        if y1 <= top + 1 then y1, deep = top - 1, max(deep, top + 1) end
+                        y2 = max(y2, min(bottom, deep))
+                        if min(x1, i - 1) < left - 1 or x2 > right then y1 = top - 1 end -- what is beside it has the same surface
+                    end
+                    y1, y2 = min(y1, bottom - 1), max(y2, goesUp and bottom or top - 1) -- without the first row
+                    goesUp = goesUp and right - left < MANY
+                    if x1 == x2 and (goesUp or right - left < 3) then return left - 1, y1, right, y2, goesUp end
+                    if goesUp then return min(x1, left - 1), y1, max(x2, right), y2, goesUp end
+                    return min(x1, i - 1), y1, max(x2, i - 1), y2, false
+                end
+            end
+        end
+    end
+
+    -- What is dug in the ground starts at its level. `open` are letters of what is above the ground. What was dragged up from
+    -- there, or down from above, stands over the ground with all of its rows.
     local function markDug(map, wanted, open)
         local at, columns, hasGround = terrain.reader(model, map.get), {}, false
         for k in pairs(wanted) do
@@ -938,7 +989,8 @@ return function(level)
             end
             hasGround = hasGround or column.ground and open:find(at(x, column.top), 1, true)
         end
-        if not hasGround then return end
+        local press = map.press and (columns[map.press[1]] or columns[map.press[1] + 1])
+        if not hasGround or press and press.ground and press.ground - press.top > (map.goesUp and 1 or 3) then return end
         for x, column in pairs(columns) do
             local letter = wanted[key(x, column.top)]
             for y = column.top, column.ground and column.ground - 1 or column.bottom do
@@ -1299,6 +1351,16 @@ return function(level)
         end
     end
 
+    -- The bottom of a pit next to a place, or nothing. Its walls, its spikes and the ground right below them belong to it.
+    local function findPit(map, letter, x, y)
+        local at = terrain.reader(model, map.get)
+        for _, line in ipairs({ y + 1, y + 2, y, y + 3, model.floors[letter].tall and y + 4 or nil }) do
+            for i = x - 1, x + 2 do
+                if at(i, line) == letter and model.open[at(i, line - 1)] then return line - 1 end
+            end
+        end
+    end
+
     -- Spikes and other things at the bottom of a pit. On a floor between two walls they cover all of it, elsewhere they make a pit.
     local function markPit(map, wanted, painted, letter, x1, x2, y)
         local at, main, base, open = terrain.reader(model, map.get), model.main, model.base, model.open
@@ -1489,6 +1551,12 @@ return function(level)
             and model.base[at(x, y + 1)] == model.main and model.base[at(x + 1, y + 1)] == model.main
     end
 
+    -- The first row from here down where there's anything, when it's near, or not further than `far`.
+    local function fall(map, x, y, far)
+        for row = y, y + (far or REACH) do if map.get(x, row) ~= wmEMPTY then return row end end
+        return y
+    end
+
     -- What was put in the air falls to the ground when it's near: returns the last row above it. It goes through things with one
     -- of the letters.
     local function findGround(map, x, y, letters)
@@ -1571,11 +1639,15 @@ return function(level)
     end
 
     -- The nearest place where a picture fits without any change to the terrain, and isRight(left, top) is true if it's there. What
-    -- is only moved stays in its columns.
-    local function findPlace(map, stamp, left, top, inColumns, isRight)
+    -- is only moved stays in its columns. When one of `brush` is already in such a place, returns only its distance, as the third value.
+    local function findPlace(map, stamp, left, top, inColumns, isRight, brush)
         local at = terrain.reader(model, map.get)
-        local bestX, bestY, least
+        local bestX, bestY, least, leastOwn, isFirst
         local wide = inColumns and 0 or SNAP
+        local function isOwn(x, y)
+            local thereX, thereY = findOwn(map, x + stamp[1][1], y + stamp[1][2], brush)
+            return thereX == x and thereY == y
+        end
         for dy = -SNAP, SNAP do
             for dx = -wide, wide do
                 local far = math.abs(dx) + math.abs(dy) + (dx ~= 0 and 0.5 or 0)
@@ -1583,13 +1655,17 @@ return function(level)
                     local _, exact = checkPlace(map, at, stamp, left + dx, top + dy)
                     if exact and (not isRight or isRight(left + dx, top + dy)) then bestX, bestY, least = left + dx, top + dy, far end
                 end
+                if brush and (not leastOwn or far < leastOwn) and isOwn(left + dx, top + dy) then
+                    leastOwn, isFirst = far, not least or far < least
+                end
             end
         end
+        if leastOwn and (not least or leastOwn < least or leastOwn == least and isFirst) then return nil, nil, leastOwn end
         return bestX, bestY
     end
 
-    -- The nearest place where a new picture doesn't dig into a rock and has room for its ground above spikes. It rather takes free
-    -- places than those of other things, unless one of them was clicked (`isOver`).
+    -- The nearest place where a new picture doesn't dig into a rock and has room for its ground above spikes. It only takes the place of
+    -- another thing when one was clicked (`isOver`).
     local function findRoom(map, brush, stamp, left, top, isOver)
         local at, walls = terrain.reader(model, map.get), things and things.walls or ""
         local function countTaken(newLeft, newTop)
@@ -1613,8 +1689,7 @@ return function(level)
                 local x, y = left + dx, top + dy
                 if (not least or far < least) and x >= 0 and y >= 0 and x + stamp.width <= map.width and y + stamp.height <= map.height then
                     local taken = countTaken(x, y)
-                    if taken and not isOver then far = far + taken * 2 * SNAP end
-                    if taken and (not least or far < least) then bestX, bestY, least = x, y, far end
+                    if taken and (taken == 0 or isOver) then bestX, bestY, least = x, y, far end
                 end
             end
         end
@@ -1624,7 +1699,7 @@ return function(level)
     tools.key, tools.split, tools.AIR, tools.AROUND = key, split, AIR, AROUND
     tools.isEmpty, tools.checkPlace, tools.findPlace, tools.windows = isEmpty, checkPlace, findPlace, windows
     tools.change, tools.finishLines, tools.findStamp, tools.isAllowed = change, finishLines, findStamp, isAllowed
-    tools.findGround, tools.isGround = findGround, isGround
+    tools.findGround, tools.isGround, tools.fall = findGround, isGround, fall
     tools.markFill, tools.markEmpty, tools.placeStamp, tools.paintLine = markFill, markEmpty, placeStamp, paintLine
     tools.markPit, tools.plain, tools.canStand, tools.canCover = markPit, plain, canStand, canCover
     tools.lineOf, tools.footOf, tools.lineFits, tools.brushes, tools.things = lineOf, footOf, lineFits, level.brushes, things
@@ -1835,19 +1910,30 @@ return function(level)
     for _, brush in ipairs(level.brushes) do brushes[#brushes + 1] = brush end
     brushes[#brushes + 1] = { name = "Eraser", name_PL = "Gumka", icon = level.brushes[1].icon, erase = true }
 
+    -- What is being drawn while the button is down: { number, plane, brush = whose stroke it is, x, y = where the button went down,
+    -- mouseX, mouseY = where the mouse is now, tiles = { [key] = what was there before }, isLine = all places come at once,
+    -- isBegun = is any of it there, way = { { x, y } }: where the mouse was since the last change, places = { { x1, y1, x2, y2,
+    -- x = where the mouse was, y } }: what has to be filled, new = the same for what wasn't tried yet, part = { places, tiles }: what
+    -- was filled when not all of it was possible }.
+    local drawn
     for _, brush in ipairs(brushes) do
         local entry = {
             name = brush.name, name_PL = brush.name_PL, icon = brush.icon, layer = level.layer or "ACTION", eraser = brush.erase,
         }
-        entry.step = brush.step
         local isStamp, size = brush.stamp ~= nil, nil
-        local stamps = {}
+        local stamps, step = {}, brush.step
         if isStamp then
             local list = type(brush.stamp[1][1]) == "table" and brush.stamp or { brush.stamp }
             for i, rows in ipairs(list) do stamps[i] = readStamp(rows) end
             brush.pictures = stamps
-            entry.step = { stamps[1].width, stamps[1].height } -- so that dragging puts them side by side
+            step = { stamps[1].width, stamps[1].height }
         end
+        -- What a stroke does, see brush/README.md.
+        local drag = brush.drag or (brush.fill or brush.erase) and "paint" or (step or brush.line and brush.line.spans) and "move"
+            or brush.line and (brush.line.across and "row" or "column") or "area"
+        entry.drag = drag
+        if drag == "paint" then entry.step = step end
+        step = step or { 1, 1 }
 
         if brush.sizes or brush.fill or brush.erase then
             function entry.settings()
@@ -1876,9 +1962,69 @@ return function(level)
             return false
         end
 
-        -- With x2 and y2 fills an area, otherwise paints under the cursor. See brush/README.md.
-        function entry.placed(plane, x, y, x2, y2, removing)
+        -- What it makes: letters, or a function that knows it. Other brushes have a line, pictures, a material or `find`.
+        local own = brush.own
+        for _, kind in ipairs(things and things.structures or {}) do
+            if not own and kind.brush == brush.name then own = kind.letters end
+        end
+        own = own or brush.letters
+
+        -- Was it there before the stroke, in nearly all columns from x to x2? Then the map goes back to that, and nothing has to change.
+        local function isHere(plane, stroke, x, y, x2, y2, isClick, isKnown)
+            local map, base, isFirst = tools.open(plane), model.base, next(stroke.tiles) == nil
+            map.rewind(stroke.tiles)
+            local top, bottom = y - 1, y2 + 1
+            for k in pairs(isClick and {} or stroke.tiles) do -- what the stroke has built so far may have fallen, too
+                local _, row = split(k)
+                top, bottom = min(top, row), max(bottom, row)
+            end
+            local at = terrain.reader(model, map.get)
+            local function isOwn(i, j)
+                local line, letter = lineOf[map.get(i, j)], letterAt(map, i, j)
+                if type(own) == "string" then return own:find(letter, 1, true) ~= nil elseif own then return own(tools, map, i, j) end
+                return brush.line and line and line.line == brush.line or isStamp and findOwn(map, i, j, brush) ~= nil
+                    or brush.fill and (base[at(i, j)] == base[brush.fill] or base[at(i + 1, j)] == base[brush.fill])
+                    or brush.find and brush.find(tools, map, i, j) ~= nil
+            end
+            -- What goes to the nearest place where it fits is there, too, when one is beside the mouse.
+            local count, aside = 0, brush.place and drag == "move" and 3 or 0
+            for i = x, x2 do
+                local isAny = isKnown or brush.pit and findPit(map, brush.pit, i, y2) ~= nil
+                for column = i - aside, i + aside do
+                    local first, last = top, bottom
+                    if isFirst or isClick then -- it may have fallen to the ground, or into it
+                        first, last = min(top, y - 2), max(bottom, fall(map, column, y2, brush.falls) + 3)
+                    end
+                    for j = first, last do isAny = isAny or isOwn(column, j) end
+                end
+                if isAny then count = count + 1 end
+            end
+            if count * 4 < (x2 - x + 1) * 3 then return false end
+            if not (isFirst or isClick or isKnown) then
+                -- The stroke has built something, so it only goes back to an old thing that covers all of it.
+                if count < x2 - x + 1 then return false end
+                for j = y, drag == "column" and y2 or y - 1 do
+                    local isAny = false
+                    for i = x, x2 do isAny = isAny or isOwn(i, j) end
+                    if not isAny then return false end
+                end
+            end
+            if not isFirst then
+                tools.close(map, nil, true)
+                stroke.tiles = {}
+            end
+            return true
+        end
+
+        -- With x2 and y2 fills an area, otherwise paints under the cursor. In a `stroke` it goes back to what was there before that one.
+        -- What was there before is added to the list `tiles`, if there's one. Returns true when it was possible.
+        local function use(plane, x, y, x2, y2, removing, stroke, tiles)
             local map = tools.open(plane)
+            if stroke then
+                map.rewind(stroke.tiles)
+                map.press = { stroke.x, stroke.y } -- what it goes on with is next to where the button went down
+                if x2 then x, y, x2, y2 = max(0, x), max(0, y), min(x2, map.width - 1), min(y2, map.height - 1) end
+            end
             map.erasing = brush.erase or removing -- so that what's left doesn't grow back
             local isArea = x2 ~= nil
             map.isArea = isArea
@@ -1887,11 +2033,15 @@ return function(level)
                 x, y = x - floor((n - 1) / 2), y - floor((n - 1) / 2)
                 x2, y2 = x + n - 1, y + n - 1
             end
-            local wanted, painted, isRight = {}, {}, nil
+            local wanted, painted, isRight, isThere, area = {}, {}, nil, false, { x, y, x2, y2, isClick = not isArea }
             if brush.erase then return erase(plane, x, y, x2, y2, isArea) end
             prepare(map, x, y, x2, y2)
             if brush.place then
-                if brush.place(tools, map, x, y, x2, y2, removing, isArea) == false then return end -- it can't be there whole
+                -- What is drawn in a row or a column goes on with what is near, like after a click.
+                local isLong = stroke ~= nil and (drag == "row" or drag == "column")
+                local isWhole = brush.place(tools, map, x, y, x2, y2, removing, isArea and not isLong)
+                if isWhole == false then return stroke ~= nil and isHere(plane, stroke, x, y, x2, y2, not isArea) end
+                isThere = isWhole == true
                 if brush.letters and not removing then function isRight() return isDrawn(map, brush.letters) end end
             elseif isStamp and removing then
                 for j = y, y2 do
@@ -1905,7 +2055,8 @@ return function(level)
             elseif isStamp then
                 local width, height, isExact = stamps[1].width, stamps[1].height, false
                 local function findStand(stamp, left, top)
-                    return findPlace(map, stamp, left, top, false, brush.ground and function(i, j) return canStand(map, brush, stamp, i, j) end)
+                    local function stands(i, j) return canStand(map, brush, stamp, i, j) end
+                    return findPlace(map, stamp, left, top, false, brush.ground and stands, not isArea and brush)
                 end
                 local columns, lines = 1, 1
                 if isArea then
@@ -1930,9 +2081,8 @@ return function(level)
                         x2, y2, isArea = x, y, false
                     end
                 end
-                local cells, there = findStamp(map, x2, y2)
-                if not isArea and cells and there.brush == brush then
-                    lines = 0 -- it's already here
+                if not isArea and findOwn(map, x2, y2, brush) then
+                    lines, isThere = 0, true
                 elseif not isArea and lines > 0 then
                     columns, lines = 1, 1
                     -- The middle of the bottom row is under the cursor, because most of them stand on something.
@@ -1944,12 +2094,19 @@ return function(level)
                             and at(cursor + 1, y + 1) ~= AIR and not brush.inside then
                             y = y - 1
                         end
-                        if brush.ground then y = (findGround(map, cursor, y) or y) + (brush.sink or 0) end
+                        if brush.ground then
+                            local row = findGround(map, cursor, y)
+                            isThere = not row and findOwn(map, cursor, fall(map, cursor, y), brush) ~= nil -- it would fall on one
+                            y = (row or y) + (brush.sink or 0)
+                        end
                         y = y - height + 1
                     end
                     local stamp = stamps[terrain.chance(x, y, #stamps)]
-                    local exactX, exactY = findStand(stamp, x, y)
-                    if exactX then
+                    local exactX, exactY, isOld = findStand(stamp, x, y)
+                    isThere = isThere or isOld ~= nil
+                    if isThere then
+                        lines = 0
+                    elseif exactX then
                         x, y, isExact = exactX, exactY, true
                     elseif brush.exact then
                         lines = 0
@@ -2027,10 +2184,22 @@ return function(level)
                 change(map, wanted, painted)
                 finishLines(map)
             elseif brush.pit then
-                if isArea then
-                    if y2 > y then y2 = y2 - 1 end
-                    markOpen(map, wanted, painted, x, y, x2, y2)
+                if isArea and y2 > y and not stroke then y2 = y2 - 1 end
+                -- It goes on with a pit that is near or in its way, also when the mouse isn't quite in its row.
+                local press = map.press or { x, y }
+                local row = (stroke or not isArea) and findPit(map, brush.pit, press[1], press[2])
+                for i = x, isArea and not row and x2 or x - 1 do row = row or findPit(map, brush.pit, i, y2) end
+                if row and y2 <= row + 1 then
+                    y, y2 = min(y, row), row
+                elseif row then
+                    -- It gets deeper, so its walls go on.
+                    for _, column in ipairs({ x - 1, x2 + 2 }) do
+                        for line = row + 1, y2 do
+                            if terrain.reader(model, map.get)(column, line) == AIR then wanted[key(column, line)] = model.main end
+                        end
+                    end
                 end
+                if isArea then markOpen(map, wanted, painted, x, y, x2, y2) end
                 markPit(map, wanted, painted, brush.pit, x, x2, y2)
                 change(map, wanted, painted, false, true)
                 finishLines(map)
@@ -2061,8 +2230,24 @@ return function(level)
                 change(map, wanted, painted, not brush.leaves)
                 finishLines(map)
             else
-                markFill(map, wanted, painted, brush.fill, x, y, x2, y2, isArea)
-                if brush.digs then markDug(map, wanted, brush.digs) end
+                local isShape, isExact, goesUp = stroke and drag == "paint", isArea, false
+                if stroke and not isShape then
+                    -- Its edges stay where they were after the click, and the others are under the mouse.
+                    local more = size and wmGetSettingValue(size) - 1 or 0
+                    local left, top = map.press[1] - floor(more / 2) - 1, map.press[2] - floor(more / 2) - 1
+                    local right, bottom = left + more + 2, top + more + 2
+                    local x1, y1, toX, toY, isHigher = goOn(map, brush.fill, map.press, x, y, x2, y2, bottom)
+                    if x1 then
+                        x, y, x2, y2, isExact, goesUp = x1, y1, toX, toY, true, isHigher
+                    elseif isArea then
+                        map.goesUp = y < top
+                        x, y, x2, y2 = min(x, left), min(y, top), max(x2, right), max(y2, bottom)
+                    end
+                end
+                for _, place in ipairs(isShape and stroke.places or { { x, y, x2, y2 } }) do
+                    markFill(map, wanted, painted, brush.fill, place[1], place[2], place[3], place[4], isExact and not isShape)
+                end
+                if brush.digs and not goesUp then markDug(map, wanted, brush.digs) end
                 if brush.limit then
                     -- Where it can't be, everything stays as it is.
                     local at = terrain.reader(model, map.get)
@@ -2078,9 +2263,174 @@ return function(level)
                 change(map, wanted, painted, false, true)
                 putColumnsBack(map, x, y, x2, y2)
                 finishLines(map)
-                function isRight() return isFilled(map, brush.fill, x, y, x2, y2) end
+                function isRight()
+                    for _, place in ipairs(isShape and stroke.places or { { x, y, x2, y2 } }) do
+                        if not isFilled(map, brush.fill, place[1], place[2], place[3], place[4]) then return false end
+                    end
+                    -- An area that it has no room for doesn't make smaller what it goes on with.
+                    local at, before, base = terrain.reader(model, map.get), terrain.reader(model, map.original), model.base
+                    local isOld = base[brush.fill]
+                    local isStroke, count = stroke and not isShape, 0
+                    local function isGone(i, j) return base[before(i, j)] == isOld and base[at(i, j)] ~= isOld end
+                    for j = y, isStroke and y2 + 1 or y - 1 do
+                        for i = x, x2 + 1 do if isGone(i, j) then return false end end
+                    end
+                    -- A pool doesn't take away another one below it, either.
+                    for k in pairs(model.whole:find(brush.fill, 1, true) and map.touched or {}) do
+                        local i, j = split(k)
+                        for n = 1, 4 do if isGone(i + AROUND[n][1], j + AROUND[n][2]) then return false end end
+                    end
+                    -- A stroke is there in nearly all of its columns, or it stays as it was before the last move of the mouse.
+                    for i = x + 1, isStroke and isArea and x2 or x do
+                        local isAny = false
+                        for j = y - ASIDE, y2 + 1 + ASIDE do isAny = isAny or base[at(i, j)] == isOld end
+                        if isAny then count = count + 1 end
+                    end
+                    return not (isStroke and isArea) or count * 4 >= (x2 - x) * 3
+                end
             end
-            tools.close(map, isRight)
+            if not stroke then
+                local isDone = tools.close(map, isRight)
+                if isDone and tiles then map.remember(tiles) end
+                return isDone
+            end
+            -- When there's no room for it, it stays as it was before the last move of the mouse.
+            local isPainted = drag == "paint"
+            local isChanged = isPainted and next(stroke.tiles) == nil
+            for k in pairs(map.touched) do isChanged = isChanged or map.get(split(k)) ~= map.original(split(k)) end
+            if not isChanged or not tools.close(map, isRight) then
+                return not isPainted and isHere(plane, stroke, area[1], area[2], area[3], area[4], area.isClick, isThere)
+            end
+            map.remember(stroke.tiles)
+            if tiles then map.remember(tiles) end
+            return true
+        end
+
+        -- Everything that a stroke fills is filled at once, as if nothing of it were there yet. Otherwise what had to be added to the
+        -- first places, because rock can't be so thin, would stay there. Places where that isn't possible are tried again with the next
+        -- ones, until then the others are filled without them. The result is the same when the mouse is so fast that several places come
+        -- at once.
+        local function fill(plane, new)
+            local function join(list, places, from, to)
+                local all = {}
+                for _, place in ipairs(list) do all[#all + 1] = place end
+                for i = from, to do all[#all + 1] = places[i] end
+                return all
+            end
+            local function try(places, tiles)
+                local left, top, right, bottom
+                for _, place in ipairs(places) do
+                    left, top = min(left or place[1], place[1]), min(top or place[2], place[2])
+                    right, bottom = max(right or place[3], place[3]), max(bottom or place[4], place[4])
+                end
+                return use(plane, left, top, right, bottom, false, { x = drawn.x, y = drawn.y, tiles = tiles, places = places }, drawn.tiles)
+            end
+            local from = 1
+            while from <= #new do
+                local to = min(#new, from + MANY - #drawn.places)
+                local all = join(drawn.places, new, from, to)
+                if try(all, drawn.tiles) then
+                    drawn.places, drawn.part = all, nil
+                else
+                    for i = from, to do
+                        local part = drawn.part or { places = drawn.places, tiles = drawn.tiles }
+                        drawn.places = join(drawn.places, new, i, i)
+                        if i < to and try(drawn.places, drawn.tiles) then
+                            drawn.part = nil
+                        else
+                            local places = join(part.places, new, i, i)
+                            if drawn.part and try(places, part.tiles) then
+                                part.places = places
+                            elseif use(plane, new[i].x, new[i].y, nil, nil, false, nil, drawn.tiles) then
+                                -- It can be there, but not as one thing with the rest, which belongs to the map from now on.
+                                part = { places = {}, tiles = {} }
+                            end
+                            drawn.part = part
+                        end
+                    end
+                end
+                if #drawn.places > MANY then
+                    -- The beginning of a long stroke belongs to the map from now on, because all of it would take too long.
+                    drawn.places = join({}, drawn.places, #drawn.places - MANY / 4, #drawn.places)
+                    drawn.tiles, drawn.part = {}, nil
+                end
+                from = to + 1
+            end
+        end
+
+        function entry.placed(plane, x, y, x2, y2, removing)
+            local isFill = drag == "paint" and brush.fill ~= nil
+            if x2 or removing or drag == "paint" and not isFill or not wmGetStroke then
+                return use(plane, x, y, x2, y2, removing)
+            end
+            local number, left = wmGetStroke(), wmGetUsesLeft()
+            if drawn and (abs(x - drawn.mouseX) > 1 or abs(y - drawn.mouseY) > 1) then
+                -- Over the edge of a plane that repeats another thing begins.
+                local map = tools.open(plane)
+                if abs(x - drawn.mouseX) * 2 > map.width or abs(y - drawn.mouseY) * 2 > map.height then drawn = nil end
+            end
+            if not drawn or drawn.number ~= number or drawn.plane ~= plane or drawn.brush ~= brush then
+                drawn = {
+                    number = number, plane = plane, brush = brush, isLine = left > 0, x = x, y = y, tiles = {}, way = {}, places = {}, new = {},
+                }
+            end
+            drawn.mouseX, drawn.mouseY = x, y
+            local more = size and wmGetSettingValue(size) - 1 or 0
+            if isFill then
+                local x1, y1, isAny = x - floor(more / 2), y - floor(more / 2), false
+                for j = y1, y1 + more do
+                    for i = x1, x1 + more do isAny = isAny or isAllowed(plane, i, j) end
+                end
+                for _, places in ipairs({ drawn.places, drawn.new }) do
+                    for _, place in ipairs(places) do isAny = isAny and (place.x ~= x or place.y ~= y) end
+                end
+                if isAny then drawn.new[#drawn.new + 1] = { x1, y1, x1 + more, y1 + more, x = x, y = y } end
+                if left > 0 or #drawn.new == 0 then return end
+                local new = drawn.new
+                drawn.new = {}
+                return fill(plane, new)
+            end
+            if drag == "move" and drawn.isLine then
+                -- Side by side along the line.
+                if drawn.last and abs(x - drawn.last[1]) < step[1] and abs(y - drawn.last[2]) < step[2] then return end
+                drawn.last = { x, y }
+                return use(plane, x, y)
+            end
+            local way = drawn.way
+            way[#way + 1] = { x, y }
+            if left > 0 then return end
+            drawn.way = {}
+            local least = brush.least or { 1, 1 }
+            -- Draws from where the button went down to this place. Returns true when it was possible.
+            local function draw(placeX, placeY)
+                local x1, y1 = drawn.x, drawn.y
+                local toX, toY = drag == "column" and x1 or placeX, drag == "row" and y1 or placeY
+                local width, height = abs(toX - x1) + 1, abs(toY - y1) + 1
+                if drag == "move" or width * height == 1 or width < least[1] and height < least[2] then
+                    return use(plane, toX, toY, nil, nil, false, drawn)
+                end
+                x1, y1 = min(toX, x1) - floor(more / 2), min(toY, y1) - floor(more / 2)
+                return use(plane, x1, y1, x1 + width - 1 + more, y1 + height - 1 + more, false, drawn)
+            end
+            -- A long line isn't tried in all places, or its preview would be slow where nothing is possible.
+            local from, stride = 1, drawn.isLine and max(1, floor(#way / TRIES)) or 1
+            while not drawn.isBegun and from <= #way do
+                local place = way[from]
+                drawn.isBegun = draw(place[1], place[2])
+                if not drawn.isBegun and (place[1] ~= drawn.x or place[2] ~= drawn.y) then
+                    -- It wasn't possible anywhere yet, so it begins under the mouse.
+                    drawn.x, drawn.y = place[1], place[2]
+                    if drag ~= "move" then drawn.isBegun = draw(place[1], place[2]) end
+                end
+                from = from + stride
+            end
+            -- The last place is enough. When nothing can be there, it's the last one where it can.
+            local lastX, lastY
+            for i = #way, from, -stride do
+                local toX, toY = drag ~= "column" and way[i][1], drag ~= "row" and way[i][2]
+                if (toX ~= lastX or toY ~= lastY) and draw(way[i][1], way[i][2]) then return end
+                lastX, lastY = toX, toY
+            end
         end
         if brush.erase then
             local structures = include("structures")(tools)

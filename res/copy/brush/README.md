@@ -114,6 +114,39 @@ tips of spikes when the spikes are gone.
 `objects` of a level keeps objects in step with tiles, such as the surface of tar in level 2: `logic`, `x` and `y` from the
 corner of the tile, `z`, and `imageSets` by tile.
 
+### Strokes
+
+One stroke builds one thing. While the button is down, it's drawn anew after each move of the mouse, from what was there before the
+stroke, so nothing is left on the way. `drag` of a brush tells how it grows. It can be missing when it's the usual one:
+
+| `drag` | What is built while the button is down | Usual for |
+| --- | --- | --- |
+| `"paint"` | Everything that the mouse has passed is filled, as one shape. | `fill` |
+| `"column"` | It goes up or down from where the button went down to the mouse. | `line` |
+| `"row"` | It goes to the left or right from there to the mouse. | `line` with `across` |
+| `"area"` | It's as big as the rectangle from there to the mouse, such as a house. | `place`, `pit` |
+| `"move"` | It has a size of its own and goes with the mouse, such as a window. | `stamp`, `line` with `spans`, brushes with `step` |
+
+`place` gets the whole rectangle each time. Its `isArea` is true in a stroke when `drag` is `"area"` and the mouse has moved, and when a
+rectangle is filled; rows and columns are made like after a click. These rules hold for all brushes, and a `place` has to follow
+them too:
+
+* A stroke that begins at a thing of the same kind, or next to it, goes on with it: a ladder gets longer, a bridge wider. So does one
+  that goes over such a thing, which can get longer at both ends. Only houses and ships stay as they are, and a new one is built beside
+  them when there's room. In a stroke `map.press` is `{ x, y }`, where the button went down.
+* The same stroke again changes nothing. When just what it asks for is there already, `place` returns `true` without changing
+  anything. When it returns `false`, because there's no room, the editor looks whether its thing is there: by `letters` or `find` of the
+  brush, by `structures` of `things`, or by `own`, which is a list of letters, or a function `own(tools, map, x, y)` that tells whether a
+  tile belongs to such a thing.
+* When nothing is possible where the button went down, it begins in the first place of the mouse where it is. When nothing is possible
+  under the mouse, it stays as it was before.
+* It doesn't matter how fast the mouse goes. The editor passes all places on its way.
+
+`least = { columns, rows }` is for what can't be drawn smaller: until the mouse is that far in one of the two directions, it's like after
+a click. When it's far enough in only one of them, `place` gives the thing its usual size in the other. `falls` is how many rows below
+the mouse it can fall on the ground, 12 when it's missing, and `tools.fall(map, x, y, far)` returns the last free row above it.
+`step = { columns, rows }` tells how far apart things with a size of their own stand when the brush draws a line.
+
 ### Constructions
 
 What can't be told by corners has rules in the level file. There are three ways, from the simplest to the most capable:

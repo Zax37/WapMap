@@ -21,7 +21,7 @@ local tiles = {
     [".www"] = { 202 }, ["w.ww"] = { 203 }, ["www."] = { 211 }, ["ww.w"] = { 210 },
     ["wwwr"] = { 167 }, ["wwrw"] = { 171 }, ["wrwr"] = { { "^!!", 173 }, 180 }, ["rwrw"] = { { "^!!", 175 }, 187 },
     ["wrww"] = { 188 }, ["rrww"] = { 189 }, ["rwww"] = { 191 },
-    ["wrrr"] = { 182 }, ["rwrr"] = { 181 }, ["rrrw"] = { 227 }, ["rrwr"] = { 228 },
+    ["wrrr"] = { 182 }, ["rwrr"] = { 181 }, ["rrrw"] = { 228 }, ["rrwr"] = { 227 },
     -- caves; their walls look different when they go down to the water
     ["cccc"] = { 87 },
     ["cccr"] = { 222 }, ["ccrc"] = { 221 }, ["rcrr"] = { 181 }, ["crrr"] = { 182 }, ["crcr"] = { { "var", 89 }, 68 }, ["rcrc"] = { { "vra", 84 }, 64 },
@@ -236,10 +236,45 @@ local function complete(shape, list)
         if isNarrow or y > 0 and y < bottom and at(x, y - 1) == "r" and at(x, y + 1) == "r" then put(x, y, "r") end
     end
 
+    -- What is left of a wall that was dug through, on the floor or on the ceiling.
+    local function cutRest(x, y)
+        if x == 0 or x == right or y == 0 or y == bottom or wanted(x, y) or shape.before(x, y) ~= "r" or isStuck then return end
+        if not isInside(at(x - 1, y)) or not isInside(at(x + 1, y)) then return end
+        for _, side in ipairs({ -1, 1 }) do
+            if isInside(at(x, y + side)) and shape.before(x, y + side) == "r" and at(x, y - side) == "r" then
+                put(x, y, at(x - 1, y) == at(x + 1, y) and at(x - 1, y) or "c")
+            end
+        end
+    end
+
+    -- New water that is level with the floor of a cave next to it goes one row down when a higher floor would leave too little of
+    -- that cave.
+    local function lower(x, x1, x2, y)
+        local isTooLow, from, to = false, findRow(x, y, isWater)
+        for i = x1, x2 do
+            local row = y - 1
+            while row > 0 and at(i, row) == "a" do row = row - 1 end
+            isTooLow = isTooLow or at(i, row) == "c" and (at(i, row - 1) == "r" or at(i, row - 1) == "c" and at(i, row - 2) == "r")
+        end
+        for i = from, to do
+            if not isTooLow or isStuck or shape.before(i, y) == "a" or not shape.can(i, y, "c") or not shape.can(i, y + 1, "a") then
+                return false
+            end
+        end
+        for i = from, to do
+            put(i, y, "c")
+            put(i, y + 1, "a")
+        end
+        for i = from - 1, to + 1 do
+            if not isInside(at(i, y + 2)) then put(i, y + 2, "r") end
+        end
+        return true
+    end
+
     local function isFloor(x, y) return at(x, y) == "r" and isInside(at(x, y - 1)) end
     local function finishFloor(x, y)
         local x1, x2 = findRow(x, y, isFloor)
-        local isWet, isDry, isLow, isNew = false, false, false, false
+        local isWet, isDry, isLow, isNew, isOld = false, false, false, false, false
         for i = x1, x2 do
             seen[key(i, y)] = true
             if at(i, y - 1) == "c" then
@@ -249,6 +284,7 @@ local function complete(shape, list)
                 isWet = true
             end
             isNew = isNew or wanted(i, y - 1) == "c" or notes[key(i, y - 1)]
+            isOld = isOld or shape.before(i, y - 1) == "c" and shape.before(i, y) == "r"
         end
         if hasSea(x1, x2, y - 1) then return end
         -- Water that stands next to it covers all of it.
@@ -265,7 +301,7 @@ local function complete(shape, list)
         end
         if (x1 == 0 or at(x1 - 1, y - 1) == "r") and (x2 == right or at(x2 + 1, y - 1) == "r") then
             -- The bottom of a cave or of a pit.
-            if isDry and (isWet or isNew and not isStuck) then
+            if isDry and (isWet or isNew and not isStuck and not isOld) then
                 for i = x1, x2 do
                     if isStuck and at(i, y - 2) == "r" then
                         put(i, y - 1, "r")
@@ -276,7 +312,18 @@ local function complete(shape, list)
                     end
                 end
             elseif isWet then
-                for i = x1 - 1, x2 + 1 do put(i, y + 1, "r") end
+                -- What kills is the row of rock below its lowest one. When there's no room for it, the water gets less deep.
+                local isFirm = true
+                for i = max(0, x1 - 1), min(right, x2 + 1) do
+                    isFirm = isFirm and (y == bottom or at(i, y + 1) == "r" or shape.can(i, y + 1, "r"))
+                end
+                for i = x1 - 1, x2 + 1 do
+                    if isFirm then
+                        put(i, y + 1, "r")
+                    elseif i >= x1 and i <= x2 and put(i, y - 1, "r") then
+                        notes[key(i, y - 2)] = true
+                    end
+                end
             end
             return
         end
@@ -292,6 +339,7 @@ local function complete(shape, list)
                         end
                     end
                 elseif isWet or at(open, y - 1) == "c" then
+                    if lower(open, x1, x2, y) then return end
                     -- It grows to stick out of the water.
                     for i = x1, x2 do
                         local row = y - 1
@@ -327,6 +375,7 @@ local function complete(shape, list)
                     elseif isFloor(x, y) then
                         finishFloor(x, y)
                     end
+                    if at(x, y) == "r" and (shape.material == "c" or shape.material == "a") then cutRest(x, y) end
                     if at(x, y) == "a" and not isSea(x, y) then
                         finishWidth(x, y)
                         if at(x, y + 1) == "c" then flow(x, y) end
@@ -378,11 +427,11 @@ return include("brushes") {
             decorations = { "LEVEL_FIRESTONE", "LEVEL_SMALLBUSH", "LEVEL_TUBE" } },
         { name = "Wall in the background", name_PL = "Ściana w tle", icon = 125, fill = "w", limit = isOutside },
         { name = "Cave", name_PL = "Jaskinia", icon = 87, fill = "c", leaves = "r" },
-        { name = "Water", name_PL = "Woda", icon = 66, fill = "a", digs = ".w", leaves = findTop },
-        { name = "Bushes", name_PL = "Krzaki", icon = 20, place = own.bushes, letters = "B" },
-        { name = "Palm", name_PL = "Palma", icon = 3, place = own.palm, letters = "P" },
+        { name = "Water", name_PL = "Woda", icon = 66, drag = "area", fill = "a", digs = ".w", leaves = findTop },
+        { name = "Bushes", name_PL = "Krzaki", icon = 20, drag = "row", place = own.bushes, letters = "B" },
+        { name = "Palm", name_PL = "Palma", icon = 3, drag = "move", place = own.palm, letters = "P" },
         { name = "Logs", name_PL = "Kłody", icon = 231, line = { 229, 231, 234, across = true } },
-        { name = "Sand", name_PL = "Piasek", icon = 241, place = own.sand, letters = "I" },
+        { name = "Sand", name_PL = "Piasek", icon = 241, drag = "row", place = own.sand, letters = "I" },
         { name = "Sea", name_PL = "Morze", icon = 254, place = own.sea, letters = "O" },
     },
 }

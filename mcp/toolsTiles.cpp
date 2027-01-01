@@ -341,7 +341,7 @@ void AddTileTools(Server &server, Workspace &workspace) {
     server.Add({"apply_brush", "Paint with a brush", "Paints with a brush like the mouse in the editor: fills areas, or goes along a path with its button held. Look at the result with render_map, because some brushes need a place that suits them.", Tool::Edits,
         {{"map", MapParameter()}, {"brush", Parameter("string", "Its name or file from list_brushes")},
          {"areas", ListParameter(AreaParameter("[column, row, columns, rows]"), "Rectangles to paint, one after another. An area of one tile is a click, for example to put a tree there")},
-         {"path", ListParameter(ListParameter({{"type", "integer"}}, "[column, row]", {{"minItems", 2}, {"maxItems", 2}}), "Places where the mouse goes, also over all tiles between them, for example along the top of hilly ground")},
+         {"path", ListParameter(ListParameter({{"type", "integer"}}, "[column, row]", {{"minItems", 2}, {"maxItems", 2}}), "Places where the mouse goes, also over all tiles between them, for example along the top of hilly ground. What isn't ground, such as a ladder, goes from the first place to the last one")},
          {"settings", Parameter("object", "Settings of the brush by their labels: true or false, a text, a number, or one of the options")}}, {"map", "brush"},
         [&workspace](const Json &arguments) -> ToolResult {
             auto &document = OpenMap(workspace, arguments);

@@ -160,8 +160,9 @@ return function(letters)
             if isAny then tools.change(map, {}, painted) end
         end
 
-        -- What is drawn by hand goes on in the row where it began: returns how far from this one it is, or nothing.
+        -- What is drawn by hand goes on in the row of what is next to where it begins: returns how far from this one it is, or nothing.
         function m.findNear(x1, x2, y, set, reach)
+            if map.press then x1, x2 = map.press[1], map.press[1] end
             for step = 0, reach do
                 for side = 1, step == 0 and 1 or 2 do
                     local dy = side == 1 and step or -step

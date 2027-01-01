@@ -677,17 +677,19 @@ local function post(tools, map, x1, y1, x2, y2, removing, isArea)
     if removing then return tools.remove(map, x1, y1, x2, y2, "P") end
     local m = grid.open(tools, map)
     if not isArea then
+        local y = map.press and map.press[2] or y1
         for _, x in ipairs({ x1, x1 - 1, x1 + 1 }) do
-            if m.at(x, y1) == "P" or m.at(x, y1 - 1) == "P" or m.at(x, y1 + 1) == "P" then
+            if m.at(x, y) == "P" or m.at(x, y - 1) == "P" or m.at(x, y + 1) == "P" then
                 x1, x2 = x, x
                 break
             end
         end
     end
-    local list = {}
+    local list, isThere = {}, false
     for x = x1, x2 do
         for y = y1, y2 do
             local letter = m.at(x, y)
+            isThere = isThere or letter == "P"
             if tools.isAllowed(map.plane, x, y) then
                 if has(".x", letter) then
                     list[#list + 1] = { x, y }
@@ -707,6 +709,7 @@ local function post(tools, map, x1, y1, x2, y2, removing, isArea)
     m.clear(list)
     for _, place in ipairs(list) do m.put(place[1], place[2], "P") end
     tools.finishLines(map)
+    if #list == 0 then return isThere end
     return grid.isAny(m, list, "P")
 end
 
@@ -732,11 +735,12 @@ local function planks(tools, map, x1, y1, x2, y2, removing, isArea)
     end
     if #list == 0 then return end
     m.clear(list)
-    for _, side in ipairs({ -1, 1 }) do
-        local next = side < 0 and x1 - 1 or x2 + 1
-        if m.at(next, y) == "F" and m.at(next - side, y) == "." and m.at(next, y - 1) == "W" and m.at(next, y - 2) == "." then
-            m.put(next, y - 1, ".")
-            if m.at(next, y + 1) == "W" and m.at(next, y + 2) == "." then m.put(next, y + 2, "W") end
+    for _, place in ipairs(list) do
+        for _, next in ipairs({ place[1] - 1, place[1] + 1 }) do
+            if m.at(next, y) == "F" and m.at(place[1], y) == "." and m.at(next, y - 1) == "W" and m.at(next, y - 2) == "." then
+                m.put(next, y - 1, ".")
+                if m.at(next, y + 1) == "W" and m.at(next, y + 2) == "." then m.put(next, y + 2, "W") end
+            end
         end
     end
     local isNew = {}
@@ -767,14 +771,33 @@ end
 local function tower(tools, map, x1, y1, x2, y2, removing, isArea)
     local m = grid.open(tools, map)
     if removing then return tools.remove(map, x1, y1, x2, y2, "tckrd") end
-    local top = y1 + CAP - 1
+    if not isArea and has("tckrd", m.at(x1, y1)) then return true end -- it's here already
+    local top, isLeft, isRight = y1 + CAP - 1, false, false
+    local function isOld(x) -- is another tower here that is almost as high?
+        for row = top - CAP, top + CAP do
+            if has(BODY, m.at(x, row)) then return true end
+        end
+        return false
+    end
     if isArea then
         top = y1 + CAP
-        if x2 - x1 >= 4 then x1, x2 = x1 + 1, x2 - 1 end
+        for dx = 0, 2 do isLeft, isRight = isLeft or isOld(x1 - dx), isRight or isOld(x2 + dx) end
+        -- The cap sticks out, but not where it goes on from another tower.
+        if x2 - x1 >= 4 or x2 > x1 and isLeft ~= isRight then
+            x1, x2 = x1 + (isLeft and 0 or 1), x2 - (isRight and 0 or 1)
+        end
     end
     while x2 - x1 < 2 do
-        x2 = x2 + 1
-        if x2 - x1 < 2 then x1 = x1 - 1 end
+        -- Where there's a tower already, it stays as wide as it is.
+        local isOn, goesOn = isOld(x1 - 1), isOld(x2 + 1)
+        if isOn and not goesOn then
+            x1 = x1 - 1
+        elseif goesOn and not isOn then
+            x2 = x2 + 1
+        else
+            if not isLeft or isRight then x2 = x2 + 1 end
+            if not isRight and x2 - x1 < 2 then x1 = x1 - 1 end
+        end
     end
     if x1 < 0 then x1, x2 = 0, x2 - x1 end
     if x2 >= map.width then x1, x2 = max(0, x1 - (x2 - map.width + 1)), map.width - 1 end
@@ -794,8 +817,9 @@ local function tower(tools, map, x1, y1, x2, y2, removing, isArea)
     top = best or top
     -- What is new on a side of a higher tower is at least two tiles wide.
     local function isNew(x) return not has(BODY .. "?", m.at(x, top)) end
-    if isNew(x1) and isNew(x1 - 1) and not isNew(x1 + 1) then x1 = x1 - 1 end
-    if isNew(x2) and isNew(x2 + 1) and not isNew(x2 - 1) then x2 = x2 + 1 end
+    local function isSide(x) return not isNew(x) and has(BODY .. "?", m.at(x, top - 1)) end
+    if isNew(x1) and isNew(x1 - 1) and isSide(x1 + 1) then x1 = x1 - 1 end
+    if isNew(x2) and isNew(x2 + 1) and isSide(x2 - 1) then x2 = x2 + 1 end
     -- So is what is left of a lower one.
     for _, side in ipairs({ -1, 1 }) do
         local x, row = side < 0 and x1 - 1 or x2 + 1, top
@@ -808,7 +832,7 @@ local function tower(tools, map, x1, y1, x2, y2, removing, isArea)
     for x = x1, x2 do
         local row = top
         if not tools.isAllowed(map.plane, x, row) then return end
-        while m.at(x, row) ~= "?" and (row <= y2 or m.at(x, row) ~= ".") do row = row + 1 end
+        while m.at(x, row) ~= "?" and (row <= y2 or not has("." .. BODY, m.at(x, row))) do row = row + 1 end
         while has(".|xck" .. BODY, m.at(x, row)) do row = row + 1 end
         stops[x] = row -- the first row below it
     end
@@ -1250,17 +1274,17 @@ return include("brushes") {
         { logic = "TowerCannonRight", x = 101, y = 77, z = 0, imageSets = { [86] = "LEVEL_TOWERCANNONRIGHT" } },
     },
     brushes = {
-        { name = "Palisade", name_PL = "Palisada", icon = 48, place = palisade, sizes = true },
-        { name = "Floor", name_PL = "Podłoga", icon = 29, place = planks },
-        { name = "Post", name_PL = "Pal", icon = 14, place = post },
+        { name = "Palisade", name_PL = "Palisada", icon = 48, drag = "paint", place = palisade, sizes = true },
+        { name = "Floor", name_PL = "Podłoga", icon = 29, drag = "row", place = planks },
+        { name = "Post", name_PL = "Pal", icon = 14, drag = "column", place = post },
         { name = "Tower", name_PL = "Baszta", icon = 105, place = tower, sizes = true,
             decorations = { "LEVEL_TOWERCANNON", "LEVEL_TORCHSTAND", "LEVEL_RAUXPAINTING", "LEVEL_CARPET", "LEVEL_LARODOOR" } },
-        { name = "Window in a tower", name_PL = "Okno w baszcie", icon = 85, place = window },
-        { name = "Cannon on the left", name_PL = "Armata po lewej", icon = 89, place = cannon(CANNONS.left, -1) },
-        { name = "Cannon on the right", name_PL = "Armata po prawej", icon = 90, place = cannon(CANNONS.right, 1) },
-        { name = "Room in a tower", name_PL = "Pokój w baszcie", icon = 507, place = room },
-        { name = "Door of a tower", name_PL = "Drzwi baszty", icon = 401, place = door },
-        { name = "Tar pit", name_PL = "Dół ze smołą", icon = 314, place = tar },
+        { name = "Window in a tower", name_PL = "Okno w baszcie", icon = 85, drag = "move", place = window },
+        { name = "Cannon on the left", name_PL = "Armata po lewej", icon = 89, drag = "move", place = cannon(CANNONS.left, -1) },
+        { name = "Cannon on the right", name_PL = "Armata po prawej", icon = 90, drag = "move", place = cannon(CANNONS.right, 1) },
+        { name = "Room in a tower", name_PL = "Pokój w baszcie", icon = 507, drag = "move", place = room },
+        { name = "Door of a tower", name_PL = "Drzwi baszty", icon = 401, drag = "move", place = door },
+        { name = "Tar pit", name_PL = "Dół ze smołą", icon = 314, drag = "row", place = tar },
         { name = "Ladder", name_PL = "Drabina", icon = 27, line = { 16, 27, 22, shortest = 3, avoids = "PTDtckrd" } },
         { name = "Cloud", name_PL = "Chmura", icon = 322, stamp = { { 322, 323 } }, avoids = "WPFTDtckrd" },
     },

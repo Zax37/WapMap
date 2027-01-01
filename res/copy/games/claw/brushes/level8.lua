@@ -10,6 +10,7 @@ local min, max, floor, abs = math.min, math.max, math.floor, math.abs
 local WATER, DEEP = rules.WATER, rules.DEEP
 local FAR = 40 -- how far down a mast looks for a deck
 local NEAR = 12 -- how far things look for what they belong to, and how high above water a pier can be
+local APART = 4 -- the fewest rows from one sail or platform to the next one on a mast
 
 local function isWater(tile) return tile == WATER or tile == DEEP or tile == 216 end
 local function middle(a, b) return floor((a + b) / 2) end
@@ -100,7 +101,15 @@ local function ship(tools, map, x1, y1, x2, y2, removing, isArea)
         end)
         return
     end
-    if not isArea or x2 - x1 < NEAR + 4 or y2 - y1 < 6 then return putShip(tools, map, middle(x1, x2), y2) end
+    local isLong, isHigh = isArea and x2 - x1 >= NEAR + 4, isArea and y2 - y1 >= 6
+    if not isLong and not isHigh then return putShip(tools, map, middle(x1, x2), y2) end
+    -- In the other direction it has its usual size.
+    if not isLong then
+        x1 = max(0, middle(x1, x2) - floor(LENGTH / 2))
+        x2 = x1 + LENGTH + 5
+    elseif not isHigh then
+        y1 = y2 - HEIGHT + 1
+    end
     local last = min(x2, map.width - 1) - 6
     local bottom = findSurface(map, x1 - 2, last + 2, y2, y1 + 6, y2 + 3)
     local rows = min((bottom or y2) - y1, last - x1)
@@ -149,9 +158,9 @@ local function deck(tools, map, x1, y1, x2, y2, removing, isArea)
     end
     local isSame = true
     for x = from, to do isSame = isSame and there.tops[x] == y1 end
-    if isSame then return end
+    if isSame then return true end
     s.isStrict = true
-    s.try(function()
+    return s.try(function()
         for x = from, to do there.tops[x] = y1 end
         there.isNew = true
         return rules.fixDeck(there, from, to, -1)
@@ -241,10 +250,17 @@ local function findHanging(s, x, top, foot)
     s.findAll(x, max(0, top - 1), x, foot, "platform")
 end
 
--- Puts a mast from the row `y` down to a deck or water. `change` can do something else with it.
+-- Puts a mast from the row `y` down to a deck or water, when there's no other one near. When it can't be there it's a bit aside.
+-- Posts can be nearer to each other. `change` can do something else with it.
 local function putMast(tools, map, x, y, last, isPost, change)
-    for _, dx in ipairs({ 0, 1, -1, 2, -2, 3, -3 }) do
+    for try, dx in ipairs({ 0, 1, -1, 2, -2, 3, -3 }) do
         local s = scene.open(tools, map)
+        for column = x - 3, try == (isPost and 2 or 1) and x + 3 or -1 do
+            local row = y
+            while row < y + FAR and map.get(column, row) == wmEMPTY do row = row + 1 end
+            local other = findMast(s, column, row)
+            if other and (other.nest == nil) == (isPost or false) then return false end
+        end
         local foot, isInWater = findFoot(s, x + dx, y, true)
         local isOwn = foot == nil and map.get(x, y) == wmEMPTY
         if isOwn then
@@ -270,44 +286,68 @@ local function putMast(tools, map, x, y, last, isPost, change)
     end
 end
 
+-- A mast next to a place or right below it. There's no room for two next to each other.
+local function findNear(s, map, x, y)
+    for _, dx in ipairs({ 0, 1, -1, 2, -2 }) do
+        local row = y
+        while row < y + NEAR and map.get(x + dx, row) == wmEMPTY do row = row + 1 end
+        local there = findMast(s, x + dx, row)
+        if there then return there end
+    end
+end
+
+-- Makes a mast higher. `change` can do something else with it.
+local function raise(s, there, top, change)
+    if top < there.top then
+        findHanging(s, there.x, top, there.top)
+        s.isStrict = true
+    end
+    return s.try(function()
+        if top < there.top then
+            if there.nest then there.nest = there.nest - there.top + top end
+            there.top, there.isNew = top, true
+        end
+        if change then return change() end
+    end)
+end
+
 local function mast(tools, map, x1, y1, x2, y2, removing, isArea)
     if removing then return removeAll(tools, map, x1, y1, x2, y2, "mast") end
     local x, s = middle(x1, x2), scene.open(tools, map)
-    -- One that is there gets higher. There's no room for two next to each other.
-    for _, dx in ipairs({ 0, 1, -1, 2, -2 }) do
-        local row = y1
-        while row < y1 + NEAR and map.get(x + dx, row) == wmEMPTY do row = row + 1 end
-        local there = findMast(s, x + dx, row)
-        if there then
-            if y1 >= there.top then return end
-            findHanging(s, there.x, y1, there.top)
-            s.isStrict = true
-            s.try(function()
-                if there.nest then there.nest = there.nest - there.top + y1 end
-                there.top, there.isNew = y1, true
-            end)
-            return
-        end
+    -- One that is there gets higher.
+    local there = findNear(s, map, x, y1)
+    if not there then
+        putMast(tools, map, x, y1, isArea and y2 or y1)
+    elseif y1 < there.top then
+        raise(s, there, y1)
     end
-    putMast(tools, map, x, y1, isArea and y2 or y1)
 end
 
 local function mastWithLadder(tools, map, x1, y1, x2, y2, removing, isArea)
     local s, isAny = scene.open(tools, map), false
+    local mouse = { middle(x1, x2), y1 }
+    local press = map.press or not isArea and mouse
+    local near = press and not removing and findNear(s, map, press[1], press[2])
+    if press and not removing and not (near and abs(mouse[1] - near.x) <= 2 and press[2] >= near.top) then
+        near, press = findNear(s, map, mouse[1], mouse[2]), mouse
+    end
+    if near then
+        -- The ladder goes up from the foot, and when the mouse goes down from where the button did, only to the mouse.
+        local first, last = min(press[2], y1), y1 > press[2] + 1 and y1 or near.foot
+        return raise(s, near, first, function()
+            for y = max(first, near.nest and near.nest + 2 or near.top), min(last, near.foot) do near.rungs[y] = true end
+        end)
+    end
     for y = y1, y2 do
         for x = x1, x2 do findMast(s, x, y) end
-    end
-    if not s.each("mast")() and not removing and not isArea then
-        for _, x in ipairs({ x1 - 1, x1 + 1 }) do if not s.each("mast")() then findMast(s, x, y1) end end
-        x1, x2 = x1 - 1, x2 + 1
     end
     s.lost = removing and {} or nil
     s.try(function()
         for there in s.each("mast") do
             if there.x >= x1 and there.x <= x2 and there.top <= y2 and there.foot >= y1 then
                 isAny = true
-                local last = min(max(y2, y1 + 1), there.foot)
-                for y = max(removing and last >= there.foot - 3 and min(y1, there.foot - 3) or y1, there.top), last do
+                local last, top = min(max(y2, y1 + 1), there.foot), not removing and there.nest and there.nest + 2 or there.top
+                for y = max(removing and last >= there.foot - 3 and min(y1, there.foot - 3) or y1, top), last do
                     there.rungs[y] = not removing or nil
                 end
             end
@@ -361,30 +401,13 @@ end
 local function hanging(kind, rows, side, usual)
     return function(tools, map, x1, y1, x2, y2, removing, isArea)
         if removing then return removeAll(tools, map, x1, y1, x2, y2, kind) end
-        local x = middle(x1, x2)
-        if not isArea then
-            local own = rules.kindOf(map.get(x1, y1))
-            if own == kind then return end
-            -- Next to one that is there: it gets longer.
-            for far = 1, usual do
-                for direction = -1, 1, 2 do
-                    local s = scene.open(tools, map)
-                    if rules.kindOf(map.get(x1 + far * direction, y1)) == kind then
-                        local there = s.find(x1 + far * direction, y1)
-                        if there and (x1 < there.x1 or x1 > there.x2) and y1 <= there.y + 1 then
-                            s.isStrict = true
-                            s.findAll(min(x1, there.x1), there.y, max(x1, there.x2), there.y + 1, "mast")
-                            s.try(function() there.x1, there.x2, there.isNew = min(x1, there.x1), max(x1, there.x2), true end)
-                            return
-                        end
-                    end
-                end
-            end
-        end
-        -- Masts that it's going to hang on.
+        -- A stroke puts it where the button went down, and then one of its ends goes with the mouse.
+        local x = not isArea and map.press and map.press[1] or middle(x1, x2)
+
+        -- Masts that go through this row or end a little under it.
         local function findAround(s, y, from, to)
             local list = {}
-            for column = from, to do
+            for column = max(0, from), min(map.width - 1, to) do
                 local row = y
                 while row < y + 6 and map.get(column, row) == wmEMPTY do row = row + 1 end
                 local one = findMast(s, column, row)
@@ -392,61 +415,119 @@ local function hanging(kind, rows, side, usual)
             end
             return list
         end
+        -- Is nothing else that hangs on masts right above or under it?
+        local function isApart(from, to, y)
+            for row = y - APART + 1, y + APART - 1 do
+                for column = from, to do if row ~= y and rules.isTop(map.get(column, row)) then return false end end
+            end
+            return true
+        end
+        -- Makes it reach from one column to another. All masts on the way carry it, also ones too near to its ends, which are then
+        -- `more` columns from them. Others in its row are joined to it.
+        local function reach(s, object, from, to, more)
+            local y, joined, isAgain = object.y, { [object] = true }, true
+            local function isNear(one) return one.x >= from and one.x <= to and one.top <= y + 6 and one.foot > y end
+            while isAgain do
+                isAgain = false
+                findAround(s, y, from, to)
+                local first, last
+                for one in s.each("mast") do
+                    if isNear(one) then first, last = min(first or one.x, one.x), max(last or one.x, one.x) end
+                end
+                if not first then return false end
+                if first - from < side then from, isAgain = first - more, true end
+                if to - last < side then to, isAgain = last + more, true end
+                for _, other in ipairs(s.findAll(from - 1, y, to + 1, y, kind)) do
+                    if other.y ~= y then return false end
+                    if not joined[other] then
+                        from, to, joined[other], isAgain = min(from, other.x1), max(to, other.x2), true, true
+                        for column, length in pairs(other.ropes) do object.ropes[column] = length end
+                        s.remove(other)
+                    end
+                end
+            end
+            if from < 0 or to >= map.width or not isApart(from, to, y) then return false end
+            for one in s.each("mast") do
+                if isNear(one) and not rules.carries(one, y, rows) then
+                    if y + rows - 1 > one.foot - 3 then return false end
+                    -- A mast that is too low gets higher.
+                    local old = one.nest or one.top - 2
+                    if one.nest then one.nest, one.top = y - 2, one.top - old + y - 2 else one.top = y - 1 end
+                    findHanging(s, one.x, one.top, one.top)
+                end
+            end
+            object.x1, object.x2, object.isNew = from, to, true
+        end
+
+        -- One that is there, under the mouse or right beside it.
+        local function findThere(s)
+            for row = y1 - rows + 1, y1 + 2 do
+                local there = rules.kindOf(map.get(x, row)) == kind and s.find(x, row)
+                if there and there.y + rows > y1 then return there end
+            end
+            for far = 1, usual do
+                for column = x - far, x + far, 2 * far do
+                    local there = rules.kindOf(map.get(column, y1)) == kind and s.find(column, y1)
+                    if there and (x < there.x1 or x > there.x2) and y1 <= there.y + 1 then return there end
+                end
+            end
+        end
+        -- Makes it longer when it isn't long enough yet. Returns true when it is.
+        local function goOn(s, there)
+            if there.x1 <= x1 and there.x2 >= x2 then return true end
+            s.isStrict = true
+            return s.try(function() return reach(s, there, min(x1, there.x1), max(x2, there.x2), side) end)
+        end
+        if not isArea then
+            local s = scene.open(tools, map)
+            local there = findThere(s)
+            if there then return goOn(s, there) end
+        end
+
+        local column, row -- where it is in the end
         local function put(y, width)
             local s = scene.open(tools, map)
             s.isStrict = true
             local from, to = isArea and x1 or x, isArea and x2 or x
-            local list = findAround(s, y, max(0, from), min(map.width - 1, to))
-            for far = 1, usual do
-                if #list == 0 then
-                    list = findAround(s, y, max(0, from - far), from - far)
-                    if #list == 0 then list = findAround(s, y, to + far, to + far) end
+            local list = findAround(s, y, from, to)
+            for far = 1, max(usual, 3) do -- a new mast can't be nearer
+                for _, place in ipairs({ from - far, to + far }) do
+                    if #list == 0 then list = findAround(s, y, place, place) end
                 end
             end
             if #list == 0 then return nil end
-            if not isArea then from, to = list[1].x - width, list[1].x + width end
-            return s.try(function()
-                -- Others that are too near its ends carry it, too.
-                local isAgain = true
-                while isAgain do
-                    isAgain = false
-                    local first, last = list[1].x, list[1].x
-                    for _, one in ipairs(findAround(s, y, max(0, from), min(map.width - 1, to))) do
-                        first, last = min(first, one.x), max(last, one.x)
-                    end
-                    if first - from < side then from, isAgain = first - (isArea and side or width), true end
-                    if to - last < side then to, isAgain = last + (isArea and side or width), true end
-                end
-                if from < 0 or to >= map.width then return false end
-                for one in s.each("mast") do
-                    if one.x >= from and one.x <= to and one.top <= y + 6 and one.foot > y and not rules.carries(one, y, rows) then
-                        if y + rows - 1 > one.foot - 3 then return false end
-                        -- A mast that is too low gets higher.
-                        local old = one.nest or one.top - 2
-                        if one.nest then one.nest, one.top = y - 2, one.top - old + y - 2 else one.top = y - 1 end
-                        findHanging(s, one.x, one.top, one.top)
-                    end
-                end
-                s.add({ kind = kind, id = "new", isNew = true, x1 = from, x2 = to, y = y, ropes = {} })
+            local mast = list[1].x
+            local isDone = s.try(function()
+                local new = s.add({ kind = kind, id = "new", isNew = true, y = y, ropes = {} })
+                if isArea then return reach(s, new, min(from, mast), max(to, mast), side) end
+                return reach(s, new, min(x, mast - width), max(x, mast + width), width)
             end)
+            if isDone then column, row = mast, y end
+            return isDone
         end
         for _, dy in ipairs({ 0, -1, 1, -2, 2, -3, 3 }) do
             for width = usual, isArea and usual or side, -1 do
-                local isDone = put(y1 + dy, width)
-                if isDone then return end
-                if isDone == nil then break end
+                if not row and put(y1 + dy, width) == nil then break end
             end
         end
-        -- There's no mast here yet.
-        for row = y1 - 2, y1 + rows + 2 do
-            for column = x - side, x + side do if map.get(column, row) ~= wmEMPTY then return end end
+        if not row then
+            -- There's no mast here yet.
+            for y = y1 - 2, y1 + rows - 1 do
+                for i = x - side, x + side do if map.get(i, y) ~= wmEMPTY then return end end
+            end
+            local isDone = putMast(tools, map, x, max(0, y1 - 7), y1 + 12, false, function(new, s)
+                new.nest, column = y1 - 3, new.x
+                if new.nest - new.top < 2 then return false end
+                local object = s.add({ kind = kind, id = "new", isNew = true, y = y1, ropes = {} })
+                if isArea then return reach(s, object, min(x1, new.x - side), max(x2, new.x + side), side) end
+                return reach(s, object, new.x - usual, new.x + usual, usual)
+            end)
+            if isDone then row = y1 end
         end
-        putMast(tools, map, x, max(0, y1 - 7), y1 + 12, false, function(new, s)
-            new.nest = y1 - 3
-            if new.nest - new.top < 2 then return false end
-            local from, to = isArea and min(x1, x - side) or x - usual, isArea and max(x2, x + side) or x + usual
-            s.add({ kind = kind, id = "new", isNew = true, x1 = from, x2 = to, y = y1, ropes = {} })
-        end)
+        if isArea or not row then return end
+        local s = scene.open(tools, map)
+        local there = s.find(column, row)
+        return there and goOn(s, there)
     end
 end
 
@@ -536,15 +617,14 @@ local function crate(tools, map, x1, y1, x2, y2, removing, isArea)
     if not isArea then
         local own = map.get(x1, y1)
         if rules.isCrate[own] then return end
-        -- Above others: one more.
-        for row = y1 + 1, y1 + 2 do
-            if rules.isCrate[map.get(x1, row)] then
-                local s = scene.open(tools, map)
-                local there = s.find(x1, row)
-                s.isStrict = true
-                if there then s.try(function() there.count, there.isNew = there.count + 1, true end) end
-                return
-            end
+        -- Right above others: one more. From higher up it would fall on them.
+        local row = tools.fall(map, x1, y1 + 1, FAR)
+        if rules.isCrate[map.get(x1, row)] then
+            local s = scene.open(tools, map)
+            local there = s.find(x1, row)
+            s.isStrict = true
+            if there and row <= y1 + 2 then s.try(function() there.count, there.isNew = there.count + 1, true end) end
+            return
         end
     end
     local function put(x, count)
@@ -595,7 +675,7 @@ local function pier(tools, map, x1, y1, x2, y2, removing, isArea)
         end)
         return
     end
-    if not isArea then x1, x2 = x1 - 2, x1 + 3 end
+    if not isArea and x1 == x2 then x1, x2 = x1 - 2, x1 + 3 end
     while x2 - x1 + 1 < rules.SHORTEST_PIER do x2 = x2 + 1 end
     if x1 < 0 then x1, x2 = 0, x2 - x1 end
     if x2 >= map.width then x1, x2 = x1 - x2 + map.width - 1, map.width - 1 end
@@ -769,6 +849,16 @@ local function water(tools, map, x1, y1, x2, y2, removing)
     end
 end
 
+-- Does a place belong to an object of this kind, or is one of these tiles there?
+local function isKind(kind, ...)
+    local isTile = {}
+    for _, tile in ipairs({ ... }) do isTile[tile] = true end
+    return function(_, map, x, y)
+        local tile = map.get(x, y)
+        return isTile[tile] == true or kind ~= nil and rules.kindOf(tile) == kind
+    end
+end
+
 -- The eraser: called for all places that have changed, but it does everything at once.
 local function erase(tools, map)
     if not map.erasing or map.isErased then return end
@@ -821,23 +911,27 @@ return include("brushes") {
     },
     objects = { { logic = "GooCoverup", x = 32, y = 25, z = 8000, imageSets = { [DEEP] = "LEVEL_WATERCOVER1" } } },
     brushes = {
-        { name = "Ship", name_PL = "Statek", icon = 189, place = ship, step = { LENGTH + 7, HEIGHT }, decorations = ON_SHIPS },
-        { name = "Deck", name_PL = "Pokład", icon = 157, place = deck },
-        { name = "Porthole", name_PL = "Bulaj", icon = 189, place = hole(189), step = { 2, 2 } },
-        { name = "Gun port", name_PL = "Furta działowa", icon = 174, place = hole(174), step = { 2, 2 },
-            decorations = { "LEVEL_CANNON2" } },
-        { name = "Mast", name_PL = "Maszt", icon = 82, place = mast, step = { 6, 1 }, decorations = ON_SHIPS },
-        { name = "Mast with a ladder", name_PL = "Maszt z drabiną", icon = 516, place = mastWithLadder },
-        { name = "Crow's nest", name_PL = "Bocianie gniazdo", icon = 37, place = nest, step = { 3, 1 } },
-        { name = "Sail", name_PL = "Żagiel", icon = 48, place = hanging("sail", 3, rules.SIDE, 7), step = { 1, 4 },
+        { name = "Ship", name_PL = "Statek", icon = 189, place = ship, least = { NEAR + 5, 7 }, own = isKind("ship"),
             decorations = ON_SHIPS },
-        { name = "Platform on a mast", name_PL = "Platforma na maszcie", icon = 538, place = hanging("platform", 2, 1, 2),
-            step = { 1, 4 }, decorations = ON_SHIPS },
-        { name = "Rope ladder", name_PL = "Drabinka linowa", icon = 83, place = rope, step = { 3, 1 } },
-        { name = "Crate", name_PL = "Skrzynia", icon = 93, place = crate, step = { 3, 1 }, decorations = ON_SHIPS },
-        { name = "Pier", name_PL = "Pomost", icon = 505, place = pier, decorations = ON_SHIPS },
-        { name = "Bollard", name_PL = "Poler", icon = 504, place = bollard, step = { 3, 1 } },
-        { name = "Post", name_PL = "Słup", icon = 191, place = post, step = { 4, 1 }, decorations = ON_SHIPS },
-        { name = "Water", name_PL = "Woda", icon = DEEP, place = water },
+        { name = "Deck", name_PL = "Pokład", icon = 157, drag = "row", place = deck },
+        { name = "Porthole", name_PL = "Bulaj", icon = 189, place = hole(189), step = { 2, 2 }, own = isKind(nil, 189) },
+        { name = "Gun port", name_PL = "Furta działowa", icon = 174, place = hole(174), step = { 2, 2 }, own = isKind(nil, 174),
+            decorations = { "LEVEL_CANNON2" } },
+        { name = "Mast", name_PL = "Maszt", icon = 82, place = mast, step = { 6, 1 }, own = isKind("mast"), decorations = ON_SHIPS },
+        { name = "Mast with a ladder", name_PL = "Maszt z drabiną", icon = 516, place = mastWithLadder, step = { 6, 1 },
+            own = isKind("mast") },
+        { name = "Crow's nest", name_PL = "Bocianie gniazdo", icon = 37, place = nest, step = { 3, 1 }, own = isKind("mast") },
+        { name = "Sail", name_PL = "Żagiel", icon = 48, drag = "row", place = hanging("sail", 3, rules.SIDE, 7),
+            own = isKind("sail"), decorations = ON_SHIPS },
+        { name = "Platform on a mast", name_PL = "Platforma na maszcie", icon = 538, drag = "row",
+            place = hanging("platform", 2, 1, 2), own = isKind("platform"), decorations = ON_SHIPS },
+        { name = "Rope ladder", name_PL = "Drabinka linowa", icon = 83, place = rope, step = { 3, 1 }, own = isKind("rope") },
+        { name = "Crate", name_PL = "Skrzynia", icon = 93, place = crate, step = { 3, 1 }, own = isKind("crate"), falls = FAR,
+            decorations = ON_SHIPS },
+        { name = "Pier", name_PL = "Pomost", icon = 505, drag = "row", place = pier, own = isKind("pier"), decorations = ON_SHIPS },
+        { name = "Bollard", name_PL = "Poler", icon = 504, place = bollard, step = { 3, 1 }, own = isKind(nil, 504, 581, 582) },
+        { name = "Post", name_PL = "Słup", icon = 191, place = post, step = { 4, 1 }, own = isKind("mast", 190, 191, 579),
+            decorations = ON_SHIPS },
+        { name = "Water", name_PL = "Woda", icon = DEEP, place = water, own = "w" },
     },
 }

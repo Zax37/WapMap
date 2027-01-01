@@ -1,5 +1,7 @@
 -- Brushes of level 5. brush/README.md describes the fields.
 
+local min, max = math.min, math.max
+
 -- R is the upper row of a roof and U the lower one, one tile to the right.
 local draw = {}
 local function has(list, letter) return list:find(letter, 1, true) ~= nil end
@@ -24,7 +26,7 @@ end
 local function roof(tools, map, x1, y1, x2, y2, removing)
     if removing then return tools.remove(map, x1, y1, x2, y2, "RU") end
     local function letter(x, y) return tools.letter(map, x, y) end
-    local y = letter(x1, y1) == "U" and y1 - 1 or y1
+    local y = letter(map.press and map.press[1] or x1, y1) == "U" and y1 - 1 or y1
     local function fits(x)
         return (letter(x, y) == "." or letter(x, y) == "R") and (letter(x, y + 1) == "." or letter(x, y + 1) == "U")
             and tools.isAllowed(map.plane, x, y)
@@ -87,7 +89,7 @@ local function drawBridge(tools, map, left, right, row)
         return 0
     end
     local inside = right - left - 1
-    local arches = math.max(1, math.floor((inside + 1) / 4 + 0.5))
+    local arches = max(1, math.floor((inside + 1) / 4 + 0.5))
     local isPost, x = {}, left
     for i = 1, arches - 1 do
         x = x + math.floor((inside - (arches - 1)) * i / arches) - math.floor((inside - (arches - 1)) * (i - 1) / arches) + 1
@@ -111,8 +113,37 @@ local function drawBridge(tools, map, left, right, row)
     tools.finishLines(map)
 end
 
+-- Columns of both ends of a bridge that is next to this place.
+local function findBridge(tools, map, x, y)
+    for _, i in ipairs({ x, x - 1, x + 1, x - 2, x + 2 }) do
+        if has("DK", tools.letter(map, i, y)) then
+            local left, right = i, i
+            while map.get(left, y) ~= FIRST and isDeck(tools.letter(map, left, y)) do left = left - 1 end
+            while map.get(right, y) ~= LAST and isDeck(tools.letter(map, right, y)) do right = right + 1 end
+            return left, right
+        end
+    end
+end
+
 local function bridge(tools, map, x1, y1, x2, y2, removing)
     if removing then return tools.remove(map, x1, y1, x2, y2, "DKP") end
+    -- It goes on with those that it touches.
+    local isFound, columns = false, { x1, x2 }
+    for x = x1 + 1, x2 - 1 do columns[#columns + 1] = x end
+    for _, dy in ipairs({ 0, 1, -1 }) do
+        for _, x in ipairs(columns) do
+            local first, last = findBridge(tools, map, x, y1 + dy)
+            if first then
+                x1, x2, isFound = min(x1, first), max(x2, last), true
+                map.set(first, y1 + dy, wmEMPTY)
+                map.set(last, y1 + dy, wmEMPTY)
+            end
+        end
+        if isFound then
+            y1 = y1 + dy
+            break
+        end
+    end
     local at = tools.reader(map)
     local function isFree(x, y) return isRoom(tools, map, at, x, y) end
     local function findBank(x, y, side)
@@ -132,11 +163,11 @@ local function bridge(tools, map, x1, y1, x2, y2, removing)
         end
     end
     if not row then
-        if tools.isGround(map, at, middle, y1 + 1) then return end
-        left, right, row = x1, math.max(x2, x1 + 4), y1
-        for x = left, right do if not isFree(x, row) then return end end
+        if tools.isGround(map, at, middle, y1 + 1) then return false end
+        left, right, row = x1, max(x2, x1 + 4), y1
+        for x = left, right do if not isFree(x, row) then return false end end
     end
-    if right - left < 3 or not tools.isAllowed(map.plane, middle, row) then return end
+    if right - left < 3 or not tools.isAllowed(map.plane, middle, row) then return false end
     drawBridge(tools, map, left, right, row)
 end
 
@@ -286,12 +317,12 @@ return include("brushes") {
     brushes = {
         { name = "Stones", name_PL = "Kamienie", icon = 307, fill = "r", decorations = { "LEVEL_BUSH", "LEVEL_SIGNPOST" } },
         { name = "Spikes in the ground", name_PL = "Kolce w ziemi", icon = 405, pit = "s" },
-        { name = "Roof to walk on", name_PL = "Dach do chodzenia", icon = 203, place = roof, letters = "R" },
+        { name = "Roof to walk on", name_PL = "Dach do chodzenia", icon = 203, drag = "row", place = roof, letters = "R" },
         { name = "Ladder", name_PL = "Drabina", icon = 231,
             line = { 516, 231, 498, from = "U", foot = { [300] = 303, [301] = 303, [309] = 303, [310] = 303 } } },
         planks.brush,
         { name = "Clay fence", name_PL = "Gliniany mur", icon = 234, line = { FIRST, MIDDLE, LAST, across = true, joins = "DK" } },
-        { name = "Clay bridge", name_PL = "Gliniany most", icon = 526, place = bridge, letters = "D" },
+        { name = "Clay bridge", name_PL = "Gliniany most", icon = 526, drag = "row", place = bridge, letters = "D" },
         { name = "Clay house", name_PL = "Gliniany dom", icon = 246,
             ground = "r", sink = 1, decorations = ON_HOUSES, stamp = {
             { -9, -9, -9, 201, 202, 203, 203, 203, 203, 203, 204, 205, 206 },
@@ -357,7 +388,7 @@ return include("brushes") {
             { 284, 285, 287, 277, 279, 291, 289, 282, 290, -9 },
             { 293, 294, 295, 296, 295, 296, 295, 296, 297, 298 },
         } },
-        { name = "Invisible ground", name_PL = "Niewidzialne podłoże", icon = 509, stamp = { { 509 } },
+        { name = "Invisible ground", name_PL = "Niewidzialne podłoże", icon = 509, drag = "paint", stamp = { { 509 } },
             decorations = { "LEVEL_WALKENDCAP" } },
     },
 }

@@ -14,6 +14,9 @@ local RAW = 2 -- so many repairs one after another may go into a place that wasn
 local LONGEST = 10 -- so many repairs one after another at most, in the original maps up to 7 are needed
 local ROUNDS = 14 -- how many times a shape is finished anew when finishing it changes something else
 local WIDEST = 40 -- how far away the end of a sea may be that has no banks
+local LONG = 200 -- so many columns of the lower edge of a rock are changed at once
+local LOWER = 3 -- how many rows it may go down there
+local EDGES = 9 -- after so many rounds only one step after another is changed
 local AIR = "."
 local floor, min, max = math.floor, math.min, math.max
 
@@ -443,7 +446,9 @@ end
 local function smooth(model, now, set, changes, wanted, locked, before, material, round)
     local rules, main, base, again = model.least, model.main, model.base, false
     local isBack = not material or model.open[material] -- something is being erased or put in the background
-    local function solid(x, y) return base[now(x, y)] == main end
+    local isDug = isBack or model.whole:find(material, 1, true) ~= nil -- or it's a river
+    local trialX, trialY -- a place that isn't filled yet
+    local function solid(x, y) return x == trialX and y == trialY or base[now(x, y)] == main end
     -- What was like that before stays: original maps have some of these shapes under their rivers and in front of their walls.
     local function isNew(...)
         local list = { ... }
@@ -469,14 +474,114 @@ local function smooth(model, now, set, changes, wanted, locked, before, material
         again = true
         return true
     end
+    -- How many steps one tile high there would be under the rock around a place that gets filled.
+    local function countSteps(way)
+        local number = 0
+        trialX, trialY = way[2], way[3]
+        for y = trialY - 1, trialY + 2 do
+            for x = trialX - 1, trialX + 1 do
+                if solid(x, y) and not solid(x, y + 1) then
+                    for side = -1, 1, 2 do
+                        if solid(x + side, y - 1) and not solid(x + side, y) then number = number + 1 end
+                    end
+                end
+            end
+        end
+        trialX, trialY = nil, nil
+        return number
+    end
     -- Makes the first of changes that can be made: { fills, x, y }. When it doesn't help, because something else undoes it, the
-    -- next rounds begin with others.
+    -- next rounds begin with others. A river isn't filled when there's anything else to do, at least in the first rounds.
     local function fix(ways)
         local first = floor((round - 1) / 3)
-        for i = 0, #ways - 1 do
-            local way = ways[(first + i) % #ways + 1]
-            if change(way[1], way[2], way[3]) then return end
+        for part = 1, 2 do
+            for i = 0, #ways - 1 do
+                local way = ways[(first + i) % #ways + 1]
+                local isRiver = first < 2 and way[1] and model.whole:find(now(way[2], way[3]), 1, true) ~= nil
+                if isRiver == (part == 2) and change(way[1], way[2], way[3]) then return end
+            end
         end
+    end
+    -- The lower edge of a rock that is being painted, with a step one tile high in this corner. All of it is changed at once: it goes
+    -- down by as few corners as possible, so that there are only higher steps, and nothing narrow hangs from it.
+    local function smoothEdge(x, y)
+        local function isPainted(i, row)
+            return base[wanted[key(i, row)] or AIR] == main or base[changes[key(i, row)] or AIR] == main and base[before(i, row)] ~= main
+        end
+        -- The row of the edge in the next column, or nothing where the rock ends.
+        local function follow(i, row, side)
+            if i + side < 0 or i + side > model.right then return end
+            if solid(i + side, row) then
+                while row < model.bottom and solid(i + side, row + 1) do row = row + 1 end
+                return row
+            end
+            while row > 0 and solid(i, row) do
+                if solid(i + side, row) then return row end
+                row = row - 1
+            end
+        end
+        local edge = { { x = x, y = y, isFixed = not isPainted(x, y) } }
+        for side = -1, 1, 2 do
+            local last = side < 0 and edge[1] or edge[#edge]
+            while last and not last.isFixed do
+                local row = follow(last.x, last.y, side)
+                last = row and { x = last.x + side, y = row, isFixed = #edge > LONG or not isPainted(last.x + side, row) }
+                if last then table.insert(edge, side < 0 and 1 or #edge + 1, last) end
+            end
+        end
+        -- The cheapest way to each state: how much lower it is there, `kind`: 0 after the end of the rock, 1 after a step down, -1 after
+        -- a step up, and how many columns it has been so, up to 3.
+        local states = {}
+        local function isFree(i, row)
+            local x = edge[i].x
+            for side = -1, 1, 2 do
+                -- Another rock next to it would become one with it.
+                for j = row, row + 1 do
+                    if solid(x + side, j) and not (edge[i + side] and edge[i + side].y >= j) then return false end
+                end
+            end
+            return row < model.bottom and locked(key(x, row)) < 100 and not model.whole:find(now(x, row), 1, true)
+                and not solid(x, row) and not solid(x, row + 1)
+        end
+        for i, place in ipairs(edge) do
+            local nextStates, was = {}, i > 1 and place.y - edge[i - 1].y or 0 -- the step that was painted
+            for lower = 0, place.isFixed and 0 or LOWER do
+                local row = place.y + lower
+                if lower > 0 and not isFree(i, row) then break end
+                local function add(kind, width, cost, from)
+                    local id = lower * 100 + (kind + 1) * 10 + width
+                    cost = cost + lower + row % 2 * 0.1 -- it's always the same one of two that are as good
+                    if not nextStates[id] or cost < nextStates[id].cost then
+                        nextStates[id] = { row = row, x = place.x, top = place.y, kind = kind, width = width, cost = cost, from = from }
+                    end
+                end
+                if i == 1 then
+                    add((place.isFixed or place.x == 0) and -1 or 0, place.isFixed and 3 or 1, 0)
+                end
+                for _, state in pairs(states) do
+                    local d, cost = row - state.row, state.cost
+                    if d == 1 or d == -1 then cost = cost + 1000 end
+                    if d < 0 and state.kind >= 0 and state.width < 3 then cost = cost + (state.width == 1 and 200 or 1000) end
+                    if d ~= 0 then cost = cost + (d * was > 0 and 0.2 or 200) end
+                    add(d == 0 and state.kind or d > 0 and 1 or -1, d == 0 and min(3, state.width + 1) or 1, cost, state)
+                end
+            end
+            states = nextStates
+        end
+        local best, isEnd = nil, not edge[#edge].isFixed and edge[#edge].x < model.right
+        for _, state in pairs(states) do
+            if isEnd and state.kind == 1 and state.width < 3 then state.cost = state.cost + (state.width == 1 and 200 or 1000) end
+            if not best or state.cost < best.cost then best = state end
+        end
+        while best do
+            for row = best.top + 1, best.row do change(true, best.x, row) end
+            best = best.from
+        end
+    end
+    -- A step one tile high under a rock, from a corner up to the next column.
+    local function isLowStep(x, y, side)
+        return solid(x, y) and not solid(x, y + 1) and solid(x + side, y - 1) and not solid(x + side, y)
+            and isNew(x, y, x, y + 1, x + side, y - 1, x + side, y)
     end
     local list, seen = {}, {}
     for k in pairs(changes) do
@@ -504,22 +609,34 @@ local function smooth(model, now, set, changes, wanted, locked, before, material
                 if solid(x, y) and not solid(x, y - 1) and solid(x - side, y - 1) and not solid(x + side, y)
                     and isNew(x, y, x, y - 1, x - side, y - 1, x + side, y) then
                     local less, wider, higher = { false, x, y }, { true, x + side, y }, { true, x, y - 1 }
-                    fix(isBack and { less, wider, higher }
+                    fix(isDug and { less, wider, higher }
                         or wanted[key(x - side, y - 1)] and not wanted[k] and { higher, wider, less } or { wider, higher, less })
                 end
-                if solid(x, y) and not solid(x, y + 1) and solid(x + side, y - 1) and not solid(x + side, y)
-                    and isNew(x, y, x, y + 1, x + side, y - 1, x + side, y) then
+                if (isBack or round > EDGES) and isLowStep(x, y, side) then
                     local less, deeper = { false, x, y }, { false, x + side, y - 1 }
                     local wider, lower = { true, x + side, y }, { true, x, y + 1 }
+                    local isLower = wanted[k] and not wanted[key(x + side, y - 1)]
+                    local number = not isBack and countSteps(lower) - countSteps(wider) or 0
+                    if number ~= 0 then isLower = number < 0 end
                     fix(isBack and (wanted[key(x + side, y)] and { deeper, less, wider } or { less, deeper, wider })
-                        or wanted[k] and not wanted[key(x + side, y - 1)] and { lower, wider, less } or { wider, lower, less })
+                        or isLower and { lower, wider, less } or { wider, lower, less })
                 end
             end
         end
         if rules.narrow and solid(x, y) and solid(x + 1, y) and not solid(x - 1, y) and not solid(x + 2, y)
             and isNew(x, y, x + 1, y, x - 1, y, x + 2, y) then
             local less, wider, other = { false, x + 1, y }, { true, x + 2, y }, { true, x - 1, y }
-            fix(isBack and { less, { false, x, y }, wider, other } or { wider, other, less })
+            fix(isDug and { less, { false, x, y }, wider, other } or { wider, other, less })
+        end
+    end
+    -- When the rest is done.
+    for _, k in ipairs(rules.steps and not isBack and not again and round <= EDGES and list or {}) do
+        local x, y = split(k)
+        for side = -1, 1, 2 do
+            if isLowStep(x, y, side) then
+                smoothEdge(x, y)
+                if isLowStep(x, y, side) then smoothEdge(x + side, y - 1) end
+            end
         end
     end
     return again

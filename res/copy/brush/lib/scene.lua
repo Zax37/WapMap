@@ -215,6 +215,19 @@ return function(kinds, options)
             return true
         end
 
+        -- Can all objects be read from the map afterwards, too? One may hide too much of another, such as a pier the end of a ship.
+        local function isReadable(cells, owners)
+            local function at(x, y) return cells[key(x, y)] or s.get(x, y) end
+            local first = {} -- one visible place of each
+            for k, object in pairs(owners) do
+                if kindOf[cells[k]] == object.kind and k < (first[object] or k + 1) then first[object] = k end
+            end
+            for object, k in pairs(first) do
+                if not kinds[object.kind].read(at, split(k)) then return false end
+            end
+            return true
+        end
+
         -- Puts all objects on the map. Returns false and changes nothing when there's no room for them, or when s.isRight(), if
         -- there's such a function, returns false.
         function s.commit()
@@ -255,6 +268,7 @@ return function(kinds, options)
             end
             if not addNeeded(cells, true) or s.isRight and not s.isRight() then return false end
             addNeeded(cells)
+            if s.isStrict and not isReadable(cells, owners) then return false end
             local before = drawBefore()
             for k, tile in pairs(cells) do
                 local x, y = split(k)

@@ -275,7 +275,7 @@ local function stretchBushes(parts, map, left, top, right, bottom, found)
         local row, above = top, old[parts.tools.key(x, top)]
         repeat
             local letter = above and above[4] or "L"
-            cells[#cells + 1] = { x, row, letters[letter][1], letter }
+            if letters[letter] then cells[#cells + 1] = { x, row, letters[letter][1], letter } end -- a rock can be right above them
             row = row - 1
             above = old[parts.tools.key(x, row)]
         until not above

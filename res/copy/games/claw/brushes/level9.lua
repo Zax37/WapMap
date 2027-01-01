@@ -17,8 +17,9 @@ local kindOf = {} -- [tile] = letter
 for letter, tiles in pairs(letters) do
     for _, tile in ipairs(tiles) do kindOf[tile] = letter end
 end
-local min = math.min
+local min, max, abs = math.min, math.max, math.abs
 local LONGEST = 40 -- how far ropes and nets look for something to hang from
+local NEAR = 3 -- how many rows from the cursor a beach goes on, and planks of a net are joined with other ones
 local ROOM = 2 -- so many rows are at least between two floors in a wall
 local PLANKS, BOARDS = "DHVKL", "WKLM"
 local function has(list, letter) return list:find(letter, 1, true) ~= nil end
@@ -87,7 +88,7 @@ local function isTwice(tile, dx) return tile(dx, 0) == 44 and tile(dx + 1, 0) ==
 local function half(letter, other, side, tiles)
     return function(near, tile, _, x, y)
         if near(-side, 0) ~= other and not isTwice(tile, 0) then return end
-        local function goesOn(dy) return near(0, dy) == "?" or near(0, dy) == letter and not isGap(tile, 0, math.min(dy, 0)) end
+        local function goesOn(dy) return near(0, dy) == "?" or near(0, dy) == letter and not isGap(tile, 0, min(dy, 0)) end
         if not goesOn(-1) then return tiles.top end
         if not goesOn(-2) and near(0, -1) ~= "?" then return tiles.rope end
         if not goesOn(1) and near(0, 1) ~= "S" then return tiles.bottom end
@@ -440,10 +441,11 @@ end
 local function painter(own, choose)
     return function(tools, map, x1, y1, x2, y2, removing, isArea)
         if removing then return tools.remove(map, x1, y1, x2, y2, own) end
-        local list = {}
+        local list, isOld = {}, false
         for y = y1, y2 do
             for x = x1, x2 do
                 local letter = tools.letter(map, x, y)
+                isOld = isOld or has(own, letter)
                 local new = letter ~= "?" and tools.isAllowed(map.plane, x, y) and choose(letter, tools, map, x, y, isArea, y1)
                 if new and new ~= letter then list[#list + 1] = { x, y, new, letter } end
             end
@@ -451,6 +453,7 @@ local function painter(own, choose)
         clear(tools, map, x1, y1, x2, y2, function(letter, x, y)
             return letter == "x" and tools.isAllowed(map.plane, x, y) and choose(letter, tools, map, x, y, isArea, y1)
         end)
+        if #list == 0 then return isOld end
         for _, one in ipairs(list) do put(map, one[1], one[2], one[3]) end
         tools.finishLines(map)
         return isThere(tools, map, list, own)
@@ -459,6 +462,7 @@ end
 
 -- A post goes on from the one that is right next to the cursor, so that it stays straight when the hand shakes.
 local function align(tools, map, x, y, letter)
+    if map.press then x, y = map.press[1], map.press[2] end
     for _, column in ipairs({ x, x - 1, x + 1 }) do
         for row = y - 1, y + 1 do
             if tools.letter(map, column, row) == letter then return column end
@@ -486,7 +490,7 @@ local function thickPost(tools, map, x1, y1, x2, y2, removing, isArea)
         if x1 + 1 >= map.width then x1 = x1 - 1 end
     end
     local list = {}
-    for x = x1, math.max(x1, x2 - 1), 2 do
+    for x = x1, max(x1, x2 - 1), 2 do
         local function isTaken(letter, column) return not has(".SIJO?", letter) and letter ~= (column == x and "T" or "U") end
         for y = y1, y2 do
             if has("SIJO?", tools.letter(map, x, y)) or has("SIJO?", tools.letter(map, x + 1, y))
@@ -538,29 +542,98 @@ local function ropes(tools, map, x1, y1, x2, y2, removing)
     tools.finishLines(map)
 end
 
+-- The first and the last row of a net next to a place, with the planks that are only there for it.
+local function findNet(tools, map, x, y)
+    local function isNet(i, j) return has("VNM", tools.letter(map, i, j)) end
+    for _, row in ipairs({ y, y + 1, y - 1 }) do
+        for _, column in ipairs({ x, x - 1, x + 1, x - 2, x + 2 }) do
+            if isNet(column, row) then
+                local top, bottom = row, row
+                while isNet(column, top) and isNet(column, top - 1) do top = top - 1 end
+                while isNet(column, bottom + 1) do bottom = bottom + 1 end
+                return column, top, bottom
+            end
+        end
+    end
+end
+
 -- A net hangs from the planks above, down to the cursor. On boards it may begin anywhere, and elsewhere it gets planks. The one
--- drawn as a rectangle hangs only from planks right above it.
+-- drawn as a rectangle hangs only from planks right above it. A stroke goes on with a net that is near, and all of it gets planks in
+-- the same row, the one from the place where the button went down.
 local function net(tools, map, x1, y1, x2, y2, removing, isArea)
     if removing then return tools.remove(map, x1, y1, x2, y2, "NM") end
-    local reach = isArea and 2 or LONGEST
-    for x = x1, x2 do
-        local letter = tools.letter(map, x, y1)
+    local reach, planks = isArea and not map.press and 2 or LONGEST, nil
+    -- What a net in this column is made of, the row where it begins, and whether it hangs from something there.
+    local function begin(x, y)
+        local letter = tools.letter(map, x, y)
         if has("DVHKL", letter) then
-            letter = tools.letter(map, x, y1 + 1)
-            y1, y2 = y1 + 1, math.max(y2, y1 + 2)
+            y = y + 1
+            letter = tools.letter(map, x, y)
         end
-        local own = has("WM", letter) and "M" or has(".gN", letter) and "N"
-        if own and tools.isAllowed(map.plane, x, y1) then
+        local own = has("WM", letter) and "M" or has(".gN", letter) and "N" or nil
+        if not own then return end
+        local set, top = own == "M" and "WM" or ".gN", y
+        while y - top < reach and has(set, tools.letter(map, x, top - 1)) do top = top - 1 end
+        local above = tools.letter(map, x, top - 1)
+        local hangs = own == "M" and has("KL", above) or own == "N" and has("DHV", above)
+        return own, hangs and top or y, hangs
+    end
+    if map.press then
+        local i, row = map.press[1], map.press[2]
+        local column, top, bottom = findNet(tools, map, i, row)
+        if not column then
+            -- Or with the one above whose planks it hangs from after a click.
+            while map.press[2] - row < reach and has(".g", tools.letter(map, i, row - 1)) do row = row - 1 end
+            if has("DVN", tools.letter(map, i, row - 1)) then
+                column, top = findNet(tools, map, i, row - 1)
+                bottom = map.press[2]
+            end
+        end
+        if column and y1 >= top - 1 then
+            y1, y2 = top, y2 - y1 < 2 and bottom or max(y2, top)
+        elseif column and tools.letter(map, column, top) == "V" then
+            -- It goes up. Planks as wide as the net were only there for it.
+            local left, right = column, column
+            while tools.letter(map, left - 1, top) == "V" do left = left - 1 end
+            while tools.letter(map, right + 1, top) == "V" do right = right + 1 end
+            local isOwn = true
+            for _, side in ipairs({ -1, 1 }) do
+                local i = side < 0 and left or right
+                isOwn = isOwn and tools.letter(map, i + side, top) == "D" and not has("DHVKLCP", tools.letter(map, i + 2 * side, top))
+            end
+            if isOwn then
+                empty(map, left - 1, top)
+                empty(map, right + 1, top)
+                for i = left, right do put(map, i, top, "N") end
+                x1, x2, y2 = min(x1, left), max(x2, right), max(y2, top)
+            end
+        end
+        local own, top, hangs = begin(max(x1, min(x2, map.press[1])), y1)
+        if own == "N" then planks = hangs and top - 1 or top end
+        -- It doesn't get planks right above or below other ones that are in its way.
+        for far = 1, planks and not hangs and NEAR or 0 do
+            for x = x1 - 1, x2 + 1 do
+                for side = -1, planks == y1 and 1 or -2, 2 do
+                    if has("DHV", tools.letter(map, x, y1 + side * far)) then planks = y1 + side * far end
+                end
+            end
+        end
+        if planks and planks > y1 then y1 = planks end
+    end
+    for x = x1, x2 do
+        local own, top, hangs = begin(x, y1)
+        if own == "N" and planks and top - (hangs and 1 or 0) ~= planks and (not hangs or abs(top - 1 - planks) > NEAR) then
+            local isFree = true
+            for y = planks, max(top, planks) do isFree = isFree and has(".gN", tools.letter(map, x, y)) end
+            if isFree then top, hangs = planks, false end
+        end
+        if own and tools.isAllowed(map.plane, x, top) then
             local set = own == "M" and "WM" or ".gN"
-            local top = y1
-            while y1 - top < reach and has(set, tools.letter(map, x, top - 1)) do top = top - 1 end
-            local above = tools.letter(map, x, top - 1)
-            local hangs = own == "M" and has("KL", above) or own == "N" and has("DHV", above)
-            if not hangs then top = y1 end
-            local bottom = math.max(y2, top + (hangs and 1 or 2))
             if hangs or own == "M" or not has("DHVKLWMC", tools.letter(map, x, top)) then
-                for y = top, bottom do
-                    if not has(set, tools.letter(map, x, y)) then break end
+                for y = top, max(y2, top + (hangs and 1 or 2)) do
+                    -- Right next to a mast it would be the net of a yard.
+                    local isBeside = tools.letter(map, x - 1, y) == "x" or tools.letter(map, x + 1, y) == "x"
+                    if not has(set, tools.letter(map, x, y)) or isBeside then break end
                     put(map, x, y, own == "N" and y == top and not hangs and "V" or own)
                 end
             end
@@ -571,19 +644,24 @@ end
 
 local function beach(tools, map, x1, y1, x2, y2, removing)
     if removing then return tools.remove(map, x1, y1, x2, y2, "SIJOg") end
-    for x = x1, x2 do
-        -- It goes on from the beach next to it, on the same level.
-        local surface = y1
-        for _, side in ipairs({ -1, 1 }) do
-            for row = y1 - 3, y1 + 3 do
-                if tools.letter(map, x + side, row) == "S" or tools.letter(map, x + side, row) == "I"
-                    and not has("SI", tools.letter(map, x + side, row - 1)) then
-                    surface = row
+    -- All of it goes on from the beach that is next to it, on the same level and as deep as that one.
+    local surface, last
+    local from = map.press and max(x1, min(x2, map.press[1])) or x1
+    for far = 0, x2 - x1 + 1 do
+        for side = -1, 1, 2 do
+            local x = from + side * far
+            for row = y1 - NEAR, (surface or x < x1 - 1 or x > x2 + 1) and 0 or y1 + NEAR do
+                if has("SI", tools.letter(map, x, row)) and not has("SI", tools.letter(map, x, row - 1)) then
+                    surface, last = row, row
+                    while has("SI", tools.letter(map, x, last + 1)) do last = last + 1 end
                 end
             end
         end
+    end
+    surface = surface or y1
+    local depth = max(surface + 1, y2 - 1, last or 0)
+    for x = x1, x2 do
         if tools.isAllowed(map.plane, x, surface) and not has("SIJO?", tools.letter(map, x, surface)) then
-            local depth = math.max(surface + 1, y2 - 1)
             clear(tools, map, x, surface, x, depth + 1 + WATER, function(letter) return not has(".SIJO?", letter) end)
             for y = surface, depth do put(map, x, y, y == surface and "S" or "I") end
             for y = depth + 1, depth + 1 + WATER do put(map, x, y, y == depth + 1 and "J" or "O") end
@@ -729,11 +807,11 @@ return include("brushes") {
     things = { letters = letters, draw = draw, complete = finish, columns = "SIJO", walls = "WMKLSIJOX", structures = structures },
     varied = { masts.varied },
     brushes = {
-        { name = "Thick post", name_PL = "Gruby pal", icon = 62, place = thickPost },
-        { name = "Thin post", name_PL = "Cienki pal", icon = 43, place = thinPost },
-        { name = "Planks", name_PL = "Kładka", icon = 55, place = deck },
-        { name = "Boards", name_PL = "Ściana z desek", icon = 13, place = boards, sizes = true },
-        { name = "Porthole", name_PL = "Okienko", icon = 162, place = function(tools, map, x1, y1, x2, y2, removing)
+        { name = "Thick post", name_PL = "Gruby pal", icon = 62, drag = "column", place = thickPost },
+        { name = "Thin post", name_PL = "Cienki pal", icon = 43, drag = "column", place = thinPost },
+        { name = "Planks", name_PL = "Kładka", icon = 55, drag = "row", place = deck },
+        { name = "Boards", name_PL = "Ściana z desek", icon = 13, drag = "paint", place = boards, sizes = true },
+        { name = "Porthole", name_PL = "Okienko", icon = 162, drag = "move", place = function(tools, map, x1, y1, x2, y2, removing)
             for y = y1, y2 do
                 for x = x1, x2 do
                     local tile = map.get(x, y)
@@ -744,12 +822,12 @@ return include("brushes") {
             end
             tools.finishLines(map)
         end },
-        { name = "Conveyor belt", name_PL = "Taśmociąg", icon = 107, place = belt },
-        { name = "Ropes", name_PL = "Liny", icon = 66, place = ropes, letters = "R" },
+        { name = "Conveyor belt", name_PL = "Taśmociąg", icon = 107, drag = "row", place = belt },
+        { name = "Ropes", name_PL = "Liny", icon = 66, drag = "move", place = ropes, letters = "R" },
         { name = "Net to climb", name_PL = "Siatka do wspinania", icon = 58, place = net, letters = "NVM" },
         { name = "Beach", name_PL = "Plaża", icon = 147, place = beach, letters = "SI", find = findBeach },
-        { name = "Grass on the beach", name_PL = "Trawa na plaży", icon = 152, place = grass, letters = "g" },
-        { name = "Rock", name_PL = "Skała", icon = 167, place = rock, sizes = true },
+        { name = "Grass on the beach", name_PL = "Trawa na plaży", icon = 152, drag = "row", place = grass, letters = "g" },
+        { name = "Rock", name_PL = "Skała", icon = 167, drag = "paint", place = rock, sizes = true },
         masts.brush,
         { name = "Yard with sails", name_PL = "Reja z żaglami", icon = 118, place = masts.yard, find = masts.findYard, step = { 1, 5 } },
         { name = "Wreck", name_PL = "Wrak", icon = 72, stamp = {

@@ -930,6 +930,9 @@ local UPPER, FRONT = { 530, 531, 532, 533, 508 }, { 537, 538, 539, 540, 541 }
 local isUpper, isFront = toSet(UPPER), toSet(FRONT)
 rules.NARROWEST = 4
 
+-- Is it a tile of the highest row of a sail or a platform?
+function rules.isTop(tile) return isYard[tile] or isUpper[tile] or false end
+
 local function readPlatform(get, x, y)
     if isFront[get(x, y)] then y = y - 1 end
     if not isUpper[get(x, y)] then return end

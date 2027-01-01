@@ -546,9 +546,10 @@ local function finish(tools, map, x, y)
     for row = y - 1, y + 1 do
         for column = x - 1, x + 1 do
             local letter = tools.letter(map, column, row)
-            -- What kills is the wall right below toxic waste, so there's no grating in it.
-            if map.get(column, row) == GRATING and (has("tw", at(column, row)) or has("tw", at(column + 1, row))) then
-                tools.plain(map, column, row)
+            -- What kills is the wall right below toxic waste, so there's no grating in it, nor in the row below.
+            if map.get(column, row) == GRATING then
+                local corners = at(column, row) .. at(column + 1, row) .. at(column, row - 1) .. at(column + 1, row - 1)
+                if corners:find("[tw]") then tools.plain(map, column, row) end
             end
             if letter == "h" then completeHouse(tools, map, column, row) end
             if letter == "l" then completeLadder(tools, map, column, row) end
@@ -575,10 +576,39 @@ local function findGround(map, at, x, y)
     for row = y, min(map.height - 1, y + REACH) do if at(x, row) ~= "." then return row end end
 end
 
+-- Is there a street in this row, or the ground for one?
+local function isLevel(map, at, x, row)
+    local letter = row > 0 and row < map.height - 1 and at(x, row - 1) == "." and at(x, row)
+    return letter == "k" or letter == "." and at(x, row + 1) == "r"
+end
+
+-- The row of a street in these columns or next to them, or of one that would lie on the ground there, when it isn't far from this
+-- row. The one that is the nearest to where the button went down.
+local function findLevel(map, at, x1, x2, y)
+    local from = map.press and max(x1, min(x2, map.press[1])) or x1
+    for far = 0, x2 - x1 + 1 do
+        for side = -1, 1, 2 do
+            local x = from + side * far
+            if x >= max(0, x1 - 1) and x <= min(map.width - 1, x2 + 1) then
+                for _, d in ipairs(NEARBY) do if isLevel(map, at, x, y + d) then return y + d end end
+            end
+        end
+    end
+end
+
+-- The pavement of a sewer in the open air that is next to this place.
+local function findStreet(at, x, y)
+    for _, row in ipairs({ y, y - 1, y + 1, y - 2 }) do
+        for i = x - 1, x + 1 do
+            if at(i, row) == "k" and at(i, row - 1) == "." and at(i, row + 1) == "k" then return row end
+        end
+    end
+end
+
 -- Digs a sewer. When it's open to the sky it gets a pavement, and where there's only the sky it gets its own walls. Then it returns
 -- the row of the pavement.
-local function dig(tools, map, at, wanted, x1, y1, x2, y2)
-    local top, isOpen, isSky = y1, {}, false
+local function dig(tools, map, at, wanted, x1, y1, x2, y2, isSky)
+    local top, isOpen = y1, {}
     for x = x1, x2 do
         local row = y1
         if at(x, y1) == "." or y1 > 0 and at(x, y1 - 1) == "." then
@@ -587,7 +617,10 @@ local function dig(tools, map, at, wanted, x1, y1, x2, y2)
             if row <= y2 then top = max(top, row) else isSky = true end
         end
     end
+    -- Right below toxic waste is what kills, so a sewer begins one row lower there.
+    local function isWaste(x, y) return isInside(map, x, y) and has("tw", at(x, y)) end
     local function want(x, y, letter)
+        if letter == "k" and (isWaste(x, y - 1) or isWaste(x - 1, y - 1)) then return end
         if isInside(map, x, y) and tools.isAllowed(map.plane, x, y) then wanted[tools.key(x, y)] = letter end
     end
     if isSky then
@@ -596,7 +629,9 @@ local function dig(tools, map, at, wanted, x1, y1, x2, y2)
             for x = x1 - 1, x2 + 1 do
                 -- The first row is the pavement, but there's no room for it above the first row of the map.
                 local isWall = x < x1 or x > x2 or y > y2
-                if not isWall or at(x, y) == "." then want(x, y, isWall and (y > y1 or y1 == 0) and "r" or "k") end
+                -- Under the new walls there's no pavement over the old ones.
+                local isOver = isWall and y > y1 and y <= y2 and at(x, y) == "k" and at(x, y - 1) == "." and at(x, y + 1) == "r"
+                if not isWall or at(x, y) == "." or isOver then want(x, y, isWall and (y > y1 or y1 == 0) and "r" or "k") end
             end
         end
         -- What was dug next to it a moment ago becomes one with it.
@@ -608,6 +643,11 @@ local function dig(tools, map, at, wanted, x1, y1, x2, y2)
         end
         return y1
     end
+    -- As wide as the sewer that gets deeper.
+    local over = at(x1, top) == "r" and top - 1 or top
+    if x1 == x2 and at(x1, over) == "k" then
+        if at(x1 + 1, over) == "k" then x2 = x1 + 1 elseif at(x1 - 1, over) == "k" then x1 = x1 - 1 end
+    end
     local isDone = true
     for x = x1, x2 do
         for y = top, y2 do isDone = isDone and at(x, y) == "k" end
@@ -615,11 +655,12 @@ local function dig(tools, map, at, wanted, x1, y1, x2, y2)
     if isDone then return end
     for x = x1 - 1, x2 + 1 do
         -- The pavement covers walls, too.
-        local own = max(x1, min(x2, x))
+        local own, isUnder = max(x1, min(x2, x)), false
         local isStreet = at(own, top) == "k" and at(own, top - 1) == "." and at(x, top - 1) == "."
         for y = top, y2 + 1 do
             local isWall = x < x1 or x > x2 or y > y2
-            if isWall == (at(x, y) == ".") then want(x, y, isWall and not (isStreet and y == top) and "r" or "k") end
+            if isWall == (at(x, y) == ".") or isUnder and not isWall then want(x, y, isWall and not (isStreet and y == top) and "r" or "k") end
+            isUnder = isUnder or at(x, y) ~= "." -- it may go out of the ground at its lower edge
         end
     end
     for x = x1, x2 do
@@ -645,7 +686,25 @@ local function sewer(letter)
                 end
             end
         else
-            street = dig(tools, map, at, wanted, x1, y1, x2, y2)
+            -- It goes on with one that is near, up too. One that was dragged out of the ground into the sky, or from there down,
+            -- stands in the open air with all of its rows.
+            local press = map.press
+            local row = press and findStreet(at, press[1], press[2])
+            local ground = press and not row and findGround(map, at, press[1], press[2])
+            if row and x1 == x2 then
+                local function isIn(i) return at(i, row + 1) == "k" end
+                local d = isIn(x1) and 0 or isIn(x1 + 1) and 1 or -1
+                x1, x2 = x1 + d, x2 + d
+                if isIn(x1 + 1) then x2 = x1 + 1 elseif isIn(x1 - 1) then x1 = x1 - 1 end
+            end
+            -- In the air it's level with the street next to its wall.
+            if press and not row and not ground and at(press[1], press[2]) == "." then
+                row = findLevel(map, at, x1 - 2, x2 + 2, press[2])
+            end
+            local isTaller = row and y1 < row - 1 or ground and y1 < ground - 2
+                or press and not row and not ground and at(press[1], press[2]) == "." -- high above the ground
+            if row and isTaller then y2 = max(y2, row + 1) elseif row then y1, y2 = row, max(y2, row) end
+            street = dig(tools, map, at, wanted, x1, y1, x2, y2, isTaller)
             for x = x1, x2 do
                 local k = tools.key(x, y2 + 1)
                 if wanted[tools.key(x, y2)] == "k" and y2 + 1 < map.height and (wanted[k] == "r" or not wanted[k] and at(x, y2 + 1) == "r") then
@@ -653,13 +712,38 @@ local function sewer(letter)
                 end
             end
         end
+        local open = {} -- what stays open
+        for y = removing and y2 or y1 - 2, y2 + 2 do
+            for x = x1 - 2, x2 + 2 do
+                local k = tools.key(x, y)
+                if not removing and at(x, y) == "k" and wanted[k] ~= "r" then open[#open + 1] = { x, y } end
+            end
+        end
         tools.change(map, wanted, {}, false, true)
         tools.finishLines(map)
-        -- In the open air it's there with its walls or not at all.
         at = read(tools, map)
+        for _, place in ipairs(open) do if at(place[1], place[2]) == "r" then return false end end
+        -- In the open air it's there with its pavement and walls, or not at all.
         for k, letter in pairs(street and wanted or {}) do
             local x, y = tools.split(k)
-            if y > street and (letter == "k") ~= (at(x, y) == "k") then return false end
+            local new = at(x, y)
+            if (letter == "k") ~= (new == "k") and (y > street or new == "r") then return false end
+        end
+    end
+end
+
+local function isSewer(tools, map, x, y) return has("kp", read(tools, map)(x, y)) end
+
+-- Toxic waste next to a place or to the floor below it, with no wall between them. Returns its column and row.
+local function findWaste(map, at, x, y)
+    local row = y
+    while row < min(map.height - 1, y + REACH) and has(".k", at(x, row)) do row = row + 1 end
+    for _, j in ipairs({ row, row + 1, row - 1 }) do
+        for side = -1, 1, 2 do
+            for i = x, x + 2 * side, side do
+                if at(i, j - 2) == "r" then break end
+                if has("tw", at(i, j)) then return i, j end
+            end
         end
     end
 end
@@ -681,17 +765,33 @@ local function toxic(tools, map, x1, y1, x2, y2, removing)
         tools.change(map, wanted, {})
         return tools.finishLines(map)
     end
-    local x, y = floor((x1 + x2) / 2), min(y2, map.height - 3)
-    if x2 - x1 < 2 then x1, x2 = x - 1, x + 1 end
+    local x, y = map.press and max(x1, min(x2, map.press[1])) or floor((x1 + x2) / 2), min(y2, map.height - 3)
+    local near, waste
+    if map.press then near, waste = findWaste(map, at, map.press[1], map.press[2]) end
+    if x2 - x1 < 2 and not near then x1, x2 = x - 1, x + 1 end
     x1, x2 = max(1, x1), min(map.width - 2, x2)
-    for row = y, y + 2 do if has("tw", at(x, row)) then return end end -- it's already here
+    for row = y, y + 2 do if not near and has("tw", at(x, row)) then return true end end -- it's already here
     local function want(column, row, letter)
         if isInside(map, column, row) and tools.isAllowed(map.plane, column, row) then wanted[tools.key(column, row)] = letter end
     end
     local pool -- the row right above toxic waste
     local ground = at(x, y) == "." and findGround(map, at, x, y)
     if ground and at(x, ground) == "k" then y = ground end
-    if at(x, y) == "k" then
+    if near then
+        -- It goes on with the pool next to it, in a sewer up to the walls.
+        pool = waste - 1
+        local function isSewer(i) return at(i, pool - 1) == "k" and at(i, pool - 2) ~= "." end
+        local first, last = min(x1, near), max(x2, near)
+        if isSewer(near) then
+            first, last = near, near
+            while first > x1 and isSewer(first - 1) do first = first - 1 end
+            while last < x2 and isSewer(last + 1) do last = last + 1 end
+        end
+        local isThere = true
+        for i = first, last do isThere = isThere and has("tw", at(i, waste)) end
+        if isThere then return true end
+        x1, x2 = first, last
+    elseif at(x, y) == "k" then
         while y < map.height - 1 and at(x, y + 1) == "k" do y = y + 1 end
         if at(x, y + 1) ~= "r" then return end
         local first, last = x, x
@@ -707,10 +807,13 @@ local function toxic(tools, map, x1, y1, x2, y2, removing)
         pool = ground or y
         -- Right under the surface there's no room for a sewer over it, so it starts at the street.
         if not ground and pool > 2 and at(x, pool - 1) == "r" and at(x, pool - 2) == "." then pool = pool - 1 end
+        -- In the air it's level with the street next to it.
+        if not ground and at(x, y) == "." then pool = (findLevel(map, at, x1 - 1, x2 + 1, y - 1) or y - 1) + 1 end
+        local function isPool(i) return at(i, pool) == "k" and has("tw", at(i, pool + 1)) end
         -- Next to a sewer there would be no wall for it, so it goes a bit further.
         local function hasWalls(from, to)
             for row = pool, pool + 2 do
-                for i = from, to do if not has(".r", at(i, row)) then return false end end
+                for i = from, to do if not has(".r", at(i, row)) and not isPool(i) then return false end end
             end
             return from >= 0 and to < map.width
         end
@@ -719,14 +822,17 @@ local function toxic(tools, map, x1, y1, x2, y2, removing)
             for _, step in ipairs(NEARBY) do best = best or hasWalls(x1 - 1 + step, x2 + 1 + step) and step end
             if not best then return false end
             x1, x2 = x1 + best, x2 + best
-        end
-        for i = x1 - 1, x2 + 1 do
-            -- Under the open sky there's also a street over it.
-            local above = at(i, pool - 1)
-            if above == "." or above == "r" and i >= x1 and i <= x2 then want(i, pool - 1, "k") end
+            -- It becomes one with a pool behind a thin wall.
+            if isPool(x1 - 2) then x1 = x1 - 1 end
+            if isPool(x2 + 2) then x2 = x2 + 1 end
         end
     end
     if pool + 2 > map.height - 1 or pool < 2 or x2 - x1 < 1 then return end
+    for i = x1 - 1, x2 + 1 do
+        -- Under the open sky there's also a street over it.
+        local above = at(i, pool - 1)
+        if above == "." or above == "r" and i >= x1 and i <= x2 then want(i, pool - 1, "k") end
+    end
     for i = x1, x2 do
         want(i, pool, "k")
         want(i, pool + 1, "t")
@@ -815,7 +921,7 @@ local function pipe(tools, map, x1, y1, x2, y2, removing, isArea)
         return tools.finishLines(map)
     end
     local x = max(4, min(map.width - 6, floor((x1 + x2) / 2)))
-    local y = isArea and y1 or y2
+    local y, length = y1, max(isArea and 1 or 4, y2 - y1)
     local function want(column, row, letter) wanted[tools.key(column, row)] = letter end
     local function isRow(row, letter, from, to)
         for i = from, to do if at(i, row) ~= letter then return false end end
@@ -903,7 +1009,7 @@ local function pipe(tools, map, x1, y1, x2, y2, removing, isArea)
     while last < map.height - 1 and last - mouth <= REACH and isGround(last + 1, x - 2, x + 2) do last = last + 1 end
     if last - mouth > REACH or last >= map.height - 1 or at(x, last + 1) ~= "k" and not isRow(last + 1, "k", x, x) then
         -- There's no sewer below, or something else is in the way.
-        last = min(last, mouth + (isArea and max(1, y2 - y1) or 4), map.height - 6)
+        last = min(last, mouth + length, map.height - 6)
         if last <= mouth then return end
         for row = last + 1, last + 3 do
             if not isRow(row, "r", x - 4, x + 4) then return end
@@ -965,13 +1071,43 @@ local function findWholePipe(tools, map, x, y)
     return found
 end
 
--- Rows of the street under a place, for all columns. A new street lies on the ground, and in the air it gets a wall below.
+-- A street lies on the ground. In the air it gets a wall below and goes on with what is next to it. Returns its rows by columns.
 local function layStreet(tools, map, x1, x2, y, wanted)
-    local at = read(tools, map)
+    local at, rows = read(tools, map), {}
+    x1, x2 = max(0, x1), min(map.width - 1, x2)
+    local function onGround(x)
+        local row = findGround(map, at, x, y)
+        return row and at(x, row) == "r" and row - 1 or row
+    end
+    local from = map.press and max(x1, min(x2, map.press[1])) or x1
+    local level = max(1, min(map.height - 2, onGround(from) or findLevel(map, at, x1, x2, y) or y))
+    for side = -1, 1, 2 do
+        local row = level
+        for x = side < 0 and from or from + 1, side < 0 and x1 or x2, side do
+            local own = onGround(x)
+            if own then
+                row = abs(own - level) <= 3 and own or level
+            elseif at(x, y) == "." then
+                own = row
+                if not isLevel(map, at, x, row) then
+                    -- Under a ceiling there has to be some room.
+                    for above = max(row, y), max(0, row - 3), -1 do
+                        if at(x, above) ~= "." then
+                            own = min(map.height - 2, above + 4)
+                            break
+                        end
+                    end
+                end
+                row = own
+                if at(x, row + 1) == "." then wanted[tools.key(x, row)], wanted[tools.key(x, row + 1)] = "k", "r" end
+            end
+            rows[x] = own
+        end
+    end
     -- Is the ground around a place long enough for a street with both its ends? Steps often aren't. See `finishStreet`.
     local function hasLength(x, row)
         local function isAir(i) return i >= 0 and i < map.width and at(i, row - 2) == "." end
-        local function goesOn(i) return isAir(i) and at(i, row - 1) ~= "r" and at(i, row) == "r" end
+        local function goesOn(i) return isAir(i) and at(i, row - 1) ~= "r" and (at(i, row) == "r" or wanted[tools.key(i, row)] == "r") end
         local from, to = x, x
         while x - from < 4 and goesOn(from - 1) do from = from - 1 end
         while to - x < 4 and goesOn(to + 1) do to = to + 1 end
@@ -980,23 +1116,13 @@ local function layStreet(tools, map, x1, x2, y, wanted)
         if openRight and at(to + 1, row - 1) == "r" then to = to - 1 end
         return to - from + 1 >= (openLeft and 3 or openRight and 2 or 1)
     end
-    for x = max(0, x1), min(map.width - 1, x2) do
-        local row = findGround(map, at, x, y)
-        if not row and at(x, y) == "." then
-            row = max(1, min(map.height - 2, y))
-            -- Under a ceiling there has to be some room.
-            for above = row - 1, max(0, row - 3), -1 do
-                if at(x, above) ~= "." then
-                    row = min(map.height - 2, above + 4)
-                    break
-                end
-            end
-            wanted[tools.key(x, row)], wanted[tools.key(x, row + 1)] = "k", "r"
-        elseif row and at(x, row) == "r" and row > 1 and at(x, row - 2) == "." and hasLength(x, row) then
-            wanted[tools.key(x, row - 1)] = "k"
+    for x, row in pairs(rows) do
+        if at(x, row) == "." and at(x, row + 1) == "r" and row > 0 and at(x, row - 1) == "." and hasLength(x, row + 1) then
+            wanted[tools.key(x, row)] = "k"
         end
     end
     for k in pairs(wanted) do if not tools.isAllowed(map.plane, tools.split(k)) then wanted[k] = nil end end
+    return rows
 end
 
 local function pavement(tools, map, x1, y1, x2, y2, removing)
@@ -1009,7 +1135,25 @@ local function pavement(tools, map, x1, y1, x2, y2, removing)
         end
         tools.change(map, wanted, {}, true)
     else
-        layStreet(tools, map, x1, x2, y1, wanted)
+        local row = layStreet(tools, map, x1, x2, y1, wanted)[x2]
+        -- In the air it also goes on with a street behind a gap that would be too narrow, and it's long enough for both its ends.
+        local function isStreet(x) return (wanted[tools.key(x, row)] or at(x, row)) == "k" and at(x, row - 1) == "." end
+        local function extend(x)
+            for y = row - 1, row + 1 do if x < 0 or x >= map.width or at(x, y) ~= "." then return false end end
+            if not tools.isAllowed(map.plane, x, row) then return false end
+            wanted[tools.key(x, row)], wanted[tools.key(x, row + 1)] = "k", "r"
+            return true
+        end
+        if row and row > 0 and wanted[tools.key(x2, row + 1)] == "r" then
+            local from, to = x1, x2
+            for side = -1, 1, 2 do
+                local x = side < 0 and from or to
+                if isStreet(x) and not isStreet(x + side) and isStreet(x + 2 * side) then extend(x + side) end
+            end
+            while isStreet(from - 1) do from = from - 1 end
+            while isStreet(to + 1) or to - from < 2 and extend(to + 1) do to = to + 1 end
+            while to - from < 2 and extend(from - 1) do from = from - 1 end
+        end
         tools.change(map, wanted, {}, false, true)
     end
     tools.finishLines(map)
@@ -1043,26 +1187,35 @@ local function findPavement(tools, map, x, y)
     return found
 end
 
+-- Is there a street, or at least its two ends?
+local function isPavement(tools, map, x, y)
+    local at = read(tools, map)
+    return at(x, y) == "." and at(x + 1, y) == "." and (at(x, y + 1) ~= "." or at(x + 1, y + 1) ~= ".")
+end
+
 local function fence(tools, map, x1, y1, x2, y2, removing)
     if removing then return tools.remove(map, x1, y1, x2, y2, "FG") end
     -- It doesn't reach the ends of a street.
     local wanted, before = {}, read(tools, map)
     local function groundAt(x) return x >= 0 and x < map.width and findGround(map, before, x, y1) end
-    local first, last = groundAt(x1 - 1) == groundAt(x1) and x1 - 1 or x1, x2
-    while last < x2 + 2 and groundAt(last + 1) == groundAt(x2) do last = last + 1 end
-    layStreet(tools, map, first, last, y1, wanted)
-    -- One that hangs in the air gets longer.
-    for _, side in ipairs({ -1, 1, 2 }) do
-        local near, x = groundAt(side < 0 and x1 or x2), side < 0 and x1 - 1 or x2 + side
-        if near and before(x1, near) == "k" and x >= 0 and x < map.width and not groundAt(x) then
-            wanted[tools.key(x, near)], wanted[tools.key(x, near + 1)] = "k", "r"
+    -- Next to the end of a street the ground is one row lower, and the street can go on there. One that hangs in the air gets longer.
+    local function goesOn(x, inner)
+        local a, b = { x, groundAt(x) }, { inner, groundAt(inner) }
+        if a[2] == b[2] then return true elseif not b[2] then return false end
+        if not a[2] then return before(inner, b[2]) == "k" and before(inner, b[2] + 2) == "." end
+        for _, at in ipairs({ a, b }) do
+            if before(at[1], at[2]) == "k" and before(at[1], at[2] + 1) == "r" then at[2] = at[2] + 1 end
         end
+        return a[2] == b[2]
     end
+    local first, last = goesOn(x1 - 1, x1) and x1 - 1 or x1, x2
+    while last < x2 + 2 and goesOn(last + 1, last) do last = last + 1 end
+    local rows = layStreet(tools, map, first, last, y1, wanted)
     if next(wanted) then tools.change(map, wanted, {}, false, true) end
     tools.finishLines(map)
     local at, isAny = read(tools, map), next(wanted) == nil
     for x = x1, x2 do
-        local ground = x >= 0 and x < map.width and findGround(map, at, x, y1)
+        local ground = rows[x]
         if ground and ground > 2 and at(x, ground) == "k" and map.get(x, ground - 1) == 101 and map.get(x, ground - 2) == wmEMPTY
             and tools.cornersOf(at, x, ground - 2) == "...." and tools.isAllowed(map.plane, x, ground - 1) then
             map.set(x, ground - 1, 27)
@@ -1115,15 +1268,17 @@ local function house(style)
         if removing then return tools.remove(map, x1, y1, x2, y2, "h") end
         local at = read(tools, map)
         local middle = isArea and floor((x1 + x2) / 2) or x2
-        if not isArea and tools.letter(map, x2, y2) == "h" then return end -- it's already here
+        if not isArea and tools.letter(map, x2, tools.fall(map, x2, y2)) == "h" then return end -- it's already here
         local ground = findGround(map, at, middle, y2) -- the row under the pavement, or the wall that a street is laid on
         local bottom = ground and (at(middle, ground) == "k" and ground - 1 or ground - 2) or min(y2, map.height - 4)
         local width, height = 8, 6
-        if isArea and x2 - x1 >= 6 and y2 - y1 >= 4 then
-            width, height = x2 - x1, max(5, bottom - y1 + 1)
-        else
-            x1 = middle - 4
+        if isArea and x2 - x1 >= 6 then width = x2 - x1 else x1 = middle - 4 end
+        if isArea and y2 - y1 >= 4 then height = max(5, bottom - y1 + 1) end
+        local isThere = true -- is all of it in another house that it would fall on?
+        for y = bottom - height + 1, bottom do
+            for x = x1, x1 + width - 1 do isThere = isThere and tools.letter(map, x, y) == "h" end
         end
+        if isThere then return true end
         for _, step in ipairs(NEARBY) do
             local wanted, painted = findRoom(tools, map, at, x1 + step, width, height, bottom)
             if wanted then
@@ -1234,13 +1389,20 @@ function ladder(tools, map, x1, y1, x2, y2, removing)
         return tools.finishLines(map)
     end
     for x = x1, x2 do
-        local from = y1
-        for y = y1, y2 do
+        local column, from, last, isInside = x, y1, y2, at(x, y1) == "p"
+        -- In a hollow right above a pipe it's the one in the pipe, too.
+        for y = y1, y1 + 2 do
+            if at(x, y) == "k" and at(x, y1) == "k" and at(x, y + 1) == "p" then last, isInside = max(last, y + 1), true end
+        end
+        for y = y1, last do
             if at(x, y) == "p" then
                 local left, top, bottom = x, y, y
                 while left > 0 and at(left - 1, y) == "p" do left = left - 1 end
                 while top > 0 and at(x, top - 1) == "p" do top = top - 1 end
                 while bottom < map.height - 1 and at(x, bottom + 1) == "p" do bottom = bottom + 1 end
+                -- It begins at the upper end of the pipe, so another one doesn't go on into it from above.
+                if not isInside and map.press and map.press[2] == y1 then return false end
+                column = left + 1
                 if tools.isAllowed(map.plane, x, y) then
                     map.set(left + 1, top - 1, 139)
                     for row = top, bottom do map.set(left + 1, row, 143) end
@@ -1249,7 +1411,15 @@ function ladder(tools, map, x1, y1, x2, y2, removing)
             end
         end
         tools.finishLines(map)
-        if from <= y2 then tools.paintLine(map, line, x, from, x, y2) end
+        if from <= y2 then
+            local pipe -- the row above one
+            for y = y2 + 1, from, -1 do
+                if at(column, y + 1) == "p" or at(column + 1, y + 1) == "p" then pipe = y end
+            end
+            tools.paintLine(map, line, column, from, column, y2)
+            tools.finishLines(map)
+            if pipe and tools.lineOf[map.get(column, pipe)] then return false end -- it would cut the pipe
+        end
     end
 end
 
@@ -1290,7 +1460,7 @@ end
 return include("brushes") {
     terrain = {
         single = true, open = "kp", inside = "kp", tiles = tiles, like = like, complete = complete, costs = costs, cost = cost, keepsGaps = true, cover = "k",
-        floors = { o = { own = true }, b = { own = true }, w = { own = true }, t = { walls = true } },
+        floors = { o = { own = true }, b = { own = true }, w = { own = true }, t = { walls = true, firm = 1 } },
         also = {
             kkkk = { 119, 120, 122, GRATING, 127 }, rrrr = { GRATING }, kkrk = { 103 }, kkkr = { 104 }, krkr = { 117, 125 },
             krkk = { 201 }, kkoo = { 129, 131, 133, 134, 135, 136 }, kkok = { 129, 131, 133, 134, 135, 136 }, kror = { 132 },
@@ -1311,17 +1481,19 @@ return include("brushes") {
     },
     brushes = {
         { name = "Bricks", name_PL = "Cegły", icon = 110, fill = "r" },
-        { name = "Sewer", name_PL = "Kanał", icon = 128, place = sewer("b"), sizes = true },
-        { name = "Sewer with a round floor", name_PL = "Kanał z okrągłym dnem", icon = 137, place = sewer("o"), sizes = true },
-        { name = "Pipe down", name_PL = "Rura w dół", icon = 147, place = pipe, find = findWholePipe },
-        { name = "Toxic waste", name_PL = "Toksyczne ścieki", icon = 149, place = toxic, find = findPool },
-        { name = "Pavement", name_PL = "Chodnik", icon = 101, place = pavement, find = findPavement },
-        { name = "Fence", name_PL = "Płot", icon = 22, place = fence },
-        { name = "White house", name_PL = "Biały dom", icon = 51, place = house(STYLES.white) },
-        { name = "Red house", name_PL = "Czerwony dom", icon = 81, place = house(STYLES.red) },
+        { name = "Sewer", name_PL = "Kanał", icon = 128, place = sewer("b"), own = isSewer, sizes = true },
+        { name = "Sewer with a round floor", name_PL = "Kanał z okrągłym dnem", icon = 137, place = sewer("o"), own = isSewer, sizes = true },
+        { name = "Pipe down", name_PL = "Rura w dół", icon = 147, drag = "column", place = pipe, find = findWholePipe },
+        { name = "Toxic waste", name_PL = "Toksyczne ścieki", icon = 149, drag = "row", place = toxic, find = findPool },
+        { name = "Pavement", name_PL = "Chodnik", icon = 101, drag = "row", place = pavement, find = findPavement,
+            own = isPavement },
+        { name = "Fence", name_PL = "Płot", icon = 22, drag = "row", place = fence },
+        { name = "White house", name_PL = "Biały dom", icon = 51, least = { 7, 5 }, place = house(STYLES.white) },
+        { name = "Red house", name_PL = "Czerwony dom", icon = 81, least = { 7, 5 }, place = house(STYLES.red), own = "h" },
         { name = "Ladder", name_PL = "Drabina", icon = 18, place = ladder, find = findLadder,
             line = { 16, 18, 20, on = { k = { 164, 165, 166 } }, foot = { [101] = 25 }, pure = true, from = "l" } },
-        { name = "Grating", name_PL = "Krata", icon = GRATING, place = onWall(GRATING, "rrrr", "kkkk"), find = findOnWall(GRATING) },
-        { name = "Valve", name_PL = "Zawór", icon = 122, place = onWall(122, "kkkk"), find = findOnWall(122) },
+        { name = "Grating", name_PL = "Krata", icon = GRATING, drag = "paint", place = onWall(GRATING, "rrrr", "kkkk"),
+            find = findOnWall(GRATING) },
+        { name = "Valve", name_PL = "Zawór", icon = 122, drag = "move", place = onWall(122, "kkkk"), find = findOnWall(122) },
     },
 }

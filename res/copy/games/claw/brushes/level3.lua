@@ -93,7 +93,7 @@ local function leaves(tools, map, x1, y1, x2, y2, removing, isArea)
     if removing then return tools.remove(map, x1, y1, x2, y2, "FBKG") end
     local letter = function(x, y) return tools.letter(map, x, y) end
     local y = y1
-    if has("BKG", letter(x1, y)) then y = y - 1 end
+    if has("BKG", letter(map.press and map.press[1] or x1, y)) then y = y - 1 end
     -- One tile of leaves is too little.
     if x1 == x2 and letter(x1 - 1, y) ~= "F" and letter(x1 + 1, y) ~= "F" then
         if letter(x1 + 1, y) == "T" then x1 = x1 - 1 else x2 = x2 + 1 end
@@ -105,13 +105,21 @@ local function leaves(tools, map, x1, y1, x2, y2, removing, isArea)
             if left and right then x1, x2 = math.min(x1, x - 2), math.max(x2, x + 2) end
         end
     end
+    local function fits(x)
+        return has(".FBKGT", letter(x, y)) and has(".FBKGT", letter(x, y + 1)) and letter(x, y) ~= "B" and letter(x, y + 1) ~= "F"
+            and tools.isAllowed(map.plane, x, y)
+    end
     local from
     for x = x1, x2 + 1 do
-        local fits = x <= x2 and has(".FBKGT", letter(x, y)) and has(".FBKGT", letter(x, y + 1)) and letter(x, y) ~= "B"
-            and letter(x, y + 1) ~= "F" and tools.isAllowed(map.plane, x, y)
-        if fits and not from then from = x end
-        if not fits and from then
-            if x - from > 1 or letter(from - 1, y) == "F" or letter(x, y) == "F" then putLeaves(tools, map, from, x - 1, y) end
+        local isFree, last = x <= x2 and fits(x), x - 1
+        if isFree and not from then from = x end
+        if not isFree and from then
+            local isNext = letter(from - 1, y) == "F" or letter(x, y) == "F"
+            -- Where the button went down there are some, too, when there's only room on the other side.
+            if last == from and not isNext and map.press and map.press[1] == from then
+                if fits(from - 1) then from = from - 1 elseif fits(x) then last = x end
+            end
+            if last > from or isNext then putLeaves(tools, map, from, last, y) end
             from = nil
         end
     end
@@ -172,7 +180,7 @@ local function tree(tools, map, x1, y1, x2, y2, removing, isArea)
         return true
     end
 
-    local x, isClick = math.floor((x1 + x2) / 2), not isArea and x1 == x2 and y1 == y2
+    local x, isClick = math.floor((x1 + x2) / 2), not isArea
     if isArea and y2 - y1 >= 2 then y1 = y1 + 2 end
     if not tools.isAllowed(map.plane, x, y1) then return end
     local top, bottom, stands
@@ -194,6 +202,8 @@ local function tree(tools, map, x1, y1, x2, y2, removing, isArea)
                     break
                 end
                 top = nil
+            elseif has("TK", letter(x + step, y1)) then
+                return true -- the one beside is already here
             end
         end
     end
@@ -419,9 +429,9 @@ return include("brushes") {
         { name = "Rock with grass", name_PL = "Skała z trawą", icon = 606, fill = "g" },
         { name = "Light spikes", name_PL = "Jasne kolce", icon = 686, pit = "s" },
         { name = "Dark spikes", name_PL = "Ciemne kolce", icon = 698, pit = "d" },
-        { name = "Tree trunk", name_PL = "Pień drzewa", icon = 657, place = tree },
-        { name = "Leaves", name_PL = "Liście", icon = 646, place = leaves },
-        { name = "Ladder", name_PL = "Drabina", icon = 669, place = ladder, letters = "H" },
+        { name = "Tree trunk", name_PL = "Pień drzewa", icon = 657, drag = "column", place = tree },
+        { name = "Leaves", name_PL = "Liście", icon = 646, drag = "row", place = leaves },
+        { name = "Ladder", name_PL = "Drabina", icon = 669, drag = "column", place = ladder, letters = "H" },
         { name = "Hill", ground = "g", name_PL = "Pagórek", icon = 9, stamp = { { 8, 9 } },
             decorations = { "LEVEL_SKULLSIGN", "LEVEL_STARTSKULLPOST" } },
         { name = "Hill with grass", ground = "g", name_PL = "Pagórek z trawą", icon = 601,

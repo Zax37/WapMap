@@ -333,7 +333,7 @@ local function completePier(tools, map, x, y)
     local left, right = isJoined(x1 - 1, 1), isJoined(x2 + 1, -1)
     local function grow(column)
         at = tools.reader(map)
-        if tools.letter(map, column, y) ~= "." or tools.letter(map, column, y + 1) ~= "." then return false end
+        if not has(".p", tools.letter(map, column, y)) or not has(".p", tools.letter(map, column, y + 1)) then return false end
         if not isFree(tools, map, at, column, y) or not isFree(tools, map, at, column, y + 1) then return false end
         put(map, column, y, "B")
         put(map, column, y + 1, "M")
@@ -516,8 +516,9 @@ local function pier(tools, map, x1, y1, x2, y2, removing, isArea)
     end
     if not isArea then
         -- It goes on from the pier next to the cursor, on the same level.
+        local x = map.press and map.press[1] or x1
         for _, row in ipairs({ y1, y1 - 1, y1 + 1, y1 - 2, y1 + 2 }) do
-            if tools.letter(map, x1 - 1, row) == "B" or tools.letter(map, x1, row) == "B" or tools.letter(map, x1 + 1, row) == "B" then
+            if tools.letter(map, x - 1, row) == "B" or tools.letter(map, x, row) == "B" or tools.letter(map, x + 1, row) == "B" then
                 y1 = row
                 break
             end
@@ -529,6 +530,15 @@ local function pier(tools, map, x1, y1, x2, y2, removing, isArea)
     return false -- there's no room for it, so nothing changes
 end
 
+-- Does a hut have a pier or a rock under all of its columns? `y` is the row under it.
+local function stands(tools, map, x1, x2, y)
+    local at = tools.reader(map)
+    for x = x1 + 1, x2 do
+        if tools.letter(map, x, y) ~= "B" and not tools.cornersOf(at, x, y):match("^[.b][.b]rr$") then return false end
+    end
+    return true
+end
+
 -- A hut stands on a pier or a rock. When there's none, it gets a pier.
 local function hut(tools, map, x1, y1, x2, y2, removing, isArea)
     if removing then return tools.remove(map, x1, y1, x2, y2, "h") end
@@ -537,54 +547,89 @@ local function hut(tools, map, x1, y1, x2, y2, removing, isArea)
     local function isStand(x, y)
         return tools.letter(map, x, y) == "B" or tools.cornersOf(at, x, y):match("^[.b][.b]rr$") ~= nil
     end
-    if isArea and x2 - x1 >= 5 and y2 - y1 >= 3 then
-        width, height = x2 - x1, y2 - y1 + 1
-        local isStanding = false
-        for x = x1 + 1, x2 do isStanding = isStanding or isStand(x, y2 + 1) end
-        if not isStanding and width >= 7 and height >= 6 then width, height, y2 = width - 2, height - 2, y2 - 2 end
-    else
-        if tools.letter(map, x2, y2) == "h" then return end -- it's already here
-        local middle = isArea and math.floor((x1 + x2) / 2) or x2
+    local isWide, isHigh = isArea and x2 - x1 >= 5, isArea and y2 - y1 >= 3
+    if not isWide and not isHigh and tools.letter(map, x2, tools.fall(map, x2, y2)) == "h" then return end -- it's already here
+    local middle, fallen = isArea and math.floor((x1 + x2) / 2) or x2, nil
+    if not isWide then x1 = middle - math.floor(width / 2) - 1 end
+    if not isHigh then
         for y = y2 - 1, y2 + REACH do
+            local letter = tools.letter(map, middle, y)
             if isStand(middle, y) then
                 y2 = y - 1
                 break
-            elseif y > y2 and not has(".#", tools.letter(map, middle, y)) then
+            elseif y > y2 and not has(".#", letter) then
+                if letter == "h" then fallen = { findHut(tools, map, middle, y) } end
                 break
             end
         end
-        x1 = middle - math.floor(width / 2) - 1
     end
-    if height == 4 then width = max(width, 6) end
-    x1, y2 = max(0, min(map.width - width - 3, x1)), max(height - 1, min(map.height - 3, y2))
-    -- A place without any rock in the way. A hut that isn't on a rock with all of its columns stands on a pier, maybe right on it.
-    local function findRoom()
+    -- A place without any rock in the way for a hut with its lowest row here or a bit higher: its first column, its last row, how wide
+    -- and how high it is. A hut that isn't on a rock with all of its columns stands on a pier, maybe right on it.
+    local function findRoom(last)
+        local from, to, first, columns, rows = x1, x2, y1, width, height
+        if isWide or isHigh then
+            if isWide then columns = to - from else to = from + columns end
+            if isHigh then rows = last - first + 1 else first = last - rows + 1 end
+            local ground, isOnRock
+            for y = last + 1, first + 4, -1 do
+                local count = 0
+                for x = from + 1, to do
+                    if isStand(x, y) then ground = y end
+                    if isStand(x, y) and tools.letter(map, x, y) ~= "B" then count = count + 1 end
+                end
+                if ground == y then isOnRock = count == columns end
+            end
+            -- The pier is 2 tiles longer than the hut, and when it isn't there yet, all of it is in the area.
+            if isWide and columns >= 7 and not isOnRock and not (ground and isStand(to + 2, ground)) then columns = columns - 2 end
+            if ground then
+                rows, last = ground - first, ground - 1
+            elseif columns >= 5 and rows >= 6 then
+                rows, last = rows - 2, last - 2
+            end
+        end
+        if rows == 4 then columns = max(columns, 6) end
+        from, last = max(0, min(map.width - columns - 3, from)), max(rows - 1, min(map.height - 3, last))
         for _, dx in ipairs({ 0, -1, 1, -2, 2, -3, 3 }) do
             for dy = 0, -2, -1 do
-                local left, bottom, isOnRock, isFree = x1 + dx, y2 + dy, true, true
-                for x = left + 1, left + width do
+                local left, bottom, isOnRock, isFree = from + dx, last + dy, true, true
+                for x = left + 1, left + columns do
                     isOnRock = isOnRock and isStand(x, bottom + 1) and tools.letter(map, x, bottom + 1) ~= "B"
                 end
-                for y = bottom - height + 1, isOnRock and bottom + 1 or bottom + 3 do
-                    for x = left, left + width + (isOnRock and 1 or 3) do isFree = isFree and at(x, y) ~= "r" end
+                for y = bottom - rows + 1, isOnRock and bottom + 1 or bottom + 3 do
+                    for x = left, left + columns + (isOnRock and 1 or 3) do isFree = isFree and at(x, y) ~= "r" end
                 end
-                if isFree and left >= 0 and left + width + 2 < map.width and bottom - height + 1 >= 0 then return left, bottom, isOnRock end
+                if isFree and left >= 0 and left + columns + 2 < map.width and bottom - rows + 1 >= 0 then
+                    return left, bottom, columns, rows, isOnRock
+                end
             end
         end
     end
-    local left, bottom, isOnRock = findRoom()
+    -- Is all of a new one in one that is there?
+    local function isIn(old, left, last, columns, rows)
+        return left >= old[2] and left + columns <= old[4] and last == old[5] and last - rows + 1 >= old[3]
+    end
+    if fallen then
+        -- It would fall on another hut. When that one has all that would be here without it, it's already here.
+        local left, last, columns, rows = findRoom(fallen[5])
+        if left and isIn(fallen, left, last, columns, rows) then return true end
+    end
+    local left, bottom, isOnRock
+    left, bottom, width, height, isOnRock = findRoom(y2)
     if not left then return false end
     x1, y2 = left, bottom
+    if tools.letter(map, x1 + 1, y2) == "h" and isIn({ findHut(tools, map, x1 + 1, y2) }, x1, y2, width, height) then return true end
     local y1 = y2 - height + 1
-    local wanted, painted = {}, {}
+    local wanted, painted, count = {}, {}, 0
     for y = y1, y2 do
         for x = x1, x1 + width do
             if x > x1 or y == y1 then
                 if not tools.isAllowed(map.plane, x, y) then return end
                 painted[tools.key(x, y)] = true
+                if tools.letter(map, x, y) == "h" then count = count + 1 end
             end
         end
     end
+    if count * 4 > width * height * 3 then return false end -- there's already a larger one
     if not isOnRock then
         for x = x1, x1 + width + 2 do
             for y = y2 + 1, y2 + 2 do
@@ -610,7 +655,7 @@ local function hut(tools, map, x1, y1, x2, y2, removing, isArea)
     end
     if not isOnRock then putPier(tools, map, x1, x1 + width + 2, y2 + 1) end
     tools.finishLines(map)
-    return tools.letter(map, x1 + 1, y1) == "h"
+    return tools.letter(map, x1 + 1, y1) == "h" and stands(tools, map, x1, x1 + width, y2 + 1)
 end
 
 -- Selecting.
@@ -646,14 +691,6 @@ local function findWaterLevel(tools, map, x, y)
 end
 
 local function wholeHut(parts, map, x, y) return (findHut(parts.tools, map, x, y)) end
--- Does a hut have a pier or a rock under all of its columns? `y` is the row under it.
-local function stands(tools, map, x1, x2, y)
-    local at = tools.reader(map)
-    for x = x1 + 1, x2 do
-        if tools.letter(map, x, y) ~= "B" and not tools.cornersOf(at, x, y):match("^[.b][.b]rr$") then return false end
-    end
-    return true
-end
 local function hutFits(parts, map, left, top, found)
     return stands(parts.tools, map, left, left + found.x2 - found.x1, top + found.y2 - found.y1 + 1)
 end
@@ -755,8 +792,8 @@ return include("brushes") {
         { name = "Rock in the background", name_PL = "Skała w tle", icon = 309, fill = "b",
             limit = function(at, x, y) return at(x, y) ~= "a" and at(x, y + 1) ~= "a" end },
         { name = "Water", name_PL = "Woda", icon = 363, place = water, find = findWaterLevel },
-        { name = "Pier", name_PL = "Pomost", icon = 43, place = pier, decorations = ON_PIERS },
-        { name = "Hut", name_PL = "Chata", icon = 13, place = hut, decorations = ON_PIERS },
+        { name = "Pier", name_PL = "Pomost", icon = 43, drag = "row", place = pier, decorations = ON_PIERS },
+        { name = "Hut", name_PL = "Chata", icon = 13, least = { 6, 4 }, place = hut, decorations = ON_PIERS },
         { name = "Ladder", name_PL = "Drabina", icon = 114, decorations = { "LEVEL_POST-MID", "LEVEL_TUNNELCOVERUP" },
             line = { 113, 114, 115, from = "M", on = { b = { 119, 120, 121 } } } },
     },

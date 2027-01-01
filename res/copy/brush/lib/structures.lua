@@ -654,6 +654,14 @@ return function(tools)
                     -- Spikes over a cave stay when its ceiling goes up.
                     if dy > 0 and model.floors[before(i, j)] and before(i, j) ~= now(i, j) then return false end
                 end
+                -- What is left of a rock can be too thin to stay. Only the ends of the edge may look different then.
+                local last, isLeft = max(toX - fromX, toY - fromY), false
+                for a = 0, isMain and far < 0 and last or -1 do
+                    local isThere = base[now(fromX + a * alongX + far * dx, fromY + a * alongY + far * dy)] == main
+                    if not isThere and a > 0 and a < last then return false end
+                    isLeft = isLeft or isThere
+                end
+                if isMain and far < 0 and not isLeft then return false end
                 return not hasLoss(map, function(i, j) return isLoad[key(i, j)] end)
             end
             function found.place(newLeft, newTop)

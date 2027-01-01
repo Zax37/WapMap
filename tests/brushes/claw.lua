@@ -1,5 +1,5 @@
--- Uses all brushes of Claw at random places, and moves, stretches and removes what they have built. After each step everything on
--- the map has to be finished: edges fit, pictures are whole, ladders and posts have both ends.
+-- Uses all brushes of Claw at random places, with clicks, strokes and areas, and moves, stretches and removes what they have built.
+-- After each step everything on the map has to be finished: edges fit, pictures are whole, ladders and posts have both ends.
 --
 --     lua tests/brushes/claw.lua res/copy [level] [seed] [steps]
 local root = assert(arg[1], "path of res/copy expected")
@@ -19,12 +19,17 @@ local function set(...)
     for _, tile in ipairs({ ... }) do result[tile] = true end
     return result
 end
--- Tiles of spikes, lava and waste that don't kill by themselves, how many rows below them is one that does, and which ones do.
-local DEADLY = { [3] = set(685, 686, 689, 690, 698, 701, 702, 712), [6] = set(148, 149, 150, 197, 198, 199), [14] = set(43, 44, 46, 47, 60, 61) }
-DEADLY[3].kills, DEADLY[6].kills, DEADLY[14].kills = set(691, 692, 696, 704, 709, 713), set(145), set(9)
-DEADLY[3].depth, DEADLY[6].depth, DEADLY[14].depth = 1, 1, 2
-local floor, min, max = math.floor, math.min, math.max
+-- Tiles of spikes, lava, waste and water that don't kill by themselves, how many rows below them is one that does, and which ones do.
+local DEADLY = {
+    [3] = set(685, 686, 689, 690, 698, 701, 702, 712), [6] = set(148, 149, 150, 197, 198, 199), [13] = set(109, 110, 114),
+    [14] = set(43, 44, 46, 47, 60, 61),
+}
+DEADLY[3].kills, DEADLY[6].kills, DEADLY[13].kills, DEADLY[14].kills = set(691, 692, 696, 704, 709, 713), set(145), set(62), set(9)
+DEADLY[3].depth, DEADLY[6].depth, DEADLY[13].depth, DEADLY[14].depth = 1, 1, 1, 2
+local RIVER, STEPS_IN_RIVERS = set(151, 152), set(37, 43) -- on level 12
+local abs, ceil, floor, min, max = math.abs, math.ceil, math.floor, math.min, math.max
 local map, before, objects, loaded, size, where, tools, level
+local strokeNumber, usesLeft = 0, 0 -- how many places of the same stroke come right after this one
 local rides = 0 -- how many coins went along with what they were over
 
 -- The same numbers in every version of Lua.
@@ -37,6 +42,8 @@ end
 function wmGetTile(_, x, y) return map[y] and map[y][x] or wmOUTOFBOUND end
 function wmGetTileBefore(_, x, y) return before[y] and before[y][x] or wmOUTOFBOUND end
 function wmGetPaintOn() return where end
+function wmGetStroke() return strokeNumber end
+function wmGetUsesLeft() return usesLeft end
 function wmPlaceTile(_, x, y, tile)
     assert(map[y] and map[y][x], "a tile outside the map")
     assert(type(tile) == "number" and tile >= wmEMPTY, "not a tile: " .. tostring(tile))
@@ -153,13 +160,19 @@ local function findFault()
             end
         end
     end
-    -- Where spikes, lava and waste are only a picture, what kills is in the ground below them.
+    -- Where spikes, lava, waste and water are only a picture, what kills is in the ground below them.
     local deadly = DEADLY[level]
     for y = 0, deadly and HEIGHT - 1 - deadly.depth or -1 do
         for x = 0, WIDTH - 1 do
             if deadly[map[y][x]] and not deadly.kills[map[y + deadly.depth][x]] then
                 return ("%d at %d, %d doesn't kill"):format(map[y][x], x, y)
             end
+        end
+    end
+    -- Only the flat bottom of a river kills.
+    for y = 1, level == 12 and HEIGHT - 1 or 0 do
+        for x = 0, WIDTH - 1 do
+            if STEPS_IN_RIVERS[map[y][x]] and RIVER[map[y - 1][x]] then return ("a step at the bottom of a river at %d, %d"):format(x, y) end
         end
     end
     -- Drawing all of it anew changes nothing.
@@ -262,8 +275,30 @@ local function testLevel()
     assert(eraser and eraser.pick and eraser.reshape, "level " .. level .. ": no eraser")
 
     local function use(brush, x, y, x2, y2, removing)
-        before = copy()
+        strokeNumber, before = strokeNumber + 1, copy()
         brush.placed(nil, x + 0.0, y + 0.0, x2 and x2 + 0.0, y2 and y2 + 0.0, removing or false) -- the editor passes floats
+    end
+    -- The mouse with its button down goes from one place to the next, `places` are { x, y, x, y, ... }. When it's fast, several tiles
+    -- of its way come at once.
+    local function stroke(brush, places, isFast)
+        local x, y = places[1], places[2]
+        local way = { { x, y } }
+        for i = 3, #places, 2 do
+            while x ~= places[i] or y ~= places[i + 1] do
+                local right, down = places[i] - x, places[i + 1] - y
+                if abs(right) >= abs(down) then x = x + (right > 0 and 1 or -1) else y = y + (down > 0 and 1 or -1) end
+                way[#way + 1] = { x, y }
+            end
+        end
+        strokeNumber, before = strokeNumber + 1, copy()
+        local from, to = 1, 1
+        while from <= #way do
+            for i = from, to do
+                usesLeft = to - i
+                brush.placed(nil, way[i][1] + 0.0, way[i][2] + 0.0)
+            end
+            from, to = to + 1, min(#way, to + (isFast and random(1, 7) or 1))
+        end
     end
     -- One click of a brush that changes something has to change it in the same way each time, or the preview would lie.
     local function useTwice(brush, x, y, x2, y2, removing)
@@ -492,12 +527,12 @@ local function testLevel()
             size = 1
             use(brushes[1], 3, 2, WIDTH - 4, 6)
             use(brushes[1], 3, 24, WIDTH - 4, HEIGHT - 3)
-            for x = 20, isStroke and 27 or 20 do use(names["Falling lava"], x, 14, not isStroke and 27 or nil, not isStroke and 14 or nil) end
+            if isStroke then stroke(names["Falling lava"], { 20, 14, 27, 14 }) else use(names["Falling lava"], 20, 14, 27, 14) end
         end
         paintLava(true)
-        local stroke = copy()
+        local painted = copy()
         paintLava()
-        assert(not difference(stroke), "level " .. level .. ": falling lava painted in a stroke isn't as wide as the stroke")
+        assert(not difference(painted), "level " .. level .. ": falling lava painted in a stroke isn't as wide as the stroke")
         for _, one in ipairs({ { brushes[1], 25, 14, 26, 17 }, { eraser, 17, 25 }, { eraser, 23, 14 }, { eraser, 28, 6 } }) do
             paintLava()
             for x = 20, 27 do
@@ -516,7 +551,7 @@ local function testLevel()
         end
     end
     -- The ground below spikes and lakes stays thick enough to kill when it's dragged, erased, or when a pit is dug under it.
-    local pit = names["Lava"] or names["Light spikes"] or names["Toxic waste"]
+    local pit = names["Lava"] or names["Light spikes"] or names["Toxic waste"] or names["Water"]
     if DEADLY[level] then
         for up = 0, 6 do
             clear()
@@ -636,6 +671,133 @@ local function testLevel()
         assert(map[31][2] == wmEMPTY and map[31][WIDTH - 2] == wmEMPTY, "level 7: a part of the sea is left")
     end
 
+    -- Strokes between a ceiling and a floor.
+    local empty, emptyObjects
+    local function goTo(old, oldObjects)
+        map, objects = old, {}
+        map = copy()
+        for object in pairs(oldObjects) do objects[object] = true end
+    end
+    local function beginStrokes()
+        clear()
+        size = 1
+        use(brushes[1], 3, 2, WIDTH - 4, 6)
+        use(brushes[1], 3, 28, WIDTH - 4, HEIGHT - 3)
+        empty, emptyObjects = map, objects
+    end
+    -- One stroke builds one thing, which is finished, and a fast mouse builds the same.
+    local function testStroke(brush)
+        local places, isNearEdge = { random(8, 47), random(8, 27) }, false
+        for _ = 1, random(0, 2) do
+            local x, y = places[#places - 1], places[#places]
+            places[#places + 1], places[#places + 2] = max(4, min(51, x + random(-14, 14))), max(7, min(28, y + random(-8, 8)))
+        end
+        for i = 1, #places, 2 do isNearEdge = isNearEdge or places[i] < 8 or places[i] > 46 or places[i + 1] < 11 end
+        size = random(1, 2)
+        local what = ("a stroke of %s from %s, size %d"):format(brush.name, table.concat(places, ", "), size)
+        goTo(empty, emptyObjects)
+        stroke(brush, places)
+        check(what)
+        local result, resultObjects = map, objects
+        goTo(empty, emptyObjects)
+        stroke(brush, places, true)
+        assert(not difference(result), "level " .. level .. ", " .. what .. ": a fast mouse builds something else")
+        -- The same stroke again changes nothing when the thing is where it began. What goes with the mouse is in the end where a click
+        -- puts it. Rocks may get a better shape, and next to the ceiling and to the ends of the floor there can be more room after the
+        -- first one. On level 8 there's room for one more crate on the first one, and for another post in the water around a post.
+        local isMoved = brush.drag == "move"
+        goTo(empty, emptyObjects)
+        use(brush, places[isMoved and #places - 1 or 1], places[isMoved and #places or 2])
+        if isNearEdge or not difference(empty) or isMoved and difference(result) or brush.drag == "paint" or brush.name == "Crate"
+            or brush.name == "Post" then
+            return
+        end
+        goTo(result, resultObjects)
+        stroke(brush, places)
+        assert(not difference(result), "level " .. level .. ", " .. what .. ": the same one again has changed something")
+    end
+    -- A stroke that begins at the end of a thing makes it longer, as if all of it were one stroke.
+    local function testLonger(brush)
+        local isHouse = brush.name:lower():find("house") or brush.name:find("tower") or brush.name == "Hut"
+        -- Bushes are always in pairs, so they may be longer.
+        if brush.drag == "move" or brush.drag == "column" or isHouse or brush.name == "Bushes" then return end
+        local side = random(1, 2) == 1 and 1 or -1
+        local first, y = side > 0 and random(8, 20) or random(35, 47), random(12, 27)
+        local middle = first + side * random(6, 12) -- nothing is shorter than 7 tiles
+        local last = middle + side * random(3, 12)
+        size = random(1, 2)
+        -- Tiles can look different, but they have to be of the same kinds.
+        local function kinds()
+            local own, list = tools.open(nil), {}
+            local at = tools.reader(own)
+            for row = 0, HEIGHT - 1 do
+                for x = 0, WIDTH - 1 do list[#list + 1] = tools.letter(own, x, row) .. at(x, row) end
+                list[#list + 1] = "\n"
+            end
+            local all = table.concat(list)
+            return brush.name == "Water" and level == 13 and all:gsub("[LBMSs]", ".") or all -- without bushes
+        end
+        local what = ("strokes of %s from %d to %d and on to %d, row %d, size %d"):format(brush.name, first, middle, last, y, size)
+        goTo(empty, emptyObjects)
+        stroke(brush, { first, y, last, y })
+        local whole = kinds()
+        goTo(empty, emptyObjects)
+        stroke(brush, { first, y, middle, y })
+        stroke(brush, { middle + (random(1, 2) == 1 and side or 0), y, last, y })
+        check(what)
+        assert(kinds() == whole, "level " .. level .. ", " .. what .. ": not the same as in one stroke")
+    end
+    -- A stroke near a thing of the same kind goes on with it or builds another one, and then the same stroke again changes nothing.
+    -- Where nothing was possible when the button went down, there can be room afterwards. A pool or a sewer that another one was in the
+    -- way of can get nearer to it.
+    local function testBeside(brush)
+        if brush.drag == "paint" or brush.name == "Crate" or brush.name == "Post" or brush.name == "Water" or brush.name:find("^Sewer") then
+            return
+        end
+        local x, y = random(20, 34), random(12, 22)
+        local first = { x, y, x + random(0, 5), y + random(0, 6) }
+        local places = { x + random(-9, 9), y + random(-3, 3) }
+        places[3], places[4] = places[1] + random(-5, 5), places[2] + random(0, 5)
+        -- Or it goes from one side of the other one to the opposite one, and makes it longer at both ends.
+        local way = random(0, 3)
+        if way == 2 then places = { x - random(1, 4), y + random(-1, 2), first[3] + random(1, 4), y + random(-1, 2) } end
+        if way == 3 then places = { x + random(-1, 1), y - random(1, 5), x + random(-1, 1), first[4] + random(1, 5) } end
+        if way > 1 and random(0, 1) == 1 then places = { places[3], places[4], places[1], places[2] } end
+        size = 1
+        goTo(empty, emptyObjects)
+        stroke(brush, first)
+        local old, oldObjects = map, objects
+        goTo(old, oldObjects)
+        use(brush, places[1], places[2])
+        local isPossible = difference(old)
+        goTo(old, oldObjects)
+        stroke(brush, places)
+        local what = ("a stroke of %s from %s after one from %s"):format(brush.name, table.concat(places, ", "), table.concat(first, ", "))
+        check(what)
+        local result, resultObjects = map, objects
+        goTo(result, resultObjects)
+        stroke(brush, places)
+        assert(not isPossible or not difference(result), "level " .. level .. ", " .. what .. ": the same one again has changed something")
+    end
+    beginStrokes()
+    -- On a plane that repeats the mouse comes from one side to the other, and there another thing begins.
+    if level == 1 then
+        use(names["Platform"], WIDTH - 8, 18)
+        for i = WIDTH - 7, WIDTH - 1 do names["Platform"].placed(nil, i + 0.0, 18.0) end
+        for i = 0, 6 do names["Platform"].placed(nil, i + 0.0, 18.0) end
+        check("a platform over the seam")
+        for _, i in ipairs({ 1, 5, 20, WIDTH - 20, WIDTH - 6, WIDTH - 2 }) do
+            assert((map[18][i] ~= wmEMPTY) == (i < 7 or i > WIDTH - 9), "level 1: a stroke over the seam has gone back through the map")
+        end
+    end
+    for _, brush in ipairs(brushes) do
+        for _ = 1, brush.eraser and 0 or ceil(STEPS / 60) do
+            testStroke(brush)
+            testLonger(brush)
+            testBeside(brush)
+        end
+    end
+
     for step = 0, STEPS - 1 do
         if step % 30 == 0 then
             clear()
@@ -648,8 +810,26 @@ local function testLevel()
         local x, y, old, what = random(0, WIDTH - 1), random(0, HEIGHT - 1), copy(), nil
         local isArea, removing = random(1, 5) <= 2, not brush.eraser and random(1, 8) == 1
         local x2, y2 = isArea and min(WIDTH - 1, x + random(0, 18)), isArea and min(HEIGHT - 1, y + random(0, 13))
+        local route
         size = random(1, 3)
-        if brush.eraser then
+        if random(1, 4) == 1 then
+            -- The button stays down on the way from there.
+            local places, oldObjects = { x, y }, objects
+            for _ = 1, random(1, 2) do
+                local lastX, lastY = places[#places - 1], places[#places]
+                places[#places + 1] = max(0, min(WIDTH - 1, lastX + random(-14, 14)))
+                places[#places + 1] = max(0, min(HEIGHT - 1, lastY + random(-10, 10)))
+            end
+            isArea, removing, x2, y2, route = false, false, nil, nil, table.concat(places, ", ")
+            goTo(old, oldObjects)
+            stroke(brush, places)
+            local result, resultObjects = map, objects
+            goTo(old, oldObjects)
+            stroke(brush, places, true)
+            assert(not difference(result), ("level %d, a stroke of %s from %s, size %d: a fast mouse builds something else"):format(level,
+                brush.name, route, size))
+            map, objects = result, resultObjects
+        elseif brush.eraser then
             erase(x, y, x2 or nil, y2 or nil)
         else
             useTwice(brush, x, y, x2 or nil, y2 or nil, removing)
@@ -657,7 +837,7 @@ local function testLevel()
         local left, top, right, bottom = difference(old)
         if left then
             used[brush.name] = true
-            what = ("%s%s at %d, %d%s, size %d"):format(removing and "removing " or "", brush.name, x, y,
+            what = ("%s%s at %s%s, size %d"):format(removing and "removing " or "", brush.name, route or x .. ", " .. y,
                 isArea and (" to %d, %d"):format(x2, y2) or "", size)
             check(what)
             -- Something of what has been built is moved, stretched or removed.
@@ -671,7 +851,7 @@ end
 local count = 0
 for number = 1, 14 do
     if not ONLY or ONLY == number then
-        level, loaded, where, state = number, {}, EVERYWHERE, SEED * 7919 + number
+        level, loaded, where, state, size = number, {}, EVERYWHERE, SEED * 7919 + number, 1
         testLevel()
         count = count + 1
     end

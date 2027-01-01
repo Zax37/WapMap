@@ -20,7 +20,7 @@ end
 
 return function(plane, hidden)
     local map = { width = measure(plane, 1, 0), height = measure(plane, 0, 1), plane = plane, version = 0 }
-    local tiles, dirty, touched, old, last, known = {}, {}, {}, {}, {}, {}
+    local tiles, dirty, touched, old, last, known, earlier = {}, {}, {}, {}, {}, {}, {}
     function map.get(x, y)
         if x < 0 or y < 0 or x >= map.width or y >= map.height then return wmOUTOFBOUND end
         local k = key(x, y)
@@ -61,7 +61,11 @@ return function(plane, hidden)
     -- What is still on the real map.
     function map.original(x, y)
         if x < 0 or y < 0 or x >= map.width or y >= map.height then return wmOUTOFBOUND end
-        return known[key(x, y)] or wmGetTile(plane, x, y)
+        return known[key(x, y)] or earlier[key(x, y)] or wmGetTile(plane, x, y)
+    end
+    -- Goes back to tiles that were there before, { [key] = tile }, as if they were still on the real map. For a new map only.
+    function map.rewind(list)
+        for k, tile in pairs(list) do tiles[k], earlier[k] = tile, tile end
     end
     -- Takes everything so far as what was there before, for tiles that were only drawn in another way. Where nothing changes later,
     -- they stay as they are on the real map. Returns false when there are none.
@@ -81,12 +85,16 @@ return function(plane, hidden)
             end
             if isSame then list[#list + 1] = k end
         end
-        for _, k in ipairs(list) do tiles[k] = wmGetTile(plane, split(k)) end
+        for _, k in ipairs(list) do tiles[k] = earlier[k] or wmGetTile(plane, split(k)) end
     end
     map.touched = touched -- keys of all places that have been changed
     map.held = {} -- corners that couldn't be changed because of something in the way
     -- What was there before this use of a brush.
     function map.before(x, y) return old[key(x, y)] or map.get(x, y) end
+    -- Adds it to a list for `rewind`, when map.place() has changed the real map.
+    function map.remember(list)
+        for k, tile in pairs(old) do list[k] = list[k] or tile end
+    end
     -- Places that have changed since the last call, in order.
     function map.changes()
         local list = {}

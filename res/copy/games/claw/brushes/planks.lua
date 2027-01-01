@@ -63,7 +63,21 @@ return function(level)
                 end
             end
         end
-        local x, y, isWide = floor((x1 + x2) / 2), isArea and y1 or y2, isArea and x2 > x1
+        local x, y = floor((x1 + x2) / 2), isArea and y1 or y2
+        -- It goes on with planks that are next to where the button went down, or in its way.
+        local old, press = {}, map.press
+        for column = press and min(x1, press[1] - 1) or 1, press and max(x2, press[1] + 1) or 0 do
+            for _, k in ipairs(tools.findStamp(map, column, y, level.brush) or {}) do
+                local cellX, cellY = tools.split(k)
+                old[k] = true
+                if cellY == y then x1, x2 = min(x1, cellX), max(x2, cellX) end
+            end
+        end
+        if next(old) then
+            tools.change(map, {}, old, true)
+            tools.finishLines(map)
+        end
+        local isWide = x2 > x1
         local left, right, from, to, row
         for _, dy in ipairs({ 0, 1, -1, 2 }) do
             if not row and isFree(x, y + dy) then
@@ -79,13 +93,13 @@ return function(level)
             end
         end
         if not row then
-            if not isFree(x, y) then return end
+            if not isFree(x, y) then return false end
             local shortest = FEWEST + (left and 0 or #level.from) + (right and 0 or #level.to)
             row = y
             from = from or to and min(x1, to - shortest + 1) or isWide and x1 or x - floor((shortest - 1) / 2)
             to = to or max(isWide and x2 or from, from + shortest - 1)
         end
-        for i = from, to do if not isFree(i, row) then return end end
+        for i = from, to do if not isFree(i, row) then return false end end
         -- The ground gets its ends where all of their tiles fit.
         local isHeld, ends = left and right and true, {}
         local function fits(tiles, column)
@@ -100,7 +114,7 @@ return function(level)
         end
         left, right = fits(left, from), fits(right, to)
         local list, first, last = draw(row, from, to, left, right, isHeld)
-        if not list then return end
+        if not list then return false end
         for _, cell in ipairs(ends) do list[#list + 1] = cell end
         local stamp, top, bottom = {}, row, row
         for _, cell in ipairs(list) do
@@ -123,7 +137,8 @@ return function(level)
     end
 
     level.brush = {
-        name = NAME, name_PL = "Łamiące się deski", icon = level.icon, place = planks, refit = planks, step = { FEWEST + 5, 2 },
+        name = NAME, name_PL = "Łamiące się deski", icon = level.icon, place = planks, refit = planks, drag = "row",
+        own = function(tools, map, x, y) return tools.findStamp(map, x, y, level.brush) ~= nil end,
     }
     return {
         brush = level.brush,

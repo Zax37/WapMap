@@ -73,8 +73,7 @@ end
 -- Lava falls from a rock into a lake. When one of them isn't there, it's made. Next to other lava it makes that one wider. When it
 -- can't get both, nothing changes.
 local REACH = 30
-local function fall(tools, map, x1, y1, x2, y2, removing)
-    if removing then return tools.remove(map, x1, y1, x2, y2, "SW") end
+local function pour(tools, map, x1, y1, x2, y2)
     local function letter(x, y) return tools.letter(map, x, y) end
     local function isRow(corners, y)
         local at = tools.reader(map)
@@ -148,6 +147,16 @@ local function fall(tools, map, x1, y1, x2, y2, removing)
             if letter(x, y) ~= "W" then return false end
         end
         if letter(x, top - 2) ~= "S" then return false end
+    end
+end
+
+local function fall(tools, map, x1, y1, x2, y2, removing)
+    if removing then return tools.remove(map, x1, y1, x2, y2, "SW") end
+    local first -- of the places without lava beside each other
+    for x = x1, x2 + 1 do
+        local isFree = x <= x2 and tools.letter(map, x, y1) ~= "W"
+        if first and not isFree and pour(tools, map, first, y1, x - 1, y2) == false then return false end
+        first = isFree and (first or x) or nil
     end
 end
 

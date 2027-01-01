@@ -1,20 +1,90 @@
 -- Brushes of level 12. brush/README.md describes the fields.
 
+local STUCK = 8 -- after so many rounds only rocks grow
+local max, min = math.max, math.min
+
+-- Only the flat bottom of a river kills, so there are no steps in it. A new river gets as deep as the one that it joins, or what is deeper
+-- gets filled when there's no room for that. In other cases a rock grows on the step until it sticks out of the river.
+local function finishBottom(shape, x, y)
+    local at, before, right, bottom = shape.at, shape.before, shape.right, shape.bottom
+    local function isFloor(i) return i >= 0 and i <= right and at(i, y) == "r" and at(i, y - 1) == "v" end
+    if not isFloor(x) then return end
+    local x1, x2, deepest, isNew = x, x, y, false
+    while isFloor(x1 - 1) do x1 = x1 - 1 end
+    while isFloor(x2 + 1) do x2 = x2 + 1 end
+    for side = x1 - 1, x2 + 1, x2 - x1 + 2 do
+        local row = y
+        while side >= 0 and side <= right and row <= bottom and at(side, row) == "v" do row = row + 1 end
+        deepest = max(deepest, row)
+        isNew = isNew or row > y and before(side, y) ~= "v"
+    end
+    for i = x1, x2 do isNew = isNew or before(i, y) ~= "r" or before(i, y - 1) ~= "v" end
+    if deepest == y or not isNew then return end
+
+    local function dig(list)
+        for i = max(0, x1 - 1), min(right, x2 + 1) do
+            for row = y, min(bottom, deepest) do
+                local isInside = i >= x1 and i <= x2
+                if isInside or at(i, row) ~= "v" then list[#list + 1] = { i, row, isInside and row < deepest and "v" or "r" } end
+            end
+        end
+    end
+    local function raise(list)
+        for i = x1, x2 do
+            local row = y
+            repeat
+                row = row - 1
+                list[#list + 1] = { i, row, "r" }
+            until row == 0 or at(i, row) ~= "v"
+        end
+    end
+    local function fill(list)
+        for side = -1, 1, 2 do
+            local i = side < 0 and x1 - 1 or x2 + 1
+            while i >= 0 and i <= right and at(i, y) == "v" do
+                local row = y
+                while row <= bottom and at(i, row) == "v" do
+                    list[#list + 1] = { i, row, "r" }
+                    row = row + 1
+                end
+                i = i + side
+            end
+        end
+    end
+    local isStuck = shape.round > STUCK
+    for _, make in ipairs(shape.material == "v" and (isStuck and { fill, raise } or { dig, fill }) or { raise, dig, fill }) do
+        local list, isPossible = {}, true
+        make(list)
+        for _, place in ipairs(list) do
+            isPossible = isPossible and (at(place[1], place[2]) == place[3] or shape.can(place[1], place[2], place[3]))
+        end
+        for _, place in ipairs(isPossible and list or {}) do shape.put(place[1], place[2], place[3]) end
+        if isPossible then return end
+    end
+end
+
 -- There are no tiles for a river one corner wide. A painted one gets wider, and what is left of another one gets filled.
+local function finishWidth(shape, x, y)
+    for i = x - 1, x + 1 do
+        if shape.now(i, y) == "v" and (i == 0 or shape.at(i - 1, y) == "r") and (i == shape.right or shape.at(i + 1, y) == "r") then
+            local isDone = false
+            for side = 1, -1, -2 do
+                if not isDone and shape.wanted(i, y) == "v" and shape.put(i + side, y, "v") then
+                    isDone = true
+                    if shape.now(i + 2 * side, y) ~= "v" then shape.put(i + 2 * side, y, "r") end
+                end
+            end
+            if not isDone then shape.put(i, y, "r") end
+        end
+    end
+end
+
 local function complete(shape, list)
     for _, k in ipairs(list) do
         local x, y = shape.split(k)
-        for i = x - 1, x + 1 do
-            if shape.now(i, y) == "v" and (i == 0 or shape.at(i - 1, y) == "r") and (i == shape.right or shape.at(i + 1, y) == "r") then
-                local isDone = false
-                for side = 1, -1, -2 do
-                    if not isDone and shape.wanted(i, y) == "v" and shape.put(i + side, y, "v") then
-                        isDone = true
-                        if shape.now(i + 2 * side, y) ~= "v" then shape.put(i + 2 * side, y, "r") end
-                    end
-                end
-                if not isDone then shape.put(i, y, "r") end
-            end
+        finishWidth(shape, x, y)
+        for row = max(1, y - 1), y + 1 do
+            for i = x - 1, x + 1 do finishBottom(shape, i, row) end
         end
     end
 end
@@ -24,6 +94,8 @@ return include("brushes") {
         open = "w", -- the wall in the background
         whole = "v", -- the river
         complete = complete,
+        -- A river gets banks and a bottom next to anything else, and stays where it is.
+        costs = { vw = 50, ["v."] = 50, ["+.v"] = 50, ["+rv"] = 50, ["+wv"] = 50 },
         least = { thin = true, steps = true, narrow = true },
         tiles = {
             ["...."] = { -2 },
@@ -68,7 +140,7 @@ return include("brushes") {
     brushes = {
         { name = "Rock", name_PL = "Skała", icon = 18, fill = "r", decorations = { "LEVEL_STALAG" } },
         { name = "Wall in the background", name_PL = "Ściana w tle", icon = 80, fill = "w" },
-        { name = "Deadly river", name_PL = "Śmiertelna rzeka", icon = 151, fill = "v" },
+        { name = "Deadly river", name_PL = "Śmiertelna rzeka", icon = 151, drag = "area", fill = "v" },
         { name = "Ground on the river", name_PL = "Ziemia na rzece", icon = 147,
             -- Original maps also have it under the river, so what's above doesn't have to be the wall.
             line = { across = true, on = { wwvv = { first = { 145, 146 }, middle = 147, last = { 148, 149 }, corners = "??vv" } } } },
