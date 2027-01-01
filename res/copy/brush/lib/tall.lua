@@ -1,18 +1,20 @@
 -- Things of any height that stand on ground, such as vines in Lomax: they go up to an end in the air or to other ground above them.
 -- From ground they can also hang down behind the lower edge of the map. lib/pieces.lua uses it, everything else is the same as there.
 --
--- tiles.tall[name] = { x =, again =, top =, feet =, joins =, merge =, lean =, most =, free = } has lists of rows from top to bottom. A
--- row has tiles from column `x` on, counted from the first column of the ground below, -1 is a hole:
+-- tiles.tall[name] = { x =, again =, top =, feet =, joins =, merge =, lean =, most =, free =, kin = } has lists of rows from top to bottom.
+-- A row has tiles from column `x` on, counted from the first column of the ground below, -1 is a hole:
 --     again    rows that repeat, there may be none, and `most` is how often they can do so
---     top      its end in the air
---     feet     { on = "columns of the ground", y = place of the first row counted from the floor, cost =, rows... } for each kind of
---              ground, `cost` is how many columns further away another place can be and still be better
---     joins    the same for its end at the ground above, these rows are under the floor there
+--     top      its end in the air. Without it, it always reaches ground above, such as a pillar of rocks
+--     feet     { on = "columns of the ground", y = place of the first row counted from the floor, cost =, x =, rows... } for each kind
+--              of ground, `cost` is how many columns further away another place can be and still be better. Where not all lists begin
+--              in the same column, such as those of a pillar with a wide foot, `x` is how many columns further to the right this one does
+--     joins    the same for its end at the ground above, these rows are under the floor there. The first one that fits is the best one
 --     merge    [picture of the ground][picture of the thing] = tile with both of them, for places where it touches ground beside it.
 --              Without such a tile only the ground is there.
 --     lean     how many columns to the right everything above `again` goes each time that it repeats, such as a mast that isn't straight
 --     free     if it can also stand without ground, behind the lower edge of the map. There may be no feet, and with nothing in `again`
 --              its first row is never higher than the whole `top` needs.
+--     kin      a name that is the same for those that look alike, so that one can take the place of another
 
 local HOLE = -1
 local SURE, LIKELY = 0.7, 0.45 -- how much of its foot, or of the rows above, has to be on the map
@@ -28,6 +30,7 @@ return function(data, help)
     -- For those that lean: [picture] = { { tall thing, column, rows below it in its list, foot that it's in or nothing }, ... }
     local leaning = {}
     local tips = {} -- [picture] = { tall thing, ... } for the uppermost tile of those that can be free
+    local kin = {} -- [name] = { tall thing, ... }
 
     local names = {}
     for name in pairs(data.tall or {}) do names[#names + 1] = name end
@@ -36,17 +39,21 @@ return function(data, help)
         local tall = data.tall[name]
         tall.name, tall.x, tall.made, tall.width, tall.lean = name, tall.x or 0, {}, 0, tall.lean or 0
         tall.again, tall.feet, tall.joins, tall.merge = tall.again or {}, tall.feet or {}, tall.joins or {}, tall.merge or {}
+        tall.top, kin[tall.kin or name] = tall.top or {}, kin[tall.kin or name] or {}
+        table.insert(kin[tall.kin or name], tall)
         local filled = {} -- [column] = in how many rows it isn't a hole
         for i, list in ipairs { tall.feet, tall.joins, { tall.again, tall.top } } do
             for index, rows in ipairs(list) do
                 if i < 3 then rows.index, rows.on = index, help.words(rows.on) end
+                rows.x = rows.x or 0
                 for number, row in ipairs(rows) do
-                    tall.width = max(tall.width, #row)
-                    for j, tile in ipairs(row) do
+                    tall.width = max(tall.width, rows.x + #row)
+                    for i, tile in ipairs(row) do
+                        local j = rows.x + i
                         local isBody = tall.lean == 0 or rows == tall.again
                         filled[j] = (filled[j] or 0) + (isBody and tile ~= HOLE and 1 or 0)
                         local picture = pictureOf(tile)
-                        local place = { tall, tall.x + j - 1, #rows - number, i == 1 and rows or nil }
+                        local place = { tall, tall.x + j - 1, #rows - number, list == tall.feet and rows or nil }
                         local list = tall.lean == 0 and places or leaning
                         list[picture] = list[picture] or {}
                         table.insert(list[picture], place)
@@ -57,11 +64,11 @@ return function(data, help)
         places[HOLE], leaning[HOLE] = nil, nil
         -- A column that is in all rows leads from any of them to the ground.
         for j = 1, tall.width do
-            if not tall.middle or filled[j] > filled[tall.middle - tall.x + 1] then tall.middle = tall.x + j - 1 end
+            if not tall.middle or (filled[j] or 0) > (filled[tall.middle - tall.x + 1] or 0) then tall.middle = tall.x + j - 1 end
         end
         tall.tip = 0
-        while (tall.top[1][tall.tip + 1] or 0) == HOLE do tall.tip = tall.tip + 1 end
-        local picture = pictureOf(tall.top[1][tall.tip + 1])
+        while tall.top[1] and (tall.top[1][tall.tip + 1] or 0) == HOLE do tall.tip = tall.tip + 1 end
+        local picture = tall.top[1] and pictureOf(tall.top[1][tall.tip + 1])
         if tall.free then
             tips[picture] = tips[picture] or {}
             table.insert(tips[picture], tall)
@@ -70,20 +77,33 @@ return function(data, help)
         talls[#talls + 1], talls.width = tall, max(talls.width, tall.width)
     end
 
+    -- Those that look like this one and can take its place, which is the first of them.
+    function talls.kinOf(tall)
+        local result = { tall }
+        for _, other in ipairs(kin[tall.kin or tall.name]) do result[#result + 1] = other ~= tall and other or nil end
+        return result
+    end
+
     -- One with this foot, or nothing for one that hangs, with rows that repeat `count` times and an end at other ground or in the air.
     -- It's a variant of a thing as in lib/pieces.lua. Cells that aren't above its columns of ground are soft, other things and ground
-    -- can be there instead of them, unless it leans. With neither foot nor join its place is that of its first row.
+    -- can be there instead of them, unless it leans or has no end in the air. With neither foot nor join its place is the one of its first
+    -- row.
     function talls.raise(tall, foot, count, join)
         local id = (foot and foot.index or 0) .. " " .. count .. " " .. (join and join.index or 0)
         if tall.made[id] then return tall.made[id] end
-        local rows, shifts, columns = {}, {}, {}
-        local function add(list, shift) for _, row in ipairs(list) do rows[#rows + 1], shifts[#shifts + 1] = row, shift end end
+        local rows, shifts, columns, left, right = {}, {}, {}, huge, -huge
+        local aside = (foot or join or { x = 0 }).x
+        local function add(list, shift)
+            for _, row in ipairs(list) do
+                rows[#rows + 1], shifts[#shifts + 1] = row, shift + list.x - aside
+                left, right = min(left, shifts[#shifts]), max(right, shifts[#shifts])
+            end
+        end
         local top = (foot or join) and count * tall.lean or 0
         add(join or tall.top, top)
         for i = 1, count do add(tall.again, top - i * tall.lean) end
         local first = foot and foot.y - #rows or join and join.y or 0
         add(foot or #tall.again == 0 and tall.feet[1] or {}, top - count * tall.lean)
-        local left, right = min(top, top - count * tall.lean), max(top, top - count * tall.lean)
         for i = 1, tall.width + right - left do
             columns[i] = { first }
             for j, row in ipairs(rows) do columns[i][j + 1] = row[i + left - shifts[j]] or HOLE end
@@ -91,14 +111,14 @@ return function(data, help)
         local on = (foot or join or {}).on or {}
         local variant = {
             name = tall.name, on = on, tall = tall, stands = foot, join = join, first = first, index = help.nextIndex(),
-            foot = { 0, #on - 1, 0 }, strips = {}, count = count, tip = tall.tip + top,
+            foot = { 0, #on - 1, 0 }, strips = {}, count = count, tip = tall.tip + top - aside,
         }
         local strips
         variant.cells, strips = help.readCells(columns, tall.x + left)
-        local isStraight = tall.lean == 0
-        for _, cell in ipairs(variant.cells) do cell.isSoft = isStraight and (cell[1] < 0 or cell[1] >= #on) end
+        local isWhole = tall.lean ~= 0 or #tall.top == 0
+        for _, cell in ipairs(variant.cells) do cell.isSoft = not isWhole and (cell[1] < 0 or cell[1] >= #on) end
         for _, strip in ipairs(strips) do
-            if not isStraight or strip.x >= 0 and strip.x < #on then variant.strips[#variant.strips + 1] = strip end
+            if isWhole or strip.x >= 0 and strip.x < #on then variant.strips[#variant.strips + 1] = strip end
         end
         tall.made[id] = variant
         return variant
@@ -108,23 +128,24 @@ return function(data, help)
     -- The first row below its upper end.
     function talls.below(variant) return variant.first + #(variant.join or variant.tall.top) end
 
-    -- The row of the floor, when these columns of the ground are there and all of them are level.
+    -- The row of the floor in the first one of these columns of the ground, when all of them are there.
     local function rowOn(columns, on, x)
         local row = columns[x] and columns[x][1]
         for i, look in ipairs(row and on or {}) do
             local under = columns[x + i - 1]
-            if not under or under[1] ~= row or under[3] ~= look then return end
+            if not under or under[3] ~= look then return end
         end
         return row or nil
     end
     talls.rowOn = rowOn
 
-    -- How much of these rows is on the map, and how many of their tiles can be seen. Behind its edges everything is as it should be.
+    -- How much of these rows is on the map, and how many of their tiles can be seen. Behind its edges everything is as it should be. `x` is
+    -- the first column of the lists that aren't further to the right.
     local function share(map, tall, rows, x, y)
         local good, count = 0, 0
         for i, row in ipairs(rows) do
             for j, tile in ipairs(row) do
-                local there = tile ~= HOLE and map.get(x + tall.x + j - 1, y + i - 1) or wmOUTOFBOUND
+                local there = tile ~= HOLE and map.get(x + tall.x + rows.x + j - 1, y + i - 1) or wmOUTOFBOUND
                 if there ~= wmOUTOFBOUND then
                     count = count + 1
                     if help.isLike(pictureOf(there), pictureOf(tile)) then good = good + 1 end
@@ -138,17 +159,22 @@ return function(data, help)
     function talls.hang(map, tall, join, y)
         local left = map.height - (y + join.y + #join)
         if #tall.again > 0 then return raise(tall, nil, max(0, ceil(left / #tall.again)), join) end
-        return left <= -tall.feet[1].y and raise(tall, nil, 0, join) or nil
+        return left <= (tall.feet[1] and -tall.feet[1].y or 0) and raise(tall, nil, 0, join) or nil
     end
 
     -- What stands here on the map, as far as it's known where it ends.
     local function readUp(map, tall, foot, x, y, find)
         local top, count = y + foot.y, 0 -- the highest row that has been read
+        x = x - foot.x
         while top > 0 do
-            local best, most = nil, LIKELY
-            local function try(rows)
-                local good = #rows > 0 and share(map, tall, rows, x + count * tall.lean, top - #rows) or 0
-                if good > most then best, most = rows, good end
+            local best, most, shown = nil, LIKELY, huge
+            -- Of those at other ground that fit equally well it's the one with more tiles.
+            local function try(rows, isJoin)
+                local good, seen = 0, 0
+                if #rows > 0 then good, seen = share(map, tall, rows, x + count * tall.lean, top - #rows) end
+                if good > most or isJoin and good == most and seen > shown then
+                    best, most, shown = rows, good, isJoin and seen or huge
+                end
             end
             -- The end can have the rows that repeat in it.
             try(tall.top)
@@ -164,8 +190,8 @@ return function(data, help)
                 for y = row + 1, row, -1 do
                     local object, ground = find(x + tall.middle, y)
                     ground = ground or object and object.chain
-                    if ground and rowOn(columnsOf(ground), join.on, x) == row then
-                        try(join)
+                    if ground and rowOn(columnsOf(ground), join.on, x + join.x) == row then
+                        try(join, true)
                         break
                     end
                 end
@@ -180,6 +206,7 @@ return function(data, help)
     -- What hangs here down to the edge of the map. When it stands on other ground, it belongs to that.
     local function readDown(map, tall, join, x, y, find)
         local row = y + join.y + #join
+        x = x - join.x
         while row < map.height do
             local again = #tall.again > 0 and share(map, tall, tall.again, x, row) or 0
             local isDone = false
@@ -207,6 +234,19 @@ return function(data, help)
         return result
     end
 
+    -- Is there something else in half of a column where it should be? Then it's a part of something wider, such as a wall of rocks.
+    local function isWider(map, variant, x, y)
+        local good = {}
+        for _, cell in ipairs(variant.cells) do
+            local there = map.get(x + cell[1], y + cell[2])
+            if there ~= wmOUTOFBOUND and there ~= wmEMPTY then
+                good[cell[1]] = (good[cell[1]] or 0) + (help.isLike(pictureOf(there), cell.picture) and 1 or -1)
+            end
+        end
+        for _, sum in pairs(good) do if sum <= 0 then return true end end
+        return false
+    end
+
     -- Is something that was found on the map the same as what was made there? It can also be something else that looks like it, when the
     -- edges of the map hide where they differ.
     function talls.isAlike(map, found, made)
@@ -218,25 +258,33 @@ return function(data, help)
     end
 
     -- All that stands on ground or hangs from it down to the edge of the map. Of those with the same foot, such as masts that differ
-    -- further up, it's the one with most of its tiles there, or the lowest one when nobody can see the difference.
+    -- further up, it's the one with most of its tiles there, or the lowest one when nobody can see the difference. The same goes for
+    -- pillars that only differ right under the ground.
     function talls.read(map, chain, find)
-        local result, columns, standing = {}, columnsOf(chain), {}
+        local result, columns, known = {}, columnsOf(chain), {}
         for _, tall in ipairs(talls) do
             for x = chain.x1, chain.x2 do
                 for _, list in ipairs { tall.feet, tall.joins } do
                     for _, rows in ipairs(list) do
                         local y = rowOn(columns, rows.on, x)
                         local good, seen = 0, 0
-                        if y then good, seen = share(map, tall, rows, x, y + rows.y) end
+                        if y then good, seen = share(map, tall, rows, x - rows.x, y + rows.y) end
                         local variant = good >= SURE and seen > 0
                             and (list == tall.feet and readUp or readDown)(map, tall, rows, x, y, find)
-                        if variant then
-                            local thing, other = { variant = variant, x = x, y = y, chain = chain }, variant.stands and standing[x]
+                        if variant and (#tall.top > 0 or not isWider(map, variant, x, y)) then
+                            local thing, place = { variant = variant, x = x, y = y, chain = chain }, variant.stands and x
+                            if not place and #tall.top == 0 then
+                                place = table.concat({ tall.name, x - rows.x, y + rows.y + #rows }, " ")
+                            end
+                            local other = place and known[place]
                             if other then
-                                local own, old = count(map, variant, x, y), count(map, other.variant, x, other.y)
-                                if own > old or own == old and variant.first > other.variant.first then other.variant = variant end
+                                local own, old = count(map, variant, x, y), count(map, other.variant, other.x, other.y)
+                                if own > old or own == old and variant.first > other.variant.first then
+                                    other.variant, other.x, other.y = variant, x, y
+                                end
                             else
-                                result[#result + 1], standing[x] = thing, variant.stands and thing or standing[x]
+                                result[#result + 1] = thing
+                                if place then known[place] = thing end
                             end
                             break
                         end
@@ -376,21 +424,22 @@ return function(data, help)
     -- All ways to draw one that stands on ground with its floor in row y: { variant =, top = the row where it ends, far = }. Those that
     -- end nearest to a row come first. One that is there already is better than others that are as near.
     function talls.heights(chains, tall, foot, x, y, wanted, old)
-        local list, first = {}, y + foot.y
+        local list, first, isShort = {}, y + foot.y, #tall.again == 0
         local function add(count, join, top, far)
             local variant = raise(tall, foot, count, join)
             list[#list + 1] = { variant = variant, top = top, far = variant == old and -1 or far }
         end
-        for count = 0, #tall.again > 0 and min(tall.most or huge, ceil(max(0, first) / #tall.again)) or 0 do
+        local most = isShort and 0 or min(tall.most or huge, ceil(max(0, first) / #tall.again))
+        for count = 0, #tall.top > 0 and most or -1 do
             local top = first - count * #tall.again - #tall.top
             add(count, nil, top, abs(top - wanted))
         end
         for _, chain in ipairs(chains) do
             local columns = columnsOf(chain)
-            for _, join in ipairs(columns[x] and tall.joins or {}) do
-                local row = rowOn(columns, join.on, x)
+            for _, join in ipairs(tall.joins) do
+                local row = rowOn(columns, join.on, x - foot.x + join.x)
                 local left = row and first - (row + join.y + #join) or -1
-                if left == 0 or left > 0 and #tall.again > 0 and left % #tall.again == 0 then
+                if left == 0 or left > 0 and not isShort and left % #tall.again == 0 then
                     local top = row + join.y
                     add(left == 0 and 0 or floor(left / #tall.again + 0.5), join, top, max(0, abs(top - wanted) - JOIN))
                 end
@@ -404,12 +453,12 @@ return function(data, help)
         return list
     end
 
-    -- The ground above that a thing reaches. For one that hangs it's the one that it belongs to.
+    -- The ground above that a thing reaches, and the first column of `on` there. For one that hangs it's the one that it belongs to.
     function talls.ceiling(chains, thing)
-        local join = thing.variant.join
-        local row = join and thing.y + thing.variant.first - join.y
+        local join, foot = thing.variant.join, thing.variant.stands
+        local x, row = thing.x + (join and foot and join.x - foot.x or 0), join and thing.y + thing.variant.first - join.y
         for _, chain in ipairs(join and chains or {}) do
-            if rowOn(columnsOf(chain), join.on, thing.x) == row then return chain end
+            if rowOn(columnsOf(chain), join.on, x) == row then return chain, x end
         end
     end
 
@@ -417,16 +466,17 @@ return function(data, help)
     -- stand on ground below.
     function talls.others(chains, thing)
         local variant, result = thing.variant, {}
-        local tall, top = variant.tall, thing.y + variant.first
-        for _, chain in ipairs(chains) do
-            for _, foot in ipairs((not variant.stands or chain == thing.chain) and tall.feet or {}) do
-                local y = rowOn(columnsOf(chain), foot.on, thing.x)
-                if y and (y == thing.y and foot == variant.stands or not variant.stands and y > top) then
-                    for _, one in ipairs(talls.heights(chains, tall, foot, thing.x, y, top)) do
-                        if one.top >= top and one.variant ~= variant then
-                            result[#result + 1] = {
-                                variant = one.variant, x = thing.x, y = y, chain = chain, isMoved = true, far = one.far,
-                            }
+        local main, top = variant.stands or variant.join or { x = 0 }, thing.y + variant.first
+        for _, tall in ipairs(talls.kinOf(variant.tall)) do
+            for _, chain in ipairs(#tall.feet > 0 and chains or {}) do
+                for _, foot in ipairs((not variant.stands or chain == thing.chain) and tall.feet or {}) do
+                    local x = thing.x - main.x + foot.x
+                    local y = rowOn(columnsOf(chain), foot.on, x)
+                    if y and (y == thing.y and foot == variant.stands or not variant.stands and y > top) then
+                        for _, one in ipairs(talls.heights(chains, tall, foot, x, y, top)) do
+                            if (one.top >= top or #tall.top == 0) and one.variant ~= variant then
+                                result[#result + 1] = { variant = one.variant, x = x, y = y, chain = chain, isMoved = true, far = one.far }
+                            end
                         end
                     end
                 end
@@ -441,26 +491,33 @@ return function(data, help)
     end
 
     -- Where a thing is when its ground has changed: in the same place, or up to `most` columns from there if the floor isn't more than
-    -- `near` rows away. Its upper end stays as near to where it was as it can.
-    function talls.settle(map, chains, thing, most, near)
+    -- `near` rows away. Its upper end stays as near to where it was as it can. One without an end in the air goes with the ground above.
+    -- With `isFree` it's only put where isFree(place) says so.
+    function talls.settle(map, chains, thing, most, near, isFree)
         local variant = thing.variant
-        local tall, top = variant.tall, thing.y + variant.first
+        near = #variant.tall.top == 0 and not variant.stands and huge or near
+        local main, top, places = variant.stands or variant.join or { x = 0 }, thing.y + variant.first, {}
+        for _, tall in ipairs(talls.kinOf(variant.tall)) do
+            for _, rows in ipairs(variant.stands and tall.feet or tall.joins) do places[#places + 1] = { tall, rows } end
+        end
         for step = 0, 2 * most do
-            local x = thing.x + (step % 2 == 0 and 1 or -1) * floor((step + 1) / 2)
+            local left = thing.x - main.x + (step % 2 == 0 and 1 or -1) * floor((step + 1) / 2)
             for _, chain in ipairs(chains) do
-                for _, rows in ipairs(chain.from and chain.from[thing.chain] and (variant.stands and tall.feet or tall.joins) or {}) do
+                for _, place in ipairs(chain.from and chain.from[thing.chain] and places or {}) do
+                    local tall, rows, x = place[1], place[2], left + place[2].x
                     local y = rowOn(columnsOf(chain), rows.on, x)
                     if y and abs(y - thing.y) <= near then
                         local isSame = x == thing.x and y == thing.y
                         local new = not variant.stands and talls.hang(map, tall, rows, y)
-                            or variant.stands and talls.heights(chains, tall, rows, x, y, top, isSame and variant or nil)[1].variant
-                        if new then
-                            local isMoved = thing.isMoved or not isSame or new ~= variant
-                            return {
-                                variant = new, x = x, y = y, chain = chain, isNew = thing.isNew, isMoved = isMoved, came = thing,
-                                canBeCut = thing.canBeCut,
-                            }
+                        if variant.stands then
+                            local best = talls.heights(chains, tall, rows, x, y, top, isSame and variant or nil)[1]
+                            new = best and best.variant
                         end
+                        local result = new and {
+                            variant = new, x = x, y = y, chain = chain, isNew = thing.isNew, came = thing, canBeCut = thing.canBeCut,
+                            isMoved = thing.isMoved or not isSame or new ~= variant,
+                        }
+                        if result and (not isFree or isFree(result)) then return result end
                     end
                 end
             end

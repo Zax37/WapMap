@@ -605,25 +605,28 @@ class World:
         thing["made"].append((tuple(on.split()), cells, 0))
         self.owned |= thing["tiles"]
 
-    def tall(self, name, again, top, feet=(), joins=(), left=0, merge=(), ground="", lean=0, most=None, free=False):
+    def tall(self, name, again, top, feet=(), joins=(), left=0, merge=(), ground="", lean=0, most=None, free=False, kin=None):
         """A thing of any height, such as a vine, by its rows, see lib/tall.lua: the ones that repeat, its end in the air, and for each
         kind of ground those at its foot and those that reach the ground above, with the first of them counted from the floor and how
-        bad that place is. Their first column is `left` from the first one of the ground. `merge` has (tile of the ground, tile of the
-        thing, both of them), `ground` tiles that the ground has without it too. `lean` is how many columns further to the right is what
-        comes above rows that repeat, and `most` how often they can do so. With `free` it can stand below the edge of the map."""
+        bad that place is. Their first column is `left` from the first one of the ground, and for each "." before this one they are a
+        column further to the right than the others, for each "<" further to the left. `merge` has (tile of the ground, tile of the
+        thing, both of them), `ground` tiles that the ground has without it too, True for all of them. `lean` is how many columns
+        further to the right is what comes above rows that repeat, and `most` how often they can do so. With `free` it can stand below
+        the edge of the map. Those with the same `kin` look alike."""
         def read(text, first=None):
             rows = [[tile for tile, _ in parse(line)] for line in text.strip().split("\n") if line]
             for y, row in enumerate(rows):
-                self.owned |= set(row) - {EMPTY} - set(numbers(ground))
+                self.owned |= set() if ground is True else set(row) - {EMPTY} - set(numbers(ground))
                 for x, tile in enumerate(row):
                     if tile != EMPTY:
                         row[x] = first is not None and y + first == 0 and self.with_collision(tile, 192) \
                             or self.usual(tile, Counter({raw: self.uses[raw] for raw in self.raws[tile] | {tile}}))
             return rows
         self.owned |= {both for _, _, both in merge}
-        self.talls.append(dict(name=name, left=left, lean=lean, most=most, free=free, again=read(again), top=read(top), merge=merge, feet=[
-            (on, first, read(text, first), *cost) for on, first, text, *cost in feet], joins=[
-            (on, first, read(text), *cost) for on, first, text, *cost in joins]))
+        self.talls.append(dict(
+            name=name, left=left, lean=lean, most=most, free=free, kin=kin, again=read(again), top=read(top), merge=merge,
+            feet=[(on, first, read(text, first), *cost) for on, first, text, *cost in feet],
+            joins=[(on, first, read(text), *cost) for on, first, text, *cost in joins]))
 
     def crown(self, name, whole):
         """What can be seen of a thing that stands below the edge of the map, such as the crown of a tree: all that the thing with this
@@ -646,7 +649,8 @@ class World:
             else:
                 room, left, top, width, height = whole
                 rows = [[self.raw(room, x, y) for x in range(left, left + width)] for y in range(top, top + height)]
-            self.talls.append(dict(name=name, left=0, lean=0, most=None, free=True, again=[], top=rows, merge=(), feet=[], joins=[]))
+            self.talls.append(dict(
+                name=name, left=0, lean=0, most=None, free=True, kin=None, again=[], top=rows, merge=(), feet=[], joins=[]))
 
     def lay_out(self):
         """All ground in the maps as columns: their floor, what they look like to things, tiles and where they come from. And which
@@ -1016,6 +1020,7 @@ class World:
                 lines.append('        ["%s"] = {' % tall["name"])
                 fields = ["%s = %d," % (key, tall[one]) for key, one in (("x", "left"), ("lean", "lean"), ("most", "most")) if tall[one]]
                 fields += ["free = true,"] if tall["free"] else []
+                fields += ['kin = "%s",' % tall["kin"]] if tall["kin"] else []
                 if fields:
                     lines.append("            " + " ".join(fields))
                 if tall["merge"]:
@@ -1026,7 +1031,9 @@ class World:
                 for part in "feet", "joins":
                     lines += ["            %s = {" % part] if tall[part] else []
                     for on, first, tiles, *cost in tall[part]:
-                        fields = ['on = "%s"' % on, "y = %d" % first] + ["cost = %g" % one for one in cost]
+                        aside = on.count(". ") - on.count("< ")
+                        fields = ['on = "%s"' % on.lstrip("<. "), "y = %d" % first] + ["cost = %g" % one for one in cost]
+                        fields += ["x = %d" % aside] if aside else []
                         lines += ["                {"] + wrap(fields + rows(tiles), 20) + ["                },"]
                     lines += ["            },"] if tall[part] else []
                 lines.append("        },")
@@ -1206,6 +1213,92 @@ def medieval(world):
          1343 1344 1345 1346 1347
          1570 1571 1572 1573 1574
          1575 1576 1577 1578 1579""") for on in ("left/2 left/3 m2 m3 right/1", "left/2 left/3 m2 m3 m0")], free=True)
+    # Pillars of rocks under the ground, with its shadow on them. It's always the same picture, but how it lies on the tiles differs: the
+    # first one repeats, the second one has a foot for other ground that is as far below as it needs, the third one is for a way up.
+    begins = ("m1", "left/3"), ("m0 m1", "left/2 left/3")
+    ways = "down/{0}", "down-right/{0}", "down-right-short/{0}"  # these begin alike
+    joins = [(". %s m2 m3 m0 m1 m2 m3" % first, 3, """
+334 96 335 394 334 96
+344 345 346 1592 1593 1594
+355 356 357 358 1595 1596
+361 362 363 364 365 366""") for first in begins[0]]
+    joins += [(". %s m2 m3 %s" % (first, " ".join(way.format(i) for i in (1, 2, 3))), 3, """
+334 96 335 336
+344 345 346 347 348
+355 356 357 358 359 360
+361 362 363 364 365 366""") for first in begins[0] for way in ways]
+    world.tall("pillar", """
+. 369 370 371 372 373 374
+. . 378 379 380 381 382
+. 386 387 388 389 390 391
+. 396 397 398 364 399 366""", "", [], joins + [("down/2 down/3 down/4 down/1 down/2 down/3 down/4", 3, """
+. 698 699
+1449 1450 703 336
+. 344 1456 1457 348 698
+. 355 1462 1463 1464 1465 1466
+. 361 362 363 364 365 366""")], ground=True, kin="pillar")
+    short = """
+564 334 96 97
+575 576 577 578
+419 420 421 587 423"""
+    joins = [("< < down/2 down/3 down/4 m0 m1 m2 m3 m0 m1 m2 m3", 3, """
+. 698 699
+1547 1548 703 394 334 96 335 394 334 96
+. 1191 1549 711 712 400 401 711 712 1550
+. . 1403 1551 1552 1553 1554 1555 1286 1556
+. . . 1557 409 410 688 1558 1476
+. . . . 419 420 421 587 423"""),
+        ("up/1 up/2 up/3 up/4 steep-up/1 steep-up/2 steep-up/3", 0, """
+. . . . 403 404
+. . . 393 654 655 656
+. 404 405 406 672 672 673
+. 679 415 680 681 682 683
+. 677 687 410 688 689
+. . 419 420 421 587 423""")]
+    joins += [("< up/4 m0 m1 m2 m3 " + " ".join(way.format(i) for i in (1, 2, 3)), 2, """
+393 394 334 96 335 336
+668 669 670 400 401 402 348
+675 676 677 409 410 411 412
+. . . 419 420 421 422 423""") for way in ways]
+    joins += [("%s m0 m1 m2 m3 right/1" % first, 2, """
+698 699
+1459 1460 394 334 96 335 1461
+. 677 1467 410 577 1468 1469
+. . 419 420 421 587 423""") for first in ("down/3 down/4", "down-end/5 down-end/6")]
+    joins += [(". %s m2 m3 %s" % (first, " ".join(way.format(i) for i in (1, 2, 3))), 3, """
+334 96 335 336
+344 400 401 402 348
+355 409 410 411 412
+. 419 420 421 422 423""") for first in begins[0] for way in ways]
+    for first in begins[1]:
+        joins += [(". . %s m2 m3 %s" % (first, way.format(1)), 3, short.replace("97", "97 565").replace("423", "588")) for way in ways]
+        joins += [(". . %s m2 m3 up/1" % first, 3, short.replace("97", "690 691"))]
+        joins += [(". . %s m2 m3 %s" % (first, last), 3, short) for last in ("m0", "right/1")]
+    world.tall("pillar with a foot", "", "", [(on, -5, """
+. 429 430 431 432 433 434
+. 607 608 609 610 611 612 613
+. 618 619 620 621 622 623 624 625
+. 630 631 632 633 634 635 636 637 638
+642 643 644 645 646 647 648 649 650 651 652
+657 658 659 660 661 662 663 664 665 666 667""") for on in (
+        "m0 m1 m2 m3 m0 m1 m2 m3 m0 m1 m2", "m0 m1 m2 m3 m0 m1 m2 m3 right/1 right/2 right/3")], joins, ground=True, kin="pillar")
+    world.tall("pillar on a way up", "", "", [], [
+        (". m3 up/1 up/2 up/3 up/4 m0 m1", 1, """
+. . . . 393 394 334
+. 403 404 405 406 407 408
+335 413 414 415 416 417 418
+424 425 426 427 428
+435 436 437 438 439 440
+959 960 961 962 963 964
+981 982 983 984 985 986 987"""),
+        ("down/3 down/4 m0 m1 m2 m3 up/1", 2, """
+698 699 . . . . 403
+1597 1598 1599 334 96 335 1600
+1403 1601 425 426 1602 1603 1476
+. 435 436 437 438 439 440
+. 959 960 961 962 963 964
+. 981 982 983 984 985 986 987"""),
+    ], ground=True, kin="pillar")
     # The same a few pixels aside, only at the lower edge of the map.
     world.tall("vine 3", ". 1328 1329 1330 1331 1332 \n 1337 1338 1339 1340 1341 \n 1348 1349 1350 1351 1352 1353 \n . 1363 1364 1365 1366 1367",
                ". . 1303 1304 \n . . 1305 1306 \n . . 1309 1310 \n . . 1313 1314 1315 \n . 1319 1320 1321 1322 1323", free=True)

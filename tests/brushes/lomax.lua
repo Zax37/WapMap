@@ -888,6 +888,109 @@ local function checkFree(brushes, brush, names)
     end
 end
 
+-- Pillars, things without a top: a click under ground makes one that goes from that ground down to the lower edge of the map, or to the
+-- ground below when the distance fits. Clicks on it change nothing. It can be moved below its ground, it gets longer when that is raised,
+-- and after the eraser the ground is as it was before.
+local function checkPillars(brushes, brush, names)
+    local ground, eraser, kinds = brushes[1], brushes[#brushes], {}
+    for _, name in ipairs(names) do
+        local tall = pieces.tall[name]
+        if not tall or #tall.top > 0 then return end
+        kinds[tall] = true
+    end
+    -- The only pillar on the map and a place where the mouse is on it.
+    local function find()
+        local s, found = pieces.open(0), nil
+        s.look(0, 0, WIDTH - 1, HEIGHT - 1)
+        for _, thing in ipairs(s.things) do
+            if kinds[thing.variant.tall] then
+                if found then return end
+                found = thing
+            end
+        end
+        local list = {}
+        for _, cell in ipairs(found and found.variant.cells or {}) do
+            if s.find(found.x + cell[1], found.y + cell[2]) == found then list[#list + 1] = cell end
+        end
+        local middle = list[math.ceil(#list / 2)]
+        if middle then return found, found.x + middle[1], found.y + middle[2] end
+    end
+    local function isSame(wanted)
+        for y = 0, HEIGHT - 1 do for x = 0, WIDTH - 1 do if picture(map[y][x]) ~= picture(wanted[y][x]) then return false end end end
+        return true
+    end
+    for y = 9, 29, 5 do
+        lay(ground, 20, y - 4, 70)
+        local higher = copy()
+        lay(ground, 20, y, 70)
+        local bare, where = copy(), " under ground at row " .. y
+        draw(brush, { 45, y + 7 })
+        local thing, x, row = find()
+        if not thing or thing.variant.stands or math.abs(x - 45) > 6 then return "isn't there" .. where end
+        local made = copy()
+        for _, other in ipairs({ row, HEIGHT - 1 }) do
+            draw(brush, { x, other })
+            if not isAsBefore() then return "changes when it's clicked" .. where end
+        end
+        local box = { eraser.pick(0, x, row) }
+        for _, far in ipairs({ 4, -8 }) do
+            begin()
+            eraser.reshape(0, x, row, box[1] + far, box[2], box[3] + far, box[4])
+            local moved = find()
+            if not moved or moved.x ~= thing.x + far then return string.format("can't be moved by %d%s", far, where) end
+            map = made
+            made = copy()
+        end
+        local problem
+        for i, wanted in ipairs({ bare, higher }) do
+            if i == 2 then
+                begin()
+                ground.placed(0, 20, y - 4, 70, y + 1)
+                thing, x, row = find()
+                problem = not thing and "is gone when the ground is raised" or check()
+            end
+            begin()
+            if not problem then eraser.placed(0, x, row) end
+            if not problem and not isSame(wanted) then problem = "leaves something when it's erased" end
+            if problem then return problem .. where end
+            map = made
+        end
+    end
+    -- Under a slope, where those that fit are different.
+    for x = 32, 58, 3 do
+        clear()
+        draw(ground, { 20, 32 }, { 40, 32 }, { 44, 30 }, { 70, 30 })
+        draw(brush, { x, HEIGHT - 2 })
+        if not find() then return "isn't there under a slope, at " .. x end
+        begin()
+        ground.placed(0, 20, 24, 70, 33)
+        local problem = not find() and "is gone when a slope is raised" or check()
+        if problem then return problem .. ", at " .. x end
+    end
+    -- On other ground, whose tiles repeat, so it doesn't fit everywhere.
+    local count = 0
+    for x = 30, 33 do
+        lay(ground, x, 23, x + 30)
+        begin()
+        ground.placed(0, 20, 12, 70, 12)
+        local bare = copy()
+        draw(brush, { 45, 18 })
+        local thing, column, row = find()
+        local problem = check()
+        if problem then return "between two grounds: " .. problem end
+        if thing then
+            if not thing.variant.stands then return "goes through the ground below it" end
+            count = count + 1
+            begin()
+            eraser.placed(0, column, row)
+            if not isSame(bare) then return "leaves something between two grounds when it's erased" end
+        elseif not isSame(bare) then
+            return "changes something where it doesn't fit"
+        end
+    end
+    if count == 0 then return "doesn't stand on other ground" end
+end
+
 -- Rocks above something that stands behind the lower edge of the map hang there or stand beside it, and their sides do the same as what
 -- is next to them.
 local function checkAbove(brushes, brush, own)
@@ -951,6 +1054,8 @@ for _, name in ipairs(SETS) do
                     or not level.spans and not own.flat and checkGroup(brush, brushes[#brushes], own))
                 local free = empty and own and own.names[1] and checkFree(brushes, brush, own.names)
                 problem = problem or free and string.format("%s without ground: %s", brush.name, free)
+                local pillar = empty and own and own.names[1] and checkPillars(brushes, brush, own.names)
+                problem = problem or pillar and string.format("%s: %s", brush.name, pillar)
                 if problem then
                     failed = failed + 1
                     print(name .. ", " .. problem)

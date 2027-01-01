@@ -258,6 +258,9 @@ from that.
   it, where the pieces of both fit. A vine repeats every four rows, so moving the ground above by a row or two can help. With no
   ground below, a click right under other ground makes a vine that hangs from there down to the edge of the map. Anywhere else vines
   and trunks stand behind this edge then (`free`). When the ground around changes, they get longer or shorter.
+* Pillars of rocks in the medieval world have no end in the air. A click under ground makes one that goes from there down to the edge
+  of the map, or to the ground below when the distance fits: that's 11 rows from floor to floor, and only every fourth column. When
+  the ground above is raised or moved, they get longer and go along. They can be dragged to any other place under ground.
 * Trees "at the lower edge" stand on ground that would be below the map, so only their crowns are seen. They are things without
   ground: they go anywhere along the lower edge and as high as their trunk allows. Two of them can overlap, and when one goes, the
   other one is whole again. Branches on the side of a trunk go along with it.

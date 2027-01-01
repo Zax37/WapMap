@@ -5,10 +5,11 @@
 -- Fields of the level are those of lib/pieces.lua and:
 --     layer         name of the set of tiles
 --     brushes       { name =, name_PL =, icon =, ground = kind } paints ground, { ..., thing = name or list of names } puts a thing on it,
---                   { ..., thing = name of one of tiles.tall } one that goes from ground up to the mouse. `below` of a kind of ground
---                   that nothing stands on is how many rows below its floor one sees it, so that the mouse paints its upper edge, and
---                   `ends` has names of the pieces that such ground should end with, when it has others too. With `flat` a stroke stays
---                   in the row where it began, for ground without slopes
+--                   { ..., thing = name of one of tiles.tall } one that goes from ground up to the mouse, or when it has no end in
+--                   the air, down from the ground above the mouse. `below` of a kind of ground that nothing stands on is how many rows
+--                   below its floor one sees it, so that the mouse paints its upper edge, and `ends` has names of the pieces that such
+--                   ground should end with, when it has others too. With `flat` a stroke stays in the row where it began, for ground
+--                   without slopes
 --     drop          how far down a thing looks for ground
 
 local SIZES = 10
@@ -16,6 +17,7 @@ local MARGIN = 3 -- columns beside earth of other ground where ends of what it s
 local BESIDE = 3 -- how far from the mouse a thing stands without changing the ground
 local ASIDE = 0.6 -- how bad it is when something tall is a column away from the mouse, against a row for its end
 local TRIES = 12 -- places that are tried for something tall
+local LESS = 0.01 -- how bad it is to take another one of those that look alike
 local LONG = 48 -- columns that are painted anew when the mouse moves on
 local SEEN = 3 -- rows that one has to see at least of something behind the lower edge of the map that is always as tall
 local UNDER = 10 -- how far below ground the mouse can be for something to hang there that could also stand behind the lower edge
@@ -467,6 +469,40 @@ return function(level)
         return places
     end
 
+    -- Adds all ways in which something without an end in the air can go down from ground: to other ground, or behind the lower edge of the
+    -- map. `left` is the column where its lists begin, and `floorRow` is where the floor of that ground should be, or nothing.
+    local function addUnder(places, s, ground, tall, left, far, floorRow)
+        local talls, columns = pieces.talls, columnsOf(ground)
+        for i, one in ipairs(talls.kinOf(tall)) do
+            for _, join in ipairs(one.joins) do
+                local y = talls.rowOn(columns, join.on, left + join.x)
+                local off = y and floorRow and abs(y - floorRow) or 0
+                if y and off <= BESIDE then
+                    local variant = talls.hang(s.map, one, join, y)
+                    places[#places + 1] = variant and {
+                        variant = variant, x = left + join.x, y = y, chain = ground, far = far + off + i * LESS,
+                    }
+                    for _, foot in ipairs(one.feet) do
+                        local x = left + foot.x
+                        for _, chain in ipairs(s.chains) do
+                            local row = talls.rowOn(columnsOf(chain), foot.on, x)
+                            for _, height in ipairs(row and row > y and talls.heights({ ground }, one, foot, x, row, y) or {}) do
+                                places[#places + 1] = height.variant.join == join and {
+                                    variant = height.variant, x = x, y = row, chain = chain, far = far + off,
+                                } or nil
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    -- The column where the lists of such a thing begin, and the floor of the ground above it there.
+    local function startOf(thing)
+        local variant = thing.variant
+        return thing.x - (variant.stands or variant.join).x, thing.y + variant.first - variant.join.y
+    end
+
     -- Has the mouse made a thing since its button went down?
     local function isMadeNow(s, thing)
         for _, cell in ipairs(wmGetTileBefore and thing.variant.cells or {}) do
@@ -769,6 +805,47 @@ return function(level)
         around(side)
     end
 
+    -- Something tall without an end in the air goes down from the first ground above the mouse, or from the one right below it. The one
+    -- that the mouse has just made goes with it as long as its button is down.
+    local function placeUnder(plane, tall, x, y)
+        local s, talls, made, old, isKin = pieces.open(plane), pieces.talls, move.tall, nil, {}
+        for _, one in ipairs(talls.kinOf(tall)) do isKin[one] = true end
+        local map, side = s.map, FAR + tall.width
+        s.look(max(0, x - side), max(0, y), min(map.width - 1, x + side), map.height - 1)
+        local ground, least, highest = nil, huge, y -- the nearest one
+        local function try(column, first, last, step)
+            for row = first, last, step do
+                local _, one = s.find(column, row)
+                local under = one and columnsOf(one)[column]
+                if under and under[1] then
+                    local far = abs(row - y) + abs(column - x)
+                    if far < least then ground, least, highest = one, far, under[1] end
+                    return
+                end
+            end
+        end
+        for column = max(0, x - BESIDE), min(map.width - 1, x + BESIDE) do try(column, min(y, map.height - 1), 0, -1) end
+        if not ground then
+            for column = max(0, x - BESIDE), min(map.width - 1, x + BESIDE) do try(column, y + 1, min(y + HIGH, map.height - 1), 1) end
+        end
+        if not ground then return end
+        s.look(max(0, x - side), max(0, min(highest, y)), min(map.width - 1, x + side), map.height - 1)
+        made = made and made.plane == plane and made.variant and isKin[made.variant.tall] and made
+        for _, thing in ipairs(made and s.things or {}) do
+            if talls.isAlike(map, thing, made) and isMadeNow(s, thing) then old = thing end
+        end
+        local there = s.find(x, y)
+        if not old and there and there.variant and isKin[there.variant.tall] then return end
+        local places, middle = {}, floor(tall.width / 2)
+        for left = x - middle - FAR, x - middle + FAR do
+            addUnder(places, s, ground, tall, left, abs(left + middle - x) * ASIDE)
+        end
+        local place = putTall(s, s.chains, places, old)
+        if not place then return end
+        move.tall = { plane = plane, variant = place.variant, x = place.x, y = place.y }
+        map.place()
+    end
+
     -- Takes things and columns of ground from the map: hit = { { ground, first and last column }, ... }. Returns true if that's possible.
     local function take(s, gone, hit, isArea)
         for _ = 1, 6 do
@@ -1004,8 +1081,9 @@ return function(level)
             if not x and s.map.get(tileX, tileY) ~= wmOUTOFBOUND and findWhole(s, tileX, tileY) == object then x, y = tileX, tileY end
         end
         if variant then
-            sides = variant.tall and variant.stands and "t" or ""
-            local canX, canY = not isStuck(s, object, 1, 0) or not isStuck(s, object, -1, 0), not (variant.join and not variant.stands)
+            local isShort = variant.tall and #variant.tall.top == 0 -- it has no end in the air
+            sides = variant.tall and variant.stands and not isShort and "t" or ""
+            local canX, canY = not isStuck(s, object, 1, 0) or not isStuck(s, object, -1, 0), isShort or not variant.join or variant.stands
             canY = canY and (not isStuck(s, object, 0, 1) or not isStuck(s, object, 0, -1))
             moves = not object.isBelow and (canX and "x" or "") .. (canY and "y" or "") or ""
             for _, cell in ipairs(variant.cells) do try(object.x + cell[1], object.y + cell[2]) end
@@ -1031,8 +1109,19 @@ return function(level)
         local on, tall, talls = thing.variant.on, thing.variant.tall, pieces.talls
         local middle, row = middleOf(thing.x, on) + dx, thing.y + dy
         if not tall then return bring(s, { thing.variant.isStrange and thing.variant or thing.variant.name }, middle, row, thing) end
-        s.look(floor(middle) - 2 * period - 12, row - pieces.highest, floor(middle) + 2 * period + 12, row + 4)
         local places, stands = {}, thing.variant.stands
+        if #tall.top == 0 then
+            local first, floorRow = startOf(thing)
+            first, floorRow = first + dx, floorRow + dy
+            s.look(max(0, first - BESIDE), max(0, floorRow - BESIDE), min(s.map.width - 1, first + BESIDE + tall.width), s.map.height - 1)
+            for _, chain in ipairs(s.chains) do
+                for left = first - BESIDE, first + BESIDE do
+                    addUnder(places, s, chain, tall, left, abs(left - first) * ASIDE, floorRow)
+                end
+            end
+            return putTall(s, s.chains, places, thing)
+        end
+        s.look(floor(middle) - 2 * period - 12, row - pieces.highest, floor(middle) + 2 * period + 12, row + 4)
         for _, chain in ipairs(s.chains) do
             local columns = columnsOf(chain)
             for left = thing.x + dx - BESIDE, thing.x + dx + BESIDE do
@@ -1121,8 +1210,9 @@ return function(level)
         local list, things = pieces.replace(s, group, all), { known = #s.things }
         -- Everything on it goes with it. Tall things keep their upper end, if it's at other ground, and those from below reach for it.
         for i, thing in ipairs(s.things) do
-            local variant, new = thing.variant, group.new[thing.chain]
-            local isOn, isUnder = new ~= nil, not new and group.new[talls.ceiling(s.chains, thing) or thing.chain] ~= nil
+            local variant, new, ceiling = thing.variant, group.new[thing.chain], talls.ceiling(s.chains, thing)
+            local isOn, isHeld = new ~= nil, ceiling ~= nil and group.new[ceiling] ~= nil
+            local isUnder = isHeld and not isOn
             things[i] = thing
             for _, link in ipairs(thing.links or {}) do if (group.new[link[1]] ~= nil) ~= isOn then return end end
             if isOn and not thing.links and isStuck(s, thing, dx, dy) then return end
@@ -1135,9 +1225,11 @@ return function(level)
                 things[i] = { variant = variant, x = thing.x, y = thing.y, chain = thing.chain, isMoved = true, came = thing }
             end
             local top = variant.tall and thing.y + variant.first
-            if variant.stands and (isUnder or isOn and variant.join) then
+            if variant.stands and (isUnder or isOn and variant.join and not isHeld) then
                 top = isUnder and top + dy or top
-                things[i].variant = talls.heights(list, variant.tall, variant.stands, things[i].x, things[i].y, top)[1].variant
+                local best = talls.heights(list, variant.tall, variant.stands, things[i].x, things[i].y, top)[1]
+                if not best then return end
+                things[i].variant = best.variant
             elseif isOn and variant.tall and not variant.stands then
                 things[i].variant = talls.hang(map, variant.tall, variant.join, things[i].y)
                 if not things[i].variant then return end
@@ -1363,7 +1455,7 @@ return function(level)
             else
                 local tall = pieces.tall[brush.names[1]]
                 x = isArea and floor((x + x2) / 2) or x
-                local place = tall and (tall.free and #tall.joins == 0 and placeFree or placeTall)
+                local place = tall and (#tall.top == 0 and placeUnder or tall.free and #tall.joins == 0 and placeFree or placeTall)
                 if tall then place(plane, tall, x, y) else placeThing(plane, brush.names, x, y2) end
             end
         end

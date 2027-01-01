@@ -434,8 +434,10 @@ return function(level)
     })
     for _, tall in ipairs(talls) do
         things[tall.name] = {}
-        for i, foot in ipairs(tall.feet) do things[tall.name][i] = talls.raise(tall, foot, 0) end
-        for _, variant in ipairs(things[tall.name]) do learnGround(variant) end
+        for i, foot in ipairs(tall.feet) do
+            learnGround(talls.raise(tall, foot, 0))
+            things[tall.name][i] = #tall.top > 0 and talls.raise(tall, foot, 0) or nil
+        end
         for _, join in ipairs(tall.joins) do learnGround(talls.raise(tall, nil, 0, join)) end
         for _, piece in ipairs(data.pieces) do
             for _, cell in ipairs(piece.cells) do
@@ -464,7 +466,7 @@ return function(level)
     end
 
     -- Is this the name of a thing that only changes the ground below its floor?
-    local function isLow(name) return things[name] and things[name][1].isLow or false end
+    local function isLow(name) return things[name] and things[name][1] and things[name][1].isLow or false end
 
     -- The first variant of a thing that fits on these columns, or the thing itself when it isn't in tiles.things.
     local function findVariant(map, name, columns, x)
@@ -1611,6 +1613,9 @@ return function(level)
                 for _, link in ipairs(thing.links or {}) do
                     if thing.chain == chain then add(link[1]) elseif link[1] == chain then add(thing.chain) end
                 end
+                local tall = thing.variant.stands and thing.variant.tall
+                local ceiling = tall and #tall.top == 0 and #tall.again == 0 and talls.ceiling(s.chains, thing) -- it's always as tall
+                if ceiling and thing.chain == chain then add(ceiling) elseif ceiling == chain then add(thing.chain) end
             end
         end
         return group
@@ -2099,11 +2104,16 @@ return function(level)
             return true
         end
         for i, thing in ipairs(things) do
-            local isSame = isThere[thing.chain] and isLinked(thing)
-            places[i] = isSame and thing or thing.variant.tall and talls.settle(map, chains, thing, period, 2 * near)
-                or not thing.variant.tall and isLinked(thing) and findPlace(thing)
+            local isSame, tall = isThere[thing.chain] and isLinked(thing), thing.variant.tall
+            places[i] = isSame and thing or tall and talls.settle(map, chains, thing, #tall.top > 0 and period or 0, 2 * near)
+                or not tall and isLinked(thing) and findPlace(thing)
         end
         for i, thing in ipairs(things) do
+            if not places[i] and thing.variant.tall and #thing.variant.tall.top == 0 then
+                -- It fits in few places, so it can go further than others.
+                places[i] = talls.settle(map, chains, thing, 2 * period, 2 * near, isFree)
+                if places[i] then take(places[i]) end
+            end
             for step = 0, (places[i] or thing.variant.tall or thing.links or thing.isBelow) and -1 or 2 * period do
                 local place = not places[i] and findPlace(thing, (step % 2 == 0 and 1 or -1) * floor((step + 1) / 2))
                 if place and isFree(place) then
@@ -2794,8 +2804,8 @@ return function(level)
             local variant = thing.variant
             local loose = max(LOOSE, want.kind and COVERED * #variant.cells / max(1, #variant.on) or 0)
             for x = thing.x, isReplaced[thing.chain] and thing.x + #variant.on - 1 or -huge do isBusy[x] = loose end
-            local ceiling = talls.ceiling(want.chains, thing)
-            for x = thing.x, ceiling and thing.x + #variant.join.on - 1 or -huge do isBusy[x] = loose end
+            local ceiling, left = talls.ceiling(want.chains, thing)
+            for x = left or 0, ceiling and left + #variant.join.on - 1 or -huge do isBusy[x] = loose end
         end
         local from, to = max(x1 - reach, -period), min(x2 + reach, map.width + period)
         local isErasing, fixed = want.isErasing, want.fixed
@@ -3521,7 +3531,7 @@ return function(level)
             for _, cell in ipairs(piece.cells) do cells[#cells + 1] = { x + cell[1], y + cell[2], cell[3] } end
             x, y, piece = x + piece.width, y + piece.rise, flat(follow[piece.to], name)
         end
-        if thing then cells = (thing[1] or talls.raise(data.tall[name], nil, 0)).cells end
+        if thing then cells = (thing[1] or talls.raise(data.tall[name], nil, #data.tall[name].top == 0 and 1 or 0)).cells end
         local left, right, top, bottom = huge, -huge, huge, -huge
         for _, cell in ipairs(cells) do
             left, right, top, bottom = min(left, cell[1]), max(right, cell[1]), min(top, cell[2]), max(bottom, cell[2])
