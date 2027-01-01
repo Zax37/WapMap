@@ -251,7 +251,11 @@ from that.
 * When ground changes under a tree, the tree moves to the nearest place that fits, or goes when there's none.
 * Vines, sharpened trunks and piles of old coins grow from the ground to the mouse (`lib/tall.lua`). Near the ground above they join
   it, where the pieces of both fit. A vine repeats every four rows, so moving the ground above by a row or two can help. With no
-  ground below they hang down to the edge of the map. When the ground around changes, they get longer or shorter.
+  ground below, a click right under other ground makes a vine that hangs from there down to the edge of the map. Anywhere else vines
+  and trunks stand behind this edge then (`free`). When the ground around changes, they get longer or shorter.
+* Trees "at the lower edge" stand on ground that would be below the map, so only their crowns are seen. They are things without
+  ground: they go anywhere along the lower edge and as high as their trunk allows. Two of them can overlap, and when one goes, the
+  other one is whole again. Branches on the side of a trunk go along with it.
 * Selecting takes a thing, or ground that has an end. All of an island can be moved with what stands on it, and its sides can be
   dragged. Ground that touches the edge of the map only goes up and down. A tree goes to the nearest place that fits, a vine can be
   dragged by its upper end. What is dragged never removes anything else: when there's no room, it stays in the last good place.
@@ -261,11 +265,13 @@ from that.
 * Rare things that `<world>tiles.lua` doesn't have, such as single crosses or unusual pillars, belong to the ground that they stand
   on or hang from: they go and move with it, and can be selected and erased. Others, such as ropes between masts and bushes that grow
   from below the map, are one thing as far as their tiles touch: they can be selected, moved to an empty place and erased as a whole.
-  The brushes do nothing where they would have to change them.
+  The ground behind them is whole again then. The brushes do nothing where they would have to change them.
+* Ground that is moved looks the same as before, with all its unusual tiles. An unusual tile becomes a usual one only where
+  something next to it changed and it would look cut off (`beside` and `open` in `<world>tiles.lua`).
 
 `<world>tiles.lua` has the pieces and what stands on them, only as numbers of tiles. `tools/brushes/lomax.py` makes these files
-from the maps of the game. `lua tests/brushes/lomax.lua res/copy [set of tiles] [seed] [steps]` checks them in the same way as
-the test for Claw.
+from the maps of the game and the pictures of its tiles. `lua tests/brushes/lomax.lua res/copy [set of tiles] [seed] [steps]`
+checks them in the same way as the test for Claw.
 
 ## Your own scripts
 

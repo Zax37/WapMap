@@ -17,6 +17,8 @@ local BESIDE = 3 -- how far from the mouse a thing stands without changing the g
 local ASIDE = 0.6 -- how bad it is when something tall is a column away from the mouse, against a row for its end
 local TRIES = 12 -- places that are tried for something tall
 local LONG = 48 -- columns that are painted anew when the mouse moves on
+local SEEN = 3 -- rows that one has to see at least of something behind the lower edge of the map that is always as tall
+local UNDER = 10 -- how far below ground the mouse can be for something to hang there that could also stand behind the lower edge
 local NEXT = 4 -- how far from what was painted a thing may have to go, because it stands on an end of ground that isn't one any more
 local EVERYWHERE, ON_EMPTY = 0, 1 -- what wmGetPaintOn returns, 2 is for only on tiles
 local floor, ceil, min, max, abs, huge = math.floor, math.ceil, math.min, math.max, math.abs, math.huge
@@ -181,7 +183,7 @@ return function(level)
         local places = {}
         for _, chain in ipairs(s.chains) do
             local columns = columnsOf(chain)
-            for _, name in ipairs(names) do
+            for index, name in ipairs(names) do
                 for left = floor(x) - 2 * period, floor(x) + 2 * period do
                     local under = columns[left]
                     if under and under[1] and under[1] >= y - 2 and under[1] <= y + drop then
@@ -196,6 +198,7 @@ return function(level)
                                 if allowed then
                                     places[#places + 1] = {
                                         variant = variant, x = left, y = under[1], chain = chain, isNew = true, isMoved = true, far = far,
+                                        index = index,
                                     }
                                 end
                             end
@@ -206,7 +209,8 @@ return function(level)
         end
         table.sort(places, function(a, b)
             if a.far ~= b.far then return a.far < b.far end
-            return a.x < b.x
+            if a.x ~= b.x then return a.x < b.x end
+            return a.index < b.index
         end)
         for _, place in ipairs(places) do
             if isSamePlace(place, old) then return old end
@@ -309,28 +313,32 @@ return function(level)
         return false
     end
 
-    -- Is there something unknown in a place? Nobody could tell it from something else that is right beside it.
-    local function isUnknown(s, x, y)
-        local object = s.find(x, y) or s.looseAt(x, y)
-        return object and object.variant and object.variant.isStrange
+    -- All tiles of something without ground, those that aren't as usual come last.
+    local function cellsOf(loose)
+        local list = {}
+        for _, cells in ipairs { loose.variant.cells, loose.more or {} } do
+            for _, cell in ipairs(cells) do list[#list + 1] = cell end
+        end
+        return list
     end
-
     -- Puts something tall that needs no ground in a place, with its first row there: { variant =, x =, y =, isLoose = true }, or nothing
     -- when it isn't empty. It can't be beside something unknown, and what the edges of the map leave of it has to be in one piece.
-    -- `isOwn` are places as { [key] = true } that don't matter.
-    local function putFree(s, tall, x, y, isOwn)
+    -- `isOwn` are places as { [key] = true } that don't matter, and `more` its tiles that aren't as usual.
+    local function putFree(s, tall, x, y, isOwn, more)
         local map, variant, left, count = s.map, pieces.talls.free(s.map, tall, y), {}, 0
-        if map.get(x + variant.tip, y) == wmOUTOFBOUND then return end
-        for _, cell in ipairs(variant.cells) do
+        if not variant or map.get(x + variant.tip, y) == wmOUTOFBOUND then return end
+        local loose = { variant = variant, x = x, y = y, more = more, isLoose = true }
+        for _, cell in ipairs(cellsOf(loose)) do
             local cellX, cellY = x + cell[1], y + cell[2]
             local tile = map.get(cellX, cellY)
             if tile ~= wmOUTOFBOUND then
                 if tile ~= wmEMPTY and not isOwn[key(cellX, cellY)] or not isAllowed(s, cellX, cellY) then return end
                 for _, side in ipairs(pieces.AROUND) do
                     local nextX, nextY = cellX + side[1], cellY + side[2]
-                    if not isOwn[key(nextX, nextY)] and isUnknown(s, nextX, nextY) then return end
+                    if not isOwn[key(nextX, nextY)] and s.isUnknown(nextX, nextY) then return end
                 end
-                left[key(cellX, cellY)], count = true, count + 1
+                count = count + (left[key(cellX, cellY)] and 0 or 1)
+                left[key(cellX, cellY)] = true
             end
         end
         local next = { { x + variant.tip, y } }
@@ -339,22 +347,90 @@ return function(level)
             for _, side in ipairs(left[k] and pieces.AROUND or {}) do next[#next + 1] = { place[1] + side[1], place[2] + side[2] } end
             left[k], count = nil, left[k] and count - 1 or count
         end
-        return count == 0 and { variant = variant, x = x, y = y, isLoose = true } or nil
+        return count == 0 and loose or nil
     end
-    local function drawLoose(map, loose, tile)
-        for _, cell in ipairs(loose.variant.cells) do
+    local function drawLoose(map, loose)
+        for _, cell in ipairs(cellsOf(loose)) do
             local x, y = loose.x + cell[1], loose.y + cell[2]
-            if map.get(x, y) ~= wmOUTOFBOUND then map.set(x, y, tile or cell[3]) end
+            if map.get(x, y) ~= wmOUTOFBOUND then map.set(x, y, cell[3]) end
         end
+    end
+    -- Takes some of them from the map, others that they are in front of are whole then.
+    local function clearLoose(map, list)
+        local isGone = {}
+        for _, loose in ipairs(list) do
+            isGone[loose] = true
+            for _, cell in ipairs(cellsOf(loose)) do
+                local x, y = loose.x + cell[1], loose.y + cell[2]
+                if map.get(x, y) ~= wmOUTOFBOUND then map.set(x, y, wmEMPTY) end
+            end
+        end
+        for _, loose in ipairs(list) do
+            for _, cell in ipairs(loose.under or {}) do
+                if not isGone[cell[4]] then map.set(loose.x + cell[1], loose.y + cell[2], cell[3]) end
+            end
+        end
+    end
+
+    local function placesOf(object)
+        local list = {}
+        for _, cell in ipairs(cellsOf(object)) do list[#list + 1] = { object.x + cell[1], object.y + cell[2] } end
+        return list
+    end
+    -- When something unknown has been taken from places of the map, { { x, y }, ... }, what it was in front of is whole there, and what
+    -- is beside them isn't cut off. Returns places where something still is, see pieces.commit, or nil when nothing could be changed.
+    local function heal(map, places)
+        local s = pieces.open(map.plane, map)
+        for _, place in ipairs(places) do
+            s.look(place[1] - 1, place[2] - 1, place[1] + 1, place[2] + 1)
+            if map.get(place[1], place[2]) == wmEMPTY then s.cleared[key(place[1], place[2])] = true end
+        end
+        return #places > 0 and commit(s, s.chains, s.things) and s.cuts or nil
+    end
+    -- The same, and a few other unknown tiles go too when they are cut off, `cuts` has more places where that can be.
+    local function restore(map, places, cuts)
+        for _ = 1, 5 do
+            cuts = heal(map, places) or cuts
+            local s = pieces.open(map.plane, map)
+            places = {}
+            local isDone = {}
+            for _, cut in ipairs(cuts or {}) do
+                local object, ground = s.find(cut[1], cut[2])
+                if not object and not ground and map.get(cut[1], cut[2]) ~= wmEMPTY then object = s.looseAt(cut[1], cut[2]) end
+                if object and object.variant and object.variant.isStrange and not isDone[object] then
+                    isDone[object] = true
+                    local isFew = #object.variant.cells <= pieces.STRANGE.few
+                    for _, place in ipairs(isFew and placesOf(object) or {}) do places[#places + 1] = place end
+                end
+            end
+            if #places == 0 then return end
+            for _, place in ipairs(places) do
+                if map.get(place[1], place[2]) ~= wmOUTOFBOUND then map.set(place[1], place[2], wmEMPTY) end
+            end
+            cuts = nil
+        end
+    end
+    -- A few unknown tiles can be only an unusual look of ground. Returns the ground behind them, with its column nearest to a place.
+    local function groundBehind(s, object, x, y)
+        local places, count, best, least = placesOf(object), 0, nil, huge
+        local cells, owners = pieces.behind(s, object)
+        for _, place in ipairs(#places <= pieces.STRANGE.few and places or {}) do
+            local k = key(place[1], place[2])
+            local owner, far = owners[k], abs(place[1] - x) + abs(place[2] - y)
+            count = count + (cells[k] and 1 or 0)
+            if owner and not owner.variant and far < least then best, least = { owner, place[1] }, far end
+        end
+        if best and count * 2 >= #places and best[1][1][1].kind ~= spans then return best[1], best[2] end
     end
 
     -- Something tall that can stand without ground ends at the mouse, and goes with it as long as its button is down. It stands on ground
     -- further down when there's some for it there, and otherwise behind the lower edge of the map.
     local function placeFree(plane, tall, x, y)
         local s, made, old = pieces.open(plane), move.tall, nil
-        local talls = pieces.talls
+        local talls, tip = pieces.talls, tall.tip
+        if #tall.again == 0 then y, tip = max(s.map.height - #tall.top, min(y, s.map.height - SEEN)), floor(tall.width / 2) end
         local function look()
-            local reach = period + tall.width + abs(tall.lean) * ceil((s.map.height - y) / #tall.again)
+            local reach = period + tall.width + abs(tall.lean) * ceil((s.map.height - y) / max(1, #tall.again))
             s.look(max(0, x - reach), y - 2, min(s.map.width - 1, x + reach), s.map.height - 1)
         end
         look()
@@ -385,12 +461,29 @@ return function(level)
             return
         end
         local own = {}
-        if old and old.isLoose then
-            for _, cell in ipairs(old.variant.cells) do own[key(old.x + cell[1], old.y + cell[2])] = true end
-            drawLoose(s.map, old, wmEMPTY)
+        local function clear(loose)
+            for _, cell in ipairs(cellsOf(loose)) do own[key(loose.x + cell[1], loose.y + cell[2])] = true end
+            clearLoose(s.map, { loose })
             s = pieces.open(plane, s.map)
             look()
         end
+        for step = 0, old and -1 or 2 * BESIDE do
+            local column, row = x + (step % 2 == 0 and 1 or -1) * floor((step + 1) / 2), y
+            while s.map.get(column, row) == wmEMPTY do row = row + 1 end
+            local loose = s.map.get(column, row) ~= wmOUTOFBOUND and s.looseAt(column, row)
+            if loose and loose.variant.tall == tall then
+                local count, more = #tall.again > 0 and floor((loose.y - y) / #tall.again + 0.5) or 0, {}
+                if count <= 0 then return end
+                local aside, higher = count * tall.lean, count * #tall.again
+                for i, cell in ipairs(loose.more) do more[i] = { cell[1] - aside, cell[2] + higher, cell[3] } end
+                clear(loose)
+                local place = putFree(s, tall, loose.x + aside, loose.y - higher, own, more)
+                if place then drawLoose(s.map, place) end
+                finish(place)
+                return
+            end
+        end
+        if old and old.isLoose then clear(old) end
         local before = old and not old.isLoose and old or nil
         local function around(least, most)
             local places = {}
@@ -416,7 +509,7 @@ return function(level)
             for _, cell in ipairs(before.variant.cells) do own[key(before.x + cell[1], before.y + cell[2])] = true end
         end
         for step = 0, 2 * BESIDE do
-            local place = putFree(s, tall, x + (step % 2 == 0 and 1 or -1) * floor((step + 1) / 2) - tall.tip, y, own)
+            local place = putFree(s, tall, x + (step % 2 == 0 and 1 or -1) * floor((step + 1) / 2) - tip, y, own)
             if place then
                 if before and not commit(s, s.chains, without(s, { [before] = true }), true) then return end
                 drawLoose(s.map, place)
@@ -428,9 +521,17 @@ return function(level)
     end
 
     -- Something tall stands on the first ground below the mouse and ends at the mouse, or at other ground near it. The one that is there
-    -- already gets taller. Where there's no ground below, it hangs down to the edge of the map.
+    -- already gets taller. Where there's no ground below, it hangs down to the edge of the map. When it can stand behind this edge, it
+    -- only hangs from ground that is right above the mouse.
     local function placeTall(plane, tall, x, y)
         local s = pieces.open(plane)
+        -- One that the mouse has just made there goes as soon as there's ground for it.
+        local last = move.tall
+        local loose = last and last.isLoose and last.plane == plane and s.looseAt(last.x + last.variant.tip, last.y)
+        if loose and loose.variant.tall == tall and pieces.talls.isAlike(s.map, loose, last) and isMadeNow(s, loose) then
+            clearLoose(s.map, { loose })
+            s = pieces.open(plane, s.map)
+        end
         local map, talls, on, side = s.map, pieces.talls, tall.feet[1].on, period + 2
         local first, last = max(0, x - side - #on), min(map.width - 1, x + side + #on)
         local deepest = #tall.again > 0 and map.height or y + drop
@@ -482,6 +583,7 @@ return function(level)
             for left = max(0, first), last - #on + 1 do
                 local far = abs(middleOf(left, on) - x)
                 local one = far <= most and (under and below[left] or not under and floorFrom(left, y, -1))
+                if one and not under and tall.free and y - one[2] > UNDER then one = nil end
                 for _, rows in ipairs(one and (under and tall.feet or tall.joins) or {}) do
                     if talls.rowOn(columnsOf(one[1]), rows.on, left) == one[2] then
                         if under then
@@ -496,6 +598,7 @@ return function(level)
             return finish(putTall(s, s.chains, places))
         end
         if around(BESIDE) then return end
+        if tall.free and not under then return placeFree(plane, tall, x, y) end
         -- The ground changes a bit to make room, and with no ground it brings its own.
         local list, own = pieces.found(s, { tall.name }, x, under and under[2] or y, under and under[1])
         if list and finish(putTall(s, list, addHeights({}, list, own.chain, tall, own.variant.stands, own.x, own.y, y, 0))) then return end
@@ -542,12 +645,13 @@ return function(level)
         end
     end
 
-    -- Removes things and ground that have a tile in the area. A click takes only what is in front, also something unknown as a whole. In an
-    -- area, or when there's a lot of it, that goes tile by tile, unless it's something tall that is known to go on behind the edge of the
-    -- map. Ground that went on there gets an end.
-    local function erase(plane, x1, y1, x2, y2, isArea, brush)
+    -- Takes things and ground that have a tile in the area from a map, and returns the map, or nil when nothing changes. A click takes only
+    -- what is in front. Something unknown goes as a whole too, but when there's a lot of it, only its tiles in the area do, unless it's
+    -- something tall that is known to go on behind the edge of the map. Ground that went on there gets an end. The second value is true
+    -- when it's only a few unknown tiles, withGround takes the ground behind them too.
+    local function withoutArea(plane, x1, y1, x2, y2, isArea, brush, withGround)
         local s, gone, hit = pieces.open(plane), {}, {} -- hit = { { ground, first and last column }, ... }
-        local unknown = {}
+        local unknown, free = {}, {}
         for i = #spared, 1, -1 do if isArea or not isMadeNow(s, spared[i]) then table.remove(spared, i) end end
         local function isSpared(ground, x)
             for _, one in ipairs(spared) do
@@ -582,19 +686,36 @@ return function(level)
                 if column and not isSpared(ground, column) then add(ground, column) end
                 local loose = s.looseAt(x, y)
                 if brush and loose and not names[loose.variant.name] then loose = nil end
-                if loose and (loose.variant.tall or not isArea and #loose.variant.cells <= pieces.BIG) then
-                    for _, cell in ipairs(loose.variant.cells) do unknown[#unknown + 1] = { loose.x + cell[1], loose.y + cell[2] } end
+                if loose and (loose.variant.tall or #loose.variant.cells <= pieces.STRANGE.most) then
+                    for _, place in ipairs(free[loose] and {} or placesOf(loose)) do unknown[#unknown + 1] = place end
+                    if not free[loose] then free[loose], free[#free + 1] = true, loose end
                 elseif loose then
                     unknown[#unknown + 1] = { x, y }
                 end
             end
         end
-        if isAny and not isArea then hit, unknown = {}, {} end
+        if isAny and not isArea then hit, unknown, free = {}, {}, {} end
+        local only = not isArea and #hit == 0 and (next(gone) or free[1])
+        if only and (not only.variant.isStrange or next(gone, next(gone)) or #free > 1) then only = nil end
+        local ground, column
+        if only then ground, column = groundBehind(s, only, x1, y1) end
+        if ground and withGround then add(ground, column) end
         for _, place in ipairs(unknown) do -- some of them can be there twice, others are behind the edge of the map
             for _, one in ipairs(s.restAt(place[1], place[2])) do add(one[1], one[2]) end
             if s.map.get(place[1], place[2]) ~= wmOUTOFBOUND then s.map.set(place[1], place[2], wmEMPTY) end
         end
-        if (isAny or #hit > 0) and take(s, gone, hit, isArea) or #unknown > 0 then s.map.place() end
+        clearLoose(s.map, free)
+        local isDone = (isAny or #hit > 0) and take(s, gone, hit, isArea)
+        restore(s.map, unknown, isDone and s.cuts)
+        return (isDone or #unknown > 0) and s.map or nil, ground ~= nil
+    end
+    local function erase(plane, x1, y1, x2, y2, isArea, brush)
+        local map, isFew = withoutArea(plane, x1, y1, x2, y2, isArea, brush)
+        -- When the ground looks cut off without a few of its tiles, it goes there too if that looks better.
+        local cuts = map and isFew and pieces.countCuts(map) or 0
+        local other = cuts > 0 and withoutArea(plane, x1, y1, x2, y2, isArea, brush, true)
+        if other and pieces.countCuts(other) < cuts then map = other end
+        if map then map.place() end
     end
 
     -- What lies in ground that goes from edge to edge of the map, such as islands between clouds: lists of its parts, like ground of their
@@ -679,7 +800,7 @@ return function(level)
                 return true
             end
         end
-        return thing.links ~= nil and (dx ~= 0 or dy ~= 0)
+        return thing.variant.isStrange and thing.links ~= nil and (dx ~= 0 or dy ~= 0)
     end
 
     -- Does ground go on below the lower edge of the map (1) or above the upper one (-1) on this side, like an island whose clouds are too
@@ -715,7 +836,9 @@ return function(level)
         else
             sides = (object.first == "end" and "l" or "") .. (object.last == "end" and "r" or "")
             -- Nobody knows what is behind the left and the right edge of the map, so ground that goes on there can only move up and down.
+            -- Nor away from something that stands on it and on other ground too.
             local isWhole = object.first ~= "rest" and object.last ~= "rest" and not object.isClosed
+            if not object.chain then isWhole = isWhole and s.standingOn(object) ~= nil and not s.isLinked(object) end
             local isFree = object.first == "end" or isHidden(s, object, true)
             isFree = isFree and (object.last == "end" or isHidden(s, object, false))
             moves = isWhole and (isFree and "xy" or not object.chain and "y") or ""
@@ -760,28 +883,37 @@ return function(level)
     -- Something unknown goes to where nothing is, and not right beside something else that isn't known. What is known to go on behind the
     -- edge of the map can also come out from there.
     local function moveLoose(s, loose, dx, dy)
-        local map, cells, isOwn, isSeen = s.map, loose.variant.cells, {}, false
+        local map, cells, isOwn, isSeen = s.map, cellsOf(loose), {}, false
         if isStuck(s, loose, dx, dy) then return end
         for _, cell in ipairs(cells) do isOwn[key(loose.x + cell[1], loose.y + cell[2])] = true end
         local new = { variant = loose.variant, x = loose.x + dx, y = loose.y + dy, isLoose = true }
-        if loose.variant.tall then
-            new = putFree(s, loose.variant.tall, new.x, new.y, isOwn)
+        local tall = loose.variant.tall
+        if tall then
+            if #tall.again == 0 then new.y = max(new.y, map.height - #tall.top) end -- it can't be any higher
+            for _, cell in ipairs(loose.under) do isOwn[key(loose.x + cell[1], loose.y + cell[2])] = nil end
+            new = putFree(s, tall, new.x, new.y, isOwn, loose.more)
             isSeen = new ~= nil
         end
-        for _, cell in ipairs(loose.variant.tall and {} or cells) do
+        for _, cell in ipairs(tall and {} or cells) do
             local x, y = new.x + cell[1], new.y + cell[2]
             local tile = map.get(x, y)
             if tile ~= wmOUTOFBOUND then
                 if tile ~= wmEMPTY and not isOwn[key(x, y)] then return end
                 for _, side in ipairs(pieces.AROUND) do
                     local nextX, nextY = x + side[1], y + side[2]
-                    if not isOwn[key(nextX, nextY)] and (isUnknown(s, nextX, nextY) or s.looseAt(nextX, nextY)) then return end
+                    if not isOwn[key(nextX, nextY)] and (s.isUnknown(nextX, nextY) or s.looseAt(nextX, nextY)) then return end
                 end
                 isSeen = true
             end
         end
         if not isSeen then return end
-        drawLoose(map, loose, wmEMPTY)
+        clearLoose(map, { loose })
+        heal(map, placesOf(loose))
+        -- What it was in front of is there again.
+        for _, cell in ipairs(tall and {} or cells) do
+            local tile = map.get(new.x + cell[1], new.y + cell[2])
+            if tile ~= wmEMPTY and tile ~= wmOUTOFBOUND then return end
+        end
         drawLoose(map, new)
         return new
     end
@@ -809,7 +941,8 @@ return function(level)
             local variant, isOn = thing.variant, thing.chain == chain
             local isUnder = not isOn and talls.ceiling(s.chains, thing) == chain
             things[i] = thing
-            if isOn and (isStuck(s, thing, dx, dy) or not pieces.isInside(map, variant, thing.x + dx, thing.y + dy, thing)) then return end
+            if isOn and (thing.links or isStuck(s, thing, dx, dy)) then return end
+            if isOn and not pieces.isInside(map, variant, thing.x + dx, thing.y + dy, thing) then return end
             if isOn then
                 things[i] = {
                     variant = variant, x = thing.x + dx, y = thing.y + dy, chain = new, isMoved = true, isNew = not variant.tall, was = thing,
@@ -904,19 +1037,20 @@ return function(level)
             while columns[last] and not columns[last][1] do last = last - side end
             to = to - (from - last)
             if to == last then return end
-            local row = piece.level and part[3] or columns[last][1]
-            -- An end that goes up or down is painted anew, with the ground instead of it.
-            if piece.level then last = isRight and part[2] - 1 or part[2] + piece.width end
+            local row, kind = piece.level and part[3] or columns[last][1], columns[last][2]
+            -- An end that goes up or down is painted anew, with the ground instead of it, up to the edge of the map when it's there.
+            if piece.level then last = isRight and max(-1, part[2] - 1) or min(s.map.width, part[2] + piece.width) end
             for x = min(last, to), max(last, to) do rows[x] = row end
-            list = pieces.paint(s, columns[last][2], isRight and last + 1 or to, isRight and to or last - 1, rows, {
+            list = pieces.paint(s, kind, isRight and last + 1 or to, isRight and to or last - 1, rows, {
                 isJoined = true, ends = ends,
             })
         end
-        -- The other end stays where it is.
-        local own = isRight and chain[1] or chain[#chain]
+        -- The other end stays where it is, or behind the edge of the map.
+        local own, edge = isRight and chain[1] or chain[#chain], isRight and "first" or "last"
         for _, new in ipairs(list or {}) do
             local other = new.from and new.from[chain] and (isRight and new[1] or new[#new])
-            if other and other[1] == own[1] and other[2] == own[2] and other[3] == own[3] then
+            local isSame = other and other[1] == own[1] and other[2] == own[2] and other[3] == own[3]
+            if isSame or other and piece.level and chain[edge] == "edge" and new[edge] == "edge" then
                 return commit(s, list, s.things, true) and new or nil
             end
         end
@@ -960,14 +1094,21 @@ return function(level)
         local object = findWhole(s, whole(x), whole(y))
         if not object then return end
         if not x1 and object.isLoose then
-            drawLoose(s.map, object, wmEMPTY)
+            clearLoose(s.map, { object })
+            restore(s.map, placesOf(object))
             s.map.place()
             return
         end
         if not x1 then
             local gone, hit = object.variant and { [object] = true } or {}, object.variant and {} or { { object, -huge, huge } }
             if object.chain and not object.variant then hit = { { object.chain, object.x1, object.x2 } } end
-            if take(s, gone, hit) then s.map.place() end
+            local unknown, places = not object.variant and not object.chain and s.standingOn(object) or {}, {}
+            if take(s, gone, hit) then
+                clearLoose(s.map, unknown)
+                for _, loose in ipairs(unknown) do for _, place in ipairs(placesOf(loose)) do places[#places + 1] = place end end
+                restore(s.map, places, s.cuts)
+                s.map.place()
+            end
             return
         end
         x1, y1, x2, y2 = whole(x1), whole(y1), whole(x2), whole(y2)
@@ -1028,7 +1169,7 @@ return function(level)
             else
                 local tall = pieces.tall[brush.names[1]]
                 x = isArea and floor((x + x2) / 2) or x
-                local place = tall and (tall.free and placeFree or placeTall)
+                local place = tall and (tall.free and #tall.joins == 0 and placeFree or placeTall)
                 if tall then place(plane, tall, x, y) else placeThing(plane, brush.names, x, y2) end
             end
         end

@@ -11,14 +11,16 @@
 --     merge    [picture of the ground][picture of the thing] = tile with both of them, for places where it touches ground beside it.
 --              Without such a tile only the ground is there.
 --     lean     how many columns to the right everything above `again` goes each time that it repeats, such as a mast that isn't straight
---     free     if it can also stand without ground, behind the lower edge of the map. Such a thing never hangs, and there may be no feet.
+--     free     if it can also stand without ground, behind the lower edge of the map. There may be no feet, and with nothing in `again`
+--              its first row is never higher than the whole `top` needs.
 
 local HOLE = -1
 local SURE, LIKELY = 0.7, 0.45 -- how much of its foot, or of the rows above, has to be on the map
 local JOIN = 3 -- how many rows further away an end at other ground can be than one in the air, and still be better
 local floor, ceil, abs, min, max, huge = math.floor, math.ceil, math.abs, math.min, math.max, math.huge
 
--- `help` has functions of lib/pieces.lua: pictureOf, isLike, readCells, columnsOf, words, nextIndex.
+-- `help` has functions of lib/pieces.lua: pictureOf, isLike, readCells, columnsOf, words, nextIndex. `around` are the places around one,
+-- and `few` is how many unknown tiles are still something small.
 return function(data, help)
     local pictureOf, columnsOf = help.pictureOf, help.columnsOf
     local talls = { width = 0 }
@@ -245,33 +247,94 @@ return function(data, help)
         return result
     end
 
-    -- One that stands behind the lower edge of the map, with its first row in row y: a variant whose place is x, y.
-    function talls.free(map, tall, y) return raise(tall, nil, max(0, ceil((map.height - y - #tall.top) / #tall.again))) end
+    -- One that stands behind the lower edge of the map, with its first row in row y: a variant whose place is x, y. Nothing when it can't
+    -- be as tall as that.
+    function talls.free(map, tall, y)
+        local left = map.height - y - #tall.top
+        if #tall.again == 0 then return left <= 0 and raise(tall, nil, 0) or nil end
+        return raise(tall, nil, max(0, ceil(left / #tall.again)))
+    end
 
-    -- These tiles as such things, a list of { variant =, x =, y = }, or nothing when some of them are something else:
-    -- cells = { { x, y, tile }, ... }.
+    -- These tiles as such things, or nothing when some of them are something else: cells = { { x, y, tile }, ... }. Returns a list of
+    -- { variant =, x =, y =, more =, under = }. `more` are its tiles that aren't as usual and small things on its sides, such as branches
+    -- of a trunk: { { x, y, tile }, ... } counted from its place. `under` has tiles of others that are there when it goes:
+    -- { { x, y, tile, the other one }, ... }.
     function talls.findFree(map, cells)
-        local isIn, result, count = {}, {}, 0
-        for _, cell in ipairs(cells) do isIn[cell[1] .. " " .. cell[2]] = true end
-        -- Is it one whose first row begins here?
-        local function read(tall, x, y)
-            local variant, own = talls.free(map, tall, y), {}
-            for _, cell in ipairs(variant.cells) do
-                local there, place = map.get(x + cell[1], y + cell[2]), x + cell[1] .. " " .. y + cell[2]
-                if there ~= wmOUTOFBOUND then
-                    if not isIn[place] or not help.isLike(pictureOf(there), cell.picture) then return end
-                    own[#own + 1] = place
+        local tileAt, result, owners, count = {}, {}, {}, 0
+        local function name(x, y) return x .. " " .. y end
+        for _, cell in ipairs(cells) do tileAt[name(cell[1], cell[2])] = cell[3] end
+        -- Is it one whose first row begins here? With `isBehind` most of it can be behind others, but not something else. Returns it,
+        -- { { cell, tile, is it as usual }, ... } and how many of them are.
+        local function read(tall, x, y, isBehind)
+            local variant, own, good = talls.free(map, tall, y), {}, 0
+            for _, cell in ipairs(variant and variant.cells or {}) do
+                local cellX, cellY = x + cell[1], y + cell[2]
+                if map.get(cellX, cellY) ~= wmOUTOFBOUND then
+                    local tile = tileAt[name(cellX, cellY)]
+                    if not tile then return end
+                    local isUsual = help.isLike(pictureOf(tile), cell.picture)
+                    if isBehind and not isUsual and not owners[name(cellX, cellY)] then return end
+                    own[#own + 1], good = { cell, tile, isUsual }, good + (isUsual and 1 or 0)
                 end
             end
-            for _, place in ipairs(own) do isIn[place] = false end
-            count, result[#result + 1] = count + #own, { variant = variant, x = x, y = y }
+            if #own == 0 or good < (isBehind and LIKELY or SURE) * #own then return end
+            return { variant = variant, x = x, y = y, more = {}, under = {} }, own, good
         end
-        for _, cell in ipairs(cells) do
-            for _, tall in ipairs(tips[pictureOf(cell[3])] or {}) do
-                if isIn[cell[1] .. " " .. cell[2]] then read(tall, cell[1] - tall.tip, cell[2]) end
+        local function add(one, own)
+            for _, place in ipairs(own) do
+                local cell, k = place[1], name(one.x + place[1][1], one.y + place[1][2])
+                local other = owners[k]
+                if other then
+                    -- Both are here, and each of them is as usual when the other one goes.
+                    for _, side in ipairs { { one, other.cell[3], cell, other.one }, { other.one, cell[3], other.cell, one } } do
+                        local mine, own = side[1], side[3]
+                        mine.under[#mine.under + 1] = { own[1], own[2], side[2], side[4] }
+                        for i = #mine.more, 1, -1 do
+                            if mine.more[i][1] == own[1] and mine.more[i][2] == own[2] then table.remove(mine.more, i) end
+                        end
+                    end
+                else
+                    owners[k], count = { one = one, cell = cell }, count + 1
+                    if not place[3] then one.more[#one.more + 1] = { cell[1], cell[2], place[2] } end
+                end
+            end
+            result[#result + 1] = one
+        end
+        for step = 1, 2 do
+            for _, cell in ipairs(count < #cells and cells or {}) do
+                local best, own, most = nil, nil, 0
+                for _, tall in ipairs(not owners[name(cell[1], cell[2])] and tips[pictureOf(cell[3])] or {}) do
+                    local one, places, good = read(tall, cell[1] - tall.tip, cell[2], step == 2)
+                    if one and good > most then best, own, most = one, places, good end
+                end
+                if best then add(best, own) end
             end
         end
-        return count == #cells and count > 0 and result or nil
+        if #result == 0 then return end
+        -- What else there is has to be small, and to touch only one of them.
+        for _, cell in ipairs(count < #cells and cells or {}) do
+            if not owners[name(cell[1], cell[2])] then
+                local list, seen, owner = { cell }, { [name(cell[1], cell[2])] = true }, nil
+                for _, place in ipairs(list) do -- which gets longer
+                    for _, side in ipairs(help.around) do
+                        local x, y = place[1] + side[1], place[2] + side[2]
+                        local k = name(x, y)
+                        if owners[k] then
+                            if owner and owner ~= owners[k].one then return end
+                            owner = owners[k].one
+                        elseif tileAt[k] and not seen[k] then
+                            seen[k], list[#list + 1] = true, { x, y, tileAt[k] }
+                        end
+                    end
+                end
+                if not owner or #list > help.few then return end
+                for _, place in ipairs(list) do
+                    local own = { place[1] - owner.x, place[2] - owner.y, place[3] }
+                    owners[name(place[1], place[2])], owner.more[#owner.more + 1] = { one = owner, cell = own }, own
+                end
+            end
+        end
+        return result
     end
 
     -- The column of the middle of one that stands on ground, in a row counted from its floor, as if it had no upper end.

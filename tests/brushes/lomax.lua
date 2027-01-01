@@ -95,7 +95,7 @@ local function check()
     if lost then return lost end
     local s = pieces.open(0)
     s.look(0, 0, WIDTH - 1, HEIGHT - 1)
-    local cells = pieces.draw(s, s.chains, s.things, true)
+    local cells = pieces.behind(s)
     for y = 0, HEIGHT - 1 do
         for x = 0, WIDTH - 1 do
             local wanted = cells[(y + 16) * 65536 + x + 16] or wmEMPTY
@@ -513,11 +513,283 @@ local function checkLoose(eraser)
         or drag(ATEDGE, 2, 0, true) or drag(ATEDGE, -1, 2, false)
         or try("removed", function() eraser.reshape(0, 31, 20) end, ONE)
         or try("clicked with the eraser", function() stroke(eraser, { { 32, 21 } }, 1) end, ONE)
-        or try("one of them erased in an area", function()
-            eraser.placed(0, 30, 20, 30, 20)
-            assert(map[20][30] == wmEMPTY, "it's still there")
-            map[20][30] = 900011
+        or try("one of them erased in an area", function() eraser.placed(0, 30, 20, 30, 20) end, ONE)
+        or try("so many that only the ones in an area are erased", function()
+            for y = 2, 17 do for x = 50, 64 do map[y][x] = 900099 end end
+            eraser.placed(0, 53, 4, 56, 9)
+            for y = 2, 17 do
+                for x = 50, 64 do
+                    local isIn = x >= 53 and x <= 56 and y >= 4 and y <= 9
+                    assert(map[y][x] == (isIn and wmEMPTY or 900099), "a tile is there or not, and it should be the other way round")
+                    map[y][x] = wmEMPTY
+                end
+            end
         end, ONE, 0, 0)
+end
+
+-- Where something stands on ground, the ground has a tile.
+local function checkFloors()
+    for _, piece in ipairs(level.tiles.pieces) do
+        local isThere = {}
+        for _, cell in ipairs(piece.cells) do isThere[cell[1] .. "," .. cell[2]] = cell[3] ~= wmFILLED end
+        for i = 1, piece.kind ~= level.spans and piece.width or 0 do
+            if piece.rows[i] and not isThere[i - 1 .. "," .. piece.rows[i]] then
+                return string.format("%s has no tile on its floor in column %d", piece.name, i)
+            end
+        end
+    end
+end
+
+-- Ground with tiles that are missing or that nobody knows looks the same in its new place. What isn't known in front of ground, under it
+-- and farther down, can be selected, moved and erased, and the ground is whole without it.
+local function checkLooks(brushes, brush, own)
+    local eraser, STRANGE, LEFT, RIGHT, ROW = brushes[#brushes], 900001, 30, 58, 16
+    local y = ROW + (own.below or 0)
+    lay(brush, LEFT, y, RIGHT)
+    local whole, places = copy(), {}
+    for row = ROW, HEIGHT - 1 do
+        for x = LEFT + 4, RIGHT - 4 do
+            local isInside = true
+            for side = -1, 1 do
+                for up = -1, 1 do isInside = isInside and (whole[row + up] and whole[row + up][x + side] or wmEMPTY) ~= wmEMPTY end
+            end
+            if isInside and row < ROW + 6 then places[#places + 1] = { x, row } end
+        end
+    end
+    if #places == 0 then return end
+    for _, far in ipairs({ { 3, -2 }, { -4, 0 }, { 0, 3 }, { 7, 2 }, { -2, -5 } }) do
+        map = whole
+        map = copy()
+        local one, other = places[random(1, #places)], places[random(1, #places)]
+        map[one[2]][one[1]], map[other[2]][other[1]] = wmEMPTY, STRANGE
+        before = copy()
+        local text = string.format("%s, without %d,%d and with something at %d,%d", brush.name, one[1], one[2], other[1], other[2])
+        local x1, y1, x2, y2, _, moves, _, _, x, row = eraser.pick(0, LEFT + 2, ROW + 1)
+        if not x1 then x1, y1, x2, y2, _, moves, _, _, x, row = eraser.pick(0, places[1][1], places[1][2]) end
+        if not x1 or moves ~= "xy" then return text .. ", can't be moved" end
+        if not eraser.reshape(0, x, row, x1 + far[1], y1 + far[2], x2 + far[1], y2 + far[2]) then
+            return string.format("%s, doesn't move by %d,%d", text, far[1], far[2])
+        end
+        for toY = 0, HEIGHT - 1 do
+            for toX = 0, WIDTH - 1 do
+                local from, now = before[toY - far[2]] and before[toY - far[2]][toX - far[1]], map[toY][toX]
+                if from and picture(from) ~= picture(now) then
+                    return string.format("%s, moved by %d,%d: %d at %d,%d instead of %d", text, far[1], far[2], now, toX, toY, from)
+                end
+            end
+        end
+    end
+    -- The lowest row of the ground in the middle, where it ends in the air.
+    local low
+    for row = ROW, HEIGHT - 16 do if whole[row][45] ~= wmEMPTY then low = row end end
+    if not low or whole[HEIGHT - 1][45] ~= wmEMPTY then return end
+    for i, text in ipairs({ "clicked with the eraser", "removed", "moved away", "erased in an area" }) do
+        map = whole
+        map = copy()
+        for row = low, low + 6 do for x = 43, 46 do map[row][x] = STRANGE end end
+        before = copy()
+        if i == 1 then
+            stroke(eraser, { { 44, low + 5 } }, 1)
+        elseif i == 2 then
+            eraser.reshape(0, 44, low + 5)
+        elseif i == 3 then
+            local x1, y1, x2, y2 = eraser.pick(0, 44, low + 5)
+            -- The end of a root beside it can look as if it belongs to it.
+            if not x1 or x1 < 42 or x1 > 43 or y1 > low + 1 or x2 < 46 or x2 > 47 or y2 ~= low + 6 then
+                return brush.name .. ": something in front of it isn't selected whole"
+            end
+            if eraser.reshape(0, 44, low + 5, x1, y1 + 8, x2, y2 + 8) then
+                for row = low + 8, low + 14 do
+                    for x = 43, 46 do
+                        if map[row][x] ~= STRANGE then return brush.name .. ": something in front of it was lost on its way" end
+                        map[row][x] = wmEMPTY
+                    end
+                end
+            else -- it can't be anywhere without ground
+                if not isAsBefore() then return brush.name .. ": something in front of it changed although it wasn't moved" end
+                map = whole
+            end
+        else
+            eraser.placed(0, 44, low + 4, 45, low + 5)
+        end
+        for toY = 0, HEIGHT - 1 do
+            for toX = 0, WIDTH - 1 do
+                local now, usual = map[toY][toX], whole[toY][toX]
+                if picture(now) ~= picture(usual) then
+                    return string.format("%s, something in front of it %s: %d at %d,%d instead of %d", brush.name, text, now, toX, toY, usual)
+                end
+            end
+        end
+    end
+end
+
+-- Things that also stand behind the lower edge of the map: a click there makes one, clicks on it or below its end change nothing, and one
+-- above it makes it taller. It's moved and removed whole, with a branch on its side. Of two that overlap each is whole without the other.
+-- Those that can hang only do so when the mouse is right under other ground.
+local function checkFree(brushes, brush, names)
+    local eraser, tall, BRANCH = brushes[#brushes], pieces.tall[names[1]], 900001
+    if not tall or not tall.free then return end
+    local function put(tall, x, y)
+        local one = { x = x, y = y, cells = pieces.talls.free({ height = HEIGHT }, tall, y).cells }
+        for _, cell in ipairs(one.cells) do if y + cell[2] < HEIGHT then map[y + cell[2]][x + cell[1]] = cell[3] end end
+        return one
+    end
+    -- Is there nothing else on the map than these? `branch` is the place of one more tile.
+    local function isOnly(list, branch)
+        local now = map
+        map = nil
+        map = copy()
+        for _, one in ipairs(list) do
+            for _, cell in ipairs(one.cells) do
+                if one.y + cell[2] < HEIGHT then map[one.y + cell[2]][one.x + cell[1]] = cell[3] end
+            end
+        end
+        if branch then map[branch[2]][branch[1]] = BRANCH end
+        local problem
+        for y = 0, HEIGHT - 1 do
+            for x = 0, WIDTH - 1 do
+                local is, was = now[y][x], map[y][x]
+                if picture(is) ~= picture(was) then problem = string.format("%d at %d,%d instead of %d", is, x, y, was) end
+            end
+        end
+        map = now
+        return problem
+    end
+    local function drag(x, y, dx, dy)
+        local box = { eraser.pick(0, x, y) }
+        return { eraser.reshape(0, x, y, box[1] + dx, box[2] + dy, box[3] + dx, box[4] + dy) }
+    end
+    clear()
+    draw(brush, { 45, HEIGHT - 9 })
+    local s = pieces.open(0)
+    local loose, count = nil, 0
+    for y = HEIGHT - 1, 0, -1 do for x = 0, WIDTH - 1 do loose = loose or map[y][x] ~= wmEMPTY and s.looseAt(x, y) end end
+    if not loose or loose.variant.tall ~= tall then return "isn't there" end
+    local made = { x = loose.x, y = loose.y, cells = loose.variant.cells }
+    local isNear = false
+    for _, cell in ipairs(made.cells) do isNear = isNear or math.abs(made.x + cell[1] - 45) <= 3 end
+    if not isNear or made.y > HEIGHT - 3 then return string.format("is at %d,%d", made.x, made.y) end
+    local problem = isOnly({ made })
+    if problem then return problem end
+    local tipX = made.x + tall.tip
+    for _, y in ipairs({ made.y, made.y + 1, HEIGHT - 1 }) do
+        draw(brush, { tipX, y })
+        if not isAsBefore() then return "changes when it's clicked" end
+    end
+    if #tall.again > 0 then
+        draw(brush, { tipX, made.y - 2 * #tall.again })
+        local higher = pieces.open(0).looseAt(tipX + 2 * tall.lean, made.y - 2 * #tall.again)
+        if not higher or higher.y ~= made.y - 2 * #tall.again or higher.x ~= made.x + 2 * tall.lean then return "doesn't get taller" end
+        made = { x = higher.x, y = higher.y, cells = higher.variant.cells }
+        problem = isOnly({ made })
+        if problem then return "gets taller: " .. problem end
+    end
+    -- A branch on its side, in the highest place where nothing else is around.
+    local at, branch
+    for _, cell in ipairs(made.cells) do
+        local x, y = made.x + cell[1], made.y + cell[2]
+        for side = -1, 1, 2 do
+            local isFree = y > made.y and y < HEIGHT and (not branch or y < branch[2])
+            for row = y - 1, y + 1 do isFree = isFree and (map[row] and map[row][x + side] or wmEMPTY) == wmEMPTY end
+            if isFree then at, branch = { x, y }, { x + side, y } end
+        end
+    end
+    map[branch[2]][branch[1]] = BRANCH
+    for _, far in ipairs({ { 7, 0 }, { -9, -2 }, { 0, 3 }, { 2, 0 } }) do
+        local old = pieces.open(0).looseAt(at[1], at[2])
+        if not old or old.variant.tall ~= tall then return "isn't known with a branch" end
+        if drag(at[1], at[2], far[1], far[2])[1] then
+            made.x, made.y = made.x + far[1], #tall.again > 0 and made.y + far[2] or max(made.y + far[2], HEIGHT - #tall.top)
+            local dx, dy = far[1], made.y - old.y
+            at, branch, count = { at[1] + dx, at[2] + dy }, { branch[1] + dx, branch[2] + dy }, count + 1
+            made.cells = pieces.talls.free({ height = HEIGHT }, tall, made.y).cells
+            problem = isOnly({ made }, branch)
+            if problem then return string.format("moved by %d,%d: %s", far[1], far[2], problem) end
+        end
+    end
+    if count < 3 then return "can't be moved" end
+    eraser.reshape(0, branch[1], branch[2])
+    problem = isOnly({})
+    if problem then return "removed: " .. problem end
+    local hangs = #tall.joins == 0
+    for i, other in ipairs(#tall.joins > 0 and brushes or {}) do
+        for _, y in ipairs(level.brushes[i] and level.brushes[i].ground and { 18, 21 } or {}) do
+            lay(other, 20, 9, 70)
+            draw(brush, { 45, y })
+            s = pieces.open(0)
+            s.look(0, 0, WIDTH - 1, HEIGHT - 1)
+            for _, thing in ipairs(s.things) do
+                if thing.variant.tall == tall and y > 18 then return "hangs from ground that is far above the mouse" end
+                hangs = hangs or thing.variant.tall == tall and thing.variant.join ~= nil
+            end
+        end
+    end
+    if not hangs then return "doesn't hang from ground right above the mouse" end
+    -- Two of them, and the second one is in front of the first one.
+    for _, name in ipairs(#tall.again == 0 and names or {}) do
+        local other = pieces.tall[name]
+        for _, side in ipairs({ -1, 1 }) do
+            clear()
+            local first = put(tall, 45, HEIGHT - #tall.top)
+            local second = put(other, side < 0 and 45 - other.width + 1 or 45 + tall.width - 1, HEIGHT - #other.top)
+            for _, one in ipairs({ first, second }) do
+                local rest = one == first and second or first
+                local before, x, y = copy(), nil, nil
+                for _, cell in ipairs(one.cells) do
+                    local cellX, cellY = one.x + cell[1], one.y + cell[2]
+                    if cellY < HEIGHT and picture(map[cellY][cellX]) == picture(cell[3]) then x, y = cellX, cellY end
+                end
+                eraser.placed(0, x, y)
+                problem = isOnly({ rest })
+                if problem then return string.format("beside %s, one of two erased: %s", name, problem) end
+                map = before
+            end
+        end
+    end
+end
+
+-- Rocks above something that stands behind the lower edge of the map hang there or stand beside it, and their sides do the same as what
+-- is next to them.
+local function checkAbove(brushes, brush, own)
+    local hasTips = false
+    for _, piece in ipairs(level.tiles.pieces) do
+        for _, down in ipairs(piece.kind == own.ground and piece.downs or {}) do hasTips = hasTips or down.tip ~= nil end
+    end
+    for i, other in ipairs(hasTips and brushes or {}) do
+        local tall = level.brushes[i] and pieces.tall[level.brushes[i].names[1]]
+        for x = 40, tall and tall.free and 50 or 0 do
+            clear()
+            draw(other, { x, HEIGHT - 9 })
+            draw(brush, { 30, HEIGHT - 12 - x % 4 }, { 60, HEIGHT - 12 - x % 4 })
+            local s = pieces.open(0)
+            s.look(0, 0, WIDTH - 1, HEIGHT - 1)
+            pieces.behind(s)
+            local list = {}
+            for _, chain in ipairs(s.chains) do
+                for _, part in ipairs(chain) do
+                    for _, down in ipairs(part[1].downs) do
+                        local column, row, isSeen = part[2] + down.x, part[3] + down.y, false
+                        for n = 1, down.tip and min(#down.tiles, HEIGHT - row) or 0 do
+                            isSeen = isSeen or down.tiles[n] ~= (down.tip[n] or -1)
+                        end
+                        list[#list + 1] = isSeen and {
+                            x = column, holds = down.holds, name = part[1].name, hangs = s.tips[(row + 16) * 65536 + column + 16] == down,
+                        } or nil
+                    end
+                end
+            end
+            for _, side in ipairs(list) do
+                local isAlike = side.holds
+                for _, next in ipairs(list) do
+                    isAlike = isAlike or next.holds and math.abs(next.x - side.x) <= 2 and next.hangs == side.hangs
+                end
+                if not isAlike then
+                    return string.format("%s above %s at %d: the side of %s at %d %s alone", brush.name, other.name, x, side.name, side.x,
+                        side.hangs and "hangs" or "stands")
+                end
+            end
+        end
+    end
 end
 
 local failed = 0
@@ -532,14 +804,17 @@ for _, name in ipairs(SETS) do
             for i, brush in ipairs(brushes) do
                 if brush.settings then brush.settings() end
                 local own = level.brushes[i]
-                local problem = empty and own and own.ground and (checkStraight(brush, own.below or 0)
-                    or own.ground ~= level.spans and checkBeside(brushes, brush, own) or own.isEnd and checkShips(brushes, brush, own))
+                local problem = empty and own and own.ground and (checkStraight(brush, own.below or 0) or checkAbove(brushes, brush, own)
+                    or own.ground ~= level.spans and checkBeside(brushes, brush, own)
+                    or not level.spans and checkLooks(brushes, brush, own) or own.isEnd and checkShips(brushes, brush, own))
+                local free = empty and own and own.names[1] and checkFree(brushes, brush, own.names)
+                problem = problem or free and string.format("%s without ground: %s", brush.name, free)
                 if problem then
                     failed = failed + 1
                     print(name .. ", " .. problem)
                 end
             end
-            local problem = empty and (checkLoose(brushes[#brushes]) or checkUnknown(brushes))
+            local problem = empty and (checkFloors() or checkLoose(brushes[#brushes]) or checkUnknown(brushes))
             if problem then
                 failed = failed + 1
                 print(name .. ", " .. problem)
