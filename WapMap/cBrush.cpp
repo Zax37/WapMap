@@ -418,6 +418,10 @@ cBrush::cBrush(const char *pszName, cDataController *hDC, std::vector<std::strin
     lua_setglobal(m_L, "wmobjMoveResX");
     lua_pushinteger(m_L, 28);
     lua_setglobal(m_L, "wmobjMoveResY");
+    for (int i = 0; i < Games::UserValuesCount; ++i) {
+        lua_pushinteger(m_L, OBJ_PARAMS_CNT + i);
+        lua_setglobal(m_L, ("wmobjUser" + std::to_string(i + 1)).c_str());
+    }
 
     luaL_loadstring(m_L, includeSource);
     lua_pushstring(m_L, directory.c_str());

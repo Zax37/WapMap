@@ -38,6 +38,7 @@ local ROPE = { -- for the brush that makes ropes
     unlike = 0.5, -- and when the rope goes down so many rows more or less than the mouse
     tries = 8, -- so many ways are tried
 }
+local RIDERS = { aside = 14, above = 48, below = 24 } -- how many tiles from something dragged objects can be that hold on to it
 local EVERYWHERE, ON_EMPTY = 0, 1 -- what wmGetPaintOn returns, 2 is for only on tiles
 local floor, ceil, min, max, abs, huge = math.floor, math.ceil, math.min, math.max, math.abs, math.huge
 
@@ -1168,9 +1169,10 @@ return function(level)
     end
 
     -- Selecting: a thing, an island between clouds, ground that stops with an end or at the edge of the map, or something unknown.
-    local function findWhole(s, x, y)
+    -- With `isBehind` it's the ground also where a thing stands in front of it.
+    local function findWhole(s, x, y, isBehind)
         local object, ground = s.find(x, y)
-        if object and object.variant then return object end
+        if object and object.variant and not isBehind then return object end
         if not object and not ground then return s.looseAt(x, y) or nil end
         if spans and ground then
             local column, isMixed = s.columnAt(x, y), false
@@ -1182,6 +1184,8 @@ return function(level)
         end
         return ground or nil
     end
+
+    local riders = level.scenery and include("riders")(level, pieces, findWhole)
 
     -- Its place: { x1, y1, x2, y2 }.
     local function boxOf(s, object)
@@ -1551,6 +1555,75 @@ return function(level)
         return found and found.variant and found.variant.isStrange and #found.variant.cells == count and found or nil
     end
 
+    -- Objects that go along, { { object =, dx =, dy = }, ... }: what they hold on to is looked for on the map as it was before. Then
+    -- `shiftOf` tells how many columns and rows it has moved, or nothing. Ropes know by themselves what has become of them.
+    local function findRiders(map, box, shiftOf)
+        local list, isKnown = {}, {}
+        if not riders then return list end
+        local s = pieces.open(map.plane)
+        -- On a rope something stays as far from the nearer pole as it was, and right on the rope, which can be half a tile.
+        local function shiftOn(rope, x)
+            local function rowOf(one, column) return one.y0 + (column - one.x0) * one.kind.rise / #one.kind.columns end
+            local function isSamePole(one, other) return one[2] == other[2] and one[3] == other[3] end
+            for _, old in ipairs(map.ropes) do
+                local left, right, new = old.left, old.right, old.became
+                if new and isSamePole(rope.left, left) and isSamePole(rope.right, right) then
+                    local dx = x - left[2] < right[2] - x and new.left[2] - left[2] or new.right[2] - right[2]
+                    return dx, rowOf(new, x + dx) - rowOf(old, x)
+                end
+            end
+        end
+        local function look(x1, y1, x2, y2)
+            for _, one in ipairs(riders.find(s, x1, y1, x2, y2)) do
+                if one.owner.looks then one.dx, one.dy = shiftOn(one.owner, one.column)
+                elseif shiftOf then one.dx, one.dy = shiftOf(one.owner, one.row) end
+                if one.dx and not isKnown[one.object] then isKnown[one.object], list[#list + 1] = true, one end
+            end
+        end
+        if box then look(box[1] - RIDERS.aside, box[2] - RIDERS.above, box[3] + RIDERS.aside, box[4] + RIDERS.below) end
+        for _, rope in ipairs(map.ropes or {}) do if rope.became then look(rope.x1, rope.y1 - 1, rope.x2, rope.y2 + 1) end end
+        return list
+    end
+
+    -- How far something from the map as it was has moved when `object` has become `new`, for findRiders. Ground has moved dx columns and
+    -- dy rows together with its group. When it's only higher or lower than before, what is at its upper end goes along.
+    local function shiftsOf(object, new, group, isMoved, dx, dy)
+        -- What isn't known can begin with any of its tiles.
+        local function placeOf(one)
+            local x, y = one.isLoose and huge or one.x, one.isLoose and huge or one.y
+            for _, cell in ipairs(one.isLoose and one.variant.cells or {}) do x, y = min(x, one.x + cell[1]), min(y, one.y + cell[2]) end
+            return x, y, one.isLoose and #one.variant.cells or one.variant.name
+        end
+        local function isSame(one, other)
+            if not one.variant or not other.variant then
+                return one.variant == other.variant and one[1][1] == other[1][1] and one[1][2] == other[1][2] and one[1][3] == other[1][3]
+            end
+            local x, y, name = placeOf(one)
+            local otherX, otherY, otherName = placeOf(other)
+            return x == otherX and y == otherY and name == otherName
+        end
+        return function(owner, row)
+            local ground = owner.chain or not owner.variant and owner or nil
+            if object.isLoose and isSame(object, owner) then
+                local x, y = placeOf(object)
+                local newX, newY = placeOf(new)
+                return newX - x, newY - y
+            elseif object.variant then
+                local old, now = object.variant, new.variant
+                if isSame(object, owner) and (isMoved or row < object.y + pieces.talls.below(old)) then
+                    return new.x - object.x + (now.tip or 0) - (old.tip or 0), new.y - object.y + (now.first or 0) - (old.first or 0)
+                end
+            elseif object.chain then
+                local x = owner.variant and owner.x or owner.x1
+                local isOn = ground and isSame(object.chain, ground) and x >= object.x1 and x <= object.x2
+                if isOn then return new[1][2] - object[1][2], new[1][3] - object[1][3] end
+            else
+                for _, one in ipairs(group) do if ground and isSame(one, ground) then return dx, dy end end
+                for _, one in ipairs(group.unknown) do if isSame(one, owner) then return dx, dy end end
+            end
+        end
+    end
+
     -- The same as describe for a rope. It can go up and down on its poles, and be tied to other ones.
     local function describeRope(rope)
         local name = ""
@@ -1558,13 +1631,14 @@ return function(level)
         local cell = rope[1]
         return rope.x1, rope.y1, rope.x2, rope.y2, "lr", "y", name, false, cell[1], cell[2]
     end
-    local function placeAnd(map, ...)
+    local function placeAnd(map, list, ...)
         map.place()
+        for _, one in ipairs(list) do riders.move(one, one.dx, one.dy) end
         return ...
     end
     local function reshapeRope(map, rope, x1, y1, x2, y2)
         rope.isGone = true
-        if not x1 then return placeAnd(map) end
+        if not x1 then return placeAnd(map, {}) end
         local left, right, dy = rope.left, rope.right, y1 - rope.y1
         local first, last = left[2] + x1 - rope.x1, right[2] + x2 - rope.x2
         local isMoved, near = x2 - x1 == rope.x2 - rope.x1, BESIDE
@@ -1575,8 +1649,8 @@ return function(level)
             return own == 0 and abs(x - first) + abs(x2 - last) + (isMoved and abs(y - left[3] - dy) or 0) or nil
         end)[1]
         if not new then return end
-        rope = ropes.add(map, new, rope)
-        return placeAnd(map, describeRope(rope))
+        rope.became = ropes.add(map, new, rope)
+        return placeAnd(map, findRiders(map), describeRope(rope.became))
     end
 
     local function reshape(plane, x, y, x1, y1, x2, y2)
@@ -1628,7 +1702,9 @@ return function(level)
         if new and ropes and not ropes.follow(s.map, isMoved and dx or 0, isMoved and dy or 0) then return end
         local after = new and pieces.open(plane, s.map)
         local found = after and (new.isLoose and findLoose or findAgain)(after, new)
-        if found then return placeAnd(s.map, describe(after, found)) end
+        if not found then return end
+        local list = (isMoved or object.variant) and findRiders(s.map, box, shiftsOf(object, found, group, isMoved, dx, dy)) or {}
+        return placeAnd(s.map, list, describe(after, found))
     end
 
     local result = {}

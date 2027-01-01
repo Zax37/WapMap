@@ -222,8 +222,7 @@ int gv_wmCreateObject(lua_State *L) //string logic, string imgset, int x, int y,
     if (argc >= 7 && lua_istable(L, 7))
         for (lua_pushnil(L); lua_next(L, 7); lua_pop(L, 1)) {
             const int param = lua_type(L, -2) == LUA_TNUMBER ? static_cast<int>(lua_tonumber(L, -2)) : -1;
-            if (param >= 0 && param < OBJ_PARAMS_CNT)
-                obj->SetParam(static_cast<WWD::OBJ_PARAMS>(param), static_cast<int>(lua_tonumber(L, -1)));
+            Games::SetNumber(*obj, param, static_cast<int>(lua_tonumber(L, -1)));
         }
 
     pl->AddObjectAndCalcID(obj);
@@ -463,11 +462,11 @@ int gv_wmGetObjectParam(lua_State *L) //objptr, objparam; int
         return 0;
     }
     int param = lua_tonumber(L, 2);
-    if (param < 0 || param > 28) {
+    if (param < 0 || param >= Games::NumbersCount) {
         GV->Console->Printf("~r~Lua: wmGetObjectParam: invalid param!");
         return 0;
     }
 
-    lua_pushinteger(L, obj->GetParam((WWD::OBJ_PARAMS) param));
+    lua_pushinteger(L, Games::GetNumber(*obj, param));
     return 1;
 }

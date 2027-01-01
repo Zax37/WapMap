@@ -324,7 +324,7 @@ return function(data, pictureOf)
                     return abs(x - from.x) + first * abs(y - from.y) + abs(x2 - to.x) + last * abs(y2 - to.y)
                 end)[1]
                 if not new and not canGo then return false end
-                if new then ropes.add(map, new, rope) end
+                if new then rope.became = ropes.add(map, new, rope) end
             end
         end
         return true

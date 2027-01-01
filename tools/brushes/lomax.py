@@ -964,6 +964,15 @@ class World:
                     floors[shape].append(tile)
         return dict(sorted(floors.items()))
 
+    def find_ledges(self, floors):
+        """All other tiles in the maps that one can stand on, such as towers and yards of ships, by the shape of their floors."""
+        ledges, known = defaultdict(list), {tile for tiles in floors.values() for tile in tiles}
+        for tile in sorted(self.uses):
+            shape = self.shape(tile)
+            if shape not in (".", None) and tile not in known:
+                ledges[shape].append(tile)
+        return dict(sorted(ledges.items()))
+
     def check_floors(self, steps=""):
         """The floor of ground without anything on it has to go on from column to column, except in these pieces."""
         def floors(piece, i, rise=0):
@@ -1003,8 +1012,9 @@ class World:
         same = ["[%d] = %d" % (self.identity(tile), self.identity(picture)) for tile, picture in sorted(self.picture.items())
                 if picture in used | tied]
         lines += ["    same = {"] + wrap(same, 8) + ["    },"]
-        lines += ["    floors = {"] + [line for shape, tiles in floors.items() for line in (
-            ['        ["%s"] = {' % shape] + wrap([str(self.identity(tile)) for tile in tiles], 12) + ["        },"])] + ["    },"]
+        for name, shapes in ("floors", floors), ("ledges", self.find_ledges(floors)):
+            lines += ["    %s = {" % name] + [line for shape, tiles in shapes.items() for line in (
+                ['        ["%s"] = {' % shape] + wrap([str(self.identity(tile)) for tile in tiles], 12) + ["        },"])] + ["    },"]
         firm = {self.picture_of(tile) for piece in self.pieces for column, soft in zip(piece.columns, piece.soft)
                 for y, tile in column.items() if y < soft}
         firm |= {self.picture_of(tile) for thing in self.things for _, cells, _ in thing["on"] for tile in cells.values()}

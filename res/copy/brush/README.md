@@ -277,6 +277,11 @@ from that.
   stands on them or because there's something unknown between them, move together. A tree goes to the nearest place that fits, a
   vine can be dragged by its upper end. What is dragged never removes anything else: when there's no room, it stays in the last
   good place.
+* Objects go along with what they hold on to (`lib/riders.lua`): enemies, pots and spikes that stand on it, flowers that grow from it,
+  swings that hang from it, bonuses a bit over it, and what slides down a rope. `scenery.lua` tells it for each kind of object, by the
+  first letters of its type. Those that are in the air or in the water on their own, such as platforms, stay. When a mast or a vine is
+  made higher, only what is at its upper end goes along. Dragging the end of ground leaves all objects where they are, and so does
+  removing something.
 * In the village an island between clouds can be moved, too, and the clouds fit themselves to it. Clouds alone can't be selected.
 * The eraser takes out ground with what stands on it and gives new ends to what is left. When the ground above would partly stand on
   nothing then, more goes. In the village it leaves the clouds, until nothing else is left on them.

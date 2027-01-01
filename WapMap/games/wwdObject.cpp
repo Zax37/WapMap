@@ -64,6 +64,17 @@ namespace Games {
         for (const auto parameter : {WWD::Param_MinY, WWD::Param_MaxY}) object.SetParam(parameter, move(object.GetParam(parameter), dy));
     }
 
+    int GetNumber(WWD::Object &object, int index) {
+        if (index < 0 || index >= NumbersCount) return 0;
+        return index < OBJ_PARAMS_CNT ? object.GetParam(static_cast<WWD::OBJ_PARAMS>(index)) : object.GetUserValue(index - OBJ_PARAMS_CNT);
+    }
+
+    void SetNumber(WWD::Object &object, int index, int value) {
+        if (index < 0 || index >= NumbersCount) return;
+        if (index < OBJ_PARAMS_CNT) object.SetParam(static_cast<WWD::OBJ_PARAMS>(index), value);
+        else object.SetUserValue(index - OBJ_PARAMS_CNT, value);
+    }
+
     bool CanStandOn(WWD::TileAttrib *attributes) {
         const auto summary = attributes ? attributes->getAttribSummary() : std::vector<WWD::TILE_ATTRIB>();
         return std::any_of(summary.begin(), summary.end(), [](auto attribute) {

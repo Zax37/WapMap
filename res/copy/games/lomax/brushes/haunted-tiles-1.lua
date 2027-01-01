@@ -1,5 +1,5 @@
 return include("chains") {
-    layer = "HAUNTED-TILES-1", tiles = include("hauntedtiles"), near = 5, reach = 40, instead = { g = "a" }, alone = { ship = true },
+    layer = "HAUNTED-TILES-1", tiles = include("hauntedtiles"), scenery = include("scenery"), near = 5, reach = 40, instead = { g = "a" }, alone = { ship = true },
     brushes = {
         { name = "Ground", name_PL = "Ziemia", icon = 79, ground = "g" },
         { name = "Floating ground", name_PL = "Ziemia w powietrzu", icon = 234, ground = "a", flat = true },

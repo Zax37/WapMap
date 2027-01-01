@@ -239,8 +239,7 @@ struct Script {
         if (lua_istable(L, 7))
             for (lua_pushnil(L); lua_next(L, 7); lua_pop(L, 1)) {
                 const int parameter = lua_type(L, -2) == LUA_TNUMBER ? script.GetInteger(-2) : -1;
-                if (parameter >= 0 && parameter < OBJ_PARAMS_CNT)
-                    object->SetParam(static_cast<WWD::OBJ_PARAMS>(parameter), script.GetInteger(-1));
+                Games::SetNumber(*object, parameter, script.GetInteger(-1));
             }
         plane->AddObjectAndCalcID(object);
         lua_pushlightuserdata(L, object);
@@ -292,8 +291,8 @@ struct Script {
     static int GetObjectParam(Script &script, lua_State *L) {
         auto *object = script.GetParser().GetMainPlane()->GetObjectByIterator(script.FindObject(1));
         const int parameter = script.GetInteger(2);
-        if (parameter < 0 || parameter >= OBJ_PARAMS_CNT) throw std::runtime_error("unknown parameter of an object");
-        lua_pushinteger(L, object->GetParam(static_cast<WWD::OBJ_PARAMS>(parameter)));
+        if (parameter < 0 || parameter >= Games::NumbersCount) throw std::runtime_error("unknown parameter of an object");
+        lua_pushinteger(L, Games::GetNumber(*object, parameter));
         return 1;
     }
 
@@ -344,6 +343,7 @@ struct Script {
             "SpeedX", "SpeedY", "TweakX", "TweakY", "Counter", "Speed", "Width", "Height", "Direction", "FaceDir", "TimeDelay", "FrameDelay",
             "MoveResX", "MoveResY"};
         for (int i = 0; i < OBJ_PARAMS_CNT; ++i) SetNumber((std::string("wmobj") + parameters[i]).c_str(), i);
+        for (int i = 0; i < Games::UserValuesCount; ++i) SetNumber(("wmobjUser" + std::to_string(i + 1)).c_str(), OBJ_PARAMS_CNT + i);
     }
 
     // A field of the table at the top of the stack, or a global.

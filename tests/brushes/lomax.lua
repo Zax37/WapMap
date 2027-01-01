@@ -8,10 +8,12 @@ local ONLY, SEED, STEPS = arg[2], tonumber(arg[3]) or 1, tonumber(arg[4]) or 30
 local SETS = { "village-tiles-1", "ed-tiles-1", "bonus-tiles-1", "medieval-tiles-1", "haunted-tiles-1", "west-tiles-1" }
 
 wmEMPTY, wmFILLED, wmOUTOFBOUND, wmDropDown, wmSlider = -2, -1, -3, 3, 5
+wmobjID, wmobjPosX, wmobjPosY, wmobjPowerup, wmobjUser1 = 0, 1, 2, 7, 29
 local WIDTH, HEIGHT = 90, 44
 local floor, min, max = math.floor, math.min, math.max
 local unpack = unpack or table.unpack
 local map, before, preview, loaded, size, where, pieces, level
+local objects, rides = {}, 0 -- those on the map, and how many have gone along with something
 
 -- The same numbers in every version of Lua.
 local state
@@ -34,6 +36,23 @@ end
 function wmGetLangCode() return "EN" end
 function wmAddSetting() return "size" end
 function wmGetSettingValue() return size end
+function wmGetObjectsInArea(x1, y1, x2, y2)
+    local result, count = {}, 0 -- like in the editor: numbered from 0, nothing when there are none
+    for _, object in ipairs(objects) do
+        if object.x >= x1 and object.x <= x2 and object.y >= y1 and object.y <= y2 then
+            result[count], count = object, count + 1
+        end
+    end
+    return count > 0 and result or nil
+end
+function wmGetObjectLogic(object) return object.logic end
+function wmGetObjectParam(object, id)
+    return id == wmobjID and object.id or id == wmobjPosX and object.x or id == wmobjPosY and object.y
+        or id == wmobjPowerup and object.link or id == wmobjUser1 and object.far or 0
+end
+function wmMoveObject(object, x, y) -- like in the editor: nothing goes off the map
+    if x >= 0 and y >= 0 and x < 16 * WIDTH and y < 16 * HEIGHT then object.x, object.y = x, y else object.isHeld = true end
+end
 
 function include(name)
     if loaded[name] == nil then
@@ -67,6 +86,37 @@ local function begin() before, strokes = copy(), strokes + 1 end
 -- Tiles with the same picture differ in how one walks on them.
 local function picture(tile) return level.tiles.same and level.tiles.same[tile] or tile end
 
+-- The floor that a tile has: { height on the left, on the right } in halves of a tile from its top.
+local function shapeOf(tile)
+    if not level.shapes then
+        level.shapes = {}
+        for heights, tiles in pairs(level.tiles.floors) do
+            local left, right = heights:match("(%d) (%d)")
+            for _, tile in ipairs(tiles) do level.shapes[tile] = left and { tonumber(left), tonumber(right) } end
+        end
+    end
+    return level.shapes[tile]
+end
+
+-- Puts an object on the map, so many pixels over the floor of this tile, or over its lower edge.
+local function put(logic, x, y, over, far, link)
+    local shape, id = shapeOf(map[y][x]) or { 2, 2 }, #objects + 1
+    x, y = 16 * x + 8, 16 * y + 4 * (shape[1] + shape[2]) - (over or 0)
+    objects[id] = { id = id, logic = logic, x = x, y = y, far = far, link = link, was = { x, y } }
+    return objects[id]
+end
+-- Is it so many tiles away from where it was put?
+local function hasMoved(object, dx, dy) return object.x == object.was[1] + 16 * dx and object.y == object.was[2] + 16 * dy end
+-- Is it right on a floor?
+local function isOnFloor(object)
+    local x = floor(object.x / 16)
+    for y = floor(object.y / 16) - 1, floor(object.y / 16) do
+        local shape = map[y] and shapeOf(map[y][x])
+        if shape and 16 * y + 4 * (shape[1] + shape[2]) == object.y then return true end
+    end
+    return false
+end
+
 -- A few tiles that touch nothing else, away from the edges of the map.
 local function findLost()
     local seen = {}
@@ -95,17 +145,10 @@ end
 -- Floors of a column around a row, { { height on the left, on the right }, ... } in halves of a tile from the top of the map. `get` has the
 -- tile in each row.
 local function floorsOf(get, row)
-    if not level.shapes then
-        level.shapes = {}
-        for heights, tiles in pairs(level.tiles.floors) do
-            local left, right = heights:match("(%d) (%d)")
-            for _, tile in ipairs(tiles) do level.shapes[tile] = left and { tonumber(left), tonumber(right) } end
-        end
-    end
     local list = {}
     for y = row - 1, row + 1 do
-        local shape = level.shapes[get(y)]
-        if shape and (shape[1] + shape[2] == 4 or not level.shapes[get(y - 1)]) then
+        local shape = shapeOf(get(y))
+        if shape and (shape[1] + shape[2] == 4 or not shapeOf(get(y - 1))) then
             list[#list + 1] = { 2 * y + shape[1], 2 * y + shape[2] }
         end
     end
@@ -244,7 +287,25 @@ local function reshape(eraser)
     if not picked[1] then return end
     local x1, y1, x2, y2, sides, moves, name = unpack(picked)
     local text = string.format("%s at %d,%d (%d,%d - %d,%d)", name, x, y, x1, y1, x2, y2)
-    local result
+    -- Some objects on the floor, when it's ground, and one beside each of them that has nothing to do with it.
+    local s = pieces.open(0)
+    objects = {}
+    for row = max(0, y1), min(HEIGHT - 1, y2) do
+        for column = max(0, x1), min(WIDTH - 1, x2) do
+            local first, ground = nil, nil
+            if shapeOf(map[row][column]) and random(1, 10) == 1 then first, ground = s.find(column, row) end
+            if ground and not first.variant then
+                local other = { eraser.pick(0, column, row) }
+                local isIt = other[7] == name
+                for i = 1, 4 do isIt = isIt and other[i] == picked[i] end
+                if isIt then
+                    put("Pots", column, row)
+                    put("Scroller", column, row)
+                end
+            end
+        end
+    end
+    local result, isWhole
     if random(1, 10) == 1 then
         text = text .. " removed"
         eraser.reshape(0, picked[9], picked[10])
@@ -252,6 +313,7 @@ local function reshape(eraser)
         local n = random(1, #sides + 2)
         local side, dx, dy = sides:sub(n, n), random(-9, 9), random(-6, 6)
         if side == "" then
+            isWhole = true
             dx, dy = moves:find("x") and dx or 0, moves:find("y") and dy or 0
             x1, y1, x2, y2 = x1 + dx, y1 + dy, x2 + dx, y2 + dy
         elseif side == "l" then
@@ -276,6 +338,17 @@ local function reshape(eraser)
     elseif not problem and result and isChanged then
         problem = "the map has changed for nothing"
     end
+    isWhole = isWhole and isChanged
+    for _, object in ipairs(objects) do
+        -- Ground can come to a place a bit beside the mouse, so they only have to be on a floor there.
+        local isRider, isThere = isWhole and object.logic == "Pots", hasMoved(object, 0, 0)
+        if not object.isHeld and (isThere == isRider or isRider and not isOnFloor(object)) then
+            problem = problem or string.format("%s at %g,%g is now at %g,%g", object.logic, object.was[1], object.was[2], object.x,
+                object.y)
+        end
+        rides = rides + (isThere and 0 or 1)
+    end
+    objects = {}
     return problem and text .. ": " .. problem
 end
 
@@ -1087,10 +1160,109 @@ local function checkAbove(brushes, brush, own)
     end
 end
 
+-- Objects that go along with ground: those that stand on it, reach down to it, hover low enough over it or hang from it, and those that
+-- belong to one of them. Others stay, and all of them do when only an end of the ground is dragged or when it's removed.
+local function checkRiders(brushes, brush, own)
+    local eraser, count = brushes[#brushes], 0
+    for i, far in ipairs({ { 4, -2 }, { -8, 3 }, { 0, -4 }, { 0, 1 }, {}, {} }) do
+        lay(brush, 20, 24, 60)
+        local y = groundOf(own)[1][40]
+        local low, goes, stays = y, {}, {}
+        for row = y, HEIGHT - 1 do if map[row][40] ~= wmEMPTY then low = row end end
+        objects = {}
+        goes[1] = put("Pots", 40, y)
+        goes[2] = put("Flower", 40, y, 100, 100)
+        goes[3] = put("Magic", 40, y, 200)
+        goes[4] = put("Generator", 30, 5, 0, 0, goes[1].id)
+        if low < HEIGHT - 10 and not level.spans then -- there are clouds under islands
+            goes[5] = put("Swing", 40, low, -52, 50)
+            goes[6] = put("Moneybag", 40, low, -10)
+        end
+        stays[1] = put("Scroller", 40, y)
+        stays[2] = put("Magic", 40, y, 250)
+        stays[3] = put("Pots", 40, y, 60)
+        stays[4] = put("Generator", 30, 5, 0, 0, stays[3].id)
+        local box = { eraser.pick(0, 40, y) }
+        local new, text = {}, string.format("%s moved by %d,%d", brush.name, far[1] or 0, far[2] or 0)
+        if far[1] then
+            new = { eraser.reshape(0, 40, y, box[1] + far[1], box[2] + far[2], box[3] + far[1], box[4] + far[2]) }
+            count = count + (new[1] and 1 or 0)
+        elseif i == 5 then
+            text = brush.name .. " made longer"
+            eraser.reshape(0, 40, y, box[1], box[2], box[3] + 8, box[4])
+        else
+            text = brush.name .. " removed"
+            eraser.reshape(0, 40, y)
+        end
+        for j, list in ipairs({ goes, stays }) do
+            local dx, dy = j == 1 and new[1] and new[1] - box[1] or 0, j == 1 and new[1] and new[2] - box[2] or 0
+            for n, one in pairs(list) do
+                if not hasMoved(one, dx, dy) then
+                    objects = {}
+                    return string.format("%s: %s %d goes %g,%g tiles instead of %d,%d", text, one.logic, n, (one.x - one.was[1]) / 16,
+                        (one.y - one.was[2]) / 16, dx, dy)
+                end
+                rides = rides + ((dx ~= 0 or dy ~= 0) and 1 or 0)
+            end
+        end
+    end
+    objects = {}
+    if count == 0 then return brush.name .. " can't be moved" end
+end
+
+-- When something tall gets higher or lower, objects at its upper end go along and those further down stay. All go along when it's moved.
+local function checkTallRiders(brushes, brush, name)
+    local eraser, tall = brushes[#brushes], pieces.tall[name]
+    if not tall or #tall.top == 0 or #tall.again == 0 or #tall.feet == 0 then return end
+    for i, ground in ipairs(brushes) do
+        local own, thing = level.brushes[i], nil
+        if own and own.ground then
+            lay(ground, 10, 38, 80)
+            draw(brush, { 45, 8 })
+            local _, s = groundOf(own)
+            for _, one in ipairs(s.things) do if one.variant.tall and one.variant.stands and not one.variant.join then thing = one end end
+        end
+        if thing then
+            local below, upper, lower = thing.y + pieces.talls.below(thing.variant), nil, nil
+            for _, cell in ipairs(thing.variant.cells) do
+                local x, y = thing.x + cell[1], thing.y + cell[2]
+                if y >= 0 and y < below then upper = { x, y } end
+                if y >= below and not lower and y < thing.y - 4 then lower = { x, y } end
+            end
+            if not upper or not lower then return string.format("is too low, %d rows", -thing.variant.first) end
+            local old, count, box = copy(), { 0, 0 }, { eraser.pick(0, lower[1], lower[2]) }
+            for _, step in ipairs({ { 0, 2 }, { 0, 4 }, { 0, 8 }, { 0, -4 }, { 4, 0 }, { -8, 0 }, { 12, 0 } }) do
+                map = old
+                map = copy()
+                objects = {}
+                local first, second = put("Pots", upper[1], upper[2], 8), put("Pots", lower[1], lower[2], 8)
+                local dx, dy = step[1], step[2]
+                strokes = strokes + 1
+                local new = { eraser.reshape(0, lower[1], lower[2], box[1] + dx, box[2] + dy, box[3] + dx, box[4]) }
+                local isRight = hasMoved(first, 0, 0) and hasMoved(second, 0, 0)
+                if new[1] and dx ~= 0 then
+                    count[2] = count[2] + 1
+                    isRight = second.x - second.was[1] == first.x - first.was[1] and second.y - second.was[2] == first.y - first.was[2]
+                        and first.x - first.was[1] == 16 * (new[1] - box[1])
+                elseif new[1] and box[2] > 0 and new[2] > 0 then
+                    count[1] = count[1] + (new[2] ~= box[2] and 1 or 0)
+                    isRight = first.y - first.was[2] == 16 * (new[2] - box[2]) and hasMoved(second, 0, 0)
+                end
+                objects = {}
+                if not isRight then
+                    return string.format("changed by %d,%d: objects go %d,%d and %d,%d pixels", dx, dy, first.x - first.was[1],
+                        first.y - first.was[2], second.x - second.was[1], second.y - second.was[2])
+                end
+            end
+            return (count[1] == 0 or count[2] == 0) and string.format("%d ways to stretch and %d to move it", count[1], count[2]) or nil
+        end
+    end
+end
+
 local failed = 0
 -- A rope goes from where the button went down to the mouse, whatever the mouse did in between, and has a pole at each end. The right
--- button takes only the rope, and a click between the two poles ties it again. It goes along when a pole is moved, and when one is
--- removed, it goes too, while the other pole stays.
+-- button takes only the rope, and a click between the two poles ties it again. It goes along when a pole is moved, with what hangs from
+-- it, and when one is removed, it goes too, while the other pole stays.
 local function checkRopes(brushes, brush)
     local eraser, ROW = brushes[#brushes], 18
     local function find()
@@ -1100,6 +1272,24 @@ local function checkRopes(brushes, brush)
     end
     local function isSame(wanted)
         for y = 0, HEIGHT - 1 do for x = 0, WIDTH - 1 do if picture(map[y][x]) ~= picture(wanted[y][x]) then return false end end end
+        return true
+    end
+    -- One object near each pole of a rope. They have to be as far from it as they were, right on the rope.
+    local function hang(rope)
+        objects = {}
+        for i = 1, 2 do
+            local pole, x = i == 1 and rope.left or rope.right, i == 1 and rope.left[2] + 3 or rope.right[2] - 3
+            for _, cell in ipairs(rope) do if cell[1] == x and not objects[i] then put("Skylift", x, cell[2], 8).aside = x - pole[2] end end
+        end
+        return #objects == 2
+    end
+    local function isHanging(rope)
+        for i, object in ipairs(objects) do
+            local x, isOn = floor(object.x / 16), false
+            for _, cell in ipairs(rope) do isOn = isOn or cell[1] == x and math.abs(cell[2] - floor(object.y / 16)) <= 1 end
+            if not isOn or x - (i == 1 and rope.left or rope.right)[2] ~= object.aside then return false end
+            rides = rides + (hasMoved(object, 0, 0) and 0 or 1)
+        end
         return true
     end
     for _, isOnGround in ipairs({ true, false }) do
@@ -1139,10 +1329,13 @@ local function checkRopes(brushes, brush)
                     map = copy()
                     local box = { eraser.pick(0, one[2], one[3] + 1) }
                     if box[6] ~= "xy" then return string.format("%s: pole %d can't be moved", text, i) end
+                    if not hang(list[1]) then return text .. " has no tiles beside its poles" end
                     local dx, dy = step[1], step[2]
                     local new = eraser.reshape(0, one[2], one[3] + 1, box[1] + dx, box[2] + dy, box[3] + dx, box[4] + dy)
                     count = count + (new and 1 or 0)
-                    problem = #find() ~= 1 and "has lost the rope" or not new and not isSame(made) and "changes for nothing" or check()
+                    problem = #find() ~= 1 and "has lost the rope" or not isHanging(find()[1]) and "has lost what was on the rope"
+                        or not new and not isSame(made) and "changes for nothing" or check()
+                    objects = {}
                     if problem then return string.format("%s: pole %d moved by %d,%d %s", text, i, dx, dy, problem) end
                 end
                 if count == 0 then return string.format("%s: pole %d doesn't move", text, i) end
@@ -1173,6 +1366,9 @@ for _, name in ipairs(SETS) do
                     or not own.below and checkArea(brush, own) or level.spans and not own.below and checkClouds(brush, own)
                     or not level.spans and checkLooks(brushes, brush, own) or own.isEnd and checkShips(brushes, brush, own)
                     or not level.spans and not own.flat and checkGroup(brush, brushes[#brushes], own))
+                problem = problem or empty and own and own.ground and own.ground ~= level.spans and checkRiders(brushes, brush, own)
+                local riders = empty and own and own.names[1] and checkTallRiders(brushes, brush, own.names[1])
+                problem = problem or riders and string.format("%s with objects: %s", brush.name, riders)
                 local free = empty and own and own.names[1] and checkFree(brushes, brush, own.names)
                 problem = problem or free and string.format("%s without ground: %s", brush.name, free)
                 local pillar = empty and own and own.names[1] and checkPillars(brushes, brush, own.names)
@@ -1221,4 +1417,5 @@ for _, name in ipairs(SETS) do
     end
 end
 if failed > 0 then os.exit(1) end
-print(string.format("ok, %d of %d uses changed something, %d after selecting", changed, uses, reshaped))
+assert(rides > 0, "no object has gone along with what it was on")
+print(string.format("ok, %d of %d uses changed something, %d after selecting, %d objects went along", changed, uses, reshaped, rides))
