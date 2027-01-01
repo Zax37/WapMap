@@ -278,6 +278,10 @@ from that.
   The ground behind them is whole again then. The brushes do nothing where they would have to change them.
 * Ground that is moved looks the same as before, with all its unusual tiles. An unusual tile becomes a usual one only where
   something next to it changed and it would look cut off (`beside` and `open` in `<world>tiles.lua`).
+* One can walk over all ground in the game. Many pictures have several tiles there, with a flat floor, a slope or none, and the right
+  one depends on what is beside it: in a hollow the floor is flat where a post stands. So after each change `lib/floors.lua` takes
+  other tiles with the same pictures where the floor would stop (`floors` in `<world>tiles.lua`). Rocks that are only a picture in
+  the maps of the game, without any floor, stay like that.
 
 `<world>tiles.lua` has the pieces and what stands on them, only as numbers of tiles. `tools/brushes/lomax.py` makes these files
 from the maps of the game and the pictures of its tiles. `lua tests/brushes/lomax.lua res/copy [set of tiles] [seed] [steps]`

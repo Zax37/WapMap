@@ -92,6 +92,57 @@ local function findLost()
     end
 end
 
+-- Floors of a column around a row, { { height on the left, on the right }, ... } in halves of a tile from the top of the map. `get` has the
+-- tile in each row.
+local function floorsOf(get, row)
+    if not level.shapes then
+        level.shapes = {}
+        for heights, tiles in pairs(level.tiles.floors) do
+            local left, right = heights:match("(%d) (%d)")
+            for _, tile in ipairs(tiles) do level.shapes[tile] = left and { tonumber(left), tonumber(right) } end
+        end
+    end
+    local list = {}
+    for y = row - 1, row + 1 do
+        local shape = level.shapes[get(y)]
+        if shape and (shape[1] + shape[2] == 4 or not level.shapes[get(y - 1)]) then
+            list[#list + 1] = { 2 * y + shape[1], 2 * y + shape[2] }
+        end
+    end
+    return list
+end
+
+-- Where somebody who walks over ground would fall through it, though there's a floor when nothing stands on it: from column to column a
+-- floor has to begin as high as the one before ends.
+local function findGap(s)
+    local function follow(list, next)
+        local result = {}
+        for _, one in ipairs(next) do
+            local isNext = false
+            for _, old in ipairs(list) do isNext = isNext or old[2] == one[1] end
+            if isNext then result[#result + 1] = one end
+        end
+        return result
+    end
+    for _, chain in ipairs(s.chains) do
+        local usual, now = {}, {}
+        for _, part in ipairs(chain) do
+            for i, name in ipairs(part[1].names) do
+                local x, row, tiles = part[2] + i - 1, part[3] + (part[1].rows[i] or -HEIGHT), {}
+                local isInside = x >= 0 and x < WIDTH and row > 1 and row < HEIGHT - 1
+                for _, cell in ipairs(part[1].strips[i]) do tiles[part[3] + cell[2]] = cell[3] end
+                local bare = isInside and floorsOf(function(y) return tiles[y] or wmEMPTY end, row) or {}
+                local there = isInside and floorsOf(function(y) return map[y][x] end, row) or {}
+                local nextUsual, nextNow = follow(usual, bare), follow(now, there)
+                if #there == 0 and #bare > 0 or #nextNow == 0 and #nextUsual > 0 then
+                    return string.format("the floor stops at %s, %d,%d", name, x, row)
+                end
+                usual, now = #nextUsual > 0 and nextUsual or bare, #nextNow > 0 and nextNow or there
+            end
+        end
+    end
+end
+
 -- Is everything on the map something whole?
 local function check()
     local lost = findLost()
@@ -127,6 +178,7 @@ local function check()
             end
         end
     end
+    return findGap(s)
 end
 
 -- Like the editor: a preview where the mouse goes down, then the brush at every tile on its way. `far` is how many tiles there are

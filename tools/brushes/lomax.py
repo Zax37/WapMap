@@ -202,9 +202,13 @@ class World:
         """Ground of the same shape as another piece."""
         self.pieces.append(Piece(name, before, after, columns, floor=piece.floor, rise=piece.rise, kind=piece.kind))
 
-    def flat(self, name, row, top, bottom, at=0, rooms=None, under=None, known=None, slant=False, **more):
-        """Ground that repeats. Each column is a piece of its own, so that anything else can begin after it."""
+    def flat(self, name, row, top, bottom, at=0, rooms=None, under=None, known=None, slant=False, walk=None, **more):
+        """Ground that repeats. Each column is a piece of its own, so that anything else can begin after it. With `walk` there are
+        bumps in its floor that only some places on the maps have: this is the number of the floor everywhere then."""
         columns = self.cut(row, top, bottom, at, rooms, name, under, known, slant)
+        for column in columns if walk else []:
+            for y, tile in column.items():
+                column[y] = self.with_collision(self.picture_of(tile), walk if y == 0 else 0)
         for i, column in enumerate(columns):
             before = "%s%d" % (name, i) + (" %s%d" % (name, len(columns)) if i == 0 else "")
             self.pieces.append(Piece("%s%d" % (name, i), before, "%s%d" % (name, i + 1), [column], **more))
@@ -916,6 +920,43 @@ class World:
                 result[tile] = texts
         return result
 
+    def shape(self, tile):
+        """How high the floor of a tile is at its left and its right edge, in halves of a tile from its top, "." without a floor, or None
+        for a wall."""
+        collision = self.collision.get(tile, 0)
+        if collision < 192:
+            return "." if collision in (0, -8) else None
+        left, right = ((2, 2), (1, 2), (0, 1), (0, 2))[collision >> 4 & 3]
+        return "%d %d" % ((right, left) if collision & 8 else (left, right))
+
+    def find_floors(self, pictures):
+        """All tiles with these pictures by the shape of their floors, when a picture has one. What the maps have more often comes first."""
+        floors = defaultdict(list)
+        for picture in sorted(pictures - {EMPTY}):
+            tiles = sorted(self.raws[picture] | {picture}, key=lambda tile: (-self.uses[tile], tile))
+            shapes = [self.shape(tile) for tile in tiles]
+            for tile, shape in zip(tiles, shapes):
+                if shape and set(shapes) - {".", None}:
+                    floors[shape].append(tile)
+        return dict(sorted(floors.items()))
+
+    def check_floors(self, steps=""):
+        """The floor of ground without anything on it has to go on from column to column, except in these pieces."""
+        def floors(piece, i, rise=0):
+            row, column, found = piece.floor[i], piece.columns[i], []
+            for y in range(row - 1, row + 2) if row is not None else ():
+                shape = self.shape(column.get(y, EMPTY))
+                if shape not in (".", None) and (shape == "2 2" or self.shape(column.get(y - 1, EMPTY)) in (".", None)):
+                    found.append([2 * (y - rise) + int(height) for height in shape.split()])
+            return found
+        pairs = [(piece, i - 1, piece, i, 0) for piece in self.pieces for i in range(1, len(piece.columns))]
+        pairs += [(piece, -1, after, 0, piece.rise) for piece in self.pieces for after in self.pieces if piece.after in after.before]
+        for piece, i, after, j, rise in pairs:
+            left, right = floors(piece, i, rise), floors(after, j)
+            if left and right and not {one[1] for one in left} & {one[0] for one in right} and piece.name not in steps.split():
+                raise SystemExit("%s: the floor doesn't go on from column %d of %s to column %d of %s" % (
+                    self.name, i % len(piece.columns) + 1, piece.name, j + 1, after.name))
+
     def write(self, path):
         lines = ["-- Made from maps of the game by tools/brushes/lomax.py: numbers of tiles that make ground, slopes and things.",
                  "-- lib/chains.lua describes the fields.", "return {"]
@@ -931,9 +972,12 @@ class World:
         beside = self.find_beside(used | {EMPTY} | {
             self.picture_of(tile) for piece in self.pieces for cells in piece.joints.values() for _, _, tile in cells}, usual)
         used |= self.fill | set(self.other)
+        floors = self.find_floors(used)
         same = ["[%d] = %d" % (self.identity(tile), self.identity(picture)) for tile, picture in sorted(self.picture.items())
                 if picture in used]
         lines += ["    same = {"] + wrap(same, 8) + ["    },"]
+        lines += ["    floors = {"] + [line for shape, tiles in floors.items() for line in (
+            ['        ["%s"] = {' % shape] + wrap([str(self.identity(tile)) for tile in tiles], 12) + ["        },"])] + ["    },"]
         firm = {self.picture_of(tile) for piece in self.pieces for column, soft in zip(piece.columns, piece.soft)
                 for y, tile in column.items() if y < soft}
         firm |= {self.picture_of(tile) for thing in self.things for _, cells, _ in thing["on"] for tile in cells.values()}
@@ -1112,8 +1156,12 @@ def village(world):
     world.copy(cloud_up, "cloud up over", "w0", "c0", [over("679 681 682", cloud_up.columns[0])] + cloud_up.columns[1:])
     world.copy(cloud_down, "cloud down over", "w0", "c0", [over("679 681 682", cloud_down.columns[0])] + cloud_down.columns[1:])
     world.copy(cloud_up, "cloud up after", "v0", "c0", [over("873 874 875", cloud_up.columns[0])] + cloud_up.columns[1:])
+    # The floor of this one goes down a column later than elsewhere, so it ends in the first column of the ground below.
     first = {y: 876 if y == 4 else (left if y < 4 else down).columns[0][y] for y in down.columns[0]}
-    world.copy(down, "left down", "c0 c10", "g0", [first] + down.columns[1:])
+    columns = [first] + down.columns[1:] + [{y + 2: tile for y, tile in world.named("g0").columns[0].items()}]
+    for x, y, collision in (1, 1, 225), (2, 1, 209), (2, 2, 0), (3, 2, 225), (4, 2, 209):
+        columns[x] = {**columns[x], y: world.with_collision(world.picture_of(columns[x][y]), collision)}
+    world.pieces.append(Piece("left down", "c0 c10", "g1", columns, floor=down.floor + [2], rise=2, like=". . . . g0"))
     # In the last two rooms clouds have ends.
     world.piece("cloud start", "", "c0", "1005 1006 1007 1008 351", 4, 9, at=5, rooms=[12], floor=[0] * 5, kind="c", cost=8)
     world.piece("cloud end", "c0 c10", None, "1016 1017 1018 1019 1020", 4, 9, at=5, rooms=[12], floor=[0] * 5, kind="c", cost=8)
@@ -1144,7 +1192,7 @@ def bonus(world):
     world.tall("cone", "", ". 0 1", [("b0 b1 b2 b3", -2, foot), ("b0 b1 b2 right/1", -2, foot + " . 72 73")],
                [("b0 b1 b2 b3", 2, join), ("b0 b1 b2 right/1", 2, join)], merge=[(23, 73, 73)], ground="9 72 73")
     world.instead("22 23", "72 73")
-    world.flat("b", "20 21 16 17 18 19", -1, 3, known={-1: ". . 66 67 9 ."})
+    world.flat("b", "20 21 16 17 18 19", -1, 3, known={-1: ". . 66 67 9 ."}, walk=192)
     world.piece("left", "", "b0", "24 ^1 12 13", -1, 3, at=1)
     world.piece("right", "b3", None, "22 23 v1 34", -1, 3)
 
@@ -2071,6 +2119,7 @@ def main():
         world.find_things()
         world.learn_other_things()
         world.find_edges(options.pictures or options.maps)
+        world.check_floors({"HAUNTED": "stern bow", "WEST": "deep-beside-down deep-beside-up"}.get(name, ""))
         world.write(os.path.join(options.output, name.lower() + "tiles.lua"))
         if options.check:
             print("\n".join(world.report))

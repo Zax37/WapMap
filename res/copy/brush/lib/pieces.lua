@@ -27,6 +27,7 @@
 -- tiles.things[name] is a list of variants { on = "columns of the ground", x =, columns... }, `x` is where its first column is.
 -- tiles.tall[name] is a thing of any height, such as a vine, see lib/tall.lua.
 -- tiles.same[tile] is a tile with the same picture and another collision, tiles.other[picture] a list of those that it can be instead of.
+-- tiles.floors has shapes of floors, see lib/floors.lua.
 -- In some maps everything below the ground is filled with tiles.below, and its lowest tiles look like tiles.closed[picture] then.
 -- tiles.beside[picture] = { left, right, below, above } tells for tiles.other and tiles.fill what fits next to them: pictures, "." for
 -- nothing, and "=12" when the picture looks like the usual picture 12 on this side. tiles.open has pictures with nothing at the edge on
@@ -426,6 +427,7 @@ return function(level)
             learnGround(variant)
         end
     end
+    local mendFloors = include("floors")(data, pictureOf, columnsOf)
     -- Tall things are known by the lowest ones, which are the first that are drawn.
     local talls = include("tall")(data, {
         pictureOf = pictureOf, readCells = readCells, columnsOf = columnsOf, words = words, nextIndex = nextIndex, around = AROUND,
@@ -2686,6 +2688,7 @@ return function(level)
                 if not changes[key(nextX, nextY)] and isCutThere(x, y, i) then s.cuts[#s.cuts + 1] = { nextX, nextY } end
             end
         end
+        if mendFloors then mendFloors(chains, map, changes, owners, s.chains) end
         for k, tile in pairs(changes) do
             local x, y = split(k)
             map.set(x, y, tile)
