@@ -484,8 +484,12 @@ return function(tools, findThing, isInWall)
                 if not isInside then changed[k] = letter end
             end
             tools.change(map, changed, painted)
-            -- Everything keeps the look that it had, where that goes with what is around now.
             at = tools.reader(map)
+            -- It can't get too thin for its spikes.
+            for k, letter in pairs(wanted) do
+                if (model.floors[letter] or {}).firm and at(split(k)) ~= letter then return end
+            end
+            -- Everything keeps the look that it had, where that goes with what is around now.
             for k, one in pairs(tiles) do
                 local newX, newY = split(k)
                 local corners, fits = model.corners[one] or "????", one ~= wmEMPTY and isEmpty(map, newX, newY)

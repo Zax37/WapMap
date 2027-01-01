@@ -15,6 +15,7 @@ local SHALLOW = 4 -- so many rows below the surface of water the eraser still ta
 local FAR = 2 -- how much more the eraser takes when it can't take only what is under the cursor
 local AS_BEFORE = 4 -- how far around a thing everything has to stay the same for it to stay as it is, although it didn't fit there
 local ASIDE = 3 -- how far from the cursor painted ground may be in the end
+local NEARBY = 8 -- how far from the cursor `prepare` of `things` looks
 local EVERYWHERE, ON_EMPTY = 0, 1 -- what wmGetPaintOn returns, 2 is for only on tiles
 local AIR = "."
 local floor, min, max = math.floor, math.min, math.max
@@ -173,7 +174,8 @@ return function(level)
                 local known = things.corners and things.corners[letter] or "...."
                 for _, tile in ipairs(tiles) do
                     thingOf[tile] = letter
-                    addAlso(type(known) == "string" and known or known[tile] or "....", tile)
+                    -- More than one shape is in one text, with spaces.
+                    for corners in (type(known) == "string" and known or known[tile] or "...."):gmatch("%S+") do addAlso(corners, tile) end
                 end
             end
         end
@@ -1271,16 +1273,25 @@ return function(level)
         return isFront, isWhole
     end
 
-    -- A rectangle is the whole pit, so the main material inside of it opens.
+    -- A rectangle is the whole pit, so the main material inside of it opens, but not the ground of another pit above it.
     local function markOpen(map, wanted, painted, x1, y1, x2, y2)
         local at = terrain.reader(model, map.get)
+        local function isGround(x, y)
+            for row = y - model.firm, y1 - 1 do
+                for column = x - 2, x + 1 do
+                    local kind = model.floors[at(column, row)]
+                    if kind and y - row <= (kind.firm or 0) and (column >= x - 1 or kind.behind) then return true end
+                end
+            end
+            return false
+        end
         for x = x1, x2 + 1 do
             local back = AIR
             for y = y1, y2 do
                 local letter = at(x, y)
                 if model.open[letter] then
                     back = letter
-                elseif model.base[letter] == model.main and isAllowed(map.plane, min(x, x2), y) then
+                elseif model.base[letter] == model.main and isAllowed(map.plane, min(x, x2), y) and not isGround(x, y) then
                     wanted[key(x, y)] = back
                     painted[key(min(x, x2), y)] = true
                 end
@@ -1728,6 +1739,14 @@ return function(level)
         finishLines(map)
     end
 
+    -- Lets the level draw things around in another way before a change. Where nothing changes, they stay as they are.
+    local function prepare(map, x1, y1, x2, y2)
+        if not things or not things.prepare then return end
+        things.prepare(tools, map, x1 - NEARBY, y1 - NEARBY, x2 + NEARBY, y2 + NEARBY)
+        finishLines(map)
+        map.accept()
+    end
+
     -- When what is left would have no tiles, nothing can change in a place alone. Then more of what is around goes with it, but not
     -- if a house would fall because of that.
     local stroke -- { plane, x, y, mode }: a tile that the last use of the eraser has changed, and what `uncover` was doing then
@@ -1740,7 +1759,7 @@ return function(level)
             for x = x1, x2 do
                 local tile = wmGetTile(plane, x, y)
                 if tile ~= wmEMPTY and tile ~= wmOUTOFBOUND and (wmGetTileBefore or wmGetTile)(plane, x, y) == tile then
-                    list[#list + 1] = { x, y, tile }
+                    list[#list + 1] = { x, y }
                 end
             end
         end
@@ -1769,7 +1788,7 @@ return function(level)
             if isHole and (isArea or mode or not isBehind) then break end
             local map, wanted, painted = tools.open(plane), {}, {}
             map.erasing, map.isArea = true, isArea
-            if things and things.prepare then things.prepare(tools, map, x1 - far, y1 - far, x2 + far, y2 + far) end
+            prepare(map, x1 - far, y1 - far, x2 + far, y2 + far)
             local gone, now, isHeld, isFront, isWhole = {}, nil, false, false, false
             if isArea then
                 markEmpty(map, wanted, painted, x1, y1, x2, y2)
@@ -1793,10 +1812,10 @@ return function(level)
                     if map.get(x, y) ~= map.original(x, y) then count = count + 1 end
                 end
                 -- A tile may stay when it's only now what it looks like, such as the wall of a cave in the middle of a rock.
-                local at = terrain.reader(model, map.get)
+                local at, old = terrain.reader(model, map.get), terrain.reader(model, map.original)
                 for _, place in ipairs(list) do
                     local x, y = place[1], place[2]
-                    isAny = isAny or map.get(x, y) ~= place[3] or lettersOf(at, x, y) ~= lettersOf(first, x, y)
+                    isAny = isAny or map.get(x, y) ~= map.original(x, y) or lettersOf(at, x, y) ~= lettersOf(old, x, y)
                 end
                 local more = isHole and 4 or 2 * far + 4
                 return isAny and count <= (x2 - x1 + more) * (y2 - y1 + more)
@@ -1869,9 +1888,9 @@ return function(level)
                 x2, y2 = x + n - 1, y + n - 1
             end
             local wanted, painted, isRight = {}, {}, nil
-            if brush.erase then
-                return erase(plane, x, y, x2, y2, isArea)
-            elseif brush.place then
+            if brush.erase then return erase(plane, x, y, x2, y2, isArea) end
+            prepare(map, x, y, x2, y2)
+            if brush.place then
                 if brush.place(tools, map, x, y, x2, y2, removing, isArea) == false then return end -- it can't be there whole
                 if brush.letters and not removing then function isRight() return isDrawn(map, brush.letters) end end
             elseif isStamp and removing then

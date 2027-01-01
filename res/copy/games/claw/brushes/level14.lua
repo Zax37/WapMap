@@ -1,18 +1,21 @@
 -- Brushes of level 14. brush/README.md describes the fields.
 
+local DEATH = 9 -- the lowest row of a lake of lava
+
 -- Falling lava: S is where it comes out of a rock, W the rest of it.
 local draw = {}
 function draw.S(near)
     if near(0, 1) ~= "W" then return end
     return near(-1, 0) ~= "S" and 48 or near(1, 0) ~= "S" and 50 or 49
 end
-function draw.W(near, tile)
+function draw.W(near, tile, corner)
     local above, below = near(0, -1), near(0, 1)
     if above ~= "S" and above ~= "W" or below ~= "W" and tile(0, 1) ~= 45 then return end
     local left, right = near(-1, 0) ~= "W", near(1, 0) ~= "W"
     if left and right then return end
     if not left and not right then return 41 end
-    if above == "S" then return left and 51 or tile(1, 0) == 10 and 54 or 52 end
+    -- It can come out of the lower edge of a rock or from a row above it.
+    if above == "S" and corner(left and 0 or 1, 0) ~= "." then return left and 51 or tile(1, 0) == 10 and 54 or 52 end
     if below ~= "W" then return left and 44 or 46 end
     return left and 40 or 42
 end
@@ -32,8 +35,8 @@ local function finish(tools, map, x, y)
 end
 
 -- Original maps also have the inside of a lake where lava falls on its surface or the other way round, and lava that comes out of the
--- lower edge of a rock. Brushes put lava on the surface and take it from one row higher, which tells what is there without it.
-local function prepare(tools, map, x1, y1, x2, y2)
+-- lower edge of a rock. Brushes put lava on the surface, and when it `moves` they take it from one row higher.
+local function prepare(tools, map, x1, y1, x2, y2, moves)
     local list, seen, at = {}, {}, tools.reader(map)
     local function add(x, y)
         local letter = tools.letter(map, x, y)
@@ -52,16 +55,16 @@ local function prepare(tools, map, x1, y1, x2, y2)
             add(x + far, y)
             add(x, y + far)
         end
-        if place[3] == "S" and (isEdge(x - 1, y) or isEdge(x + 1, y)) then lowest[y] = true end
+        if moves and place[3] == "S" and (isEdge(x - 1, y) or isEdge(x + 1, y)) then lowest[y] = true end
     end
     for _, place in ipairs(list) do
         local x, y = place[1], place[2]
         if place[3] == "S" and lowest[y] and tools.cornersOf(at, x, y - 1) == "rrrr" and tools.isEmpty(map, x, y - 1) then
             tools.put(map, x, y - 1, "S")
             map.set(x, y, 51)
-        elseif place[3] == "W" and map.get(x, y + 1) == 9 then
+        elseif place[3] == "W" and map.get(x, y + 1) == DEATH then
             map.set(x, y, 45)
-        elseif map.get(x, y + 1) == 45 and map.get(x, y + 2) ~= 9 then
+        elseif map.get(x, y + 1) == 45 and map.get(x, y + 2) ~= DEATH then
             tools.put(map, x, y + 1, "W")
         end
     end
@@ -85,23 +88,38 @@ local function fall(tools, map, x1, y1, x2, y2, removing)
             if letter(x, y) ~= "." or not tools.isAllowed(map.plane, x, y) then return end
         end
     end
-    local source -- the row where it comes out of the rock
+    local source, lake -- the rows where it comes out of the rock and where it ends
+    local top, bottom, wanted = y1, y2, {}
     if letter(x1 - 1, y1) == "W" or letter(x2 + 1, y1) == "W" then
-        local x = letter(x1 - 1, y1) == "W" and x1 - 1 or x2 + 1
-        while letter(x1 - 1, y1) == "W" do x1 = x1 - 1 end
-        while letter(x2 + 1, y1) == "W" do x2 = x2 + 1 end
-        prepare(tools, map, x1, y1, x2, y1)
-        source = y1 - 1
-        while letter(x, source) == "W" do source = source - 1 end
+        local from, to = x1, x2
+        for _, x in ipairs({ x1 - 1, x2 + 1 }) do
+            if letter(x, y1) == "W" then
+                while letter(x1 - 1, y1) == "W" do x1 = x1 - 1 end
+                while letter(x2 + 1, y1) == "W" do x2 = x2 + 1 end
+                prepare(tools, map, x, y1, x, y1, true)
+                local first, last = y1 - 1, y1
+                while letter(x, first) == "W" do first = first - 1 end
+                while letter(x, last + 1) == "W" do last = last + 1 end
+                if source and (source ~= first or lake ~= last) then return false end -- two that don't go together
+                source, lake = first, last
+            end
+        end
+        -- Only the wall of the lake can be where it gets wider.
+        top, bottom = source + 2, lake - 1
+        for y = top, lake do
+            for x = from, to do
+                local corners = tools.cornersOf(tools.reader(map), x, y)
+                if not tools.isEmpty(map, x, y) or y < bottom and corners ~= "...." then return false end
+            end
+        end
         tools.remove(map, x1, y1, x2, y1, "SW")
         tools.finishLines(map)
     elseif x1 == x2 then
         x2 = x2 + 1
     end
-    local top, bottom, wanted = y1, y2, {}
-    while top > y1 - REACH and top > 0 and isRow("^%.%.%.%.$", top - 1) do top = top - 1 end
+    while not source and top > y1 - REACH and top > 0 and isRow("^%.%.%.%.$", top - 1) do top = top - 1 end
     if not isRow("^rr%.%.$", top - 1) or not isRow("^rrrr$", top - 2) then
-        if y1 - top < 3 or isRow("^%.%.%.%.$", top - 1) then top = y1 end
+        if not source and (y1 - top < 3 or isRow("^%.%.%.%.$", top - 1)) then top = y1 end
         for x = x1 - 1, x2 + 2 do
             wanted[tools.key(x, top)] = "."
             wanted[tools.key(x, top - 1)] = "r"
@@ -109,8 +127,8 @@ local function fall(tools, map, x1, y1, x2, y2, removing)
         end
         tools.change(map, wanted, {})
     end
-    while bottom < y2 + REACH and isRow("^%.%.%.%.$", bottom + 1) do bottom = bottom + 1 end
-    if not isRow("^%.%.[lr][lr]$", bottom + 1) then bottom = y2 end
+    while not source and bottom < y2 + REACH and isRow("^%.%.%.%.$", bottom + 1) do bottom = bottom + 1 end
+    if not source and not isRow("^%.%.[lr][lr]$", bottom + 1) then bottom = y2 end
     if not isRow("^%.%.ll$", bottom + 1) then
         local painted
         wanted, painted = {}, {}
@@ -119,6 +137,7 @@ local function fall(tools, map, x1, y1, x2, y2, removing)
         if not isRow("^%.%.ll$", bottom + 1) then bottom = bottom + 1 end
     end
     if not isRow("^rr%.%.$", top - 1) or not isRow("^%.%.ll$", bottom + 1) or source and source ~= top - 2 then return false end
+    for x = x1, x2 do if map.get(x, top - 2) == DEATH then return false end end -- what kills under another lake
     for x = x1, x2 do
         for y = top - 1, bottom + 1 do tools.put(map, x, y, "W") end
         tools.put(map, x, top - 2, "S")
@@ -152,14 +171,14 @@ end
 
 return include("brushes") {
     terrain = {
-        floors = { l = { walls = true, depth = 3 } }, -- a lake of lava
+        floors = { l = { walls = true, depth = 3, firm = 2 } }, -- a lake of lava
         tiles = {
             ["...r"] = { 1 }, ["..rr"] = { 2 }, ["..r."] = { 3 },
             [".r.r"] = { 4 }, ["r.r."] = { 8 },
             [".r.."] = { 14 }, ["rr.."] = { 38 }, ["r..."] = { 18 },
             [".rrr"] = { 26 }, ["r.rr"] = { 24 }, ["rrr."] = { 63 }, ["rr.r"] = { 64 },
             ["rrrr"] = {
-                { "^rl", 9 }, { "^ll", 9 }, { "^lr", 9 },
+                { "^rl", DEATH }, { "^ll", DEATH }, { "^lr", DEATH },
                 { "^..<.*", 5 }, { "^..>.*", 7 }, { "^..", 6 }, { "^r.", 5 }, { "^.r", 7 }, 10,
             },
             ["r.rl"] = { 61 }, ["..ll"] = { 43, 47 }, [".rlr"] = { 60 },
@@ -171,7 +190,7 @@ return include("brushes") {
     },
     things = {
         letters = { S = { 49, 48, 50 }, W = { 41, 40, 42, 51, 52, 54, 44, 46 } },
-        corners = { S = "rrrr", W = { [51] = "rr..", [52] = "rr..", [54] = "rr.r", [44] = "..ll", [46] = "..ll", [41] = "????" } },
+        corners = { S = "rrrr rr..", W = { [51] = "rr..", [52] = "rr..", [54] = "rr.r", [44] = "..ll", [46] = "..ll", [41] = "????" } },
         draw = draw, complete = finish, prepare = prepare,
         structures = { { brush = "Falling lava", letters = "SW", cells = findFall, sides = "lr", moves = "x", build = fallAgain, always = true, adapts = true } },
     },

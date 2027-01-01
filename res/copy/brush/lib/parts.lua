@@ -272,7 +272,7 @@ return function(tools, things)
             end
             return false
         end
-        local function prepare() if things.prepare then things.prepare(tools, map, x1, y1, x2, y2) end end
+        local function prepare() if things.prepare then things.prepare(tools, map, x1, y1, x2, y2, true) end end
         function found.remove()
             prepare()
             map.erasing = not kind.heals or nil

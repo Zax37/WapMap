@@ -4,6 +4,7 @@ local max, min, floor, abs = math.max, math.min, math.floor, math.abs
 local REACH = 12 -- how far away a street, the floor of a sewer or the other end of a pipe is looked for
 local NEARBY = { 0, -1, 1, -2, 2, -3, 3 } -- where else a house or a pipe is looked for
 local WALLS = "rotwb" -- letters of a wall and of what is on top of one
+local GRATING = 123
 local function has(list, letter) return list:find(letter, 1, true) ~= nil end
 
 -- Letters of the terrain: r is the wall, k the sewer behind it, p a pipe that joins two sewers. What lies on top of a wall in
@@ -541,9 +542,14 @@ local function completeLadder(tools, map, x, y)
 end
 
 local function finish(tools, map, x, y)
+    local at = tools.reader(map)
     for row = y - 1, y + 1 do
         for column = x - 1, x + 1 do
             local letter = tools.letter(map, column, row)
+            -- What kills is the wall right below toxic waste, so there's no grating in it.
+            if map.get(column, row) == GRATING and (has("tw", at(column, row)) or has("tw", at(column + 1, row))) then
+                tools.plain(map, column, row)
+            end
             if letter == "h" then completeHouse(tools, map, column, row) end
             if letter == "l" then completeLadder(tools, map, column, row) end
             if letter == "m" then
@@ -1286,7 +1292,7 @@ return include("brushes") {
         single = true, open = "kp", inside = "kp", tiles = tiles, like = like, complete = complete, costs = costs, cost = cost, keepsGaps = true, cover = "k",
         floors = { o = { own = true }, b = { own = true }, w = { own = true }, t = { walls = true } },
         also = {
-            kkkk = { 119, 120, 122, 123, 127 }, rrrr = { 123 }, kkrk = { 103 }, kkkr = { 104 }, krkr = { 117, 125 },
+            kkkk = { 119, 120, 122, GRATING, 127 }, rrrr = { GRATING }, kkrk = { 103 }, kkkr = { 104 }, krkr = { 117, 125 },
             krkk = { 201 }, kkoo = { 129, 131, 133, 134, 135, 136 }, kkok = { 129, 131, 133, 134, 135, 136 }, kror = { 132 },
         },
     },
@@ -1315,7 +1321,7 @@ return include("brushes") {
         { name = "Red house", name_PL = "Czerwony dom", icon = 81, place = house(STYLES.red) },
         { name = "Ladder", name_PL = "Drabina", icon = 18, place = ladder, find = findLadder,
             line = { 16, 18, 20, on = { k = { 164, 165, 166 } }, foot = { [101] = 25 }, pure = true, from = "l" } },
-        { name = "Grating", name_PL = "Krata", icon = 123, place = onWall(123, "rrrr", "kkkk"), find = findOnWall(123) },
+        { name = "Grating", name_PL = "Krata", icon = GRATING, place = onWall(GRATING, "rrrr", "kkkk"), find = findOnWall(GRATING) },
         { name = "Valve", name_PL = "Zawór", icon = 122, place = onWall(122, "kkkk"), find = findOnWall(122) },
     },
 }

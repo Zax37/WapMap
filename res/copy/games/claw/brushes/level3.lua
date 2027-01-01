@@ -374,7 +374,7 @@ local structures = {
 return include("brushes") {
     terrain = {
         -- g: grass, s: light spikes, d: dark ones
-        floors = { g = {}, s = { walls = true }, d = { walls = true } },
+        floors = { g = {}, s = { walls = true, firm = 1, behind = true }, d = { walls = true, firm = 1, behind = true } },
         tiles = {
             ["...r"] = { 620 },
             ["..rr"] = { { "<..", 621 }, 622 },

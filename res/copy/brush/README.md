@@ -85,7 +85,7 @@ tile repeats in the original in many variants, list only the usual one; doors an
 | `like` | Which corners to use when there are no tiles for some. |
 | `open` | Letters of what's in the background, so that rocks can stand in front of it. In the corners of `tiles` a `*` means the air or any of them. |
 | `flat` | Letters of what has a flat top and goes as a whole, like a sea. Anything can be right above it. |
-| `floors` | Letters for the top of the main material: grass, or spikes with `walls = true`. |
+| `floors` | Letters for the top of the main material: grass, or spikes with `walls = true`, which lie between two walls. Where the tips are only a picture and the ground below them is what kills, `firm` says how many rows of it have to stay. `behind = true` is for spikes that go on behind the edge of the wall on their right. |
 | `inside` | Those letters of `open` that can't be right next to the air, such as the inside of a cave. The eraser fills them with rock. |
 | `flatBottom` | Letters of water that's in the background. It comes to an erased place from the side, nothing is dug out from under it, and a rock that is taken away leaves its banks and its bottom. |
 | `whole` | Letters of what has to reach from rock to rock, such as a river. The eraser takes whole columns of it and leaves banks of rock at both sides. |
@@ -119,10 +119,11 @@ corner of the tile, `z`, and `imageSets` by tile.
 What can't be told by corners has rules in the level file. There are three ways, from the simplest to the most capable:
 
 * `things` gives letters to tiles that aren't terrain. `draw[letter]` returns the tile for a place by what's around it, or
-  nothing when it can't be there without something else. `complete` puts there what is missing, and `prepare` changes what
-  original maps draw in another way, before it's moved or erased. `needs` says what has to lie on the ground under a letter, such as
-  grass under a trunk, `lines` which letters are lines that a rock can cut, and `walls` which ones a picture is never put into.
-  Trees of level 3 are made so.
+  nothing when it can't be there without something else. `corners` gives the terrain that tiles of a letter show; several,
+  separated by spaces, are possible. `complete` puts there what is missing, and `prepare` changes what original maps draw in
+  another way, before anything around it is changed; its last argument is `true` when something is moved. `needs` says what has
+  to lie on the ground under a letter, such as grass under a trunk, `lines` which letters are lines that a rock can cut, and
+  `walls` which ones a picture is never put into. Trees of level 3 are made so.
 * `lib/grid.lua` reads the whole neighbourhood as letters and has a rule for each of them that says what it has to stand on
   and how it ends. Towers and tar pits of level 2 are made so, and platforms and trees of level 4.
 * `lib/scene.lua` reads tiles as objects, such as a ship with its deck and masts. A brush changes the objects, and all of them are

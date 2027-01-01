@@ -14,6 +14,15 @@ end
 local WIDTH, HEIGHT = 56, 40
 local WATER = 184 -- the surface on level 8
 local EVERYWHERE, ON_EMPTY, ON_TILES = 0, 1, 2 -- where a brush paints
+local function set(...)
+    local result = {}
+    for _, tile in ipairs({ ... }) do result[tile] = true end
+    return result
+end
+-- Tiles of spikes, lava and waste that don't kill by themselves, how many rows below them is one that does, and which ones do.
+local DEADLY = { [3] = set(685, 686, 689, 690, 698, 701, 702, 712), [6] = set(148, 149, 150, 197, 198, 199), [14] = set(43, 44, 46, 47, 60, 61) }
+DEADLY[3].kills, DEADLY[6].kills, DEADLY[14].kills = set(691, 692, 696, 704, 709, 713), set(145), set(9)
+DEADLY[3].depth, DEADLY[6].depth, DEADLY[14].depth = 1, 1, 2
 local floor, min, max = math.floor, math.min, math.max
 local map, before, objects, loaded, size, where, tools, level
 local rides = 0 -- how many coins went along with what they were over
@@ -141,6 +150,15 @@ local function findFault()
                         return ("%s at %d, %d isn't on the ground"):format(stamp.brush.name, x, y)
                     end
                 end
+            end
+        end
+    end
+    -- Where spikes, lava and waste are only a picture, what kills is in the ground below them.
+    local deadly = DEADLY[level]
+    for y = 0, deadly and HEIGHT - 1 - deadly.depth or -1 do
+        for x = 0, WIDTH - 1 do
+            if deadly[map[y][x]] and not deadly.kills[map[y + deadly.depth][x]] then
+                return ("%d at %d, %d doesn't kill"):format(map[y][x], x, y)
             end
         end
     end
@@ -465,6 +483,66 @@ local function testLevel()
         move(22, 20, -1, 0, "a wall next to a lake with falling lava")
         local _, _, right = difference(old)
         assert(right < 24, "level " .. level .. ": the falling lava has changed with a wall")
+    end
+    -- Falling lava painted in a stroke is as wide as the stroke, together with its lake. It stays whole and the ceiling stays as it is
+    -- when something beside it changes, also where it comes out of the lower edge of a rock and falls inside of a lake.
+    if names["Falling lava"] then
+        local function paintLava(isStroke)
+            clear()
+            size = 1
+            use(brushes[1], 3, 2, WIDTH - 4, 6)
+            use(brushes[1], 3, 24, WIDTH - 4, HEIGHT - 3)
+            for x = 20, isStroke and 27 or 20 do use(names["Falling lava"], x, 14, not isStroke and 27 or nil, not isStroke and 14 or nil) end
+        end
+        paintLava(true)
+        local stroke = copy()
+        paintLava()
+        assert(not difference(stroke), "level " .. level .. ": falling lava painted in a stroke isn't as wide as the stroke")
+        for _, one in ipairs({ { brushes[1], 25, 14, 26, 17 }, { eraser, 17, 25 }, { eraser, 23, 14 }, { eraser, 28, 6 } }) do
+            paintLava()
+            for x = 20, 27 do
+                map[5][x], map[6][x], map[7][x] = 10, x == 20 and 48 or x == 27 and 50 or 49, x == 20 and 40 or x == 27 and 42 or 41
+                if x > 20 and x < 27 then map[25][x] = 45 end
+            end
+            use(one[1], one[2], one[3], one[4], one[5])
+            for x = 20, 27 do
+                if map[25][x] == 45 then map[25][x] = 41 end
+            end
+            check("something beside falling lava")
+            for x = 0, WIDTH - 1 do
+                local letter = tools.letter({ get = function(i, j) return wmGetTile(nil, i, j) end }, x, 7)
+                assert(letter == "." or letter == "W", "level " .. level .. ": a ceiling has changed beside falling lava")
+            end
+        end
+    end
+    -- The ground below spikes and lakes stays thick enough to kill when it's dragged, erased, or when a pit is dug under it.
+    local pit = names["Lava"] or names["Light spikes"] or names["Toxic waste"]
+    if DEADLY[level] then
+        for up = 0, 6 do
+            clear()
+            use(brushes[1], 10, 20, 40, 27)
+            use(pit, 20, 20, 30, 20)
+            check("a pit in a rock")
+            local _, y1, _, y2 = eraser.pick(nil, 25, 27, 0)
+            if y1 == y2 then eraser.reshape(nil, 25, 27, 10, y1 - up, 40, y2 - up, 0) end
+            check("the lower edge of a rock with a pit dragged up")
+            use(eraser, 24, 27 - up, 26, 27)
+            check("a hole under a pit")
+        end
+        clear()
+        use(brushes[1], 10, 18, 40, 32)
+        for down = 0, 6 do
+            use(pit, 14, 18, 30, 18)
+            use(pit, 20, 20 + down, 36, 21 + down)
+            check("a pit under another one")
+        end
+    end
+    if names["Grating"] then
+        clear()
+        use(brushes[1], 10, 20, 40, 32)
+        for y = 21, 24 do use(names["Grating"], 25, y) end
+        use(names["Toxic waste"], 20, 20, 30, 20)
+        check("waste over a grating")
     end
     -- A thin ledge with spikes that ends without a wall, as in original maps, neither holds the rock next to it nor turns into
     -- a thick one.

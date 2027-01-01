@@ -210,7 +210,11 @@ function terrain.learn(level)
         end
         return false
     end
-    for letter in pairs(model.floors) do model.base[letter] = model.main end
+    model.firm = 1 -- how many rows below a floor matter for it
+    for letter, kind in pairs(model.floors) do
+        model.base[letter] = model.main
+        model.firm, model.behind = max(model.firm, kind.firm or 0), model.behind or kind.behind
+    end
     -- Can these two materials be right next to each other, side by side or the first one above the second one?
     function model.canMeet(first, second, isAbove)
         local corners = toBase(isAbove and first .. first .. second .. second or first .. second .. first .. second)
@@ -546,8 +550,9 @@ end
 
 -- What lies on the top of the main material. Grass covers a hill from one end to the other, or not at all. Spikes fill a
 -- pit from wall to wall; where a wall is missing, they get one. Only where original maps have none or a thin ledge under the spikes,
--- which `first` tells, it stays so. `needs(x, y)` tells which of them something above a corner can't be without.
-local function coverFloors(model, now, set, changes, wanted, locked, before, needs, first)
+-- which `first` tells, it stays so. `needs(x, y)` tells which of them something above a corner can't be without, and `told(k)` which
+-- one is a part of something else there: lava that falls into a lake. `taken(x, y)` is true for tiles of something else.
+local function coverFloors(model, now, set, changes, wanted, locked, before, needs, first, told, taken)
     local floors, main, base, open = model.floors, model.main, model.base, model.open
     local again = false
     local function isFloor(x, y) return base[now(x, y)] == main and open[now(x, y - 1)] end
@@ -596,8 +601,8 @@ local function coverFloors(model, now, set, changes, wanted, locked, before, nee
     table.sort(list)
     for _, k in ipairs(list) do
         local cornerX, cornerY = split(k)
-        for dy = -1, 2 do
-            for dx = -1, 1 do
+        for dy = -model.firm, 2 do
+            for dx = model.behind and -2 or -1, 1 do
                 local x, y = cornerX + dx, cornerY + dy
                 if x >= 0 and y >= 0 and not seen[key(x, y)] then
                     local letter = now(x, y)
@@ -665,9 +670,14 @@ local function coverFloors(model, now, set, changes, wanted, locked, before, nee
                                 if not isStep and now(i, y) ~= new then set(i, y, new) end
                             end
                         else
-                            local deep = true
-                            for i = x1, x2 do
-                                for depth = 1, kind.depth or 1 do
+                            local deep, firm = true, kind.firm or 0
+                            -- What kills are tiles of the ground below, also next to a wall. Spikes can go on behind its edge.
+                            local function isWall(i) return base[now(i, y - 1)] == main and base[now(i, y)] == main end
+                            local from, to = x1, x2
+                            if firm > 0 and wallLeft then from = max(x1 - 1, 0) end
+                            if firm > 0 and wallRight then to = min(x2 + (kind.behind and isWall(x2 + 2) and 2 or 1), model.right) end
+                            for i = from, to do
+                                for depth = 1, (i < x1 or i > x2) and firm or kind.depth or 1 do
                                     if base[now(i, y + depth)] ~= main and not (isThin and isOld(i, y + depth)) then
                                         if locked(key(i, y + depth)) == 0 then
                                             set(i, y + depth, main)
@@ -684,28 +694,43 @@ local function coverFloors(model, now, set, changes, wanted, locked, before, nee
                             elseif deep and (wallLeft or x1 == 0) and (wallRight or x2 == model.right) then
                                 for i = x1, x2 do if now(i, y) ~= cover then set(i, y, cover) end end
                             else
-                                -- Runs of spikes that touch something else than a wall.
+                                local function isFirm(column)
+                                    for depth = 1, firm do
+                                        if base[now(column, y + depth)] ~= main and not (isThin and isOld(column, y + depth)) then return false end
+                                    end
+                                    -- Something else can't be in its place, such as lava that comes out of the rock there.
+                                    local isNew = firm > 0 and column >= x1 and column <= x2 and first(column, y) ~= cover
+                                    return not isNew or not taken(column - 1, y + firm - 1) and not taken(column, y + firm - 1)
+                                end
+                                local function isHeld(column) return told(key(column, y)) == now(column, y) end
+                                -- Lava that falls into a lake gets narrower when there has to be a wall.
+                                local function supported(column)
+                                    for depth = 1, kind.depth or 1 do
+                                        if base[now(column, y + depth)] ~= main then return false end
+                                    end
+                                    return locked(key(column, y - 1)) == 0 or isHeld(column)
+                                end
+                                local closedLeft = x1 == 0 or wallLeft and isFirm(x1 - 1)
+                                local closedRight = x2 == model.right or wallRight and isFirm(x2 + 1) and isFirm(to)
+                                -- Runs of spikes that touch something else than a wall, or have no ground.
                                 local i = x1
                                 while i <= x2 do
-                                    if floors[now(i, y)] then
+                                    if not floors[now(i, y)] then
+                                        i = i + 1
+                                    elseif not isFirm(i) then
+                                        set(i, y, main)
+                                        i = i + 1
+                                    else
                                         local first, last = i, i
-                                        while last < x2 and floors[now(last + 1, y)] do last = last + 1 end
+                                        while last < x2 and floors[now(last + 1, y)] and isFirm(last + 1) do last = last + 1 end
                                         i = last + 1
-                                        local function supported(column)
-                                            for depth = 1, kind.depth or 1 do
-                                                if base[now(column, y + depth)] ~= main then return false end
-                                            end
-                                            return locked(key(column, y - 1)) == 0
-                                        end
                                         local from, to = first, last
-                                        if not (first == x1 and (wallLeft or x1 == 0)) then
-                                            while from <= to and not supported(from) do from = from + 1 end
-                                        end
-                                        if not (last == x2 and (wallRight or x2 == model.right)) then
-                                            while to >= from and not supported(to) do to = to - 1 end
-                                        end
-                                        local openLeft = not (from == x1 and (wallLeft or x1 == 0))
-                                        local openRight = not (to == x2 and (wallRight or x2 == model.right))
+                                        -- Without a wall it ends right where the lava falls.
+                                        local endsLeft = first == x1 and (closedLeft or not wallLeft and isHeld(first))
+                                        local endsRight = last == x2 and (closedRight or not wallRight and isHeld(last))
+                                        while not endsLeft and from <= to and not supported(from) do from = from + 1 end
+                                        while not endsRight and to >= from and not supported(to) do to = to - 1 end
+                                        local openLeft, openRight = not (from == x1 and endsLeft), not (to == x2 and endsRight)
                                         local length = to - from + 1 - (openLeft and 1 or 0) - (openRight and 1 or 0)
                                         for column = first, last do
                                             if column < from or column > to or length < 2 then set(column, y, main) end
@@ -718,8 +743,6 @@ local function coverFloors(model, now, set, changes, wanted, locked, before, nee
                                                 end
                                             end
                                         end
-                                    else
-                                        i = i + 1
                                     end
                                 end
                             end
@@ -878,6 +901,8 @@ function terrain.edit(model, get, wanted, painted, blocked, erasing, needs, chai
     local function locked(k)
         return not isFree(k) and 1000 or wanted[k] and 100 or 0
     end
+    local function told(k) return not isFree(k) and says[k] end
+    local function taken(x, y) return not painted[key(x, y)] and blocked(x, y) end
     -- What is painted grows more easily than the rest.
     local count, material = {}, nil
     for _, k in ipairs(corners) do
@@ -947,7 +972,8 @@ function terrain.edit(model, get, wanted, painted, blocked, erasing, needs, chai
     if next(model.floors) or model.least or model.complete then
         for round = 1, ROUNDS do
             local again = model.least and smooth(model, now, set, changes, wanted, locked, before, material, round)
-            again = coverFloors(model, now, set, changes, wanted, locked, before, needs, first or before) or again
+            again = coverFloors(model, now, set, changes, wanted, locked, before, needs, first or before, told,
+                taken) or again
             again = model.complete and completeShapes(model, now, set, changes, wanted, locked, material, round, notes,
                 before, erasing, allows) or again
             if not again then break end
@@ -962,13 +988,23 @@ function terrain.edit(model, get, wanted, painted, blocked, erasing, needs, chai
         end
     end
 
+    -- What lies on a lake, such as the end of lava that falls into it, goes with the lake.
+    local function hasLostLake(tile, x, y)
+        local own = model.corners[tile]
+        for i = 3, own and 4 or 0 do
+            local letter = own:sub(i, i)
+            local kind = model.floors[letter]
+            if kind and kind.walls and now(x + AROUND[i][1], y + AROUND[i][2]) ~= letter then return true end
+        end
+        return false
+    end
     local result, done = {}, {}
     local function draw(x, y)
         local k = key(x, y)
         if done[k] then return end
         done[k] = true
         local tile = get(x, y)
-        if tile == OUTSIDE or not painted[k] and blocked(x, y) then return end
+        if tile == OUTSIDE or not painted[k] and blocked(x, y) and not hasLostLake(tile, x, y) then return end
         local after, own = terrain.choose(model, now, x, y)
         if not after or after.set[tile] then return end
         if not painted[k] then

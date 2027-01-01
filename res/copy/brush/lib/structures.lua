@@ -962,7 +962,7 @@ return function(tools)
         end,
         close = tools.close,
         prepare = tools.things and tools.things.prepare and function(map, found)
-            tools.things.prepare(tools, map, found.x1 - NEARBY, found.y1 - NEARBY, found.x2 + NEARBY, found.y2 + NEARBY)
+            tools.things.prepare(tools, map, found.x1 - NEARBY, found.y1 - NEARBY, found.x2 + NEARBY, found.y2 + NEARBY, true)
             tools.finishLines(map)
             return map.accept()
         end or nil,
