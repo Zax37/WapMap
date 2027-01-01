@@ -112,6 +112,7 @@ void cAppMenu::DrawNativeContext(SHR::Context* context,int plane,int depth) {
 }
 // As in cAppMenu_Entry::GetWidth.
 static constexpr float MenuEntryPadding=10.f;
+static constexpr float MenuRaise=2.f;
 int cAppMenu::GetNativeMenuWidth() const {
     if(!ImGui::GetCurrentContext()) return GetMenuWidth()-LAY_APPMENU_X;
     float width=0;
@@ -160,6 +161,9 @@ void cAppMenu::DrawImGui() {
             ImGui::PushStyleColor(ImGuiCol_Header,header);
             ImGui::PushStyleColor(ImGuiCol_HeaderHovered,header);
             ImGui::PushStyleColor(ImGuiCol_HeaderActive,header);
+            // The menu opens under the visible part of the bar, so cutting it brings the menu closer to the entry.
+            const auto barPos=ImGui::GetWindowPos(),barSize=ImGui::GetWindowSize();
+            ImGui::PushClipRect(barPos,{barPos.x+barSize.x,barPos.y+barSize.y-MenuRaise},true);
             const bool opened=ImGui::BeginMenu(caption.c_str(),enabled);
             ImGui::PopStyleColor(3);
             ImGui::PopStyleVar();
@@ -169,6 +173,7 @@ void cAppMenu::DrawImGui() {
                 DrawNativeContext(hEntries[i]->GetContext());
                 ImGui::EndMenu();
             }
+            ImGui::PopClipRect();
             ImGui::PopID();
         }
         nativeFocus=false;
