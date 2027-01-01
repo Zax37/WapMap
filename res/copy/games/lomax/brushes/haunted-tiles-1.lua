@@ -4,7 +4,10 @@ return include("chains") {
         { name = "Ground", name_PL = "Ziemia", icon = 79, ground = "g" },
         { name = "Floating ground", name_PL = "Ziemia w powietrzu", icon = 234, ground = "a", flat = true },
         { name = "Tree", name_PL = "Drzewo", icon = 26, thing = "tree" },
-        { name = "Leaning tree by a slope", name_PL = "Pochylone drzewo przy zboczu", icon = 1639, thing = { "leaning tree", "tree leaning left" } },
+        {
+            name = "Leaning tree by a slope", name_PL = "Pochylone drzewo przy zboczu", icon = 1639,
+            thing = { "leaning tree", "tree leaning left", "tree leaning over an edge" },
+        },
         { name = "Small tree by a slope", name_PL = "Małe drzewo przy zboczu", icon = 573, thing = "small tree" },
         { name = "Old tree", name_PL = "Stare drzewo", icon = 108, thing = { "old tree", "bent tree" } },
         { name = "Branch on a slope", name_PL = "Gałąź na zboczu", icon = 155, thing = { "branch", "branch uphill" } },
@@ -32,5 +35,15 @@ return include("chains") {
         { name = "Cloth on a ship's side", name_PL = "Płótno na burcie", icon = 2440, thing = "cloth" },
         { name = "Moss on a ship's side", name_PL = "Mech na burcie", icon = 2373, thing = "moss" },
         { name = "Stake", name_PL = "Pal", icon = 1775, thing = { "stake", "wide stake", "low stake", "stake on two" } },
+        {
+            name = "Rope between stakes", name_PL = "Lina między palami", icon = 1853, rope = true, picture = {
+                width = 5,
+                1801, -2, -2, -2, 1801,
+                1808, -2, -2, -2, 1808,
+                1775, -2, -2, -2, 1775,
+                1852, 1854, 1853, 1854, 1855,
+                1874, -2, -2, -2, 1875,
+            },
+        },
     },
 }

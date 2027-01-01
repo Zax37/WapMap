@@ -9,7 +9,7 @@
 --                   the air, down from the ground above the mouse. `below` of a kind of ground that nothing stands on is how many rows
 --                   below its floor one sees it, so that the mouse paints its upper edge, and `ends` has names of the pieces that such
 --                   ground should end with, when it has others too. With `flat` a stroke stays in the row where it began, for ground
---                   without slopes
+--                   without slopes. { ..., rope = true, picture = { width =, tiles... } } ties ropes to poles, see lib/ropes.lua
 --     drop          how far down a thing looks for ground
 
 local SIZES = 10
@@ -28,6 +28,16 @@ local FAR, FARTHER = 6, 18 -- how far from it the end of ground can change, and 
 local DEEP, HIGH, LINE = 6, 2, 2
 local ROUND = 2 -- how many columns at the end of ground can be lower than the rest
 local WORTH = 5 -- how much worse the ground can be for each tile of the things that can stay on it then
+local ROPE = { -- for the brush that makes ropes
+    short = 4, half = 6, -- when the mouse moves less than so many columns it's a click, and how far on both sides of it a rope goes then
+    reach = 60, off = 2, -- how far away poles can be for a click between them, and how many rows from the mouse the rope
+    near = 4, far = 8, -- how far from the mouse a pole can be, and when there's no place for one there
+    rows = 10, below = 4, -- how many rows from the mouse a knot can be, and how far below it the middle of the rope
+    new = 9, higher = 4, -- how bad it is to make a new pole, and to make one higher, in rows
+    first = 2, last = 0.5, -- how bad a row is where the mouse went down, and where it is now. A column is 2 and 1.
+    unlike = 0.5, -- and when the rope goes down so many rows more or less than the mouse
+    tries = 8, -- so many ways are tried
+}
 local EVERYWHERE, ON_EMPTY = 0, 1 -- what wmGetPaintOn returns, 2 is for only on tiles
 local floor, ceil, min, max, abs, huge = math.floor, math.ceil, math.min, math.max, math.abs, math.huge
 
@@ -36,6 +46,7 @@ local key, split = terrain.key, terrain.split
 
 return function(level)
     local pieces = include("pieces")(level)
+    local ropes = pieces.ropes
     local spans, period, columnsOf, commit = level.spans, pieces.period, pieces.columnsOf, pieces.commit
     local drop = level.drop or 12
     local main -- the brush that paints ground
@@ -259,9 +270,9 @@ return function(level)
                 local s, isFirst, isMore, isDone, cost, worth = begun and begun.s, not fixed, true, false, 0, 0
                 if not s then
                     s = pieces.open(plane)
-                    for k, tile in pairs(old) do
-                        local x, row = split(k)
-                        s.map.set(x, row, tile)
+                    s.map.undo(old)
+                    for column, row in pairs(new.rows) do
+                        for i = row + shift, bottom and column >= x1 and column <= x2 and bottom or row + shift do s.map.allow(column, i) end
                     end
                 end
                 fixed = fixed or {}
@@ -307,6 +318,8 @@ return function(level)
             end
             s = s and worth > 0 and change(far, cost + worth, fixed) or s
             if not s then return false end
+            if ropes then ropes.follow(s.map, 0, 0, true) end
+            s.map.settle()
             for k in pairs(s.map.touched) do
                 local x, row = split(k)
                 local before, now = old[k] or s.map.original(x, row), s.map.get(x, row)
@@ -417,6 +430,7 @@ return function(level)
 
     local function placeThing(plane, names, x, y)
         local s = pieces.open(plane)
+        s.map.allow(x, y)
         local thing, ground = s.find(x, y)
         if thing and thing.variant then
             for _, name in ipairs(names) do if thing.variant.name == name then return end end
@@ -428,34 +442,34 @@ return function(level)
 
     local function middleOf(left, on) return left + (#on - 1) / 2 end
 
+    -- Is there room for something tall in a place, { variant =, x =, y =, chain = }? `old` is where it was.
+    local function hasRoom(s, chains, place, old)
+        local ceiling, from = pieces.talls.ceiling(chains, place), place.chain.from or {}
+        local function isOwn(object) return object == place.chain or object == ceiling or object == old or from[object] end
+        for _, one in ipairs(s.obstacles(place.variant, place.x, place.y) or { {} }) do
+            if not isOwn(one[1]) then return false end
+        end
+        for _, cell in ipairs(place.variant.cells) do
+            local x, y = place.x + cell[1], place.y + cell[2]
+            local object, ground = s.find(x, y)
+            if cell.isSoft and object and not isOwn(object) and not isOwn(ground) then return false end
+            if not cell.isSoft and not isAllowed(s, x, y) then return false end
+        end
+        return true
+    end
     -- Something tall gets a new place, `old` is where it was. Returns the best of these places that there is room for: lists of
     -- { variant =, x =, y =, chain =, far = }, less is better.
     local function putTall(s, chains, places, old)
-        local talls = pieces.talls
         table.sort(places, function(a, b)
             if a.far ~= b.far then return a.far < b.far end
             if a.x ~= b.x then return a.x < b.x end
             if a.y ~= b.y then return a.y < b.y end
             return a.variant.index < b.variant.index
         end)
-        local function isFree(place)
-            local ceiling, from = talls.ceiling(chains, place), place.chain.from or {}
-            local function isOwn(object) return object == place.chain or object == ceiling or object == old or from[object] end
-            for _, one in ipairs(s.obstacles(place.variant, place.x, place.y) or { {} }) do
-                if not isOwn(one[1]) then return false end
-            end
-            for _, cell in ipairs(place.variant.cells) do
-                local x, y = place.x + cell[1], place.y + cell[2]
-                local object, ground = s.find(x, y)
-                if cell.isSoft and object and not isOwn(object) and not isOwn(ground) then return false end
-                if not cell.isSoft and not isAllowed(s, x, y) then return false end
-            end
-            return true
-        end
         local count = 0
         for _, place in ipairs(places) do
             if isSamePlace(place, old) then return old end
-            if count < TRIES and isFree(place) then
+            if count < TRIES and hasRoom(s, chains, place, old) then
                 place.isNew, place.isMoved, place.came, place.canBeCut, count = true, true, old, true, count + 1
                 if commit(s, chains, without(s, { [old or 0] = true }, place), true) then return place end
             end
@@ -507,8 +521,8 @@ return function(level)
     local function isMadeNow(s, thing)
         for _, cell in ipairs(wmGetTileBefore and thing.variant.cells or {}) do
             local x, y = thing.x + cell[1], thing.y + cell[2]
-            local tile = s.map.get(x, y)
-            if tile ~= wmOUTOFBOUND and tile ~= wmGetTileBefore(s.map.plane, x, y) then return true end
+            local tile, isTied = s.map.get(x, y), ropes and s.map.ropeAt(x, y, true)
+            if not isTied and tile ~= wmOUTOFBOUND and tile ~= wmGetTileBefore(s.map.plane, x, y) then return true end
         end
         return false
     end
@@ -533,6 +547,7 @@ return function(level)
             local tile = map.get(cellX, cellY)
             if tile ~= wmOUTOFBOUND then
                 if tile ~= wmEMPTY and not isOwn[key(cellX, cellY)] or not isAllowed(s, cellX, cellY) then return end
+                if map.isInWay(cellX, cellY) then return end
                 for _, side in ipairs(pieces.AROUND) do
                     local nextX, nextY = cellX + side[1], cellY + side[2]
                     if not isOwn[key(nextX, nextY)] and s.isUnknown(nextX, nextY) then return end
@@ -623,6 +638,25 @@ return function(level)
         if best and count * 2 >= #places and best[1][1][1].kind ~= spans then return best[1], best[2] end
     end
 
+    -- Something tall without ground gets higher, its rows that repeat do so `count` times more. Returns it when there's room.
+    local function raiseLoose(s, loose, count)
+        local tall, own, more = loose.variant.tall, {}, {}
+        local aside, higher = count * tall.lean, count * #tall.again
+        local isOwn = {}
+        for _, cell in ipairs(loose.variant.cells) do isOwn[key(cell[1], cell[2])] = true end
+        for _, cell in ipairs(loose.more) do
+            -- Its old end goes, and what is unusual in it.
+            if cell[2] >= #tall.top or not isOwn[key(cell[1], cell[2])] then
+                more[#more + 1] = { cell[1] - aside, cell[2] + higher, cell[3] }
+            end
+        end
+        for _, place in ipairs(placesOf(loose)) do own[key(place[1], place[2])] = true end
+        clearLoose(s.map, { loose })
+        local place = putFree(pieces.open(s.map.plane, s.map), tall, loose.x + aside, loose.y - higher, own, more)
+        if place then drawLoose(s.map, place) end
+        return place
+    end
+
     -- Something tall that can stand without ground ends at the mouse, and goes with it as long as its button is down. It stands on ground
     -- further down when there's some for it there, and otherwise behind the lower edge of the map.
     local function placeFree(plane, tall, x, y)
@@ -661,29 +695,22 @@ return function(level)
             return
         end
         local own = {}
-        local function clear(loose)
-            for _, cell in ipairs(cellsOf(loose)) do own[key(loose.x + cell[1], loose.y + cell[2])] = true end
-            clearLoose(s.map, { loose })
-            s = pieces.open(plane, s.map)
-            look()
-        end
         for step = 0, old and -1 or 2 * BESIDE do
             local column, row = x + (step % 2 == 0 and 1 or -1) * floor((step + 1) / 2), y
             while s.map.get(column, row) == wmEMPTY do row = row + 1 end
             local loose = s.map.get(column, row) ~= wmOUTOFBOUND and s.looseAt(column, row)
             if loose and loose.variant.tall == tall then
-                local count, more = #tall.again > 0 and floor((loose.y - y) / #tall.again + 0.5) or 0, {}
-                if count <= 0 then return end
-                local aside, higher = count * tall.lean, count * #tall.again
-                for i, cell in ipairs(loose.more) do more[i] = { cell[1] - aside, cell[2] + higher, cell[3] } end
-                clear(loose)
-                local place = putFree(s, tall, loose.x + aside, loose.y - higher, own, more)
-                if place then drawLoose(s.map, place) end
-                finish(place)
+                local count = #tall.again > 0 and floor((loose.y - y) / #tall.again + 0.5) or 0
+                if count > 0 then finish(raiseLoose(s, loose, count)) end
                 return
             end
         end
-        if old and old.isLoose then clear(old) end
+        if old and old.isLoose then
+            for _, place in ipairs(placesOf(old)) do own[key(place[1], place[2])] = true end
+            clearLoose(s.map, { old })
+            s = pieces.open(plane, s.map)
+            look()
+        end
         local before = old and not old.isLoose and old or nil
         local function around(least, most)
             local places = {}
@@ -846,6 +873,151 @@ return function(level)
         map.place()
     end
 
+    -- Something tall that ends in row `top`, `left` is the first column of its lists: the one that is there gets higher, or a new one
+    -- stands on the ground below it or behind the lower edge of the map. Returns how bad that is, or nothing when it can't be, and a
+    -- function that draws it and returns whether there was room. With `isTest` it only tells whether there seems to be room.
+    local function wayToRaise(s, tall, left, top)
+        local map, talls, x, period = s.map, pieces.talls, left + tall.tip, max(1, #tall.again)
+        if top < 0 then return end
+        local y = s.nextFilled(x, top)
+        if map.get(x, y) == wmEMPTY then return end -- it's a rope
+        if y == map.height then
+            return y > top and tall.free and ROPE.new or nil, function(isTest)
+                local loose = putFree(s, tall, left, top, {})
+                if loose and not isTest then drawLoose(map, loose) end
+                return loose ~= nil
+            end
+        end
+        local object, ground = s.find(x, y)
+        local loose = not object and not ground and s.looseAt(x, y)
+        if loose and loose.variant.tall == tall then
+            local rows = loose.y - top
+            return loose.x == left and rows > 0 and rows % period == 0 and ROPE.higher or nil, function(isTest)
+                return isTest or raiseLoose(s, loose, rows / period) ~= nil
+            end
+        end
+        local isSame = object and object.variant and object.variant.tall == tall and object.variant.stands
+        for _, chain in ipairs(isSame and { object.chain } or ground and { ground } or object and { object.chain } or {}) do
+            for _, foot in ipairs(tall.feet) do
+                local row = talls.rowOn(columnsOf(chain), foot.on, left)
+                local isStep = row and row >= y and (row + foot.y - #tall.top - top) % period == 0
+                for _, one in ipairs(isStep and talls.heights(s.chains, tall, foot, left, row, top) or {}) do
+                    if one.top == top and not one.variant.join then
+                        local place = { variant = one.variant, x = left, y = row, chain = chain, far = 0 }
+                        local old = isSame and object or nil
+                        return isSame and ROPE.higher or ROPE.new, function(isTest)
+                            return isTest and hasRoom(s, s.chains, place, old) or not isTest and putTall(s, s.chains, { place }, old) ~= nil
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    -- A rope goes from where the mouse went down to where it is now. It's tied to poles that are there, also when they have to get higher
+    -- for that, and where there are none it makes them. A click between two poles ties it to both. In an area it goes from corner to corner.
+    local tie -- what the mouse has made since its button went down: { number =, plane =, from = { x, y }, old = tiles that were there }
+    local function placeRope(plane, x, y, x2, y2, isArea)
+        local number = numberOf()
+        if not tie or tie.number ~= number or tie.plane ~= plane then tie = { number = number, plane = plane, from = { x, y }, old = {} } end
+        if wmGetUsesLeft and wmGetUsesLeft() > 0 or wmGetPaintOn and wmGetPaintOn() > ON_EMPTY then return end
+        local s
+        local function open()
+            s = pieces.open(plane)
+            s.map.undo(tie.old)
+        end
+        local function finish(way)
+            if way then ropes.add(s.map, way) end
+            s.map.settle()
+            local old = {}
+            for k in pairs(s.map.touched) do
+                local before = tie.old[k] or s.map.original(split(k))
+                if before ~= s.map.get(split(k)) then old[k] = before end
+            end
+            tie.old = old
+            s.map.place()
+        end
+        open()
+        local from, to = tie.from, { x2, y2 }
+        if abs(to[1] - from[1]) < ROPE.short then
+            x = to[1]
+            if s.map.ropeAt(x, y2, true) then return finish() end
+            local rows, best, least = ceil(ROPE.reach / 2) + ROPE.off, nil, huge
+            local function length(x1, _, x2) return x2 - x1 end
+            local ways = ropes.ways(s.map, ropes.kinds, { x - ROPE.reach, x, y2 - rows, y2 + rows }, { x, x + ROPE.reach }, length)
+            for _, way in ipairs(ways) do
+                local top, bottom = ropes.rowsAt(way, x)
+                local far = max(top - y2, y2 - bottom, 0)
+                if far <= ROPE.off and far + way.price < least then best, least = way, far + way.price end
+            end
+            if best then return finish(best) end
+            from, to = { x - ROPE.half, y2 }, { x + ROPE.half, y2 }
+        end
+        local isBack = from[1] > to[1]
+        local left, right, first, last = from, to, { 2, ROPE.first }, { 1, ROPE.last } -- how bad a column and a row is there
+        if isArea then first, last = { 1, 1 }, { 1, 1 } end
+        if isBack then left, right, first, last = to, from, last, first end
+        local middle, steepest = (left[1] + right[1]) / 2, 0
+        for _, kind in ipairs(ropes.kinds) do steepest = max(steepest, abs(kind.rise) / #kind.columns) end
+        local most = steepest * abs(to[1] - from[1])
+        local goal = from[2] + max(-most, min(to[2] - from[2], most)) -- no rope goes down or up any steeper
+        local function rate(x1, y1, x2, y2)
+            if x1 >= middle or x2 <= middle then return end -- that's elsewhere
+            local price = abs(x1 - left[1]) * first[1] + abs(x2 - right[1]) * last[1]
+            local down = abs(y1 - left[2]) * first[2] + abs(y2 - right[2]) * last[2]
+            if isArea then return price + min(down, abs(y1 - right[2]) + abs(y2 - left[2])) end
+            local start, now = isBack and y2 or y1, isBack and y1 or y2
+            if (start - from[2] + now - goal) / 2 > ROPE.below or abs(now - goal) > ROPE.rows then return end
+            return price + down + abs(now - start - goal + from[2]) * ROPE.unlike
+        end
+        local known = {}
+        -- How bad it is to have a pole for a knot there, and { thing, column, row of its upper end } when there's none yet.
+        local function poleAt(one, x, y, isLeft)
+            local id = key(x, y)
+            known[one] = known[one] or {}
+            if known[one][id] == nil then
+                local price, make = ropes.isPole(s.map, one, x, y) and 0 or nil, nil
+                for _, tall in ipairs(price and {} or pieces.talls) do
+                    local depth = ropes.depthOn(tall, one)
+                    local own = depth and wayToRaise(s, tall, x - tall.x, y - depth)
+                    own = own and own * (own == ROPE.higher and (isLeft and first or last)[2] or 1)
+                    if own and own < (price or huge) then price, make = own, { tall, x - tall.x, y - depth } end
+                end
+                known[one][id] = { price, make }
+            end
+            return known[one][id][1], known[one][id][2]
+        end
+        for _, near in ipairs { ROPE.near, ROPE.far } do
+            s.look(left[1] - near, 0, left[1] + near, s.map.height - 1)
+            s.look(right[1] - near, 0, right[1] + near, s.map.height - 1)
+            local areas, count = {}, 0
+            for i, one in ipairs { left, right } do
+                local isFirst = (i == 1) ~= isBack
+                local y1, y2 = one[2], isArea and to[2] or one[2] -- in an area it can also go from the lower left corner to the upper right one
+                areas[i] = { one[1] - near, one[1] + near, isFirst and y1 - ROPE.rows or nil, isFirst and y2 + ROPE.rows or nil }
+            end
+            for _, way in ipairs(ropes.ways(s.map, ropes.kinds, areas[1], areas[2], rate, poleAt)) do
+                local poles, isDone = {}, count < ROPE.tries
+                for side, one in ipairs(isDone and { way[4], way[5] } or {}) do
+                    local _, pole = poleAt(one[1], one[2], one[3], side == 1)
+                    if pole and pole.hasRoom == nil then pole.hasRoom = select(2, wayToRaise(s, pole[1], pole[2], pole[3]))(true) end
+                    isDone, poles[#poles + 1] = isDone and (not pole or pole.hasRoom), pole
+                end
+                poles = isDone and poles or {}
+                for i, pole in ipairs(poles) do
+                    if i > 1 then s = pieces.open(plane, s.map) end
+                    local _, raise = wayToRaise(s, pole[1], pole[2], pole[3])
+                    isDone = isDone and raise ~= nil and raise()
+                end
+                if isDone and ropes.isReady(s.map, way) then return finish(way) end
+                if poles[1] then
+                    count = count + 1
+                    open()
+                end
+            end
+        end
+    end
+
     -- Takes things and columns of ground from the map: hit = { { ground, first and last column }, ... }. Returns true if that's possible.
     local function take(s, gone, hit, isArea)
         for _ = 1, 6 do
@@ -915,9 +1087,14 @@ return function(level)
         end
         local names = {}
         for _, name in ipairs(brush and brush.names or {}) do names[name] = true end
-        local isAny = false
+        local isAny, isRope = false, false
         for y = y1, y2 do
             for x = x1, x2 do
+                local rope = ropes and (not brush or brush.rope) and s.map.ropeAt(x, y)
+                if rope then
+                    rope.isGone, isRope = true, true
+                    if not isArea then return s.map, false end
+                end
                 local object, ground = s.find(x, y)
                 if object and object.variant and (not brush or names[object.variant.name]) then
                     gone[object], isAny = true, true
@@ -948,7 +1125,7 @@ return function(level)
         clearLoose(s.map, free)
         local isDone = (isAny or #hit > 0) and take(s, gone, hit, isArea)
         restore(s.map, unknown, isDone and s.cuts)
-        return (isDone or #unknown > 0) and s.map or nil, ground ~= nil
+        return (isDone or isRope or #unknown > 0) and s.map or nil, ground ~= nil
     end
     local function erase(plane, x1, y1, x2, y2, isArea, brush)
         local map, isFew = withoutArea(plane, x1, y1, x2, y2, isArea, brush)
@@ -1064,6 +1241,8 @@ return function(level)
         return part[3] > s.map.height / 2 and 1 or -1
     end
 
+    local function nameOf(brush) return wmGetLangCode() == "PL" and brush.name_PL or brush.name end
+
     -- What the editor has to know about a thing or ground: its place, sides that can be dragged, ways in which all of it can be moved,
     -- its name, that it isn't only an edge, and one of its tiles.
     local function describe(s, object)
@@ -1075,7 +1254,7 @@ return function(level)
         for _, brush in ipairs(level.brushes) do
             local count = kinds[brush.ground] or 0
             for _, one in ipairs(variant and brush.names or {}) do if one == variant.name then count = 1 end end
-            if count > most then name, most = wmGetLangCode() == "PL" and brush.name_PL or brush.name, count end
+            if count > most then name, most = nameOf(brush), count end
         end
         local function try(tileX, tileY)
             if not x and s.map.get(tileX, tileY) ~= wmOUTOFBOUND and findWhole(s, tileX, tileY) == object then x, y = tileX, tileY end
@@ -1372,9 +1551,41 @@ return function(level)
         return found and found.variant and found.variant.isStrange and #found.variant.cells == count and found or nil
     end
 
+    -- The same as describe for a rope. It can go up and down on its poles, and be tied to other ones.
+    local function describeRope(rope)
+        local name = ""
+        for _, brush in ipairs(level.brushes) do if brush.rope then name = nameOf(brush) end end
+        local cell = rope[1]
+        return rope.x1, rope.y1, rope.x2, rope.y2, "lr", "y", name, false, cell[1], cell[2]
+    end
+    local function placeAnd(map, ...)
+        map.place()
+        return ...
+    end
+    local function reshapeRope(map, rope, x1, y1, x2, y2)
+        rope.isGone = true
+        if not x1 then return placeAnd(map) end
+        local left, right, dy = rope.left, rope.right, y1 - rope.y1
+        local first, last = left[2] + x1 - rope.x1, right[2] + x2 - rope.x2
+        local isMoved, near = x2 - x1 == rope.x2 - rope.x1, BESIDE
+        if isMoved then first, last, near = left[2], right[2], 0 else dy = 0 end
+        local new = ropes.ways(map, { rope.kind }, { first - near, first + near }, { last - near, last + near }, function(x, y, x2, y2)
+            -- The side that isn't dragged stays where it is.
+            local own = isMoved and 0 or x1 ~= rope.x1 and abs(x2 - right[2]) + abs(y2 - right[3]) or abs(x - left[2]) + abs(y - left[3])
+            return own == 0 and abs(x - first) + abs(x2 - last) + (isMoved and abs(y - left[3] - dy) or 0) or nil
+        end)[1]
+        if not new then return end
+        rope = ropes.add(map, new, rope)
+        return placeAnd(map, describeRope(rope))
+    end
+
     local function reshape(plane, x, y, x1, y1, x2, y2)
         local s = pieces.open(plane)
-        local object = findWhole(s, whole(x), whole(y))
+        x, y = whole(x), whole(y)
+        local rope = ropes and s.map.ropeAt(x, y)
+        if rope then return reshapeRope(s.map, rope, x1 and whole(x1), y1 and whole(y1), x2 and whole(x2), y2 and whole(y2)) end
+        s.map.allow() -- what it does to ropes is looked at afterwards
+        local object = findWhole(s, x, y)
         if not object then return end
         if not x1 and object.isLoose then
             clearLoose(s.map, { object })
@@ -1414,11 +1625,10 @@ return function(level)
             local places = addHeights({}, s.chains, object.chain, variant.tall, variant.stands, object.x, object.y, y1, 0)
             new = putTall(s, s.chains, places, object)
         end
+        if new and ropes and not ropes.follow(s.map, isMoved and dx or 0, isMoved and dy or 0) then return end
         local after = new and pieces.open(plane, s.map)
         local found = after and (new.isLoose and findLoose or findAgain)(after, new)
-        if not found then return end
-        s.map.place()
-        return describe(after, found)
+        if found then return placeAnd(s.map, describe(after, found)) end
     end
 
     local result = {}
@@ -1426,7 +1636,7 @@ return function(level)
         brush.names = type(brush.thing) == "string" and { brush.thing } or brush.thing or {}
         local entry = {
             name = brush.name, name_PL = brush.name_PL, icon = brush.icon, layer = level.layer,
-            picture = pieces.show(brush.names[1] or brush.ground, brush.isEnd),
+            picture = brush.picture or pieces.show(brush.names[1] or brush.ground, brush.isEnd),
         }
         local size
         if brush.ground then
@@ -1444,6 +1654,8 @@ return function(level)
             end
             if removing then
                 erase(plane, x, y, x2, y2, isArea, brush)
+            elseif brush.rope then
+                placeRope(plane, x, y, x2, y2, isArea)
             elseif brush.ground then
                 -- When the mouse goes on at once, it's enough to paint there.
                 waiting[#waiting + 1] = { x, y, x2, isArea and y2 or nil }
@@ -1480,7 +1692,8 @@ return function(level)
         end
         function eraser.pick(plane, x, y)
             local s = pieces.open(plane)
-            local object = findWhole(s, whole(x), whole(y))
+            local rope, object = ropes and s.map.ropeAt(whole(x), whole(y)), findWhole(s, whole(x), whole(y))
+            if rope then return describeRope(rope) end
             if object then return describe(s, object) end
         end
         eraser.reshape = reshape

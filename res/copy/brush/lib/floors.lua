@@ -9,12 +9,12 @@
 
 local terrain = include("terrain")
 local key, split = terrain.key, terrain.split
-local min, max, huge = math.min, math.max, math.huge
+local abs, min, max, huge = math.abs, math.min, math.max, math.huge
 
 local SHAPES = { "2 2", "0 1", "1 2", "2 1", "1 0", "0 2", "2 0", "." }
 local GAP = 20 -- how bad it is when the floor doesn't go on, or isn't there
 local NEW, OLD = 1, 1.5 -- and another tile in a place that changes anyway, or in one that wouldn't change
-local BESIDE = 4 -- so many columns beside a change can get other tiles too, as many as the longest hollow has
+local BESIDE = 6 -- so many columns beside a change can get other tiles too, as many as the longest hollow has
 local NEAR = 20 -- and in so many it shows whether the ground has a floor at all
 
 return function(data, pictureOf, columnsOf)
@@ -81,13 +81,15 @@ return function(data, pictureOf, columnsOf)
         return bare[piece][i]
     end
 
-    -- [column] = { piece, number of its column, row of the piece }
+    -- [column] = { piece, number of its column, row of the piece }. Ground is made anew when it changes, so this can be kept.
     local function placesOf(chain)
-        local places = {}
-        for _, part in ipairs(chain) do
-            for i = 1, part[1].width do places[part[2] + i - 1] = { part[1], i, part[3] } end
+        if not chain.places then
+            chain.places = {}
+            for _, part in ipairs(chain) do
+                for i = 1, part[1].width do chain.places[part[2] + i - 1] = { part[1], i, part[3] } end
+            end
         end
-        return places
+        return chain.places
     end
 
     -- Changes `changes`, { [key] = tile } for everything that is going to be put on the map, so that the floor of ground goes on.
@@ -100,26 +102,37 @@ return function(data, pictureOf, columnsOf)
         end
         for _, chain in ipairs(old) do isOld[chain] = true end
         local function tileAt(x, y) return changes[key(x, y)] or map.get(x, y) end
+        -- Was something else where a column of old ground has its floor?
+        local function isCovered(place, x)
+            local piece, i, top = place[1], place[2], place[3]
+            for _, cell in ipairs(piece.strips[i]) do
+                local isNear = piece.rows[i] and abs(cell[2] - piece.rows[i]) <= 1
+                if isNear and pictureOf(map.get(x, top + cell[2])) ~= pictureOf(cell[3]) then return true end
+            end
+            return false
+        end
 
         local function mend(chain)
             local columns, places = columnsOf(chain), placesOf(chain)
             local left, right = max(0, chain.x1), min(map.width - 1, chain.x2)
             local from, shift = chain.from or isOld[chain] and { [chain] = true } or {}, chain.shift or { 0, 0 }
+            local function isOwn(owner) return owner and (owner.chain or owner) == chain end
+            -- Other ground that comes right above it doesn't change it.
             local function isChanged(x)
                 local row = isTouched[x] and columns[x][1]
                 for y = row and row - 2 or 0, row and row + 1 or -1 do
-                    local tile = changes[key(x, y)]
-                    if tile and tile ~= map.get(x, y) then return true end
+                    local k = key(x, y)
+                    if changes[k] and changes[k] ~= map.get(x, y) and (not owners[k] or isOwn(owners[k])) then return true end
                 end
                 return false
             end
-            -- Floors that were in a column before, or nothing when the ground wasn't there.
+            -- Floors that were in a column before, or nothing when the ground wasn't there. And did anything cover them?
             local function oldFloors(x)
                 local isMoved = not shift[3] or x >= shift[3] and x <= shift[4]
                 local oldX, row = x - (isMoved and shift[1] or 0), columns[x][1] - (isMoved and shift[2] or 0)
                 for ground in pairs(from) do
                     local under = columnsOf(ground)[oldX]
-                    if under and under[1] == row then return floorsOf(oldX, row, map.get) end
+                    if under and under[1] == row then return floorsOf(oldX, row, map.get), isCovered(placesOf(ground)[oldX], oldX) end
                 end
             end
             -- Some ground in the maps is only something to look at, without a floor. It stays like that, also where it gets longer.
@@ -130,7 +143,8 @@ return function(data, pictureOf, columnsOf)
                     for x = max(0, ground.x1, x1 - shift[1] - NEAR), min(map.width - 1, ground.x2, x2 - shift[1] + NEAR) do
                         local row = under[x][1]
                         if row and row > 0 and row < map.height and #bareOf(parts[x][1], parts[x][2]) > 0 then
-                            count = count + (#floorsOf(x, row, map.get) == 0 and 1 or -1)
+                            local hasNone = #floorsOf(x, row, map.get) == 0
+                            if not hasNone or not isCovered(parts[x], x) then count = count + (hasNone and 1 or -1) end
                         end
                     end
                 end
@@ -138,21 +152,21 @@ return function(data, pictureOf, columnsOf)
             end
             local function priceOf(x, y)
                 local k = key(x, y)
-                local owner = owners[k]
-                return owner and (owner.chain or owner) == chain and (changes[k] and NEW or OLD) or nil
+                return isOwn(owners[k]) and (changes[k] and NEW or OLD) or nil
             end
             -- The cheapest way over these columns: how bad it is, and its last floor, which knows the one before. Only tiles from `x3` to
             -- `x4` can change.
             local function walk(x1, x2, x3, x4)
                 local before
                 for x = x1, x2 do
-                    local row, place, beside, was = columns[x][1], places[x], places[x - 1], oldFloors(x)
+                    local row, place, beside = columns[x][1], places[x], places[x - 1]
+                    local was, wasCovered = oldFloors(x)
                     local usual = bareOf(place[1], place[2])
                     local list = floorsOf(x, row, tileAt, x3 and x >= x3 and x <= x4 and priceOf or nil)
                     -- It doesn't have to go on where it doesn't without anything on the ground either, or where it didn't before.
                     local isFree = not before or not isJoined(bareOf(beside[1], beside[2]), usual, 2 * (place[3] - beside[3]))
                     local isGap = before and before.was and was and not isJoined(before.was, was, 0)
-                    local hadNone = was and #was == 0 and #floorsOf(x, row, tileAt) == 0
+                    local hadNone = was and #was == 0 and not wasCovered and #floorsOf(x, row, tileAt) == 0
                     list[#list + 1] = { false, false, #usual > 0 and not hadNone and GAP or 0, {} }
                     for _, one in ipairs(list) do
                         local isSame = isGap and not one[1] == (#was == 0)

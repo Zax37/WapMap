@@ -264,6 +264,14 @@ from that.
 * Trees "at the lower edge" stand on ground that would be below the map, so only their crowns are seen. They are things without
   ground: they go anywhere along the lower edge and as high as their trunk allows. Two of them can overlap, and when one goes, the
   other one is whole again. Branches on the side of a trunk go along with it.
+* Ropes of the haunted world are tied to two poles (`lib/ropes.lua`). A rope goes from where the button went down to the mouse: flat,
+  or a row up or down every two columns, whatever is nearest. It takes poles that are there, which get higher when they have to, and
+  where there are none it makes them. A click between two poles ties it to both. No pole on ground can hold the upper end of a rope
+  that goes down to the right, only those behind the lower edge of the map and the thin ones on ships can. When there's no place for
+  a rope near the mouse nothing changes.
+* All other brushes see the map as if it had no ropes and its poles no knots. A rope goes along with a pole that is moved, when there's
+  a place for its knots, and it goes with its pole. Ground takes a rope away when the mouse paints through it, and so does a thing
+  that is put right on it. Everything else leaves ropes alone. They are selected and erased as a whole, only the rope, not its poles.
 * Selecting takes a thing, or ground that has an end. All of an island can be moved with what stands on it, and its sides can be
   dragged. Ground that touches the edge of the map only goes up and down. Pieces of ground that hold together, because the same thing
   stands on them or because there's something unknown between them, move together. A tree goes to the nearest place that fits, a
@@ -273,9 +281,9 @@ from that.
 * The eraser takes out ground with what stands on it and gives new ends to what is left. When the ground above would partly stand on
   nothing then, more goes. In the village it leaves the clouds, until nothing else is left on them.
 * Rare things that `<world>tiles.lua` doesn't have, such as single crosses or unusual pillars, belong to the ground that they stand
-  on or hang from: they go and move with it, and can be selected and erased. Others, such as ropes between masts and bushes that grow
-  from below the map, are one thing as far as their tiles touch: they can be selected, moved to an empty place and erased as a whole.
-  The ground behind them is whole again then. The brushes do nothing where they would have to change them.
+  on or hang from: they go and move with it, and can be selected and erased. Others, such as bushes that grow from below the map, are
+  one thing as far as their tiles touch: they can be selected, moved to an empty place and erased as a whole. The ground behind them
+  is whole again then. The brushes do nothing where they would have to change them.
 * Ground that is moved looks the same as before, with all its unusual tiles. An unusual tile becomes a usual one only where
   something next to it changed and it would look cut off (`beside` and `open` in `<world>tiles.lua`).
 * One can walk over all ground in the game. Many pictures have several tiles there, with a flat floor, a slope or none, and the right

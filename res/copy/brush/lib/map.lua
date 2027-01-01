@@ -1,5 +1,7 @@
 -- A plane of a map with changes that aren't placed yet. All brushes of a level use it, because a use of a brush that can't be
--- finished has to leave the map as it was.
+-- finished has to leave the map as it was. Something can be hidden there, see lib/ropes.lua: `hidden` has isPart(tile), which tells
+-- whether a tile belongs to it, look(map, x, y), which hides what such a tile in a place is a part of, settle(map), which shows
+-- everything again, and isInWay(map, x, y) and allow(map, x, y), see below.
 
 local terrain = include("terrain")
 local min, max, floor = math.min, math.max, math.floor
@@ -16,7 +18,7 @@ local function measure(plane, dx, dy)
     return inside + 1
 end
 
-return function(plane)
+return function(plane, hidden)
     local map = { width = measure(plane, 1, 0), height = measure(plane, 0, 1), plane = plane, version = 0 }
     local tiles, dirty, touched, old, last, known = {}, {}, {}, {}, {}, {}
     function map.get(x, y)
@@ -26,8 +28,29 @@ return function(plane)
         if not tile then
             tile = wmGetTile(plane, x, y)
             tiles[k] = tile
+            if hidden and hidden.isPart(tile) then
+                hidden.look(map, x, y)
+                tile = tiles[k]
+            end
         end
         return tile
+    end
+    -- What is there, without hiding anything.
+    function map.peek(x, y) return tiles[key(x, y)] or wmGetTile(plane, x, y) end
+    -- Something else can be seen in a place from now on, that's no change.
+    function map.cover(x, y, tile) tiles[key(x, y)] = tile end
+    -- Shows everything that is hidden.
+    function map.settle() if hidden then hidden.settle(map) end end
+    -- Is something hidden in a place that nothing else may be drawn over? That can be allowed for what is in a place, or for everything.
+    function map.isInWay(x, y) return hidden ~= nil and hidden.isInWay(map, x, y) end
+    function map.allow(x, y) if hidden then hidden.allow(map, x, y) end end
+    -- Puts tiles back that were there before some changes, { [key] = tile }.
+    function map.undo(list)
+        for k, tile in pairs(list) do tiles[k], dirty[k], touched[k] = tile, true, true end
+        for k, tile in pairs(hidden and list or {}) do
+            if hidden.isPart(tile) and tiles[k] == tile then hidden.look(map, split(k)) end
+        end
+        map.version = map.version + 1
     end
     function map.set(x, y, tile)
         if map.get(x, y) == wmOUTOFBOUND or map.get(x, y) == tile then return end
@@ -76,6 +99,7 @@ return function(plane)
         return list
     end
     function map.place()
+        map.settle()
         restore()
         local list = {}
         for k in pairs(tiles) do list[#list + 1] = k end

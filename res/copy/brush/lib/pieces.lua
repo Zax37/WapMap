@@ -27,7 +27,7 @@
 -- tiles.things[name] is a list of variants { on = "columns of the ground", x =, columns... }, `x` is where its first column is.
 -- tiles.tall[name] is a thing of any height, such as a vine, see lib/tall.lua.
 -- tiles.same[tile] is a tile with the same picture and another collision, tiles.other[picture] a list of those that it can be instead of.
--- tiles.floors has shapes of floors, see lib/floors.lua.
+-- tiles.floors has shapes of floors, see lib/floors.lua, and tiles.ropes has ropes between poles, see lib/ropes.lua.
 -- In some maps everything below the ground is filled with tiles.below, and its lowest tiles look like tiles.closed[picture] then.
 -- tiles.beside[picture] = { left, right, below, above } tells for tiles.other and tiles.fill what fits next to them: pictures, "." for
 -- nothing, and "=12" when the picture looks like the usual picture 12 on this side. tiles.open has pictures with nothing at the edge on
@@ -363,8 +363,8 @@ return function(level)
 
     -- Tiles that a thing changes in the ground still belong to that, also in the columns beside those that it stands on.
     local function learnGround(variant)
-        variant.bases = basesOf(variant)
-        local left, right = 0, #variant.on - 1
+        variant.bases, variant.rises = basesOf(variant), {}
+        local left, right, rises = 0, #variant.on - 1, variant.rises
         for _, cell in ipairs(variant.cells) do
             if cell[2] >= 0 and not cell.isSoft then left, right = min(left, cell[1]), max(right, cell[1]) end
         end
@@ -393,7 +393,16 @@ return function(level)
             end
         end
         for _, base in ipairs(variant.bases) do
-            for _, part in ipairs(base) do learn(part[1], part[2] - base.skip, part[3] - base.row) end
+            for _, part in ipairs(base) do
+                learn(part[1], part[2] - base.skip, part[3] - base.row)
+                -- Rows of the floor under it, counted from its first column. Two ends of ground side by side look the same when one of
+                -- them is higher. False where it can be different.
+                for i = 1, part[1].width do
+                    local column, row = part[2] + i - base.skip, part[1].rows[i] and part[3] + part[1].rows[i] - base.row
+                    if rises[column] == nil then rises[column] = row end
+                    if rises[column] ~= row then rises[column] = false end
+                end
+            end
             goRight(base.width - base.skip, base.rise - base.row, base.to)
             goLeft(-base.skip, -base.row, base.before)
         end
@@ -428,6 +437,7 @@ return function(level)
         end
     end
     local mendFloors = include("floors")(data, pictureOf, columnsOf)
+    local ropes = include("ropes")(data, pictureOf)
     -- Tall things are known by the lowest ones, which are the first that are drawn.
     local talls = include("tall")(data, {
         pictureOf = pictureOf, readCells = readCells, columnsOf = columnsOf, words = words, nextIndex = nextIndex, around = AROUND,
@@ -475,8 +485,8 @@ return function(level)
         for _, variant in ipairs(type(name) == "table" and { name } or things[name] or {}) do
             local fits = columns[x] and columns[x][1] and isInside(map, variant, x, columns[x][1])
             for i, column in ipairs(variant.on) do
-                local under = columns[x + i - 1]
-                fits = fits and under and under[3] == column
+                local under, rise = columns[x + i - 1], variant.rises and variant.rises[i]
+                fits = fits and under and under[3] == column and (not rise or under[1] == columns[x][1] + rise)
             end
             if fits then return variant end
         end
@@ -534,7 +544,7 @@ return function(level)
     -- What is on a plane: ground and things on it, as far as it was looked for. Everything else is in the way. `map` is for one that has
     -- been changed, but isn't placed yet.
     local function open(plane, map)
-        map = map or openMap(plane)
+        map = map or (ropes and ropes.open or openMap)(plane)
         local s = { map = map, chains = {}, things = {} }
         local grounds, tops = {}, {} -- what has a place: ground, and a thing in front of it or above it
         local inWay = {}
@@ -1437,18 +1447,19 @@ return function(level)
                 if one[1] >= y1 and one[1] <= y2 and not gone[one[2].chain] then return true end
             end
         end
-        -- The first row from a place down that isn't empty.
+        -- The first row from a place down that isn't empty, or the one below the map.
         local function nextFilled(x, y)
             if not filled[x] then
                 filled[x] = {}
                 local row = map.height
                 for i = map.height - 1, 0, -1 do
-                    if map.get(x, i) ~= wmEMPTY then row = i end
+                    if map.get(x, i) ~= wmEMPTY or map.isInWay(x, i) then row = i end
                     filled[x][i] = row
                 end
             end
             return filled[x][max(0, y)] or map.height
         end
+        s.nextFilled = nextFilled
         -- What is where a piece or a thing would be: false for something unknown, or a list of { object, first and last column, count }.
         -- For a piece that's the ground there, also under a thing.
         function s.obstacles(piece, x, y)
@@ -1464,7 +1475,7 @@ return function(level)
                     local object, ground, isEmpty = tops[place], grounds[place], false
                     if not object and not ground then
                         local tile = map.get(cellX, cellY)
-                        isEmpty = tile == wmEMPTY or tile == wmOUTOFBOUND
+                        isEmpty = (tile == wmEMPTY or tile == wmOUTOFBOUND) and not map.isInWay(cellX, cellY)
                         if not isEmpty then object, ground = s.find(cellX, cellY) end
                         if not isEmpty and not object and not ground then ground = s.partAt(cellX, cellY) end
                     end
@@ -2063,7 +2074,13 @@ return function(level)
                 local was, now = old[x], columns[x]
                 return not was and not now or was and now and (not thing.isBelow and was[3] == now[3] or isStrange and was[6] == now[6])
             end
-            for i = 0, #variant.on - 1 do if not isSame(thing.x + i) then return false end end
+            local from, to = old[thing.x], columns[thing.x]
+            for i = 0, #variant.on - 1 do
+                local was, now = old[thing.x + i], columns[thing.x + i]
+                if not isSame(thing.x + i) then return false end
+                -- A step between two ends of ground that were side by side can come or go.
+                if now and now[1] and was[1] and to[1] and from[1] and now[1] - to[1] ~= was[1] - from[1] then return false end
+            end
             for _, cell in ipairs(isStrange and variant.cells or {}) do
                 local x, y = thing.x + cell[1], thing.y + cell[2]
                 local was, now = old[x] and old[x][1], columns[x] and columns[x][1]
@@ -2394,7 +2411,9 @@ return function(level)
             if first then return false, first, last end
             local inWay
             for k, tile in pairs(cells) do
-                if s.drawn[k] ~= tile and not s.drawn[k] and map.get(split(k)) ~= wmEMPTY and not isLoose(k) and not s.goesAlong(k) then
+                local isNew = s.drawn[k] ~= tile and not s.drawn[k]
+                local isRope = isNew and map.isInWay(split(k))
+                if isRope or isNew and map.get(split(k)) ~= wmEMPTY and not isLoose(k) and not s.goesAlong(k) then
                     inWay = owners[k]
                     if not inWay.variant or inWay.isNew then return false end
                 end
@@ -3556,6 +3575,6 @@ return function(level)
         groupOf = groupOf,
         behind = behind, countCuts = countCuts,
         isInside = isInside, show = show, columnsOf = columnsOf, found = found, things = things, tall = data.tall or {}, talls = talls,
-        period = period, near = near, highest = HIGHEST, least = LEAST,
+        ropes = ropes, period = period, near = near, highest = HIGHEST, least = LEAST,
     }
 end

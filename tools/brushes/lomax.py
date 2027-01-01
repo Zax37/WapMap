@@ -88,6 +88,7 @@ class World:
         self.report, self.owned, self.other, self.fill, self.feet, self.stands = [], set(), {}, set(), {}, {}
         self.parts, self.avoided = set(), set()  # see mixed() and avoid()
         self.closed, self.below, self.edges, self.plain, self.talls, self.crowns = {}, None, set(), None, [], []
+        self.ropes = []
         tiles = {int(number): tile for number, tile in data.get("tiles", {}).items()}
         self.picture = {number: tile["picture"] for number, tile in tiles.items() if "picture" in tile}
         self.collision = {number: tile.get("collision", 0) for number, tile in tiles.items()}
@@ -632,6 +633,29 @@ class World:
             feet=[(on, first, read(text, first), *cost) for on, first, text, *cost in feet],
             joins=[(on, first, read(text), *cost) for on, first, text, *cost in joins]))
 
+    def rope(self, name, rise, columns, left, right):
+        """A rope between two poles, see lib/ropes.lua. `columns` repeat, each time `rise` rows further down: (row of the first tile,
+        what it looks like, other looks...), with the tiles of a look from top to bottom. Both sides have the poles that it can be tied
+        to: (column, row, text, ...), where the text has the tiles of a knot, "12=34" is 12 instead of the pole's own 34, and its first
+        tile is counted from the knot. After it comes the place where the first of the columns would begin, and how many columns the pole
+        has if it isn't one. Or it's (None, None, tiles, ...) for thin poles that look the same with a rope, when one of them is there."""
+        def number(tile):
+            return self.usual(int(tile), Counter({raw: self.uses[raw] for raw in self.raws[int(tile)] | {int(tile)}}))
+        def ends(places):
+            result = []
+            for first, top, text, at, *width in places:
+                if first is None:
+                    result.append((at, 1, None, [number(tile) for tile in text.split()]))
+                    continue
+                cells = [(first + i, top + y, *map(number, word.split("="))) for y, row in enumerate(text.split("\n"))
+                         for i, word in enumerate(row.split()) if word != "."]
+                result.append((at, *(width or (1,)), cells, None))
+            return result
+        self.ropes.append((name, rise, [(row, [[number(tile) for tile in look.split()] for look in looks]) for row, *looks in columns],
+                           ends(left), ends(right)))
+        self.owned |= {self.picture_of(tile) for _, looks in self.ropes[-1][2] for look in looks for tile in look}
+        self.owned |= {self.picture_of(cell[2]) for side in self.ropes[-1][3:] for _, _, cells, _ in side for cell in cells or []}
+
     def crown(self, name, whole):
         """What can be seen of a thing that stands below the edge of the map, such as the crown of a tree: all that the thing with this
         name has above its floor, or what is in a place on a map, given as (room, x, y, width, height)."""
@@ -973,8 +997,11 @@ class World:
             self.picture_of(tile) for piece in self.pieces for cells in piece.joints.values() for _, _, tile in cells}, usual)
         used |= self.fill | set(self.other)
         floors = self.find_floors(used)
+        tied = {self.picture_of(tile) for _, _, columns, *_ in self.ropes for _, looks in columns for look in looks for tile in look}
+        tied |= {self.picture_of(tile) for _, _, _, *sides in self.ropes for side in sides for _, _, cells, posts in side
+                 for tile in posts or [cell[2] for cell in cells]}
         same = ["[%d] = %d" % (self.identity(tile), self.identity(picture)) for tile, picture in sorted(self.picture.items())
-                if picture in used]
+                if picture in used | tied]
         lines += ["    same = {"] + wrap(same, 8) + ["    },"]
         lines += ["    floors = {"] + [line for shape, tiles in floors.items() for line in (
             ['        ["%s"] = {' % shape] + wrap([str(self.identity(tile)) for tile in tiles], 12) + ["        },"])] + ["    },"]
@@ -1080,6 +1107,25 @@ class World:
                         fields += ["x = %d" % aside] if aside else []
                         lines += ["                {"] + wrap(fields + rows(tiles), 20) + ["                },"]
                     lines += ["            },"] if tall[part] else []
+                lines.append("        },")
+            lines.append("    },")
+        if self.ropes:
+            lines.append("    ropes = {")
+            numbers = lambda *list: "{ %s }" % ", ".join(str(self.identity(one)) for one in list)
+            for name, rise, columns, *sides in self.ropes:
+                lines.append('        ["%s"] = {' % name)
+                lines.append("            rise = %d," % rise)
+                lines += ["            columns = {"] + wrap(
+                    ["{ %d, %s }" % (row, ", ".join(numbers(*look) for look in looks)) for row, looks in columns], 16) + ["            },"]
+                for side, ends in zip(("left", "right"), sides):
+                    lines.append("            %s = {" % side)
+                    for at, width, cells, posts in ends:
+                        fields = ["at = { %d, %d }" % at] + (["width = %d" % width] if width > 1 else [])
+                        fields += ["posts = " + numbers(*posts)] if posts else ["{ %d, %d, %s }" % (
+                            x, y, ", ".join(str(self.identity(tile)) for tile in tiles)) for x, y, *tiles in cells]
+                        one = "{ %s }," % ", ".join(fields)
+                        lines += [" " * 16 + one] if len(one) <= 112 else [" " * 16 + "{"] + wrap(fields, 20) + [" " * 16 + "},"]
+                    lines.append("            },")
                 lines.append("        },")
             lines.append("    },")
         lines += ["}", ""]
@@ -1453,6 +1499,7 @@ def haunted(world):
     world.thing("stone", "171-173 238 239")
     world.thing("leaning tree", "1604-1606 1620-1625 1636-1642 1650-1657 1669-1673 1689-1691 1707-1709 1721-1723 1732-1734")
     world.thing("tree leaning left", "13-16 32-38 66-73 111-117 166-170 229-232 295-298 356-358 409-412")
+    world.thing("tree leaning over an edge", "13-16 32-38 66-73 111-117 154-156 166-170 213 214 229-232 295-298 356-358 408-412", top=411)
     world.thing("bent tree", "444-446 490-492 556-558 646 647 732 879 938")
     world.thing("wooden cross", "21 45-47 85-87", odd=0.5)
     world.thing("skull", "174 175 241 242 300")
@@ -1702,6 +1749,7 @@ def haunted(world):
 
     ships(world)
     stakes(world)
+    ropes(world)
 
 
 def ships(world):
@@ -1954,6 +2002,32 @@ def stakes(world):
     world.tall("low stake", "1787\n1793", "1798\n1793", free=True)
     world.tall("stake on two", "1579 1580\n1574 1575", "1566 1567\n3108 3109", [
         ("a3 a4", -2, "1579 1580\n1574 1593\n1607 1608"), ("a5 a6", -2, "1579 1580\n1574 1593\n3140 3141")], free=True)
+    # Some are mirrored above the place where a rope is tied to them.
+    world.instead("1801 1808 1775 1772 1775", "2735 2736 2737 2942 1834")
+    world.instead("1798 1793 1787", "2141 2161 2188")
+    world.instead("2852 2853 1710 1711 1692 1693", "1594 1595 1610 1611 1626 1627")
+
+
+def ropes(world):
+    """Ropes between the stakes of HAUNTED, on which one can slide. Those that go up or down do so by a row in two columns. Each knot
+    fits only some rows of a stake, but a low stake is a stake half a row higher."""
+    start = -1, 0, "1851 1852=1772\n. 1874=1775"
+    end = 0, 0, "1855=1772 1856\n1875=1775"
+    world.rope("flat", 0, [(0, "1854", "1853")], [(*start, (0, 0))], [(*end, (0, 0))])
+    masts = None, None, "1975 1987 2000 2011 2015"
+    world.rope("down", 1, [(-1, "1782 1788", "2010 2024", "2286 1788"), (0, "1789", "1990")], [
+        (-1, -1, "1777 1778=1798\n1780 1781=1793", (1, 1)), (*masts, (1, 1)), (*masts, (0, 0)),
+    ], [
+        (*end, (0, 1)), (0, 0, "1889=1787 1890\n. 1907", (0, 1)), (0, 0, "2287=1787 2288\n2348=1793 2349", (-1, 1)),
+    ])
+    world.rope("up", -1, [(0, "1768 1771", "1773 1776"), (0, "1769", "1774")], [
+        (*start, (0, 0)), (-1, 0, "1777 1815=1787\n1780 1830=1793", (1, 0)),
+    ], [(0, -1, "2738=1772 1856\n1770=1775", (0, -1))])
+    world.rope("down between wide stakes", 1, [
+        (-1, "1578 1581", "1573 1576", "1578 1585"), (0, "1577", "1572", "1609", "1658"),
+    ], [(0, -1, "1568=3108 1569=3109\n1570=1579 1571=1580", (1, 0), 2)], [
+        (0, 0, "1659=1692 1660=1693\n1674=1710 1675=1711", (0, 1), 2),
+    ])
 
 
 def west(world):

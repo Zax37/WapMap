@@ -76,6 +76,16 @@ return function(data, help)
         tall.tip = tall.tip + tall.x -- the column of its uppermost tile, when nothing repeats
         talls[#talls + 1], talls.width = tall, max(talls.width, tall.width)
     end
+    -- Their uppermost tile can look otherwise.
+    local more = {}
+    for other, list in pairs(data.other or {}) do
+        local found = {}
+        for _, usual in ipairs(tips[other] and {} or list) do
+            for _, tall in ipairs(tips[usual] or {}) do found[#found + 1] = tall end
+        end
+        if found[1] then more[other] = found end
+    end
+    for other, list in pairs(more) do tips[other] = list end
 
     -- Those that look like this one and can take its place, which is the first of them.
     function talls.kinOf(tall)
@@ -312,7 +322,7 @@ return function(data, help)
         local function name(x, y) return x .. " " .. y end
         for _, cell in ipairs(cells) do tileAt[name(cell[1], cell[2])] = cell[3] end
         -- Is it one whose first row begins here? With `isBehind` most of it can be behind others, but not something else. Returns it,
-        -- { { cell, tile, is it as usual }, ... } and how many of them are.
+        -- { { cell, tile, is it the usual one }, ... } and how many of them are like that.
         local function read(tall, x, y, isBehind)
             local variant, own, good = talls.free(map, tall, y), {}, 0
             for _, cell in ipairs(variant and variant.cells or {}) do
@@ -322,7 +332,7 @@ return function(data, help)
                     if not tile then return end
                     local isUsual = help.isLike(pictureOf(tile), cell.picture)
                     if isBehind and not isUsual and not owners[name(cellX, cellY)] then return end
-                    own[#own + 1], good = { cell, tile, isUsual }, good + (isUsual and 1 or 0)
+                    own[#own + 1], good = { cell, tile, pictureOf(tile) == cell.picture }, good + (isUsual and 1 or 0)
                 end
             end
             if #own == 0 or good < (isBehind and LIKELY or SURE) * #own then return end

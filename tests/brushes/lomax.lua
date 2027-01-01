@@ -152,11 +152,11 @@ local function check()
     local cells = pieces.behind(s)
     for y = 0, HEIGHT - 1 do
         for x = 0, WIDTH - 1 do
-            local wanted = cells[(y + 16) * 65536 + x + 16] or wmEMPTY
+            local wanted, there = cells[(y + 16) * 65536 + x + 16] or wmEMPTY, s.map.get(x, y) -- without ropes, when they are whole
             local loose = wanted == wmEMPTY and s.looseAt(x, y)
             -- Some tall things also stand without ground, behind the lower edge of the map.
-            if picture(map[y][x]) ~= picture(wanted) and not (loose and loose.variant.tall) then
-                return string.format("%d at %d,%d instead of %d", map[y][x], x, y, wanted)
+            if picture(there) ~= picture(wanted) and not (loose and loose.variant.tall) then
+                return string.format("%d at %d,%d instead of %d", there, x, y, wanted)
             end
         end
     end
@@ -1088,6 +1088,75 @@ local function checkAbove(brushes, brush, own)
 end
 
 local failed = 0
+-- A rope goes from where the button went down to the mouse, whatever the mouse did in between, and has a pole at each end. The right
+-- button takes only the rope, and a click between the two poles ties it again. It goes along when a pole is moved, and when one is
+-- removed, it goes too, while the other pole stays.
+local function checkRopes(brushes, brush)
+    local eraser, ROW = brushes[#brushes], 18
+    local function find()
+        local opened = pieces.ropes.open(0)
+        for y = 0, HEIGHT - 1 do for x = 0, WIDTH - 1 do opened.get(x, y) end end
+        return opened.ropes
+    end
+    local function isSame(wanted)
+        for y = 0, HEIGHT - 1 do for x = 0, WIDTH - 1 do if picture(map[y][x]) ~= picture(wanted[y][x]) then return false end end end
+        return true
+    end
+    for _, isOnGround in ipairs({ true, false }) do
+        for _, far in ipairs({ { 20, 0 }, { -24, 12 }, { 24, 12 }, { -9, 0 }, { 40, -5 } }) do
+            local isDown = far[1] * far[2] > 0
+            local text = string.format("a rope over %d columns and %d rows%s", far[1], far[2], isOnGround and " above ground" or "")
+            if isOnGround then lay(brushes[1], 4, ROW + 16, 85) else clear() end
+            local bare, from = copy(), { 45 - floor(far[1] / 2), ROW - floor(far[2] / 2) }
+            local to = { from[1] + far[1], from[2] + far[2] }
+            draw(brush, from, to)
+            local list, made = find(), copy()
+            local problem = #list ~= 1 and "isn't there" or check()
+            if problem then return text .. ": " .. problem end
+            local left, right = list[1].left, list[1].right
+            local first, last = far[1] > 0 and from or to, far[1] > 0 and to or from
+            local wide = math.abs(left[2] - first[1]) + math.abs(right[2] - last[1])
+            local high = isOnGround and isDown and 0 or math.abs(left[3] - first[2]) + math.abs(right[3] - last[2])
+            if wide > 8 or high > 6 then
+                return string.format("%s is at %d,%d - %d,%d", text, left[2], left[3], right[2], right[3])
+            end
+            map = bare
+            map = copy()
+            draw(brush, from, { from[1], from[2] - 6 }, { to[1], to[2] + 5 }, { from[1] + 1, from[2] }, to)
+            if not isSame(made) then return text .. " is different after a detour" end
+            local x, y = floor((left[2] + right[2]) / 2), nil
+            for _, cell in ipairs(list[1]) do if cell[1] == x then y = cell[2] end end
+            begin()
+            stroke(brush, { { x, y } }, 1, true)
+            problem = #find() > 0 and "is still there" or check()
+            if problem then return string.format("%s, right button at %d,%d: %s", text, x, y, problem) end
+            draw(brush, { x, y })
+            if not isSame(made) then return string.format("%s isn't the same after a click at %d,%d between its poles", text, x, y) end
+            for i, one in ipairs({ left, right }) do
+                local count = 0
+                for _, step in ipairs({ { 2, 0 }, { -4, 0 }, { 12, 0 }, { -12, 2 } }) do
+                    map = made
+                    map = copy()
+                    local box = { eraser.pick(0, one[2], one[3] + 1) }
+                    if box[6] ~= "xy" then return string.format("%s: pole %d can't be moved", text, i) end
+                    local dx, dy = step[1], step[2]
+                    local new = eraser.reshape(0, one[2], one[3] + 1, box[1] + dx, box[2] + dy, box[3] + dx, box[4] + dy)
+                    count = count + (new and 1 or 0)
+                    problem = #find() ~= 1 and "has lost the rope" or not new and not isSame(made) and "changes for nothing" or check()
+                    if problem then return string.format("%s: pole %d moved by %d,%d %s", text, i, dx, dy, problem) end
+                end
+                if count == 0 then return string.format("%s: pole %d doesn't move", text, i) end
+                map = made
+                map = copy()
+                eraser.reshape(0, one[2], one[3] + 1)
+                local other = i == 1 and right or left
+                problem = #find() > 0 and "leaves the rope" or map[other[3] + 1][other[2]] == wmEMPTY and "takes the other one" or check()
+                if problem then return string.format("%s: removing pole %d %s", text, i, problem) end
+            end
+        end
+    end
+end
+
 for _, name in ipairs(SETS) do
     if not ONLY or name:sub(1, #ONLY) == ONLY then
         for _, empty in ipairs({ false, true }) do
@@ -1108,6 +1177,7 @@ for _, name in ipairs(SETS) do
                 problem = problem or free and string.format("%s without ground: %s", brush.name, free)
                 local pillar = empty and own and own.names[1] and checkPillars(brushes, brush, own.names)
                 problem = problem or pillar and string.format("%s: %s", brush.name, pillar)
+                problem = problem or empty and own and own.rope and checkRopes(brushes, brush)
                 if problem then
                     failed = failed + 1
                     print(name .. ", " .. problem)
