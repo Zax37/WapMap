@@ -12,8 +12,8 @@
 #include "../imguiTheme.h"
 #endif
 
-#define WIN_HOTKEYS_CATEGORIES 4
-#define WIN_HOTKEYS_COUNT {11, 22, 22, 12}
+#define WIN_HOTKEYS_CATEGORIES 5
+#define WIN_HOTKEYS_COUNT {11, 22, 22, 13, 10}
 
 const char* winHotkeys::getStr(const wchar_t* str) {
     return GETL2SV("Win_Hotkeys", str);

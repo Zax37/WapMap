@@ -261,6 +261,8 @@ public:
     void HGE_CALL Input_SetPhysicalMouseScreenPos(float x, float y);
     void HGE_CALL Input_GetPhysicalMouseButtons(bool* left, bool* right, bool* middle);
     void HGE_CALL Input_SetKeyboardCaptureOverride(bool enabled);
+    // Keys that also work when a tool window has the focus, but not while a text is written.
+    void HGE_CALL Input_SetSharedKeys(std::vector<int> keys);
 #endif
     int HGE_CALL Input_GetMouseWheel();
     bool HGE_CALL Input_IsMouseOver();

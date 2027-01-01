@@ -1044,6 +1044,15 @@ namespace State {
 
         void HandleHotkeys();
 
+        // Keys of the brush tool. False when none of them was pressed.
+        bool BrushHotkeys();
+
+        // Remembers the chosen tile or brush for SwitchDrawingChoice. With `browsing` it's only on the way to another one.
+        void FollowDrawingChoice(bool browsing = false);
+
+        // Goes back to the tile or brush used before, and the next time to this one.
+        void SwitchDrawingChoice();
+
         //events
         void ApplicationStartup(); //executed when intro is done
         void PrepareForDocumentSwitch();
@@ -1273,7 +1282,7 @@ namespace State {
         void Export();
 
         int iTileDrawStartX = -1, iTileDrawStartY = -1;
-        int iBrushButton = 0; // the mouse button that the brush is used with now, the right one removes
+        bool bBrushStroke = false; // the brush is being used now, with the left button held
         bool bBrushPreviewDue = false, bBrushPreviewShift = false;
         float fBrushPreviewSince = 0, fBrushPreviewTime = 0;
 

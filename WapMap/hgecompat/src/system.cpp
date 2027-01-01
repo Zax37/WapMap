@@ -804,6 +804,10 @@ void HGE::Input_GetPhysicalMouseButtons(bool* left, bool* right, bool* middle) {
 void HGE::Input_SetKeyboardCaptureOverride(const bool enabled) {
     impl_->imguiKeyboardCaptureOverride = enabled;
 }
+
+void HGE::Input_SetSharedKeys(std::vector<int> keys) {
+    impl_->sharedKeys = std::move(keys);
+}
 #endif
 
 int HGE::Input_GetMouseWheel() {
@@ -1032,8 +1036,17 @@ bool HGE::RunOneFrame() {
         ImGui_ImplSDL3_ProcessEvent(&event);
 #endif
         // Everything below serves the legacy UI, which lives in the main window.
-        if (!eventWindow || eventWindow != state.window) {
+        if (!eventWindow) continue;
+        const bool inMainWindow = eventWindow == state.window;
+        if (!inMainWindow) {
+#ifdef WAPMAP_ENABLE_IMGUI
+            // Shortcuts work also in tool windows and maps that are outside of it. Alt+F4 closes only that window.
+            if (event.type != SDL_EVENT_KEY_DOWN && event.type != SDL_EVENT_KEY_UP) continue;
+            if (event.type == SDL_EVENT_KEY_DOWN && (event.key.mod & SDL_KMOD_ALT) &&
+                (event.key.scancode == SDL_SCANCODE_RETURN || event.key.scancode == SDL_SCANCODE_F4)) continue;
+#else
             continue;
+#endif
         }
         // Legacy widgets only override the cursor for special cases.
         // Restore the default before dispatching each new mouse movement.
@@ -1054,7 +1067,7 @@ bool HGE::RunOneFrame() {
             state.imguiCapturedMouseButtons[static_cast<size_t>(buttonIndex)] = false;
             continue;
         }
-        if (ImGui::GetIO().WantCaptureKeyboard && !state.imguiKeyboardCaptureOverride) {
+        if ((ImGui::GetIO().WantCaptureKeyboard || !inMainWindow) && !state.imguiKeyboardCaptureOverride) {
             const bool systemShortcut =
                 event.type == SDL_EVENT_KEY_DOWN && (event.key.mod & SDL_KMOD_ALT) &&
                 (event.key.scancode == SDL_SCANCODE_RETURN || event.key.scancode == SDL_SCANCODE_F4);
@@ -1065,7 +1078,9 @@ bool HGE::RunOneFrame() {
                 const bool popup = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
                 mapShortcut = key == HGEK_CTRL || key == HGEK_SHIFT ||
                     ((event.key.mod & SDL_KMOD_CTRL) && (key == HGEK_Z || key == HGEK_Y ||
-                        (!popup && (key == HGEK_S || key == HGEK_O || key == HGEK_N))));
+                        (!popup && (key == HGEK_S || key == HGEK_O || key == HGEK_N)))) ||
+                    (!popup && !(event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT)) &&
+                        std::find(state.sharedKeys.begin(), state.sharedKeys.end(), key) != state.sharedKeys.end());
             }
             if (event.type == SDL_EVENT_KEY_DOWN && !systemShortcut && !mapShortcut) {
                 state.imguiCapturedKeyCodes.insert(static_cast<int>(event.key.scancode));

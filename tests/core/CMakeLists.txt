@@ -47,6 +47,10 @@ add_executable(location_history_tests locationHistory.cpp)
 target_link_libraries(location_history_tests PRIVATE wapcore)
 add_test(NAME location_history_tests COMMAND location_history_tests)
 
+add_executable(last_two_tests lastTwo.cpp)
+target_link_libraries(last_two_tests PRIVATE wapcore)
+add_test(NAME last_two_tests COMMAND last_two_tests)
+
 add_executable(zip_file_tests zipFile.cpp)
 target_link_libraries(zip_file_tests PRIVATE wapcore)
 add_test(NAME zip_file_tests COMMAND zip_file_tests)

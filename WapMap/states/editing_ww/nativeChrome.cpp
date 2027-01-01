@@ -180,8 +180,10 @@ void State::EditingWW::DrawOwnObjectPopup() {
     ImGui::EndPopup();
 }
 void State::EditingWW::DrawNativeChrome() {
-    if (!hParser || !MDI || MDI->GetDocsCount() == 0)
+    if (!hParser || !MDI || MDI->GetDocsCount() == 0) {
         hge->Input_SetKeyboardCaptureOverride(false);
+        hge->Input_SetSharedKeys({});
+    }
     InitNativeChrome();
     auto& n=*nativeChrome;
     const bool interactive=_isOnTop() && !n.busy && !n.action;

@@ -567,6 +567,7 @@
     <ClInclude Include="..\shared\cREZ.h" />
     <ClInclude Include="..\shared\parallelFor.h" />
     <ClInclude Include="..\shared\fileUtils.h" />
+    <ClInclude Include="..\shared\lastTwo.h" />
     <ClInclude Include="..\shared\locationHistory.h" />
     <ClInclude Include="..\shared\zipFile.h" />
     <ClInclude Include="..\shared\imageFile.h" />

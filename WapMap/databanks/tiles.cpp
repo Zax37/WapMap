@@ -221,6 +221,7 @@ void cBankTile::ReloadBrushes() {
         for (auto *old : m_vhSet->m_vBrushes) delete old;
         m_vhSet->m_vBrushes.clear();
         m_vhSet->m_iPickedBrush = -1;
+        m_vhSet->m_lastBrushes = {};
         delete m_vhSet->m_hEraser;
         m_vhSet->m_hEraser = NULL;
     }

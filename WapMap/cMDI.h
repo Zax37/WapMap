@@ -3,6 +3,7 @@
 
 #include "../shared/cWWD.h"
 #include "../shared/gcnWidgets/wContext.h"
+#include "../shared/lastTwo.h"
 #include "cUndoManager.h"
 #include "ownObjects.h"
 #include <map>
@@ -133,6 +134,7 @@ struct DocumentData {
     int iTileSelectX1, iTileSelectY1, iTileSelectX2, iTileSelectY2;
     int iTilePicked[TILE_INVENTORY_SLOTS] = {-3, -3, -3, -3, -3, -3, -3, -3};
     int iTileSlot = 0;
+    cLastTwo<std::pair<int, int>> lastTiles; // the slot and the tile in it
 
     // Easy edit hidden while another map is active.
     struct ObjectEdit {

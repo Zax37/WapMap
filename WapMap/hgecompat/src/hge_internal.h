@@ -189,6 +189,7 @@ struct HGE::Impl {
     bool imguiOwnsCursor{};
     SDL_Cursor* imguiCursor{};
     bool imguiKeyboardCaptureOverride{};
+    std::vector<int> sharedKeys;
     bool applicationFocused{};
     float delta{};
     int fps{};
