@@ -762,11 +762,15 @@ namespace State {
 
         lmCustomLogics = new gcn::GenericListModel();
         auto *custLogics = GV->editState->hCustomLogics;
-        auto globalScriptName = custLogics->GetGlobalScript()->GetName();
-        for (int i = 0; i < custLogics->getNumberOfElements(); i++) {
-            if (custLogics->getElementAt(i) != globalScriptName)
-                lmCustomLogics->addElement(custLogics->getElementAt(i));
+        auto *globalScript = custLogics->GetGlobalScript();
+        if (globalScript != NULL) {
+            auto name = globalScript->GetName();
+            for (int i = 0; i < custLogics->getNumberOfElements(); i++) {
+                if (custLogics->getElementAt(i) != name)
+                    lmCustomLogics->addElement(custLogics->getElementAt(i));
+            }
         }
+
 
         tddadvCustomLogic = new SHR::TextDropDown(isCustomLogic ? obj->GetName() : "", lmCustomLogics);
         tddadvCustomLogic->setDimension(gcn::Rectangle(0, 0, 230, 20));
