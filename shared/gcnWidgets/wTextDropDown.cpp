@@ -339,8 +339,11 @@ namespace SHR {
         } else if (mCaretPosition == -1 && key.getValue() == Key::SPACE) {
             dropDown();
         } else if (key.isCharacter() || key.isNumber()) {
-            if (mCaretPosition < 0)
+            if (mCaretPosition < 0) {
                 mCaretPosition = mText.length();
+                bSelection = 1;
+                mSelectionPosition = 0;
+            }
             if (bSelection) {
                 int caretpos = (mSelectionPosition < mCaretPosition ? mSelectionPosition : mCaretPosition);
                 deleteSelection();
@@ -741,7 +744,9 @@ namespace SHR {
 
     void TextDropDown::deleteSelection() {
         int min = (mCaretPosition < mSelectionPosition ? mCaretPosition : mSelectionPosition);
+        if (min < 0) min = 0;
         int max = (mCaretPosition < mSelectionPosition ? mSelectionPosition : mCaretPosition);
+        if (max > mText.size()) max = mText.size();
         mText.erase(min, max - min);
         if (mCaretPosition == max)
             mCaretPosition -= max - min;
