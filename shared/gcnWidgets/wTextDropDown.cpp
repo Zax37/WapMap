@@ -144,7 +144,7 @@ namespace SHR {
         fnt->SetColor(SETA(0xe1e1e1, (isEnabled() ? 0xFF : 0x77) * getAlpha() / 255.f));
         fnt->Render(x + 5 - mXScroll, ceil(y + h / 2) - 1, HGETEXT_LEFT | HGETEXT_MIDDLE, mText.c_str(), true);
 
-        if (bTextFocused && mSelectionPosition != -1 && mSelectionPosition != mCaretPosition) {
+        if (mSelectionPosition != -1 && mSelectionPosition != mCaretPosition) {
             int starti, endi;
             if (mCaretPosition < mSelectionPosition) {
                 starti = mCaretPosition;
@@ -153,13 +153,13 @@ namespace SHR {
                 starti = mSelectionPosition;
                 endi = mCaretPosition;
             }
-            int startX = x + GV->fntMyriad16->GetStringWidth(mText.substr(0, starti).c_str(), false, true) - mXScroll + 5,
-                endX = x + GV->fntMyriad16->GetStringWidth(mText.substr(0, endi).c_str(), false, true) - mXScroll + 5;
+            int startX = x + GV->fntMyriad16->GetStringWidth(mText.substr(0, starti).c_str(), false, true) + 5,
+                endX = x + GV->fntMyriad16->GetStringWidth(mText.substr(0, endi).c_str(), false, true) + 5;
             SHR::SetQuad(&q, 0x553393e6, startX, y + 4, endX, y + getFont()->getHeight() + 1);
             hge->Gfx_RenderQuad(&q);
             hge->Gfx_RenderLine(startX, y + 4, startX, y + getFont()->getHeight() + 1, 0xFF3393e6);
             hge->Gfx_RenderLine(endX, y + 4, endX, y + getFont()->getHeight() + 1, 0xFF3393e6);
-        } else if (isFocused() && mCaretPosition >= 0 && mCaretPosition <= mText.length()) {
+        } else if ((isFocused() || mScrollArea->isFocused()) && mCaretPosition >= 0 && mCaretPosition <= mText.length()) {
             // draw caret
             int x = GV->fntMyriad16->GetStringWidth(mText.substr(0, mCaretPosition).c_str(), false, true);
             graphics->setColor(0x3393e6);
