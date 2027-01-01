@@ -183,7 +183,8 @@ void State::EditingWW::FollowDrawingChoice(bool browsing) {
         auto *set = hTileset->GetSet(GetActivePlane()->GetImageSet(0));
         const auto tool = hwinBrushPicker->GetTool();
         if (!set || (tool == BrushToolPaint && !set->GetPickedBrush())) return;
-        set->GetLastBrushes().Follow(tool == BrushToolPaint ? set->GetPickedBrushIndex() : -tool, browsing);
+        const int slot = set->GetBrushSlotIndex();
+        set->GetLastBrushes().Follow({slot, set->GetBrushSlot(slot).choice}, browsing);
     } else if (iActiveTool == EWW_TOOL_PENCIL || iActiveTool == EWW_TOOL_FILL || iActiveTool == EWW_TOOL_PIPETTE) {
         auto *doc = MDI->GetActiveDoc();
         doc->lastTiles.Follow({doc->iTileSlot, doc->iTilePicked[doc->iTileSlot]}, browsing);
@@ -195,13 +196,8 @@ void State::EditingWW::SwitchDrawingChoice() {
         auto *set = hTileset->GetSet(GetActivePlane()->GetImageSet(0));
         if (!set) return;
         if (const auto other = set->GetLastBrushes().Switch()) {
-            if (*other >= 0) hwinBrushPicker->Pick(set, *other);
-            else hwinBrushPicker->SetTool(enBrushTool(-*other));
-        } else if (hwinBrushPicker->GetTool() != BrushToolPaint) {
-            hwinBrushPicker->SetTool(BrushToolPaint);
-        } else if (hwinBrushPicker->HasTool(BrushToolErase)) {
-            // Until something else is used, it's the eraser.
-            hwinBrushPicker->SetTool(BrushToolErase);
+            hwinBrushPicker->PickSlot(set, other->first);
+            hwinBrushPicker->Pick(set, other->second);
         }
     } else if (iActiveTool == EWW_TOOL_PENCIL || iActiveTool == EWW_TOOL_FILL) {
         auto *doc = MDI->GetActiveDoc();

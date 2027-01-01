@@ -1,6 +1,7 @@
 #include "tiles.h"
 #include "../games/editor.h"
 #include <algorithm>
+#include <array>
 #include <sys/stat.h>
 #include "../globals.h"
 #include "../langID.h"
@@ -213,14 +214,21 @@ void cBankTile::ReloadBrushes() {
     if (m_vAssets.empty())
         return;
 
-    // The same brush stays chosen when it's still there.
-    std::vector<std::string> picked;
+    // The same brushes stay in slots when they're still there.
+    struct SlotNames {
+        std::string choice, brush;
+    };
+    std::vector<std::array<SlotNames, BRUSH_SLOTS>> slots;
     for (auto & m_vhSet : m_vAssets) {
-        cBrush *brush = m_vhSet->GetPickedBrush();
-        picked.emplace_back(brush ? brush->GetName() : "");
+        auto &names = slots.emplace_back();
+        for (int i = 0; i < BRUSH_SLOTS; ++i) {
+            const auto name = [&](int brush) {
+                return brush >= 0 && brush < m_vhSet->GetBrushesCount() ? m_vhSet->GetBrushByIterator(brush)->GetName() : "";
+            };
+            names[i] = {name(m_vhSet->m_brushSlots[i].choice), name(m_vhSet->m_brushSlots[i].brush)};
+        }
         for (auto *old : m_vhSet->m_vBrushes) delete old;
         m_vhSet->m_vBrushes.clear();
-        m_vhSet->m_iPickedBrush = -1;
         m_vhSet->m_lastBrushes = {};
         delete m_vhSet->m_hEraser;
         m_vhSet->m_hEraser = NULL;
@@ -362,9 +370,20 @@ void cBankTile::ReloadBrushes() {
             delete[] lext;
         }
     }
-    for (size_t set = 0; set < m_vAssets.size(); ++set)
-        for (int i = 0; i < m_vAssets[set]->GetBrushesCount(); ++i)
-            if (picked[set] == m_vAssets[set]->GetBrushByIterator(i)->GetName()) m_vAssets[set]->PickBrush(i);
+    for (size_t set = 0; set < m_vAssets.size(); ++set) {
+        const auto find = [&](const std::string &name) {
+            for (int i = 0; !name.empty() && i < m_vAssets[set]->GetBrushesCount(); ++i)
+                if (name == m_vAssets[set]->GetBrushByIterator(i)->GetName()) return i;
+            return -1;
+        };
+        for (int i = 0; i < BRUSH_SLOTS; ++i) {
+            auto &slot = m_vAssets[set]->m_brushSlots[i];
+            slot.brush = find(slots[set][i].brush);
+            if (slot.choice < 0) continue;
+            const int brush = find(slots[set][i].choice);
+            slot.choice = brush >= 0 ? brush : cBrushSlot().choice;
+        }
+    }
     GV->Console->Printf("~g~Brushes reloaded for ~y~%d ~g~image sets.", int(m_vAssets.size()));
 }
 

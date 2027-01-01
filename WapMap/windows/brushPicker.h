@@ -36,7 +36,8 @@ enum enBrushTool {
 };
 
 // Brushes of the tileset on the active plane and settings of the chosen one. It's open as long as the brush tool is used,
-// and follows the active map. The tileset remembers which brush is chosen.
+// and follows the active map. Brushes, selecting and the eraser are put in slots, like tiles in the tile picker, and the tileset
+// remembers them.
 class winBrushPicker : public cWindow {
 private:
     SHR::But *butReload;
@@ -49,7 +50,6 @@ private:
     SHR::Lab *labPaintOn, *labSwitching, *labMoving, *labAgain, *labDeleting;
     SHR::DropDown *ddPaintOn;
     enBrushShape shape = BrushShapePoint;
-    enBrushTool tool = BrushToolPaint;
     std::map<std::string, int> sliderValues; // by name, so all brushes have the same size
     WIDG::Viewport *vp;
     int shownBrush = 0; // the one whose settings are in conSettings
@@ -62,7 +62,7 @@ private:
         float x1, y1, x2, y2;
     };
 
-    static std::vector<PicturePart> GetPictureParts(cBrush *brush, cTileImageSet *set, float x, float y);
+    static std::vector<PicturePart> GetPictureParts(cBrush *brush, cTileImageSet *set, float x, float y, float size);
 
 #ifdef WAPMAP_ENABLE_IMGUI
     bool open = false, positionOnOpen = false, stopRequested = false;
@@ -71,6 +71,15 @@ private:
 #endif
 
     static cTileImageSet *GetSet();
+
+    // What to draw in a slot: one of EWW_TILE_*, an icon of a tool, and a brush.
+    struct SlotPicture {
+        int tile;
+        hgeSprite *icon = nullptr;
+        cBrush *brush = nullptr;
+    };
+
+    static SlotPicture GetSlotPicture(cTileImageSet *set, int slot);
 
     void Layout();
 
@@ -99,8 +108,10 @@ public:
 
     enBrushShape GetShape() { return shape; }
 
+    // The one in the current slot.
     enBrushTool GetTool();
 
+    // Puts it in the current slot. Painting takes back the last brush of this slot.
     void SetTool(enBrushTool newTool);
 
     // Whether the brushes of the active plane have it.
@@ -112,8 +123,10 @@ public:
     // Chooses it, or goes back to free drawing when it's already chosen.
     void ToggleShape(enBrushShape which);
 
-    // Choosing a brush goes back to painting.
-    void Pick(cTileImageSet *set, int brush);
+    // Puts a brush, or a tool when it's negative, in the current slot.
+    void Pick(cTileImageSet *set, int choice);
+
+    void PickSlot(cTileImageSet *set, int slot);
 
     enBrushPaintOn GetPaintOn() { return enBrushPaintOn(std::max(0, ddPaintOn->getSelected())); }
 
