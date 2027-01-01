@@ -9,6 +9,5 @@ bool InstallWin32WindowFeatures(HWND window, HGE* hge, bool acceptFiles);
 void RemoveWin32WindowFeatures(HWND window);
 void GetWin32DroppedFilesPosition(int* x, int* y);
 void MakeWin32WindowResizable(HWND window); // without the frame of the system, its messages have to be handled
-void UpdateWin32ResizePreview(HWND window, UINT message, LPARAM lparam);
 
 #endif

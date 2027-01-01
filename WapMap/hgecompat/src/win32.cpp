@@ -160,7 +160,6 @@ private:
 };
 
 LRESULT CALLBACK WapProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
-    UpdateWin32ResizePreview(window, message, lparam);
     switch (message) {
     case WM_MOUSEACTIVATE:
         return MA_ACTIVATE;
@@ -248,53 +247,6 @@ LRESULT CALLBACK WapProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam
 
 }
 
-void UpdateWin32ResizePreview(HWND window, UINT message, LPARAM lparam) {
-    // The native sizing loop blocks the render loop. Use an owned overlay
-    // with a hollow region so previewing the bounds never redraws the editor.
-    constexpr wchar_t property[] = L"WapMap.ResizePreview";
-    auto preview = static_cast<HWND>(GetPropW(window, property));
-    if (message == WM_EXITSIZEMOVE || message == WM_NCDESTROY) {
-        if (preview) {
-            RemovePropW(window, property);
-            DestroyWindow(preview);
-        }
-        return;
-    }
-    if (message != WM_SIZING || !lparam) return;
-
-    const auto& bounds = *reinterpret_cast<const RECT*>(lparam);
-    const int width = bounds.right - bounds.left;
-    const int height = bounds.bottom - bounds.top;
-    if (width <= 0 || height <= 0) return;
-    if (!preview) {
-        preview = CreateWindowExW(
-            WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
-            L"STATIC", nullptr, WS_POPUP | SS_WHITERECT,
-            bounds.left, bounds.top, width, height, window, nullptr,
-            GetModuleHandleW(nullptr), nullptr);
-        if (!preview) return;
-        if (!SetPropW(window, property, preview)) {
-            DestroyWindow(preview);
-            return;
-        }
-        SetLayeredWindowAttributes(preview, 0, 230, LWA_ALPHA);
-    }
-    const int border = GetSystemMetrics(SM_CXSIZEFRAME);
-    const int thickness = border > 2 ? border : 3;
-    const auto region = CreateRectRgn(0, 0, width, height);
-    const auto interior = CreateRectRgn(thickness, thickness,
-                                       width - thickness, height - thickness);
-    if (region && interior) {
-        CombineRgn(region, region, interior, RGN_DIFF);
-        if (!SetWindowRgn(preview, region, TRUE)) DeleteObject(region);
-    } else if (region) {
-        DeleteObject(region);
-    }
-    if (interior) DeleteObject(interior);
-    SetWindowPos(preview, HWND_TOP, bounds.left, bounds.top, width, height,
-                 SWP_NOACTIVATE | SWP_SHOWWINDOW);
-}
-
 void MakeWin32WindowResizable(HWND window) {
     DisableNativeFrame(window);
     const auto style = GetWindowLongPtrW(window, GWL_STYLE);
@@ -342,7 +294,6 @@ bool InstallWin32WindowFeatures(HWND window, HGE* hge, const bool acceptFiles) {
 }
 
 void RemoveWin32WindowFeatures(HWND window) {
-    UpdateWin32ResizePreview(window, WM_EXITSIZEMOVE, 0);
     if (window && registeredDropTarget) {
         RevokeDragDrop(window);
         registeredDropTarget = nullptr;

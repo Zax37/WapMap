@@ -92,6 +92,7 @@ float SecondsSince(const std::uint64_t start, const std::uint64_t now = SDL_GetT
 }
 
 #ifdef WAPMAP_ENABLE_IMGUI
+constexpr int documentMinWidth = 320, documentMinHeight = 200; // of the window of a detached map
 using CreatePlatformWindowFn = void (*)(ImGuiViewport*);
 using RenderPlatformWindowFn = void (*)(ImGuiViewport*, void*);
 CreatePlatformWindowFn originalCreatePlatformWindow{};
@@ -148,13 +149,17 @@ LRESULT CALLBACK ViewportWindowProc(HWND window, UINT message, WPARAM wparam, LP
         return DefWindowProcW(window, message, wparam, lparam);
     }
     const auto previousProc = found->second;
-    UpdateWin32ResizePreview(window, message, lparam);
     if (message == WM_MOUSEACTIVATE) {
         return MA_ACTIVATE;
     }
     if (GetWindowLongPtrW(window, GWL_STYLE) & WS_THICKFRAME) { // a map
         if (message == WM_NCCALCSIZE || message == WM_NCPAINT) return 0;
         if (message == WM_NCACTIVATE) return TRUE;
+        if (message == WM_GETMINMAXINFO) { // SDL doesn't know that it can be resized and allows only its current size
+            auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
+            info->ptMinTrackSize = {documentMinWidth, documentMinHeight};
+            return 0;
+        }
         if (message == WM_SYSCOMMAND && (wparam & 0xFFF0) == SC_MAXIMIZE) {
             int count{};
             if (auto** windows = SDL_GetWindows(&count)) {
@@ -211,7 +216,7 @@ void CreatePlatformWindow(ImGuiViewport* viewport) {
 #else
     SDL_SetWindowResizable(window, true);
 #endif
-    SDL_SetWindowMinimumSize(window, 320, 200);
+    SDL_SetWindowMinimumSize(window, documentMinWidth, documentMinHeight);
     SDL_SetWindowHitTest(window, DocumentHitTest, nullptr);
 }
 
@@ -428,6 +433,26 @@ hgeCallback GetCallback(const std::map<hgeFuncState, hgeCallback>& callbacks,
 
 }
 
+#ifdef WAPMAP_ENABLE_IMGUI
+bool HGE::Impl::CapturePointer(SDL_Point position) const {
+    const auto mouse = GetPhysicalMouse(nullptr);
+    if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
+        const auto origin = GetWindowOrigin(window);
+        position.x += origin.x;
+        position.y += origin.y;
+    }
+    const bool legacyDragging = currentKeys[HGEK_LBUTTON] || currentKeys[HGEK_RBUTTON] || currentKeys[HGEK_MBUTTON];
+    bool nativeDragging = false;
+    // MouseDownOwned describes the previous click until ImGui handles a new
+    // one, so a press it has not seen yet must not count as its drag.
+    for (int button = 0; button < 3; ++button)
+        nativeDragging |= imguiCapturedMouseButtons[button] ||
+            (ImGui::GetIO().MouseDownOwned[button] && ImGui::GetIO().MouseDown[button] &&
+             mouse.down(mouseButtons[button]));
+    return WapMapImGui::CapturePointerAt({static_cast<float>(position.x), static_cast<float>(position.y)}, legacyDragging, nativeDragging);
+}
+#endif
+
 HGE::HGE() : impl_(std::make_unique<Impl>()) {}
 
 HGE::~HGE() {
@@ -586,7 +611,14 @@ bool HGE::System_Start() {
         impl_->errorMessage = "System_Initiate must succeed before System_Start.";
         return false;
     }
+    const SDL_EventFilter watch = [](void* hge, SDL_Event* event) {
+        if (event->type == SDL_EVENT_WINDOW_EXPOSED && event->window.data1 == 1) // in the middle of resizing
+            static_cast<HGE*>(hge)->DrawWhileResizing(event->window.windowID);
+        return true;
+    };
+    SDL_AddEventWatch(watch, this);
     while (!impl_->closed && RunOneFrame()) {}
+    SDL_RemoveEventWatch(watch, this);
     // Textures are released by their owners later, so keep the OpenGL context
     // until System_Shutdown and only take the window off the screen.
     impl_->closed = true;
@@ -844,6 +876,87 @@ int HGE::Timer_GetFPS() {
     return impl_->fps;
 }
 
+// Windows runs its own loop while the edge of a window is dragged, so RunOneFrame
+// doesn't return until the button is released. SDL reports from inside that loop
+// that the window has to be drawn, but only to event watchers.
+void HGE::DrawWhileResizing(const unsigned windowId) {
+    auto& state = *impl_;
+    if (state.closed || state.drawing) return;
+    if (windowId == SDL_GetWindowID(state.window)) {
+        int width{}, height{};
+        SDL_GetWindowSize(state.window, &width, &height);
+        if (width != state.intStates[HGE_SCREENWIDTH] || height != state.intStates[HGE_SCREENHEIGHT]) {
+            state.intStates[HGE_SCREENWIDTH] = width;
+            state.intStates[HGE_SCREENHEIGHT] = height;
+            if (const auto callback = GetCallback(state.callbacks, HGE_RESIZEFUNC)) callback();
+        }
+    }
+#ifdef WAPMAP_ENABLE_IMGUI
+    else if (auto* viewport = state.imguiInitialized ? ImGui::FindViewportByPlatformHandle(
+                 reinterpret_cast<void*>(static_cast<std::uintptr_t>(windowId))) : nullptr) {
+        // The events with the new bounds of a detached map are still in the queue.
+        viewport->PlatformRequestMove = viewport->PlatformRequestResize = true;
+    }
+#endif
+    DrawFrame(true);
+}
+
+// While resizing, the cursor belongs to the system.
+void HGE::DrawFrame(const bool resizing) {
+    auto& state = *impl_;
+    state.drawing = true;
+#ifdef WAPMAP_ENABLE_IMGUI
+    if (state.imguiInitialized) {
+        // Legacy frame callbacks can run modal loops. Start NewFrame only after
+        // those callbacks finish, and preserve the cursor selected by guichan.
+        auto& io = ImGui::GetIO();
+        // A native dialog can swallow the release of a button pressed before it opened.
+        const auto currentMouse = GetPhysicalMouse(state.window);
+        for (int button = 0; button < 3; ++button) {
+            if (io.MouseDown[button] && !currentMouse.down(mouseButtons[button])) {
+                io.AddMouseButtonEvent(button, false);
+            }
+        }
+        const bool imguiCursor = !resizing && state.CapturePointer(currentMouse.client);
+        // ImGui sets its cursor only when it changes, so bring it back after a legacy one.
+        if (!resizing && imguiCursor != state.imguiOwnsCursor) {
+            state.imguiOwnsCursor = imguiCursor;
+            if (!imguiCursor) state.imguiCursor = SDL_GetCursor();
+            SDL_SetCursor(imguiCursor && state.imguiCursor ? state.imguiCursor : SDL_GetDefaultCursor());
+        }
+        const auto savedFlags = io.ConfigFlags;
+        if (!imguiCursor) io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+        ImGui_ImplOpenGL3_NewFrame();
+        ImGui_ImplSDL3_NewFrame();
+        ImGui::NewFrame();
+        WapMapImGui::ClampMovingWindowToMonitorWorkArea();
+        io.ConfigFlags = savedFlags;
+        // ImGui stops text input together with its own fields, but the legacy
+        // ones need it as well.
+        if (!SDL_TextInputActive(state.window)) SDL_StartTextInput(state.window);
+    }
+#endif
+    ClearBackbuffer(state.graphics);
+    if (const auto renderCallback = GetCallback(state.callbacks, HGE_RENDERFUNC)) {
+        renderCallback();
+    }
+#ifdef WAPMAP_ENABLE_IMGUI
+    if (state.imguiInitialized) {
+        ImGui::Render();
+        UseTextureFilters(ImGui::GetDrawData());
+        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        ImGui::UpdatePlatformWindows();
+        ImGui::RenderPlatformWindowsDefault();
+        SDL_GL_MakeCurrent(state.window, state.glContext);
+#ifdef _WIN32
+        KeepToolWindowsAboveMaps();
+#endif
+    }
+#endif
+    SDL_GL_SwapWindow(state.window);
+    state.drawing = false;
+}
+
 bool HGE::RunOneFrame() {
     auto& state = *impl_;
     const auto frameStart = SDL_GetTicksNS();
@@ -908,25 +1021,6 @@ bool HGE::RunOneFrame() {
         updateAggregate(HGEK_ALT, state.leftAlt || state.rightAlt);
     };
 
-#ifdef WAPMAP_ENABLE_IMGUI
-    const auto capturePointer = [&state](SDL_Point position) {
-        const auto mouse = GetPhysicalMouse(nullptr);
-        if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
-            const auto origin = GetWindowOrigin(state.window);
-            position.x += origin.x;
-            position.y += origin.y;
-        }
-        const bool legacyDragging = state.currentKeys[HGEK_LBUTTON] || state.currentKeys[HGEK_RBUTTON] || state.currentKeys[HGEK_MBUTTON];
-        bool nativeDragging = false;
-        // MouseDownOwned describes the previous click until ImGui handles a new
-        // one, so a press it has not seen yet must not count as its drag.
-        for (int button = 0; button < 3; ++button)
-            nativeDragging |= state.imguiCapturedMouseButtons[button] ||
-                (ImGui::GetIO().MouseDownOwned[button] && ImGui::GetIO().MouseDown[button] &&
-                 mouse.down(mouseButtons[button]));
-        return WapMapImGui::CapturePointerAt({static_cast<float>(position.x), static_cast<float>(position.y)}, legacyDragging, nativeDragging);
-    };
-#endif
     const auto mainWindowId = SDL_GetWindowID(state.window);
     const auto toPoint = [](const float x, const float y) {
         return SDL_Point{static_cast<int>(x), static_cast<int>(y)};
@@ -1005,7 +1099,7 @@ bool HGE::RunOneFrame() {
                 event.type == SDL_EVENT_MOUSE_MOTION ? toPoint(event.motion.x, event.motion.y)
                 : event.type == SDL_EVENT_MOUSE_WHEEL ? toPoint(event.wheel.mouse_x, event.wheel.mouse_y)
                                                       : toPoint(event.button.x, event.button.y);
-            if (capturePointer(pointerPosition)) {
+            if (state.CapturePointer(pointerPosition)) {
                 if (event.type == SDL_EVENT_MOUSE_MOTION) {
                     state.mouseOver = false;
                     state.mouseX = state.mouseY = -1;
@@ -1227,7 +1321,7 @@ bool HGE::RunOneFrame() {
                      position.x < windowWidth && position.y < windowHeight &&
                      IsTopWindowAt(state.window, mouse.screen);
 #ifdef WAPMAP_ENABLE_IMGUI
-    const bool pointerCaptured = capturePointer(position);
+    const bool pointerCaptured = state.CapturePointer(position);
     mouseOver = mouseOver && !pointerCaptured;
 #endif
     const bool legacyDragging = state.currentKeys[HGEK_LBUTTON] ||
@@ -1252,55 +1346,7 @@ bool HGE::RunOneFrame() {
     if (state.closed) {
         return false;
     }
-#ifdef WAPMAP_ENABLE_IMGUI
-    if (state.imguiInitialized) {
-        // Legacy frame callbacks can run modal loops. Start NewFrame only after
-        // those callbacks finish, and preserve the cursor selected by guichan.
-        auto& io = ImGui::GetIO();
-        // A native dialog can swallow the release of a button pressed before it opened.
-        const auto currentMouse = GetPhysicalMouse(state.window);
-        for (int button = 0; button < 3; ++button) {
-            if (io.MouseDown[button] && !currentMouse.down(mouseButtons[button])) {
-                io.AddMouseButtonEvent(button, false);
-            }
-        }
-        const bool imguiCursor = capturePointer(currentMouse.client);
-        // ImGui sets its cursor only when it changes, so bring it back after a legacy one.
-        if (imguiCursor != state.imguiOwnsCursor) {
-            state.imguiOwnsCursor = imguiCursor;
-            if (!imguiCursor) state.imguiCursor = SDL_GetCursor();
-            SDL_SetCursor(imguiCursor && state.imguiCursor ? state.imguiCursor : SDL_GetDefaultCursor());
-        }
-        const auto savedFlags = io.ConfigFlags;
-        if (!imguiCursor) io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
-        ImGui_ImplOpenGL3_NewFrame();
-        ImGui_ImplSDL3_NewFrame();
-        ImGui::NewFrame();
-        WapMapImGui::ClampMovingWindowToMonitorWorkArea();
-        io.ConfigFlags = savedFlags;
-        // ImGui stops text input together with its own fields, but the legacy
-        // ones need it as well.
-        if (!SDL_TextInputActive(state.window)) SDL_StartTextInput(state.window);
-    }
-#endif
-    ClearBackbuffer(state.graphics);
-    if (const auto renderCallback = GetCallback(state.callbacks, HGE_RENDERFUNC)) {
-        renderCallback();
-    }
-#ifdef WAPMAP_ENABLE_IMGUI
-    if (state.imguiInitialized) {
-        ImGui::Render();
-        UseTextureFilters(ImGui::GetDrawData());
-        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-        ImGui::UpdatePlatformWindows();
-        ImGui::RenderPlatformWindowsDefault();
-        SDL_GL_MakeCurrent(state.window, state.glContext);
-#ifdef _WIN32
-        KeepToolWindowsAboveMaps();
-#endif
-    }
-#endif
-    SDL_GL_SwapWindow(state.window);
+    DrawFrame(false);
     // Nothing waits for the display while the window is minimized.
     if (SDL_GetWindowFlags(state.window) & SDL_WINDOW_MINIMIZED) SDL_Delay(15);
     // Neither does the driver when the screen is off, or when it ignores the

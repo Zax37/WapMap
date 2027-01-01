@@ -139,6 +139,7 @@ struct HGE::Impl {
     SDL_GLContext glContext{};
     bool videoInitialized{};
     bool closed{};                  // the main loop ended; the window outlives it
+    bool drawing{};                 // inside DrawFrame, which can't be entered again
     std::uint64_t applicationStart{};
     std::uint64_t frameStart{};
     std::uint64_t fpsStart{};
@@ -195,6 +196,10 @@ struct HGE::Impl {
     bool initialized{};
     AudioMixer audio;
     GraphicsState graphics;
+
+#ifdef WAPMAP_ENABLE_IMGUI
+    bool CapturePointer(SDL_Point position) const;
+#endif
 };
 
 #endif

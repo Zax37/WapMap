@@ -305,6 +305,8 @@ private:
     std::unique_ptr<Impl> impl_;
 
     bool RunOneFrame();
+    void DrawFrame(bool resizing);
+    void DrawWhileResizing(unsigned windowId);
 };
 
 extern "C" HGE* HGE_CALL hgeCreate(int version);
