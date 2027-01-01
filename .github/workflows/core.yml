@@ -50,7 +50,7 @@ jobs:
       - run: ctest --test-dir build-mcp --output-on-failure
         env:
           ASAN_OPTIONS: detect_leaks=0
-      - run: for lua in lua5.1 lua5.4; do $lua tests/brushes/claw.lua res/copy && $lua tests/brushes/gruntz.lua res/copy && $lua tests/brushes/getmedieval.lua res/copy && $lua tests/brushes/lomax.lua res/copy || exit 1; done
+      - run: for lua in lua5.1 lua5.4; do $lua tests/brushes/claw.lua res/copy && $lua tests/brushes/gruntz.lua res/copy && $lua tests/brushes/getmedieval.lua res/copy && $lua tests/brushes/lomax.lua res/copy && $lua tests/brushes/microman.lua res/copy || exit 1; done
       - run: cmake -S tests/platform -B build-platform -G Ninja -DFETCHCONTENT_SOURCE_DIR_SDL3=$PWD/build/_deps/sdl3-src
       - run: cmake --build build-platform --target platform_tests
       - run: ctest --test-dir build-platform --output-on-failure

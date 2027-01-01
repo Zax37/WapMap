@@ -2043,6 +2043,7 @@ namespace {
             const auto file = GetBrushFile(std::string(world) + "-tiles-1");
             Check(std::ifstream(data + "/lomax/brushes/" + file + ".lua").good(), "brushes: a file for " + file);
         }
+        Check(std::ifstream(data + "/microman/brushes/" + GetBrushFile("SET10") + ".lua").good(), "brushes: a file for MicroMan");
         // Scripts include files of the library by the same names as those of the game.
         for (const auto &library : std::filesystem::directory_iterator(data + "/../brush/lib"))
             for (const auto &game : std::filesystem::directory_iterator(data))

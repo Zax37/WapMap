@@ -166,8 +166,8 @@ lua tests/brushes/claw.lua res/copy
 lua tests/brushes/claw.lua res/copy 8 5 300
 ```
 
-The numbers are the level, the seed and the number of steps. `gruntz.lua`, `getmedieval.lua` and `lomax.lua` next to it do the
-same for the other games.
+The numbers are the level, the seed and the number of steps. `gruntz.lua`, `getmedieval.lua`, `lomax.lua` and `microman.lua`
+next to it do the same for the other games.
 
 ## Other games
 
@@ -177,7 +177,7 @@ the brush fills an area, otherwise they are nil. `removing` is true for the righ
 and its functions `pick(plane, x, y, level)` and `reshape(plane, x, y, x1, y1, x2, y2, level)` are for selecting, see
 `lib/selecting.lua`; `level` tells which of the things in this place is meant, 0 is the one in front.
 `picture = { width =, tiles... }` shows rows of tiles in place of the icon, which helps when a single tile is too small to tell
-what it is; -1 is an empty place. Gruntz, Get Medieval and Lomax do so.
+what it is; -1 is an empty place. Gruntz, Get Medieval, Lomax and MicroMan do so.
 
 ### Gruntz
 
@@ -303,6 +303,23 @@ from that.
 `<world>tiles.lua` has the pieces and what stands on them, only as numbers of tiles. `tools/brushes/lomax.py` makes these files
 from the maps of the game and the pictures of its tiles. `lua tests/brushes/lomax.lua res/copy [set of tiles] [seed] [steps]`
 checks them in the same way as the test for Claw.
+
+### MicroMan
+
+For `set10.lua` a place is nothing, a wall, a ladder or a small block. Ladders and small blocks fill the left or the right half of a
+tile, and a ladder can have a wall in the other half. The tile of a place follows from what is around it, as in the original rooms.
+
+* A wall has edges where it ends. At the edge of a room it goes on, because the next room begins there. When all rooms are shown as one
+  map, nothing is painted between them.
+* A click with the ladder brush puts a ladder on the nearest wall, up to three tiles away. It goes from the mouse down to the floor.
+  Dragged up it gets higher, dragged down it ends at the mouse. An area gets one from its top to its bottom, next to its longest wall.
+* Ladders go through floors, and a floor that is painted over a ladder leaves room for it, but only when the ladder comes out at both
+  ends. A part of one that would end inside a wall becomes a wall. A ladder that has nothing left to lean on goes away.
+* The eraser takes ladders and small blocks first, then walls. A rectangle makes everything inside of it empty.
+* Ladders, small blocks, pieces of wall up to 150 tiles, platforms and pillars, also those that are joined with other walls at their
+  ends, and straight edges can be selected. Ladders that lean only on what is dragged go along and stand on the floor again. So do
+  objects that stand on it, lie a bit over it, or shoot out of it. Elevators and other things that are in the air on their own stay.
+* "Where to paint" doesn't matter for ladders, they belong next to walls.
 
 ## Your own scripts
 
