@@ -704,6 +704,12 @@ namespace SHR {
         mText = text;
         if (bGenerateActionEvent)
             distributeActionEvent();
+
+        bool changed = mListModel->setFilter(mText);
+        if (changed) {
+            mListBox->adjustSize();
+            adjustHeight();
+        }
     }
 
     const std::string &TextDropDown::getText() const {
