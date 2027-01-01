@@ -42,6 +42,14 @@ public:
     std::string GetMountPoint();
 };
 
+#define BRUSH_SLOTS 8
+
+// One of the numbered places in the window with brushes.
+struct cBrushSlot {
+    int choice = -2; // index of a brush, or a negated enBrushTool; the eraser at first, like in the tile picker
+    int brush = -1; // the last brush that was here, for going back to it from the eraser
+};
+
 class cTileImageSet : public cAsset {
 private:
     char *m_szName;
@@ -53,9 +61,10 @@ private:
 
     std::vector<cTile *> m_vTiles;
     std::vector<cBrush *> m_vBrushes;
-    int m_iPickedBrush = -1;
+    cBrushSlot m_brushSlots[BRUSH_SLOTS];
+    int m_iBrushSlot = 0;
     cBrush *m_hEraser = NULL;
-    cLastTwo<int> m_lastBrushes;
+    cLastTwo<std::pair<int, int>> m_lastBrushes;
 
     bool isActionTileset;
 
@@ -87,15 +96,29 @@ public:
 
     cBrush *GetBrushByIterator(int it) { return m_vBrushes[it]; }
 
-    // The brush chosen for this tileset, in every map and plane that uses it; -1 or NULL when there is none.
-    int GetPickedBrushIndex() { return m_iPickedBrush < GetBrushesCount() ? m_iPickedBrush : -1; }
+    // Brushes and tools put in slots for this tileset, in every map and plane that uses it.
+    const cBrushSlot &GetBrushSlot(int slot) { return m_brushSlots[slot]; }
 
-    cBrush *GetPickedBrush() { return GetPickedBrushIndex() < 0 ? NULL : m_vBrushes[m_iPickedBrush]; }
+    int GetBrushSlotIndex() { return m_iBrushSlot; }
 
-    void PickBrush(int it) { m_iPickedBrush = it; }
+    void SetBrushSlot(int slot) { m_iBrushSlot = slot; }
 
-    // Indexes of brushes, and negative numbers for other tools, see FollowDrawingChoice.
-    cLastTwo<int> &GetLastBrushes() { return m_lastBrushes; }
+    // What the current slot has; -1 or NULL when it isn't a brush.
+    int GetPickedBrushIndex() {
+        const int choice = m_brushSlots[m_iBrushSlot].choice;
+        return choice >= 0 && choice < GetBrushesCount() ? choice : -1;
+    }
+
+    cBrush *GetPickedBrush() { return GetPickedBrushIndex() < 0 ? NULL : m_vBrushes[GetPickedBrushIndex()]; }
+
+    // Puts it in the current slot.
+    void PickBrush(int choice) {
+        m_brushSlots[m_iBrushSlot].choice = choice;
+        if (choice >= 0) m_brushSlots[m_iBrushSlot].brush = choice;
+    }
+
+    // Slots and what was in them, see FollowDrawingChoice.
+    cLastTwo<std::pair<int, int>> &GetLastBrushes() { return m_lastBrushes; }
 
     // The brush that removes, and knows structures that others build. It isn't on the list; NULL when the level has none.
     cBrush *GetEraser() { return m_hEraser; }

@@ -16,9 +16,9 @@ bool State::EditingWW::BrushHotkeys() {
     if (hge->Input_GetKeyState(HGEK_LBUTTON)) return false;
     auto *set = hTileset->GetSet(GetActivePlane()->GetImageSet(0));
     if (!set) return false;
-    for (int i = 0; i < 10; ++i) {
-        if (!hge->Input_KeyDown(i == 9 ? HGEK_0 : HGEK_1 + i)) continue;
-        if (i < set->GetBrushesCount()) hwinBrushPicker->Pick(set, i);
+    for (int i = 0; i < BRUSH_SLOTS; ++i) {
+        if (!hge->Input_KeyDown(HGEK_1 + i)) continue;
+        hwinBrushPicker->PickSlot(set, i);
         return true;
     }
     if (hge->Input_KeyDown(HGEK_E) && hwinBrushPicker->HasTool(BrushToolErase)) hwinBrushPicker->ToggleTool(BrushToolErase);
@@ -35,7 +35,7 @@ void State::EditingWW::HandleHotkeys() {
                                                        iActiveTool == EWW_TOOL_FILL || iActiveTool == EWW_TOOL_PIPETTE);
 #ifdef WAPMAP_ENABLE_IMGUI
     // These work also after a click in the window with tiles or brushes, on a toolbar or on the list of planes.
-    static const std::vector<int> drawingKeys = {HGEK_0, HGEK_1, HGEK_2, HGEK_3, HGEK_4, HGEK_5, HGEK_6, HGEK_7, HGEK_8, HGEK_9,
+    static const std::vector<int> drawingKeys = {HGEK_1, HGEK_2, HGEK_3, HGEK_4, HGEK_5, HGEK_6, HGEK_7, HGEK_8,
                                                  HGEK_E, HGEK_L, HGEK_R, HGEK_C, HGEK_S, HGEK_P, HGEK_F, HGEK_B, HGEK_ADD, HGEK_SUBTRACT};
     hge->Input_SetSharedKeys(drawsTiles ? drawingKeys : std::vector<int>());
 #endif
