@@ -1046,7 +1046,7 @@ void cMDI::DrawImGuiViews(const unsigned int dockspaceId) {
         ImGui::SetNextWindowPos(ImGui::GetMousePos(), ImGuiCond_Appearing);
     }
     const WapMapImGui::MenuStyle menuStyle;
-    if(ImGui::BeginPopup("###DocumentContext")) {
+    if(WapMapImGui::BeginMenuPopup("###DocumentContext")) {
         if(std::find(m_vhDoc.begin(),m_vhDoc.end(),m_pContextDoc)==m_vhDoc.end() || !interactive || bBlock) {
             ImGui::CloseCurrentPopup();
         } else {

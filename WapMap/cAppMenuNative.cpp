@@ -59,14 +59,8 @@ bool cAppMenu::ThinkNative() {
     nativeBusy=false;
     return true;
 }
-using WapMapImGui::MenuBackground;
-using WapMapImGui::MenuHighlight;
-using WapMapImGui::MenuPopupPadding;
-using WapMapImGui::MenuRowHeight;
 void cAppMenu::DrawNativeContext(SHR::Context* context,int plane,int depth) {
     if(depth>8) return;
-    ImGui::PushStyleColor(ImGuiCol_HeaderHovered,MenuHighlight);
-    ImGui::PushStyleColor(ImGuiCol_HeaderActive,MenuHighlight);
     for(int i=0;i<context->GetElementsCount();++i) {
         auto* entry=context->GetElementAt(i);
         if(context->HasSeparatorBefore(i)) ImGui::Separator();
@@ -75,19 +69,6 @@ void cAppMenu::DrawNativeContext(SHR::Context* context,int plane,int depth) {
         const auto label="        "+caption;
         const bool enabled=entry->IsEnabled() && !nativeActionContext;
         auto* parentDraw=ImGui::GetWindowDrawList();
-        const auto parentPos=ImGui::GetWindowPos();
-        const auto parentSize=ImGui::GetWindowSize();
-        const auto beginSubmenu=[&] {
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,MenuPopupPadding);
-            const bool opened=ImGui::BeginMenu(label.c_str(),enabled);
-            ImGui::PopStyleVar();
-            if(opened) {
-                const auto popupPos=ImGui::GetWindowPos();
-                if(popupPos.x>=parentPos.x+parentSize.x-1.f)
-                    ImGui::SetWindowPos({popupPos.x+4.f,popupPos.y},ImGuiCond_Always);
-            }
-            return opened;
-        };
         const auto drawIcon=[&] {
             if(auto* icon=entry->GetIcon()) {
                 const auto p=ImGui::GetItemRectMin(),end=ImGui::GetItemRectMax();
@@ -96,7 +77,7 @@ void cAppMenu::DrawNativeContext(SHR::Context* context,int plane,int depth) {
             }
         };
         if(context==conPlanesVisibilityList && GV->editState->hParser && entry->GetID()<GV->editState->hParser->GetPlanesCount()) {
-            const bool opened=beginSubmenu();
+            const bool opened=WapMapImGui::BeginSubmenu(label.c_str(),enabled);
             drawIcon();
             if(opened) {
                 const int id=entry->GetID();
@@ -105,7 +86,7 @@ void cAppMenu::DrawNativeContext(SHR::Context* context,int plane,int depth) {
                     conPlanesVisibilityList->SetSelectedIt(i);
                     SyncPlaneSelectedVisibility();
                     const bool visible=GV->editState->hPlaneData[id]->bDraw;
-                    const std::string visibleLabel=GETL2S("AppMenuNative","PlaneVisible");
+                    const std::string visibleLabel="        "+std::string(GETL2S("AppMenuNative","PlaneVisible"));
                     if(ImGui::MenuItem(visibleLabel.c_str(),nullptr,visible)) QueueNativeAction(context,entry,id);
                     ImGui::Separator();
                     ImGui::BeginDisabled(!visible);
@@ -115,7 +96,7 @@ void cAppMenu::DrawNativeContext(SHR::Context* context,int plane,int depth) {
                 ImGui::EndMenu();
             }
         } else if(entry->GetCascade()) {
-            const bool opened=beginSubmenu();
+            const bool opened=WapMapImGui::BeginSubmenu(label.c_str(),enabled);
             drawIcon();
             if(opened) {
                 DrawNativeContext(entry->GetCascade(),plane,depth+1);
@@ -127,7 +108,7 @@ void cAppMenu::DrawNativeContext(SHR::Context* context,int plane,int depth) {
         }
         ImGui::PopID();
     }
-    ImGui::PopStyleColor(2);
+    WapMapImGui::EndRows();
 }
 // As in cAppMenu_Entry::GetWidth.
 static constexpr float MenuEntryPadding=10.f;
@@ -152,12 +133,10 @@ void cAppMenu::DrawImGui() {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{0,0});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize,{1,1});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize,0);
-    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize,0.f);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{MenuEntryPadding/2,menuFramePaddingY});
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize,0);
     ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha,GV->editState->_isOnTop()?ImGui::GetStyle().DisabledAlpha:1.f);
     ImGui::PushStyleColor(ImGuiCol_MenuBarBg,IM_COL32(0x2f,0x2f,0x2f,0xff));
-    ImGui::PushStyleColor(ImGuiCol_PopupBg,MenuBackground);
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered,IM_COL32(0x45,0x45,0x45,0xff));
     ImGui::PushStyleColor(ImGuiCol_HeaderActive,IM_COL32(0x45,0x45,0x45,0xff));
     const bool shown=ImGui::Begin("###WapMapApplicationMenu",nullptr,ImGuiWindowFlags_NoTitleBar|ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse|ImGuiWindowFlags_NoDocking|ImGuiWindowFlags_MenuBar|ImGuiWindowFlags_NoBringToFrontOnFocus);
@@ -167,29 +146,29 @@ void cAppMenu::DrawImGui() {
         const bool focus=interactive && (nativeFocus || (ImGui::IsKeyPressed(ImGuiKey_F10) && !ImGui::GetIO().WantTextInput));
         bool focused=false;
         bool anyMenuOpen=false;
+        const float barSpacing=ImGui::GetStyle().ItemSpacing.y;
         ImGui::SetCursorPosX(ImGui::GetCursorPosX()-1);
         for(int i=0;i<AppMenu_EntryCount;++i) {
             const bool enabled=bEnabled && mEnabled && hEntries[i]->IsEnabled();
             if(focus && enabled && !focused) { ImGui::SetWindowFocus(); ImGui::SetKeyboardFocusHere(); focused=true; }
             ImGui::PushID(i);
             const std::string caption=hEntries[i]->GetLabel();
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,MenuPopupPadding);
-            const auto itemSpacing=ImGui::GetStyle().ItemSpacing;
-            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{MenuEntryPadding,itemSpacing.y});
-            // An opened entry is joined to its popup.
-            const ImU32 header=ImGui::IsPopupOpen(caption.c_str())?MenuBackground:IM_COL32(0x45,0x45,0x45,0xff);
+            const WapMapImGui::MenuStyle menuStyle;
+            // The entry itself belongs to the bar.
+            const ImU32 header=IM_COL32(0x45,0x45,0x45,0xff);
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{MenuEntryPadding,barSpacing});
             ImGui::PushStyleColor(ImGuiCol_Header,header);
             ImGui::PushStyleColor(ImGuiCol_HeaderHovered,header);
+            ImGui::PushStyleColor(ImGuiCol_HeaderActive,header);
             const bool opened=ImGui::BeginMenu(caption.c_str(),enabled);
-            ImGui::PopStyleColor(2);
+            ImGui::PopStyleColor(3);
+            ImGui::PopStyleVar();
             if(opened) {
                 anyMenuOpen=true;
-                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{itemSpacing.x,MenuRowHeight-ImGui::GetFontSize()});
+                WapMapImGui::MenuFrame();
                 DrawNativeContext(hEntries[i]->GetContext());
-                ImGui::PopStyleVar();
                 ImGui::EndMenu();
             }
-            ImGui::PopStyleVar(2);
             ImGui::PopID();
         }
         nativeFocus=false;
@@ -203,8 +182,8 @@ void cAppMenu::DrawImGui() {
         }
     }
     ImGui::End();
-    ImGui::PopStyleColor(4);
-    ImGui::PopStyleVar(7);
+    ImGui::PopStyleColor(3);
+    ImGui::PopStyleVar(6);
     const int buttonsLeft = hge->System_GetState(HGE_SCREENWIDTH) -
         LAY_APP_BUTTONS_COUNT * LAY_APP_BUTTON_W - GV->editState->bMaximized * 2;
     const float menuRight = viewport->Pos.x + LAY_APPMENU_X + GetNativeMenuWidth();

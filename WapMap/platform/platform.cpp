@@ -371,7 +371,7 @@ void Platform::SetWindowResizable(const unsigned id, const bool resizable) {
     SetWindowRounded(id, resizable);
 }
 
-void Platform::SetWindowRounded(const unsigned id, const bool rounded) {
+void Platform::SetWindowRounded(const unsigned id, const bool rounded, const int borderGrey) {
 #ifdef _WIN32
     const auto properties = SDL_GetWindowProperties(id ? SDL_GetWindowFromID(id) : MainWindow());
     const Sint64 wanted = rounded ? 1 : 2;
@@ -381,7 +381,7 @@ void Platform::SetWindowRounded(const unsigned id, const bool rounded) {
     // Windows 10 refuses both and leaves the corners square.
     constexpr DWORD cornerPreference = 33, borderColor = 34;
     const DWORD corners = rounded ? 2 : 1;
-    const COLORREF border = rounded ? RGB(0x58, 0x58, 0x58) : 0xFFFFFFFE; // or none
+    const COLORREF border = rounded ? RGB(borderGrey, borderGrey, borderGrey) : 0xFFFFFFFE; // or none
     DwmSetWindowAttribute(window, cornerPreference, &corners, sizeof(corners));
     DwmSetWindowAttribute(window, borderColor, &border, sizeof(border));
 #endif

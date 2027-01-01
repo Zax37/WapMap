@@ -74,7 +74,7 @@ namespace Platform {
     void SetWindowResizable(unsigned id, bool resizable);
 
     // The corners and the frame along them are drawn by the system, where it can. The main window is 0.
-    void SetWindowRounded(unsigned id, bool rounded);
+    void SetWindowRounded(unsigned id, bool rounded, int borderGrey = 0x58);
 
     // The system asked to maximize the window, for example with a key.
     bool TakeMaximizeRequest(unsigned id);
