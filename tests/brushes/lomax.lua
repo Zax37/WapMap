@@ -107,12 +107,12 @@ local function put(logic, x, y, over, far, link)
 end
 -- Is it so many tiles away from where it was put?
 local function hasMoved(object, dx, dy) return object.x == object.was[1] + 16 * dx and object.y == object.was[2] + 16 * dy end
--- Is it right on a floor?
+-- Is it on a floor? That can be a bit higher or lower where other tiles are in front of the ground.
 local function isOnFloor(object)
     local x = floor(object.x / 16)
     for y = floor(object.y / 16) - 1, floor(object.y / 16) do
         local shape = map[y] and shapeOf(map[y][x])
-        if shape and 16 * y + 4 * (shape[1] + shape[2]) == object.y then return true end
+        if shape and math.abs(16 * y + 4 * (shape[1] + shape[2]) - object.y) <= 4 then return true end
     end
     return false
 end
@@ -214,9 +214,14 @@ local function check()
         end
     end
     for _, thing in ipairs(s.things) do
+        local hidden = {} -- nobody can tell what ground is there exactly when it goes on behind the edge of the map
+        for _, part in ipairs(thing.chain) do
+            local last = part[2] + part[1].width - 1
+            for x = part[2], (part[2] < 0 or last >= WIDTH) and last or -1 do hidden[x] = true end
+        end
         for i, name in ipairs(thing.variant.on) do
             local under = pieces.columnsOf(thing.chain)[thing.x + i - 1]
-            if not under or under[3] ~= name then
+            if not under or under[3] ~= name and not hidden[thing.x + i - 1] then
                 return string.format("%s at %d,%d stands on %s instead of %s", thing.variant.name, thing.x, thing.y, under and under[3], name)
             end
         end
@@ -419,6 +424,18 @@ end
 local function isAsBefore()
     for y = 0, HEIGHT - 1 do for x = 0, WIDTH - 1 do if map[y][x] ~= before[y][x] then return false end end end
     return true
+end
+-- Does the map look like this one?
+local function isSame(wanted)
+    for y = 0, HEIGHT - 1 do for x = 0, WIDTH - 1 do if picture(map[y][x]) ~= picture(wanted[y][x]) then return false end end end
+    return true
+end
+
+-- Puts a tall thing behind the lower edge of the map, with its first row in row y.
+local function putFree(tall, x, y)
+    local one = { x = x, y = y, cells = pieces.talls.free({ height = HEIGHT }, tall, y).cells }
+    for _, cell in ipairs(one.cells) do if y + cell[2] < HEIGHT then map[y + cell[2]][x + cell[1]] = cell[3] end end
+    return one
 end
 
 -- What is there already stays: a click on ground with its brush changes nothing, a stroke that begins on its side goes on with it at the
@@ -894,11 +911,6 @@ end
 local function checkFree(brushes, brush, names)
     local eraser, tall, BRANCH = brushes[#brushes], pieces.tall[names[1]], 900001
     if not tall or not tall.free then return end
-    local function put(tall, x, y)
-        local one = { x = x, y = y, cells = pieces.talls.free({ height = HEIGHT }, tall, y).cells }
-        for _, cell in ipairs(one.cells) do if y + cell[2] < HEIGHT then map[y + cell[2]][x + cell[1]] = cell[3] end end
-        return one
-    end
     -- Is there nothing else on the map than these? `branch` is the place of one more tile.
     local function isOnly(list, branch)
         local now = map
@@ -995,8 +1007,8 @@ local function checkFree(brushes, brush, names)
         local other = pieces.tall[name]
         for _, side in ipairs({ -1, 1 }) do
             clear()
-            local first = put(tall, 45, HEIGHT - #tall.top)
-            local second = put(other, side < 0 and 45 - other.width + 1 or 45 + tall.width - 1, HEIGHT - #other.top)
+            local first = putFree(tall, 45, HEIGHT - #tall.top)
+            local second = putFree(other, side < 0 and 45 - other.width + 1 or 45 + tall.width - 1, HEIGHT - #other.top)
             for _, one in ipairs({ first, second }) do
                 local rest = one == first and second or first
                 local before, x, y = copy(), nil, nil
@@ -1039,10 +1051,6 @@ local function checkPillars(brushes, brush, names)
         end
         local middle = list[math.ceil(#list / 2)]
         if middle then return found, found.x + middle[1], found.y + middle[2] end
-    end
-    local function isSame(wanted)
-        for y = 0, HEIGHT - 1 do for x = 0, WIDTH - 1 do if picture(map[y][x]) ~= picture(wanted[y][x]) then return false end end end
-        return true
     end
     for y = 9, 29, 5 do
         lay(ground, 20, y - 4, 70)
@@ -1208,6 +1216,19 @@ local function checkRiders(brushes, brush, own)
     end
     objects = {}
     if count == 0 then return brush.name .. " can't be moved" end
+    -- Where ground goes down to the edge of the map, other ground can look the same, and from some places it's read as that.
+    lay(brush, 20, HEIGHT - 3, 60)
+    local old, rows = copy(), groundOf(own)[1] or {}
+    for x = rows.x or 0, rows.x and 60 or -1 do
+        map = old
+        map = copy()
+        local one, from = rows[x] and put("Pots", x, rows[x]), rows.x + 1
+        local box = { eraser.pick(0, from, rows[from]) }
+        local new = one and { eraser.reshape(0, from, rows[from], box[1] + 4, box[2] - 4, box[3] + 4, box[4] - 4) } or {}
+        local isRight = not one or hasMoved(one, new[1] and 4 or 0, new[1] and -4 or 0)
+        objects = {}
+        if not isRight then return string.format("%s at the lower edge: pots at %d don't go along", brush.name, x) end
+    end
 end
 
 -- When something tall gets higher or lower, objects at its upper end go along and those further down stay. All go along when it's moved.
@@ -1259,7 +1280,64 @@ local function checkTallRiders(brushes, brush, name)
     end
 end
 
-local failed = 0
+-- Where the sides of two of them meet, for example after one was dragged there, they stay as they are when one gets higher or lower.
+local function checkSides(brushes, brush, name)
+    local eraser, tall, count = brushes[#brushes], pieces.tall[name], 0
+    if not tall or #tall.top == 0 or #tall.again == 0 then return end
+    local function put(one, isSide)
+        local meets = false
+        for _, cell in ipairs(one.variant.cells) do
+            local x, y = one.x + cell[1], one.y + cell[2]
+            if not cell.isSoft or map[y][x] == wmEMPTY then map[y][x] = cell[3] else meets = meets or isSide[y * WIDTH + x] end
+            isSide[y * WIDTH + x] = cell.isSoft
+        end
+        return meets
+    end
+    for i, ground in ipairs(brushes) do
+        local own, places = level.brushes[i], {}
+        if own and own.ground then
+            lay(ground, 10, 38, 80)
+            local _, s = groundOf(own)
+            local _, chain = s.find(45, 38)
+            local columns = chain and pieces.columnsOf(chain) or {}
+            for x = 40, 48 do
+                for _, foot in ipairs(tall.feet) do
+                    local fits = true
+                    for j, under in ipairs(foot.on) do
+                        local column = columns[x + j - 1]
+                        fits = fits and column and column[1] and column[3] == under
+                    end
+                    places[#places + 1] = fits and { variant = pieces.talls.raise(tall, foot, 3), x = x, y = columns[x][1] } or nil
+                end
+            end
+        end
+        local bare = copy()
+        for _, one in ipairs(places) do
+            for _, other in ipairs(places) do
+                map = bare
+                map = copy()
+                local isSide = {}
+                put(one, isSide)
+                local meets = other.x - one.x >= #one.variant.on and put(other, isSide)
+                local old = copy()
+                for _, now in ipairs(meets and { one, other } or {}) do
+                    for _, step in ipairs({ -1, 1 }) do
+                        map = old
+                        map = copy()
+                        strokes = strokes + 1
+                        local x, y = now.x + now.variant.tip, now.y + now.variant.first
+                        local x1, y1, x2, y2 = eraser.pick(0, x, y)
+                        if x1 then eraser.reshape(0, x, y, x1, y1 + step * #tall.again, x2, y2) end
+                        local problem = check()
+                        if problem then return string.format("at %d and %d, one changed by %d: %s", one.x, other.x, step, problem) end
+                        count = count + 1
+                    end
+                end
+            end
+        end
+    end
+end
+
 -- A rope goes from where the button went down to the mouse, whatever the mouse did in between, and has a pole at each end. The right
 -- button takes only the rope, and a click between the two poles ties it again. It goes along when a pole is moved, with what hangs from
 -- it, and when one is removed, it goes too, while the other pole stays.
@@ -1269,10 +1347,6 @@ local function checkRopes(brushes, brush)
         local opened = pieces.ropes.open(0)
         for y = 0, HEIGHT - 1 do for x = 0, WIDTH - 1 do opened.get(x, y) end end
         return opened.ropes
-    end
-    local function isSame(wanted)
-        for y = 0, HEIGHT - 1 do for x = 0, WIDTH - 1 do if picture(map[y][x]) ~= picture(wanted[y][x]) then return false end end end
-        return true
     end
     -- One object near each pole of a rope. They have to be as far from it as they were, right on the rope.
     local function hang(rope)
@@ -1350,6 +1424,142 @@ local function checkRopes(brushes, brush)
     end
 end
 
+-- Branches: a click beside something that can have them adds one in the nearest place, another click there changes nothing, and without
+-- it everything is as before. It goes with the mouse while the button is down, and to other places when it's dragged. Something with
+-- many of them has them all when it's moved or made higher.
+local function checkTwigs(brushes, brush)
+    local eraser, talls = brushes[#brushes], pieces.talls
+    local function find()
+        local s = pieces.open(0)
+        for y = 0, HEIGHT - 1 do
+            for x = 0, WIDTH - 1 do
+                local object, ground = s.find(x, y)
+                if not object and not ground and map[y][x] ~= wmEMPTY then object = s.looseAt(x, y) end
+                local tall = object and object.variant and object.variant.tall
+                if tall and tall.twigs[1] then return object, talls.twigsOn(s.map, object) end
+            end
+        end
+        return nil, {}
+    end
+    -- The box of a branch, as in the editor.
+    local function boxOf(thing, twig)
+        local x1, y1, x2, y2 = WIDTH, HEIGHT, 0, 0
+        for _, cell in ipairs(twig) do
+            local x, y = thing.x + cell[1], thing.y + cell[2]
+            if not cell[4] then x1, y1, x2, y2 = min(x1, x), min(y1, y), max(x2, x), max(y2, y) end
+        end
+        return x1, y1, x2, y2
+    end
+    local function drag(x, y, dx, dy, isTop)
+        begin()
+        local box = { eraser.pick(0, x, y) }
+        if isTop then return eraser.reshape(0, x, y, box[1], box[2] + dy, box[3], box[4]) end
+        return eraser.reshape(0, x, y, box[1] + dx, box[2] + dy, box[3] + dx, box[4] + dy)
+    end
+    local function checkOne(tall, text, higher)
+        local bare, thing = copy(), find()
+        if not thing or thing.variant.tall ~= tall then return "isn't there" end
+        local tipX, tipY = thing.x + thing.variant.tip, thing.y + thing.variant.first
+        local sides, count = {}, 0
+        for _, place in ipairs(talls.twigPlaces(thing.variant)) do
+            local x1, y1, x2, y2 = boxOf(thing, place)
+            if y2 < HEIGHT then
+                map = nil
+                map = bare
+                map = copy()
+                local x, y = floor((x1 + x2) / 2), floor((y1 + y2) / 2)
+                draw(brush, { x, y })
+                local _, list = find()
+                local made, problem = copy(), #list ~= 1 and #list .. " branches" or check()
+                if problem then return string.format("click at %d,%d: %s", x, y, problem) end
+                x1, y1, x2, y2 = boxOf(thing, list[1])
+                if x < x1 or x > x2 or y < y1 or y > y2 then return string.format("the branch for %d,%d is at %d,%d", x, y, x1, y1) end
+                sides[x1 < thing.x and "left" or "right"], count = true, count + 1
+                local cell = list[1][1]
+                for _, one in ipairs(list[1]) do if not one[4] then cell = one end end
+                x, y = thing.x + cell[1], thing.y + cell[2]
+                draw(brush, { x, y })
+                if not isAsBefore() then return "changes when it's clicked" end
+                local box = { eraser.pick(0, x, y) }
+                if box[1] ~= x1 or box[2] ~= y1 or box[3] ~= x2 or box[4] ~= y2 or box[6] ~= "xy" then return "isn't selected as it is" end
+                for _, way in ipairs({ "right button", "eraser", "delete" }) do
+                    begin()
+                    if way == "right button" then brush.placed(0, x, y, nil, nil, true)
+                    elseif way == "eraser" then eraser.placed(0, x, y)
+                    else eraser.reshape(0, x, y) end
+                    if not isSame(bare) then return string.format("%s at %d,%d leaves something", way, x, y) end
+                    map = made
+                    map = copy()
+                end
+                -- To the other side, where there's the same height for one.
+                if drag(x, y, x1 < thing.x and 7 or -7, 0) then
+                    local _, now = find()
+                    local newX = #now == 1 and boxOf(thing, now[1])
+                    if not newX or (newX < thing.x) == (x1 < thing.x) then return "doesn't get to the other side" end
+                    problem = check()
+                    if problem then return "on the other side: " .. problem end
+                end
+                map = made
+                map = copy()
+                if drag(x, y, 30, 0) or not isAsBefore() then return "goes to where nothing holds it" end
+            end
+        end
+        if not sides.left or not sides.right then return "isn't on both sides" end
+        map = bare
+        map = copy()
+        draw(brush, { tipX - 5, tipY + 5 }, { tipX + 7, tipY + 5 })
+        local _, one = find()
+        if #one ~= 1 then return string.format("%d branches after a move of the mouse", #one) end
+        draw(brush, { tipX + 20, tipY + 5 })
+        if not isAsBefore() then return "far from the mouse" end
+        -- As many as there can be.
+        for row = tipY, HEIGHT - 1 do for _, column in ipairs({ -2, 4 }) do draw(brush, { tipX + column, row }) end end
+        local full, old, list = copy(), find()
+        local problem = #list < count / 4 and "only " .. #list .. " branches" or check()
+        if problem then return "with many branches: " .. problem end
+        for _, far in ipairs({ { 4, 0 }, { -8, 0 }, { 0, -2 }, { 0, -4 } }) do
+            map = full
+            map = copy()
+            local isMoved = drag(tipX, tipY, far[1], far[2], far[1] == 0 and old.variant.stands)
+            local new, now = find()
+            problem = not isMoved and "refused" or #now ~= #list and string.format("%d branches instead of %d", #now, #list) or check()
+            if problem then return string.format("moved by %d,%d with branches: %s", far[1], far[2], problem) end
+        end
+        if higher then
+            map = full
+            map = copy()
+            draw(higher, { tipX, tipY - 4 })
+            local new, now = find()
+            problem = new.y + new.variant.first ~= tipY - 4 and "no change" or #now ~= #list and "other branches" or check()
+            if problem then return "made higher with branches: " .. problem end
+        end
+        map = full
+        map = copy()
+        begin()
+        eraser.placed(0, tipX, tipY)
+        if find() then return "is still there after the eraser" end
+        problem = check()
+        return problem and "after the eraser: " .. problem
+    end
+    for _, tall in ipairs(talls) do
+        local own
+        for i, one in ipairs(level.brushes) do if one.names[1] == tall.name then own = brushes[i] end end
+        if tall.twigs[1] and own then
+            lay(brushes[1], 15, 32, 75)
+            draw(own, { 45, 19 })
+            local problem = checkOne(tall, tall.name, own)
+            if problem then return string.format("%s on ground: %s", tall.name, problem) end
+        end
+        if tall.twigs[1] then
+            clear()
+            putFree(tall, 45, HEIGHT - 13)
+            local problem = checkOne(tall, tall.name, own)
+            if problem then return string.format("%s without ground: %s", tall.name, problem) end
+        end
+    end
+end
+
+local failed = 0
 for _, name in ipairs(SETS) do
     if not ONLY or name:sub(1, #ONLY) == ONLY then
         for _, empty in ipairs({ false, true }) do
@@ -1369,11 +1579,15 @@ for _, name in ipairs(SETS) do
                 problem = problem or empty and own and own.ground and own.ground ~= level.spans and checkRiders(brushes, brush, own)
                 local riders = empty and own and own.names[1] and checkTallRiders(brushes, brush, own.names[1])
                 problem = problem or riders and string.format("%s with objects: %s", brush.name, riders)
+                local sides = empty and own and own.names[1] and checkSides(brushes, brush, own.names[1])
+                problem = problem or sides and string.format("%s: %s", brush.name, sides)
                 local free = empty and own and own.names[1] and checkFree(brushes, brush, own.names)
                 problem = problem or free and string.format("%s without ground: %s", brush.name, free)
                 local pillar = empty and own and own.names[1] and checkPillars(brushes, brush, own.names)
                 problem = problem or pillar and string.format("%s: %s", brush.name, pillar)
                 problem = problem or empty and own and own.rope and checkRopes(brushes, brush)
+                local twigs = empty and own and own.twig and checkTwigs(brushes, brush)
+                problem = problem or twigs and string.format("%s: %s", brush.name, twigs)
                 if problem then
                     failed = failed + 1
                     print(name .. ", " .. problem)
@@ -1388,11 +1602,23 @@ for _, name in ipairs(SETS) do
             map = copy()
             for step = 1, STEPS do
                 if empty then map = nil map = copy() end
-                local brush = brushes[random(1, #brushes)]
-                if random(1, 3) == 1 then brush = brushes[1] end
+                local index = random(1, 3) == 1 and 1 or random(1, #brushes)
+                local brush = brushes[index]
                 size = random(1, 4) == 1 and random(2, 8) or 1
                 where = random(1, 12) == 1 and random(1, 2) or 0
                 local x, y = random(0, WIDTH - 1), random(0, HEIGHT - 1)
+                if level.brushes[index] and level.brushes[index].twig then -- there are few things that it can be used on
+                    local s = pieces.open(0)
+                    for _ = 1, 300 do
+                        local column, row = random(0, WIDTH - 1), random(0, HEIGHT - 1)
+                        local object = map[row][column] ~= wmEMPTY and (s.find(column, row) or s.looseAt(column, row))
+                        local tall = object and object.variant and object.variant.tall
+                        if tall and tall.twigs[1] then
+                            x, y = max(0, min(WIDTH - 1, column + random(-4, 4))), row
+                            break
+                        end
+                    end
+                end
                 local points, area = { { x, y } }, nil
                 if random(1, 3) == 1 then
                     area = { x, y, min(WIDTH - 1, x + random(0, 30)), min(HEIGHT - 1, y + random(0, 6)) }

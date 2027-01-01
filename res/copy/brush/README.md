@@ -263,7 +263,11 @@ from that.
   the ground above is raised or moved, they get longer and go along. They can be dragged to any other place under ground.
 * Trees "at the lower edge" stand on ground that would be below the map, so only their crowns are seen. They are things without
   ground: they go anywhere along the lower edge and as high as their trunk allows. Two of them can overlap, and when one goes, the
-  other one is whole again. Branches on the side of a trunk go along with it.
+  other one is whole again.
+* A click beside a trunk of the medieval world adds a branch there (`lib/twigs.lua`), on the side where the mouse is and as near to it
+  as the trunk and its other branches allow. It goes with the mouse as long as the button is down, and away from trunks nothing
+  changes. The eraser and the select button take only the branch when they are on it. It can be dragged along its trunk, to the other
+  side or to another trunk. Branches go along with their trunk, and when it gets shorter, those that have no place any more go.
 * Ropes of the haunted world are tied to two poles (`lib/ropes.lua`). A rope goes from where the button went down to the mouse: flat,
   or a row up or down every two columns, whatever is nearest. It takes poles that are there, which get higher when they have to, and
   where there are none it makes them. A click between two poles ties it to both. No pole on ground can hold the upper end of a rope

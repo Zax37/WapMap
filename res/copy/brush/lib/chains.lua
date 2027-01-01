@@ -9,7 +9,8 @@
 --                   the air, down from the ground above the mouse. `below` of a kind of ground that nothing stands on is how many rows
 --                   below its floor one sees it, so that the mouse paints its upper edge, and `ends` has names of the pieces that such
 --                   ground should end with, when it has others too. With `flat` a stroke stays in the row where it began, for ground
---                   without slopes. { ..., rope = true, picture = { width =, tiles... } } ties ropes to poles, see lib/ropes.lua
+--                   without slopes. { ..., rope = true, picture = { width =, tiles... } } ties ropes to poles, see lib/ropes.lua, and
+--                   with twig = true it adds branches to tall things, see lib/twigs.lua
 --     drop          how far down a thing looks for ground
 
 local SIZES = 10
@@ -67,6 +68,9 @@ return function(level)
         local tile = (wmGetTileBefore or wmGetTile)(s.map.plane, x, y)
         return tile == wmOUTOFBOUND or (where == ON_EMPTY) == (tile == wmEMPTY)
     end
+
+    local twigs -- for things that can have branches
+    for _, tall in ipairs(pieces.talls) do twigs = twigs or tall.twigs[1] and include("twigs")(pieces, isAllowed) or nil end
 
     -- What the mouse has painted since its button went down:
     --     number, plane, kind   which stroke it is, where and of what ground
@@ -643,11 +647,20 @@ return function(level)
     local function raiseLoose(s, loose, count)
         local tall, own, more = loose.variant.tall, {}, {}
         local aside, higher = count * tall.lean, count * #tall.again
-        local isOwn = {}
+        local isOwn, isTwig = {}, {}
         for _, cell in ipairs(loose.variant.cells) do isOwn[key(cell[1], cell[2])] = true end
+        -- Branches stay where they are, but one that began in its end can look otherwise now.
+        local places = twigs and pieces.talls.twigPlaces(pieces.talls.free(s.map, tall, loose.y - higher)) or {}
+        for _, twig in ipairs(twigs and pieces.talls.twigsOn(s.map, loose) or {}) do
+            for _, place in ipairs(places) do
+                local isIt = place.twig == twig.twig and place[1][2] == twig[1][2] + higher
+                for _, cell in ipairs(isIt and place or {}) do more[#more + 1] = { cell[1], cell[2], cell[3] } end
+            end
+            for _, cell in ipairs(twig) do isTwig[key(cell[1], cell[2])] = true end
+        end
         for _, cell in ipairs(loose.more) do
             -- Its old end goes, and what is unusual in it.
-            if cell[2] >= #tall.top or not isOwn[key(cell[1], cell[2])] then
+            if not isTwig[key(cell[1], cell[2])] and (cell[2] >= #tall.top or not isOwn[key(cell[1], cell[2])]) then
                 more[#more + 1] = { cell[1] - aside, cell[2] + higher, cell[3] }
             end
         end
@@ -915,12 +928,38 @@ return function(level)
         end
     end
 
+    -- Something that is drawn anew each time the mouse goes on: { number =, plane =, old = { [key] = tile that was there } }. It's the
+    -- last one as long as the button is down, and a new one after that. `save` places the map with it.
+    local function goOn(last, plane)
+        local number = numberOf()
+        return last and last.number == number and last.plane == plane and last or { number = number, plane = plane, old = {} }
+    end
+    local function save(last, map)
+        local old = {}
+        map.settle()
+        for k in pairs(map.touched) do
+            local before = last.old[k] or map.original(split(k))
+            if before ~= map.get(split(k)) then old[k] = before end
+        end
+        last.old = old
+        map.place()
+    end
+
+    -- A branch grows in the nearest place where there can be one, and goes with the mouse as long as its button is down.
+    local grown
+    local function placeTwig(plane, x, y)
+        local s = pieces.open(plane)
+        grown = goOn(grown, plane)
+        s.map.undo(grown.old)
+        if not twigs.at(s, x, y) and twigs.add(s, x, y) then save(grown, s.map) end
+    end
+
     -- A rope goes from where the mouse went down to where it is now. It's tied to poles that are there, also when they have to get higher
     -- for that, and where there are none it makes them. A click between two poles ties it to both. In an area it goes from corner to corner.
-    local tie -- what the mouse has made since its button went down: { number =, plane =, from = { x, y }, old = tiles that were there }
+    local tie -- what the mouse has made since its button went down in the place `from`
     local function placeRope(plane, x, y, x2, y2, isArea)
-        local number = numberOf()
-        if not tie or tie.number ~= number or tie.plane ~= plane then tie = { number = number, plane = plane, from = { x, y }, old = {} } end
+        tie = goOn(tie, plane)
+        tie.from = tie.from or { x, y }
         if wmGetUsesLeft and wmGetUsesLeft() > 0 or wmGetPaintOn and wmGetPaintOn() > ON_EMPTY then return end
         local s
         local function open()
@@ -929,14 +968,7 @@ return function(level)
         end
         local function finish(way)
             if way then ropes.add(s.map, way) end
-            s.map.settle()
-            local old = {}
-            for k in pairs(s.map.touched) do
-                local before = tie.old[k] or s.map.original(split(k))
-                if before ~= s.map.get(split(k)) then old[k] = before end
-            end
-            tie.old = old
-            s.map.place()
+            save(tie, s.map)
         end
         open()
         local from, to = tie.from, { x2, y2 }
@@ -1086,6 +1118,12 @@ return function(level)
             end
             range[2], range[3] = min(range[2], x), max(range[3], x)
         end
+        -- Branches go without the thing that they belong to.
+        local bare = {} -- where they were
+        for _, twig in ipairs(twigs and (not brush or brush.twig) and twigs.find(s, x1, y1, x2, y2, brush ~= nil) or {}) do
+            for _, place in ipairs(twigs.take(s.map, twig)) do bare[#bare + 1] = place end
+        end
+        if bare[1] then s = pieces.open(plane, s.map) end
         local names = {}
         for _, name in ipairs(brush and brush.names or {}) do names[name] = true end
         local isAny, isRope = false, false
@@ -1113,7 +1151,7 @@ return function(level)
                 end
             end
         end
-        if isAny and not isArea then hit, unknown, free = {}, {}, {} end
+        if (isAny or bare[1]) and not isArea then hit, unknown, free = {}, {}, {} end
         local only = not isArea and #hit == 0 and (next(gone) or free[1])
         if only and (not only.variant.isStrange or next(gone, next(gone)) or #free > 1) then only = nil end
         local ground, column
@@ -1125,6 +1163,7 @@ return function(level)
         end
         clearLoose(s.map, free)
         local isDone = (isAny or #hit > 0) and take(s, gone, hit, isArea)
+        for _, place in ipairs(bare) do unknown[#unknown + 1] = place end
         restore(s.map, unknown, isDone and s.cuts)
         return (isDone or isRope or #unknown > 0) and s.map or nil, ground ~= nil
     end
@@ -1585,6 +1624,15 @@ return function(level)
         return list
     end
 
+    -- From another place ground can be read a bit differently, for example when it goes down to the edge of the map, but most of its floor
+    -- is where it was.
+    local function isSameGround(one, other)
+        local columns, others, count, most = pieces.columnsOf(one), pieces.columnsOf(other), 0, { 0, 0 }
+        for i, list in ipairs { columns, others } do for _, under in pairs(list) do most[i] = most[i] + (under[1] and 1 or 0) end end
+        for x, under in pairs(columns) do count = count + (under[1] and others[x] and others[x][1] == under[1] and 1 or 0) end
+        return count > 0 and 2 * count >= min(most[1], most[2])
+    end
+
     -- How far something from the map as it was has moved when `object` has become `new`, for findRiders. Ground has moved dx columns and
     -- dy rows together with its group. When it's only higher or lower than before, what is at its upper end goes along.
     local function shiftsOf(object, new, group, isMoved, dx, dy)
@@ -1595,9 +1643,7 @@ return function(level)
             return x, y, one.isLoose and #one.variant.cells or one.variant.name
         end
         local function isSame(one, other)
-            if not one.variant or not other.variant then
-                return one.variant == other.variant and one[1][1] == other[1][1] and one[1][2] == other[1][2] and one[1][3] == other[1][3]
-            end
+            if not one.variant or not other.variant then return one.variant == other.variant and isSameGround(one, other) end
             local x, y, name = placeOf(one)
             local otherX, otherY, otherName = placeOf(other)
             return x == otherX and y == otherY and name == otherName
@@ -1631,6 +1677,24 @@ return function(level)
         local cell = rope[1]
         return rope.x1, rope.y1, rope.x2, rope.y2, "lr", "y", name, false, cell[1], cell[2]
     end
+    -- And for a branch, which can go to other places on its thing or to another one.
+    local function describeTwig(map, twig)
+        local name = ""
+        for _, brush in ipairs(level.brushes) do if brush.twig then name = nameOf(brush) end end
+        local x, y = twig.x, twig.y
+        for _, cell in ipairs(twig.place) do
+            local i, j = twig.owner.x + cell[1], twig.owner.y + cell[2]
+            if not cell[4] and map.get(i, j) ~= wmOUTOFBOUND then x, y = i, j end
+        end
+        return twig.x1, twig.y1, twig.x2, twig.y2, "", "xy", name, false, x, y
+    end
+    local function reshapeTwig(map, twig, x1, y1, x2, y2)
+        restore(map, twigs.take(map, twig))
+        local new = x1 and twigs.add(pieces.open(map.plane, map), (x1 + x2) / 2, (y1 + y2) / 2, twig)
+        if x1 and not new then return end
+        map.place()
+        if new then return describeTwig(map, new) end
+    end
     local function placeAnd(map, list, ...)
         map.place()
         for _, one in ipairs(list) do riders.move(one, one.dx, one.dy) end
@@ -1658,6 +1722,8 @@ return function(level)
         x, y = whole(x), whole(y)
         local rope = ropes and s.map.ropeAt(x, y)
         if rope then return reshapeRope(s.map, rope, x1 and whole(x1), y1 and whole(y1), x2 and whole(x2), y2 and whole(y2)) end
+        local twig = twigs and twigs.at(s, x, y)
+        if twig then return reshapeTwig(s.map, twig, x1 and whole(x1), y1 and whole(y1), x2 and whole(x2), y2 and whole(y2)) end
         s.map.allow() -- what it does to ropes is looked at afterwards
         local object = findWhole(s, x, y)
         if not object then return end
@@ -1732,6 +1798,8 @@ return function(level)
                 erase(plane, x, y, x2, y2, isArea, brush)
             elseif brush.rope then
                 placeRope(plane, x, y, x2, y2, isArea)
+            elseif brush.twig then
+                placeTwig(plane, floor((x + x2) / 2), floor((y + y2) / 2))
             elseif brush.ground then
                 -- When the mouse goes on at once, it's enough to paint there.
                 waiting[#waiting + 1] = { x, y, x2, isArea and y2 or nil }
@@ -1768,8 +1836,10 @@ return function(level)
         end
         function eraser.pick(plane, x, y)
             local s = pieces.open(plane)
-            local rope, object = ropes and s.map.ropeAt(whole(x), whole(y)), findWhole(s, whole(x), whole(y))
+            x, y = whole(x), whole(y)
+            local rope, twig, object = ropes and s.map.ropeAt(x, y), twigs and twigs.at(s, x, y), findWhole(s, x, y)
             if rope then return describeRope(rope) end
+            if twig then return describeTwig(s.map, twig) end
             if object then return describe(s, object) end
         end
         eraser.reshape = reshape

@@ -15,6 +15,11 @@
 --     free     if it can also stand without ground, behind the lower edge of the map. There may be no feet, and with nothing in `again`
 --              its first row is never higher than the whole `top` needs.
 --     kin      a name that is the same for those that look alike, so that one can take the place of another
+--     twigs    branches that one that doesn't lean can have on its sides: { from =, { x, row, tile }, ... }, where `from` is which of the
+--              rows in `again` is beside the first row of the branch. { x, row, tile, own } is instead of this tile of the thing, and there
+--              can be more such pairs of tiles for places where that looks otherwise.
+
+local key = include("terrain").key
 
 local HOLE = -1
 local SURE, LIKELY = 0.7, 0.45 -- how much of its foot, or of the rows above, has to be on the map
@@ -31,6 +36,7 @@ return function(data, help)
     local leaning = {}
     local tips = {} -- [picture] = { tall thing, ... } for the uppermost tile of those that can be free
     local kin = {} -- [name] = { tall thing, ... }
+    local begins = {} -- [picture][picture of a tile of the thing] = true for those with a branch that begins there
 
     local names = {}
     for name in pairs(data.tall or {}) do names[#names + 1] = name end
@@ -39,8 +45,17 @@ return function(data, help)
         local tall = data.tall[name]
         tall.name, tall.x, tall.made, tall.width, tall.lean = name, tall.x or 0, {}, 0, tall.lean or 0
         tall.again, tall.feet, tall.joins, tall.merge = tall.again or {}, tall.feet or {}, tall.joins or {}, tall.merge or {}
-        tall.top, kin[tall.kin or name] = tall.top or {}, kin[tall.kin or name] or {}
+        tall.top, kin[tall.kin or name], tall.twigs = tall.top or {}, kin[tall.kin or name] or {}, tall.twigs or {}
         table.insert(kin[tall.kin or name], tall)
+        for _, twig in ipairs(tall.twigs) do
+            for _, cell in ipairs(twig) do
+                for i = 4, #cell, 2 do
+                    local picture = pictureOf(cell[i - 1])
+                    begins[picture] = begins[picture] or {}
+                    begins[picture][pictureOf(cell[i])] = true
+                end
+            end
+        end
         local filled = {} -- [column] = in how many rows it isn't a hole
         for i, list in ipairs { tall.feet, tall.joins, { tall.again, tall.top } } do
             for index, rows in ipairs(list) do
@@ -86,6 +101,10 @@ return function(data, help)
         if found[1] then more[other] = found end
     end
     for other, list in pairs(more) do tips[other] = list end
+
+    local function isLike(picture, usual)
+        return help.isLike(picture, usual) or begins[picture] ~= nil and begins[picture][usual] == true
+    end
 
     -- Those that look like this one and can take its place, which is the first of them.
     function talls.kinOf(tall)
@@ -138,6 +157,47 @@ return function(data, help)
     -- The first row below its upper end.
     function talls.below(variant) return variant.first + #(variant.join or variant.tall.top) end
 
+    -- Where a variant can have branches: lists of { x, y, tile, what is there without it or nothing }, counted from its place, with the
+    -- `twig` that they are. All of them are above the floor.
+    function talls.twigPlaces(variant)
+        if variant.twigPlaces then return variant.twigPlaces end
+        local tall, own, result, lowest = variant.tall, {}, {}, -huge
+        for _, cell in ipairs(#tall.twigs > 0 and variant.cells or {}) do own[key(cell[1], cell[2])], lowest = cell, max(lowest, cell[2]) end
+        lowest = variant.stands and -1 or lowest
+        for _, twig in ipairs(tall.twigs) do
+            for row = variant.first, lowest do
+                local place, isRow = { twig = twig }, (row - talls.below(variant)) % max(1, #tall.again) == twig.from - 1
+                for _, cell in ipairs(isRow and twig or {}) do
+                    local x, y = variant.tip - tall.tip + cell[1], row + cell[2]
+                    local there, tile = own[key(x, y)], cell[3]
+                    if there or cell[4] then tile = nil end
+                    for i = 4, there and #cell or 0, 2 do
+                        if pictureOf(cell[i]) == there.picture then tile = cell[i - 1] end
+                    end
+                    if not tile or y > lowest then break end
+                    place[#place + 1] = { x, y, tile, there and there[3] }
+                end
+                if #place == #twig then result[#result + 1] = place end
+            end
+        end
+        variant.twigPlaces = result
+        return result
+    end
+    -- Those where the thing in a place on the map has one, as far as it can be seen.
+    function talls.twigsOn(map, thing)
+        local result = {}
+        for _, place in ipairs(talls.twigPlaces(thing.variant)) do
+            local isThere, isSeen = true, false
+            for _, cell in ipairs(place) do
+                local tile = map.get(thing.x + cell[1], thing.y + cell[2])
+                isThere = isThere and (tile == wmOUTOFBOUND or pictureOf(tile) == pictureOf(cell[3]))
+                isSeen = isSeen or tile ~= wmOUTOFBOUND and not cell[4]
+            end
+            if isThere and isSeen then result[#result + 1] = place end
+        end
+        return result
+    end
+
     -- The row of the floor in the first one of these columns of the ground, when all of them are there.
     local function rowOn(columns, on, x)
         local row = columns[x] and columns[x][1]
@@ -158,7 +218,7 @@ return function(data, help)
                 local there = tile ~= HOLE and map.get(x + tall.x + rows.x + j - 1, y + i - 1) or wmOUTOFBOUND
                 if there ~= wmOUTOFBOUND then
                     count = count + 1
-                    if help.isLike(pictureOf(there), pictureOf(tile)) then good = good + 1 end
+                    if isLike(pictureOf(there), pictureOf(tile)) then good = good + 1 end
                 end
             end
         end
@@ -239,7 +299,7 @@ return function(data, help)
         local result = 0
         for _, cell in ipairs(variant.cells) do
             local there = map.get(x + cell[1], y + cell[2])
-            if there ~= wmOUTOFBOUND then result = result + (help.isLike(pictureOf(there), cell.picture) and 1 or -1) end
+            if there ~= wmOUTOFBOUND then result = result + (isLike(pictureOf(there), cell.picture) and 1 or -1) end
         end
         return result
     end
@@ -250,7 +310,7 @@ return function(data, help)
         for _, cell in ipairs(variant.cells) do
             local there = map.get(x + cell[1], y + cell[2])
             if there ~= wmOUTOFBOUND and there ~= wmEMPTY then
-                good[cell[1]] = (good[cell[1]] or 0) + (help.isLike(pictureOf(there), cell.picture) and 1 or -1)
+                good[cell[1]] = (good[cell[1]] or 0) + (isLike(pictureOf(there), cell.picture) and 1 or -1)
             end
         end
         for _, sum in pairs(good) do if sum <= 0 then return true end end
@@ -319,8 +379,7 @@ return function(data, help)
     -- { { x, y, tile, the other one }, ... }.
     function talls.findFree(map, cells)
         local tileAt, result, owners, count = {}, {}, {}, 0
-        local function name(x, y) return x .. " " .. y end
-        for _, cell in ipairs(cells) do tileAt[name(cell[1], cell[2])] = cell[3] end
+        for _, cell in ipairs(cells) do tileAt[key(cell[1], cell[2])] = cell[3] end
         -- Is it one whose first row begins here? With `isBehind` most of it can be behind others, but not something else. Returns it,
         -- { { cell, tile, is it the usual one }, ... } and how many of them are like that.
         local function read(tall, x, y, isBehind)
@@ -328,10 +387,10 @@ return function(data, help)
             for _, cell in ipairs(variant and variant.cells or {}) do
                 local cellX, cellY = x + cell[1], y + cell[2]
                 if map.get(cellX, cellY) ~= wmOUTOFBOUND then
-                    local tile = tileAt[name(cellX, cellY)]
+                    local tile = tileAt[key(cellX, cellY)]
                     if not tile then return end
-                    local isUsual = help.isLike(pictureOf(tile), cell.picture)
-                    if isBehind and not isUsual and not owners[name(cellX, cellY)] then return end
+                    local isUsual = isLike(pictureOf(tile), cell.picture)
+                    if isBehind and not isUsual and not owners[key(cellX, cellY)] then return end
                     own[#own + 1], good = { cell, tile, pictureOf(tile) == cell.picture }, good + (isUsual and 1 or 0)
                 end
             end
@@ -340,7 +399,7 @@ return function(data, help)
         end
         local function add(one, own)
             for _, place in ipairs(own) do
-                local cell, k = place[1], name(one.x + place[1][1], one.y + place[1][2])
+                local cell, k = place[1], key(one.x + place[1][1], one.y + place[1][2])
                 local other = owners[k]
                 if other then
                     -- Both are here, and each of them is as usual when the other one goes.
@@ -361,7 +420,7 @@ return function(data, help)
         for step = 1, 2 do
             for _, cell in ipairs(count < #cells and cells or {}) do
                 local best, own, most = nil, nil, 0
-                for _, tall in ipairs(not owners[name(cell[1], cell[2])] and tips[pictureOf(cell[3])] or {}) do
+                for _, tall in ipairs(not owners[key(cell[1], cell[2])] and tips[pictureOf(cell[3])] or {}) do
                     local one, places, good = read(tall, cell[1] - tall.tip, cell[2], step == 2)
                     if one and good > most then best, own, most = one, places, good end
                 end
@@ -369,14 +428,24 @@ return function(data, help)
             end
         end
         if #result == 0 then return end
+        for _, one in ipairs(result) do
+            for _, place in ipairs(talls.twigsOn(map, one)) do
+                for _, cell in ipairs(place) do
+                    local k = key(one.x + cell[1], one.y + cell[2])
+                    if tileAt[k] and not owners[k] then
+                        owners[k], count, one.more[#one.more + 1] = { one = one, cell = cell }, count + 1, { cell[1], cell[2], tileAt[k] }
+                    end
+                end
+            end
+        end
         -- What else there is has to be small, and to touch only one of them.
         for _, cell in ipairs(count < #cells and cells or {}) do
-            if not owners[name(cell[1], cell[2])] then
-                local list, seen, owner = { cell }, { [name(cell[1], cell[2])] = true }, nil
+            if not owners[key(cell[1], cell[2])] then
+                local list, seen, owner = { cell }, { [key(cell[1], cell[2])] = true }, nil
                 for _, place in ipairs(list) do -- which gets longer
                     for _, side in ipairs(help.around) do
                         local x, y = place[1] + side[1], place[2] + side[2]
-                        local k = name(x, y)
+                        local k = key(x, y)
                         if owners[k] then
                             if owner and owner ~= owners[k].one then return end
                             owner = owners[k].one
@@ -388,7 +457,7 @@ return function(data, help)
                 if not owner or #list > help.few then return end
                 for _, place in ipairs(list) do
                     local own = { place[1] - owner.x, place[2] - owner.y, place[3] }
-                    owners[name(place[1], place[2])], owner.more[#owner.more + 1] = { one = owner, cell = own }, own
+                    owners[key(place[1], place[2])], owner.more[#owner.more + 1] = { one = owner, cell = own }, own
                 end
             end
         end

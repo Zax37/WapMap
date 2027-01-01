@@ -131,6 +131,10 @@ class World:
         return picture if same(mine) == same(wanted) or mine >= 192 and wanted >= 192 and mine ^ wanted == 8 and mine & 48 == 0 \
             else best
 
+    def most_usual(self, tile):
+        """The number that the maps have most often for the picture of a tile."""
+        return self.usual(tile, Counter({raw: self.uses[raw] for raw in self.raws[tile] | {tile}}))
+
     def with_collision(self, picture, wanted):
         """The number of a tile with this picture and ground of the same shape. 192 and 200 are both flat."""
         shape = lambda tile: self.collision.get(tile, 0) & (0xF8 if self.collision.get(tile, 0) >= 192 else 0xFF)
@@ -610,26 +614,32 @@ class World:
         thing["made"].append((tuple(on.split()), cells, 0))
         self.owned |= thing["tiles"]
 
-    def tall(self, name, again, top, feet=(), joins=(), left=0, merge=(), ground="", lean=0, most=None, free=False, kin=None):
+    def tall(self, name, again, top, feet=(), joins=(), left=0, merge=(), ground="", lean=0, most=None, free=False, kin=None, twigs=()):
         """A thing of any height, such as a vine, by its rows, see lib/tall.lua: the ones that repeat, its end in the air, and for each
         kind of ground those at its foot and those that reach the ground above, with the first of them counted from the floor and how
         bad that place is. Their first column is `left` from the first one of the ground, and for each "." before this one they are a
         column further to the right than the others, for each "<" further to the left. `merge` has (tile of the ground, tile of the
         thing, both of them), `ground` tiles that the ground has without it too, True for all of them. `lean` is how many columns
         further to the right is what comes above rows that repeat, and `most` how often they can do so. With `free` it can stand below
-        the edge of the map. Those with the same `kin` look alike."""
+        the edge of the map. Those with the same `kin` look alike. `twigs` are branches on its sides: (which of the rows that repeat is
+        beside their first one, first column, tiles), where "12=34" is 12 instead of the thing's own 34, and "12=34/56=78" one of both."""
         def read(text, first=None):
             rows = [[tile for tile, _ in parse(line)] for line in text.strip().split("\n") if line]
             for y, row in enumerate(rows):
                 self.owned |= set() if ground is True else set(row) - {EMPTY} - set(numbers(ground))
                 for x, tile in enumerate(row):
                     if tile != EMPTY:
-                        row[x] = first is not None and y + first == 0 and self.with_collision(tile, 192) \
-                            or self.usual(tile, Counter({raw: self.uses[raw] for raw in self.raws[tile] | {tile}}))
+                        row[x] = first is not None and y + first == 0 and self.with_collision(tile, 192) or self.most_usual(tile)
             return rows
+        def places(first, text):
+            for y, row in enumerate(text.split("\n")):
+                for x, word in enumerate(row.split()):
+                    if word != ".":
+                        yield first + x, y, *(self.most_usual(int(tile)) for tile in word.replace("/", "=").split("="))
         self.owned |= {both for _, _, both in merge}
         self.talls.append(dict(
             name=name, left=left, lean=lean, most=most, free=free, kin=kin, again=read(again), top=read(top), merge=merge,
+            twigs=[(row, list(places(first, text))) for row, first, text in twigs],
             feet=[(on, first, read(text, first), *cost) for on, first, text, *cost in feet],
             joins=[(on, first, read(text), *cost) for on, first, text, *cost in joins]))
 
@@ -640,7 +650,7 @@ class World:
         tile is counted from the knot. After it comes the place where the first of the columns would begin, and how many columns the pole
         has if it isn't one. Or it's (None, None, tiles, ...) for thin poles that look the same with a rope, when one of them is there."""
         def number(tile):
-            return self.usual(int(tile), Counter({raw: self.uses[raw] for raw in self.raws[int(tile)] | {int(tile)}}))
+            return self.most_usual(int(tile))
         def ends(places):
             result = []
             for first, top, text, at, *width in places:
@@ -678,7 +688,7 @@ class World:
                 room, left, top, width, height = whole
                 rows = [[self.raw(room, x, y) for x in range(left, left + width)] for y in range(top, top + height)]
             self.talls.append(dict(
-                name=name, left=0, lean=0, most=None, free=True, kin=None, again=[], top=rows, merge=(), feet=[], joins=[]))
+                name=name, left=0, lean=0, most=None, free=True, kin=None, again=[], top=rows, merge=(), feet=[], joins=[], twigs=[]))
 
     def lay_out(self):
         """All ground in the maps as columns: their floor, what they look like to things, tiles and where they come from. And which
@@ -1009,6 +1019,7 @@ class World:
         tied = {self.picture_of(tile) for _, _, columns, *_ in self.ropes for _, looks in columns for look in looks for tile in look}
         tied |= {self.picture_of(tile) for _, _, _, *sides in self.ropes for side in sides for _, _, cells, posts in side
                  for tile in posts or [cell[2] for cell in cells]}
+        tied |= {self.picture_of(tile) for tall in self.talls for _, cells in tall["twigs"] for cell in cells for tile in cell[2:]}
         same = ["[%d] = %d" % (self.identity(tile), self.identity(picture)) for tile, picture in sorted(self.picture.items())
                 if picture in used | tied]
         lines += ["    same = {"] + wrap(same, 8) + ["    },"]
@@ -1117,6 +1128,11 @@ class World:
                         fields += ["x = %d" % aside] if aside else []
                         lines += ["                {"] + wrap(fields + rows(tiles), 20) + ["                },"]
                     lines += ["            },"] if tall[part] else []
+                lines += ["            twigs = {"] if tall["twigs"] else []
+                for row, cells in tall["twigs"]:
+                    lines += ["                {"] + wrap(["from = %d" % row] + ["{ %d, %d, %s }" % (
+                        x, y, ", ".join(map(same, tiles))) for x, y, *tiles in cells], 20) + ["                },"]
+                lines += ["            },"] if tall["twigs"] else []
                 lines.append("        },")
             lines.append("    },")
         if self.ropes:
@@ -1296,7 +1312,12 @@ def medieval(world):
         ("left/2 left/3 m2 m3", -1, ". 896 845 907 \n 908 904 905 906"),
         ("right/1 right/2 right/3 right/4", -1, ". 896 845 907 \n 903 904 905 1544"),
         ("small/2 small/3 small/4 small/5", -1, ". 896 845 907 \n 908 904 905 909"),
-    ], free=True)
+    ], free=True, twigs=[
+        (1, 3, ". 847 848 \n 856=888/1543=838 857 858 859 \n 869=846/897=907 870 871 872"),
+        (2, 3, ". 874 875 \n 889=846 890 891 892 \n . 901 902"),
+        (1, -1, "842 843 \n 852 853 854=887"),
+        (1, -2, ". 868 \n 884 885 886 \n 898 899 900"),
+    ])
     world.thing("berry tree", "988-1010 1016-1019 1026 1038 1039 1053 1054 1068 1069", common=True)
     world.instead("107 108 82 82 97", "812 813 66 1588 78")
     world.instead("10 95 128 600 887", "52 76 614 1509 854")  # they only differ in a few pixels
@@ -1406,8 +1427,14 @@ def medieval(world):
     # The same a few pixels aside, only at the lower edge of the map.
     world.tall("vine 3", ". 1328 1329 1330 1331 1332 \n 1337 1338 1339 1340 1341 \n 1348 1349 1350 1351 1352 1353 \n . 1363 1364 1365 1366 1367",
                ". . 1303 1304 \n . . 1305 1306 \n . . 1309 1310 \n . . 1313 1314 1315 \n . 1319 1320 1321 1322 1323", free=True)
-    world.tall("trunk 2", "839 840 841 \n 849 850 851", ". 810 \n . 815 816 \n 824 825 826 \n 832 833 834", free=True)
-    world.tall("trunk 3", "1284 1200 1201 \n 1378 1229 1230", ". 1131 \n 1148 1149 1150 \n 1173 1174 1175", free=True)
+    world.tall("trunk 2", "839 840 841 \n 849 850 851", ". 810 \n . 815 816 \n 824 825 826 \n 832 833 834", free=True, twigs=[
+        (1, 2, ". 861 862 863 \n 876=851 877 878 879 \n . . 893 894"),
+        (1, -2, "864 865 866=839 \n 880 881 882=849"),
+    ])
+    world.tall("trunk 3", "1284 1200 1201 \n 1378 1229 1230", ". 1131 \n 1148 1149 1150 \n 1173 1174 1175", free=True, twigs=[
+        (1, 2, ". . 1342 \n 1400=1230/1354=1175 1355 1356 1357 \n 1368=1201 1369 1370 1371"),
+        (1, -2, "1197 1198 1199=1284 \n 1226 1227 1228=1378"),
+    ])
     world.crown("berry crown", "berry tree")
     world.crown("berry crown 2", (3, 232, 17, 8, 6))
     # Lower ground whose ends are behind the ends of higher ground, only in rooms 7 and 10.

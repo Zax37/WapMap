@@ -745,6 +745,40 @@ return function(level)
                 if pictureOf(map.get(x, y)) == cell.picture then tops[key(x, y)] = thing end
             end
         end
+        -- Adds tiles that aren't its own to a thing, such as branches, as lists like this: extra = { { x, y, tile }, ... } from the place of
+        -- the thing has `holds`, those of its own tiles that they are instead of or that they touch from outside, `on`, columns of ground
+        -- that some of them are in: { x, name, floor }, and `over`, all columns where they are over ground: { [x] = true }.
+        s.extraCount = 0
+        local function addParts(thing, list)
+            local own, columns, left = tilesOf(thing.variant), columnsOf(thing.chain), {}
+            thing.extras, s.extraCount = thing.extras or {}, s.extraCount + 1
+            for _, place in ipairs(list) do
+                local k = key(place[1], place[2])
+                left[k], tops[k] = place, map.get(place[1], place[2]) ~= wmOUTOFBOUND and thing or nil
+            end
+            for _, start in ipairs(list) do -- each branch is one of its own
+                local extra, isHeld, isOutside, next = { holds = {}, on = {}, over = {} }, {}, false, { start }
+                for _, place in ipairs(next) do -- which gets longer
+                    local k, x, y = key(place[1], place[2]), place[1] - thing.x, place[2] - thing.y
+                    if left[k] then
+                        local isInside, column = own[key(x, y)] ~= nil, columns[place[1]]
+                        extra[#extra + 1], left[k], isOutside = { x, y, place[3] }, nil, isOutside or not isInside
+                        extra.over[x] = column and column[1] and true or nil
+                        if extra.over[x] and place[2] >= column[1] then
+                            extra.on[#extra.on + 1] = { x, column[3], column[1] - thing.y }
+                        end
+                        for _, side in ipairs(isInside and { { 0, 0 } } or SIDES) do
+                            local hold = key(x + side[1], y + side[2])
+                            if own[hold] and not isHeld[hold] then
+                                isHeld[hold], extra.holds[#extra.holds + 1] = true, { x + side[1], y + side[2], own[hold] }
+                            end
+                        end
+                        for _, side in ipairs(AROUND) do next[#next + 1] = left[key(place[1] + side[1], place[2] + side[2])] end
+                    end
+                end
+                if isOutside then table.insert(thing.extras, extra) end -- otherwise only a tile looks a bit different
+            end
+        end
         -- Is a thing only a part of another kind of thing that is there, such as one of two horns?
         local function isWithin(one, other)
             if one.variant.name == other.variant.name or one.good >= other.good then return false end
@@ -778,7 +812,14 @@ return function(level)
         end
         local function readThings(chain)
             local columns, others, known = columnsOf(chain), {}, #s.things
-            for _, thing in ipairs(talls.read(map, chain, s.find)) do addThing(thing) end
+            for _, thing in ipairs(talls.read(map, chain, s.find)) do
+                addThing(thing)
+                for _, twig in ipairs(talls.twigsOn(map, thing)) do
+                    local list = {}
+                    for _, cell in ipairs(twig) do list[#list + 1] = { thing.x + cell[1], thing.y + cell[2], cell[3] } end
+                    addParts(thing, list)
+                end
+            end
             for x = max(0, chain.x1), min(map.width - 1, chain.x2) do
                 local bottom = columns[x][1]
                 for y = bottom and bottom + deepest or 0, bottom and bottom + lowest or 1, -1 do
@@ -1119,11 +1160,7 @@ return function(level)
         end
 
         -- A few tiles that aren't known are a part of a thing when one of them is instead of a tile of it, or when they touch no other
-        -- thing and don't stand on ground. For example a branch. Such an extra = { { x, y, tile }, ... } from the place of the thing has
-        -- `holds`, those of its own tiles that they are instead of or that they touch from outside, `on`, columns of ground that some of
-        -- them are in: { x, name, floor }, and `over`, all columns where they are over ground: { [x] = true }. Returns true when there's
-        -- such a thing.
-        s.extraCount = 0
+        -- thing and don't stand on ground. For example a branch. Returns true when there's such a thing.
         local function addExtra(list, isAlone)
             local thing, isOwn, isOther = nil, false, false
             for _, place in ipairs(#list <= 2 * STRANGE.few and list or {}) do
@@ -1138,33 +1175,13 @@ return function(level)
                 end
             end
             if not thing or not isOwn and (isOther or not isAlone) then return end
-            local own, columns, left = tilesOf(thing.variant), columnsOf(thing.chain), {}
-            thing.extras, s.extraCount = thing.extras or {}, s.extraCount + 1
+            local own, ceiling = {}, talls.ceiling(s.chains, thing)
             for _, place in ipairs(list) do
-                left[key(place[1], place[2])], tops[key(place[1], place[2])] = place, thing
+                -- What is only an unusual look of other ground that it doesn't touch stays there.
+                local ground = grounds[key(place[1], place[2])]
+                if not ground or ground == thing.chain or ground == ceiling then own[#own + 1] = place end
             end
-            for _, start in ipairs(list) do -- each branch is one of its own
-                local extra, isHeld, isOutside, next = { holds = {}, on = {}, over = {} }, {}, false, { start }
-                for _, place in ipairs(next) do -- which gets longer
-                    local k, x, y = key(place[1], place[2]), place[1] - thing.x, place[2] - thing.y
-                    if left[k] then
-                        local isInside, column = own[key(x, y)] ~= nil, columns[place[1]]
-                        extra[#extra + 1], left[k], isOutside = { x, y, place[3] }, nil, isOutside or not isInside
-                        extra.over[x] = column and column[1] and true or nil
-                        if extra.over[x] and place[2] >= column[1] then
-                            extra.on[#extra.on + 1] = { x, column[3], column[1] - thing.y }
-                        end
-                        for _, side in ipairs(isInside and { { 0, 0 } } or SIDES) do
-                            local hold = key(x + side[1], y + side[2])
-                            if own[hold] and not isHeld[hold] then
-                                isHeld[hold], extra.holds[#extra.holds + 1] = true, { x + side[1], y + side[2], own[hold] }
-                            end
-                        end
-                        for _, side in ipairs(AROUND) do next[#next + 1] = left[key(place[1] + side[1], place[2] + side[2])] end
-                    end
-                end
-                if isOutside then table.insert(thing.extras, extra) end -- otherwise only a tile looks a bit different
-            end
+            addParts(thing, own)
             return true
         end
         -- Finds all of them.
@@ -1645,9 +1662,11 @@ return function(level)
     end
 
     -- Draws the extras of a thing in its place, as far up from its foot or down from its top as they were. Returns false when there's no
-    -- room for one, or nothing to hold it. One with `canBeCut` can lose those. `was` has the sources of all places before.
+    -- room for one, or nothing to hold it. One with `canBeCut` can lose those, and when two of them come to the same place, the one that
+    -- stays as far from the foot is there. `was` has the sources of all places before.
     local function drawExtras(thing, map, cells, owners, sources, was)
         local old, own, columns, isWhole = originOf(thing), tilesOf(thing.variant), columnsOf(thing.chain), true
+        local list, later, isTaken = {}, {}, {}
         for _, extra in ipairs(old.extras or {}) do
             local rise, isSame = old == thing and 0 or nil, true
             for _, on in ipairs(extra.on) do
@@ -1659,7 +1678,11 @@ return function(level)
                 for _, hold in ipairs(extra.holds) do fits = fits and own[key(hold[1], hold[2] + one)] == hold[3] end
                 if fits then rise = rise or one end
             end
-            local hasRoom = true
+            table.insert((rise or 0) == 0 and list or later, { extra, rise })
+        end
+        for _, one in ipairs(later) do list[#list + 1] = one end
+        for _, one in ipairs(list) do
+            local extra, rise, hasRoom, isFree = one[1], one[2], true, true
             for _, cell in ipairs(rise and extra or {}) do
                 local k = key(thing.x + cell[1], thing.y + cell[2] + rise)
                 local owner = owners[k]
@@ -1669,13 +1692,14 @@ return function(level)
                 local shift = owner and owner.shift
                 local isAlong = shift and not shift[3] and shift[1] == thing.x - old.x and shift[2] == thing.y + rise - old.y
                 hasRoom = hasRoom and (not owner or owner == thing or isGround or isSame or isAlong)
+                isFree = isFree and not isTaken[k]
             end
-            isWhole = isWhole and hasRoom and (rise or thing.canBeCut) and true or false
-            for _, cell in ipairs(rise and hasRoom and extra or {}) do
+            isWhole = isWhole and hasRoom and (rise and isFree or thing.canBeCut) and true or false
+            for _, cell in ipairs(rise and hasRoom and isFree and extra or {}) do
                 local x, y = thing.x + cell[1], thing.y + cell[2] + rise
                 if x >= 0 and y >= 0 and x < map.width and y < map.height then
                     local k = key(x, y)
-                    cells[k], owners[k], sources[k] = cell[3], thing, "extra" .. (sources[k] or "")
+                    cells[k], owners[k], sources[k], isTaken[k] = cell[3], thing, "extra" .. (sources[k] or ""), true
                 end
             end
         end
@@ -1996,7 +2020,7 @@ return function(level)
             end
             return true
         end
-        local isCut = false
+        local isCut, isSide = false, {} -- isSide is for places where only the side of a tall thing is
         for _, thing in ipairs(things) do
             local place = (isOld or hasRoom(thing)) and thing
             -- What can end anywhere gets shorter.
@@ -2011,9 +2035,14 @@ return function(level)
                     if cell.isSoft and owners[k] then
                         local both = place.variant.tall.merge[pictureOf(cells[k])]
                         tile = both and not owners[k].variant and both[cell.picture]
+                        -- Where the sides of two of them meet, the one that is in front on the map stays there.
+                        tile = tile or isSide[k] and pictureOf(map.get(x, y)) == cell.picture and cell[3]
                         isThere = tile ~= nil and tile ~= false
                     end
-                    if isThere then cells[k], owners[k], sources[k] = tile, place, sourceOf(place, cell) .. (sources[k] or "") end
+                    if isThere then
+                        cells[k], owners[k], isSide[k] = tile, place, cell.isSoft
+                        sources[k] = sourceOf(place, cell) .. (sources[k] or "")
+                    end
                 end
             end
             if not place and thing.isNew then return end

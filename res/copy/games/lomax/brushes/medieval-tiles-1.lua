@@ -20,5 +20,13 @@ return include("chains") {
         },
         { name = "Vine", name_PL = "Pnącze", icon = 22, thing = { "vine", "other vine", "vine 3" } },
         { name = "Sharpened trunk", name_PL = "Zaostrzony pień", icon = 830, thing = { "trunk", "trunk 2", "trunk 3" } },
+        {
+            name = "Branch on a trunk", name_PL = "Gałąź na pniu", icon = 858, twig = true, picture = {
+                width = 6,
+                844, 845, 846, 847, 848, -2,
+                887, 855, 856, 857, 858, 859,
+                844, 845, 869, 870, 871, 872,
+            },
+        },
     },
 }
