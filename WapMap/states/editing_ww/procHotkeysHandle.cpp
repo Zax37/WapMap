@@ -11,7 +11,34 @@
 
 extern HGE *hge;
 
+bool State::EditingWW::BrushHotkeys() {
+    // A stroke that has begun goes on the way it began.
+    if (hge->Input_GetKeyState(HGEK_LBUTTON)) return false;
+    auto *set = hTileset->GetSet(GetActivePlane()->GetImageSet(0));
+    if (!set) return false;
+    for (int i = 0; i < 10; ++i) {
+        if (!hge->Input_KeyDown(i == 9 ? HGEK_0 : HGEK_1 + i)) continue;
+        if (i < set->GetBrushesCount()) hwinBrushPicker->Pick(set, i);
+        return true;
+    }
+    if (hge->Input_KeyDown(HGEK_E) && hwinBrushPicker->HasTool(BrushToolErase)) hwinBrushPicker->ToggleTool(BrushToolErase);
+    else if (hge->Input_KeyDown(HGEK_S) && hwinBrushPicker->HasTool(BrushToolSelect)) hwinBrushPicker->ToggleTool(BrushToolSelect);
+    else if (hge->Input_KeyDown(HGEK_L)) hwinBrushPicker->ToggleShape(BrushShapeLine);
+    else if (hge->Input_KeyDown(HGEK_R)) hwinBrushPicker->ToggleShape(BrushShapeRectangle);
+    else if (hge->Input_KeyDown(HGEK_B)) hwinBrushPicker->SetTool(BrushToolPaint);
+    else return false;
+    return true;
+}
+
 void State::EditingWW::HandleHotkeys() {
+    const bool drawsTiles = iMode == EWW_MODE_TILE && (iActiveTool == EWW_TOOL_BRUSH || iActiveTool == EWW_TOOL_PENCIL ||
+                                                       iActiveTool == EWW_TOOL_FILL || iActiveTool == EWW_TOOL_PIPETTE);
+#ifdef WAPMAP_ENABLE_IMGUI
+    // These work also after a click in the window with tiles or brushes, on a toolbar or on the list of planes.
+    static const std::vector<int> drawingKeys = {HGEK_0, HGEK_1, HGEK_2, HGEK_3, HGEK_4, HGEK_5, HGEK_6, HGEK_7, HGEK_8, HGEK_9,
+                                                 HGEK_E, HGEK_L, HGEK_R, HGEK_C, HGEK_S, HGEK_P, HGEK_F, HGEK_B, HGEK_ADD, HGEK_SUBTRACT};
+    hge->Input_SetSharedKeys(drawsTiles ? drawingKeys : std::vector<int>());
+#endif
     if (!GV->StateMgr->IsAppFocused()) return;
     float mx, my;
     hge->Input_GetMousePos(&mx, &my);
@@ -89,8 +116,8 @@ void State::EditingWW::HandleHotkeys() {
 
     } else if (bFocus && iMode == EWW_MODE_TILE && iActiveTool == EWW_TOOL_BRUSH && hge->Input_KeyDown(HGEK_DELETE) && structurePicked) {
         DeletePickedStructure();
-    } else if (iMode == EWW_MODE_TILE && !bTyping &&
-               (iActiveTool == EWW_TOOL_BRUSH || iActiveTool == EWW_TOOL_PENCIL || iActiveTool == EWW_TOOL_FILL || iActiveTool == EWW_TOOL_PIPETTE)) {
+    } else if (drawsTiles && !bTyping && !bCtrl && !bAlt) {
+        if (iActiveTool == EWW_TOOL_BRUSH && BrushHotkeys()) return;
         auto *dd = MDI->GetActiveDoc();
         if (hge->Input_KeyDown(HGEK_E)) {
             SetTool(EWW_TOOL_PENCIL);
@@ -118,7 +145,7 @@ void State::EditingWW::HandleHotkeys() {
             hwinTilePicker->Rebuild();
             vPort->MarkToRedraw();
         }
-        else if (!bCtrl && hge->Input_KeyDown(HGEK_S)) {
+        else if (hge->Input_KeyDown(HGEK_S)) {
             if (iActiveTool != EWW_TOOL_PENCIL)
                 SetTool(EWW_TOOL_PENCIL);
             iTileDrawMode = EWW_DRAW_SPRAY;
@@ -139,39 +166,15 @@ void State::EditingWW::HandleHotkeys() {
             vPort->MarkToRedraw();
         }
         
-        bool bNewTileSlot = 0;
-        if (hge->Input_KeyDown(HGEK_1)) {
-            dd->iTileSlot = 0;
-            bNewTileSlot = 1;
-        } else if (hge->Input_KeyDown(HGEK_2)) {
-            dd->iTileSlot = 1;
-            bNewTileSlot = 1;
-        } else if (hge->Input_KeyDown(HGEK_3)) {
-            dd->iTileSlot = 2;
-            bNewTileSlot = 1;
-        } else if (hge->Input_KeyDown(HGEK_4)) {
-            dd->iTileSlot = 3;
-            bNewTileSlot = 1;
-        } else if (hge->Input_KeyDown(HGEK_5)) {
-            dd->iTileSlot = 4;
-            bNewTileSlot = 1;
-        } else if (hge->Input_KeyDown(HGEK_6)) {
-            dd->iTileSlot = 5;
-            bNewTileSlot = 1;
-        } else if (hge->Input_KeyDown(HGEK_7)) {
-            dd->iTileSlot = 6;
-            bNewTileSlot = 1;
-        } else if (hge->Input_KeyDown(HGEK_8)) {
-            dd->iTileSlot = 7;
-            bNewTileSlot = 1;
+        bool bNewTileSlot = false;
+        for (int i = 0; i < TILE_INVENTORY_SLOTS; ++i) {
+            if (!hge->Input_KeyDown(HGEK_1 + i)) continue;
+            dd->iTileSlot = i;
+            bNewTileSlot = true;
         }
-        if (bNewTileSlot) {
-            if (iActiveTool != EWW_TOOL_BRUSH) {
-                vTileGhosting.clear();
-                vPort->MarkToRedraw();
-            } else {
-                SetTool(EWW_TOOL_PENCIL);
-            }
+        if (bNewTileSlot && iActiveTool != EWW_TOOL_BRUSH) {
+            vTileGhosting.clear();
+            vPort->MarkToRedraw();
         }
 
         auto *brushSet = iActiveTool == EWW_TOOL_BRUSH ? hTileset->GetSet(GetActivePlane()->GetImageSet(0)) : NULL;
@@ -194,6 +197,7 @@ void State::EditingWW::HandleHotkeys() {
             } else if (iActiveTool == EWW_TOOL_BRUSH && iOldP + 1 < set->GetBrushesCount()) {
                 hwinBrushPicker->Pick(set, iOldP + 1);
             }
+            FollowDrawingChoice(true);
         } else if (hge->Input_KeyDown(HGEK_SUBTRACT)) {
             auto *set = hTileset->GetSet(GetActivePlane()->GetImageSet(0));
             if (!set) return;
@@ -210,6 +214,7 @@ void State::EditingWW::HandleHotkeys() {
             } else if (iActiveTool == EWW_TOOL_BRUSH && iOldP > 0) {
                 hwinBrushPicker->Pick(set, iOldP - 1);
             }
+            FollowDrawingChoice(true);
         }
     } else if (iMode == EWW_MODE_OBJECT && !vObjectsPicked.empty() &&
                vPort->GetWidget()->isFocused() && iActiveTool == EWW_TOOL_NONE &&

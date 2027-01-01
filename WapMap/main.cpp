@@ -89,8 +89,10 @@ bool FrameFunc() {
 bool RenderFunc() {
     const bool shouldClose = GV->StateMgr->Render();
 #ifdef WAPMAP_ENABLE_IMGUI
-    if (!GV->editState->_isOnTop())
+    if (!GV->editState->_isOnTop()) {
         hge->Input_SetKeyboardCaptureOverride(false);
+        hge->Input_SetSharedKeys({});
+    }
     // Keep submitting document windows while a modal state owns input. Missing
     // a frame destroys detached platform windows and leaves docked maps blank.
     if (GV->editState->fade_iAction >= 5 &&

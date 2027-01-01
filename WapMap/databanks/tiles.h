@@ -2,6 +2,7 @@
 #define H_C_TILES
 
 #include "hgesprite.h"
+#include "../../shared/lastTwo.h"
 #include "../games/editor.h"
 #include "../cDataController.h"
 
@@ -54,6 +55,7 @@ private:
     std::vector<cBrush *> m_vBrushes;
     int m_iPickedBrush = -1;
     cBrush *m_hEraser = NULL;
+    cLastTwo<int> m_lastBrushes;
 
     bool isActionTileset;
 
@@ -91,6 +93,9 @@ public:
     cBrush *GetPickedBrush() { return GetPickedBrushIndex() < 0 ? NULL : m_vBrushes[m_iPickedBrush]; }
 
     void PickBrush(int it) { m_iPickedBrush = it; }
+
+    // Indexes of brushes, and negative numbers for other tools, see FollowDrawingChoice.
+    cLastTwo<int> &GetLastBrushes() { return m_lastBrushes; }
 
     // The brush that removes, and knows structures that others build. It isn't on the list; NULL when the level has none.
     cBrush *GetEraser() { return m_hEraser; }
