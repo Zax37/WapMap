@@ -231,11 +231,16 @@ below it reaches other ground or ends in the air, and slopes lead from one heigh
 from that.
 
 * One stroke is enough for an island. It follows the mouse up and down with slopes, which need a few columns, and joins ground
-  that is near. A stroke a few rows above or below old ground moves this ground there. When too much would change, for example
-  rocks with trees, it makes ground of its own instead, and only takes the old one out of these columns.
-* A stroke that begins on the side of ground goes on with it at the same height, as if the mouse was on its floor. A click on ground
-  that is there already changes nothing.
-* Only things right where one paints can go. Under others the ground stays as it is, and when that's not possible, nothing changes.
+  that is near.
+* What a stroke does to old ground depends on where it begins. On the floor of ground, up to 2 rows above it or up to 6 below it, it
+  changes this ground as a whole, as if the mouse was on its floor: it makes it longer, or moves it up or down where the mouse goes.
+  A click there changes nothing. In the air or on clouds it only adds ground: the floor of all that is there stays where it is, also
+  when the new ground joins it. Deep in the earth nothing happens until the mouse leaves that ground.
+* An area is filled with ground. Ground that its upper edge is in goes on at its own height through the rest of the area, and ground
+  with only its floor in the area is raised to the upper edge. An area with ground in all columns of this edge changes nothing.
+* Nothing changes far away: ends of ground stay when they are more than 6 columns from the mouse, or 18 when it can't be done
+  otherwise. Only things on which the mouse was, or right where the ground has to change, can go, and they stay when they can. Under
+  others the ground stays as it is, and when that's not possible, nothing changes.
 * As long as the button is down, the ground is painted anew after each move of the mouse, from what was there before the stroke. So
   its shape doesn't depend on how fast the mouse is, and where nothing fits yet, going on makes room for it.
 * Trees, stones, chests and other things change the ground under them and fit only in some places of it. A click puts them in a
@@ -257,8 +262,10 @@ from that.
   ground: they go anywhere along the lower edge and as high as their trunk allows. Two of them can overlap, and when one goes, the
   other one is whole again. Branches on the side of a trunk go along with it.
 * Selecting takes a thing, or ground that has an end. All of an island can be moved with what stands on it, and its sides can be
-  dragged. Ground that touches the edge of the map only goes up and down. A tree goes to the nearest place that fits, a vine can be
-  dragged by its upper end. What is dragged never removes anything else: when there's no room, it stays in the last good place.
+  dragged. Ground that touches the edge of the map only goes up and down. Pieces of ground that hold together, because the same thing
+  stands on them or because there's something unknown between them, move together. A tree goes to the nearest place that fits, a
+  vine can be dragged by its upper end. What is dragged never removes anything else: when there's no room, it stays in the last
+  good place.
 * In the village an island between clouds can be moved, too, and the clouds fit themselves to it. Clouds alone can't be selected.
 * The eraser takes out ground with what stands on it and gives new ends to what is left. When the ground above would partly stand on
   nothing then, more goes. In the village it leaves the clouds, until nothing else is left on them.
@@ -284,7 +291,8 @@ before the brush is used again, for brushes that place a whole house. The editor
 the tile under the cursor when it may not paint everywhere. A script that does it better sets `brushTools = true`: then
 `cbBrushPlaced(plane, x, y, x2, y2, removing)` gets the corners of an area, `removing` is true for the right button,
 `wmGetPaintOn()` returns 0 for everywhere, 1 for only on empty and 2 for only on tiles, and `wmGetTileBefore(plane, x, y)`
-returns the tile from before the current stroke. When the mouse is fast, the brush is used in all places on its way at once.
+returns the tile from before the current stroke. `wmGetStroke()` returns a number that stays the same as long as the button is
+held, each preview has its own one too. When the mouse is fast, the brush is used in all places on its way at once.
 `wmGetUsesLeft()` returns how many of these uses are still to come, so a slow script can only remember the place then, and do
 its work in the last one. With `enableSettings = 1` the editor calls `cbInitSettings()`, which can add settings with
 `wmAddSetting(type, label)` and read them later with `wmGetSettingValue(setting)`. The type is `wmCheckbox`, `wmDropDown`,

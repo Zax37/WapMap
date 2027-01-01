@@ -22,8 +22,9 @@ end
 
 function wmGetTile(_, x, y) return preview and preview[y * WIDTH + x] or map[y] and map[y][x] or wmOUTOFBOUND end
 function wmGetTileBefore(_, x, y) return before[y] and before[y][x] or wmOUTOFBOUND end
-local usesLeft = 0
+local usesLeft, strokes = 0, 0
 function wmGetUsesLeft() return usesLeft end
+function wmGetStroke() return strokes end
 function wmGetPaintOn() return where end
 function wmPlaceTile(_, x, y, tile)
     assert(map[y] and map[y][x], "a tile outside the map")
@@ -60,6 +61,8 @@ local function copy()
     end
     return result
 end
+-- The button goes down.
+local function begin() before, strokes = copy(), strokes + 1 end
 
 -- Tiles with the same picture differ in how one walks on them.
 local function picture(tile) return level.tiles.same and level.tiles.same[tile] or tile end
@@ -130,9 +133,9 @@ end
 -- between places where the mouse was noticed. With `isTogether` the brush knows how many are left until the next one.
 local function stroke(brush, points, far, removing, isTogether)
     local x, y
-    preview = {}
+    preview, strokes = {}, strokes + 1
     brush.placed(0, points[1][1], points[1][2], nil, nil, removing)
-    preview = nil
+    preview, strokes = nil, strokes + 1
     local function go(toX, toY)
         local fromX, fromY = x or toX, y or toY
         local steps = max(math.abs(toX - fromX), math.abs(toY - fromY), x and 0 or 1)
@@ -153,7 +156,7 @@ end
 
 local uses, changed, reshaped = 0, 0, 0
 local function use(brush, points, removing, area)
-    before = copy()
+    begin()
     local text = string.format("%s%s", removing and "right button, " or "", brush.name)
     local ok, message = pcall(function()
         if area then
@@ -175,7 +178,7 @@ end
 
 -- Selects something, then moves it, drags one of its sides or removes it.
 local function reshape(eraser)
-    before = copy()
+    begin()
     local picked, x, y = {}, nil, nil
     for _ = 1, 10 do
         for _ = 1, picked[1] and 0 or 100 do
@@ -231,7 +234,7 @@ local function checkStraight(brush, below)
         for _, from in ipairs({ 20, 70 }) do
             map = nil
             map = copy()
-            before = copy()
+            begin()
             stroke(brush, { { from, 20 }, { 90 - from, 20 } }, far, false, far > 1)
             local s, rows = pieces.open(0), {}
             s.look(0, 0, WIDTH - 1, HEIGHT - 1)
@@ -274,11 +277,11 @@ end
 local function clear()
     map = nil
     map = copy()
-    before = copy()
+    begin()
 end
 
 local function draw(brush, ...)
-    before = copy()
+    begin()
     stroke(brush, { ... }, 6, false, true)
 end
 
@@ -302,9 +305,11 @@ local function checkBeside(brushes, brush, own)
     brush.placed(0, 43, ROW, 75, ROW)
     for _, ground in ipairs(groundOf(own)) do
         for x = 0, WIDTH - 1 do
-            if ground[x] then
-                draw(brush, { x, ground[x] + below })
-                if not isAsBefore() then return string.format("%s: a click on its floor at %d,%d changes it", brush.name, x, ground[x]) end
+            for up = 0, ground[x] and (own.below and 0 or 2) or -1 do
+                draw(brush, { x, ground[x] + below - up })
+                if not isAsBefore() then
+                    return string.format("%s: a click %d rows above its floor at %d,%d changes it", brush.name, up, x, ground[x])
+                end
             end
         end
     end
@@ -317,6 +322,30 @@ local function checkBeside(brushes, brush, own)
             if #ground ~= 1 or not ground[1][x] or math.abs(ground[1][x] - first[30]) > 1 then
                 return string.format("%s: a stroke from %d,%d to the right doesn't go on with the ground in column %d", brush.name, 43,
                     first[30] + below + deep, x)
+            end
+        end
+    end
+    -- The mouse can go down anywhere on it, also in the earth far below the floor.
+    for _, x2 in ipairs(own.below and {} or { 32, 45 }) do
+        lay(brush, 28, ROW, x2)
+        local first, deepest = groundOf(own)[1], nil
+        for x = 29, 31 do
+            for y = first[x] + 1, HEIGHT - 1 do
+                if map[y][x] ~= wmEMPTY then
+                    draw(brush, { x, y })
+                    if not isAsBefore() then
+                        return string.format("%s: a click at %d,%d changes ground in row %d", brush.name, x, y, first[x])
+                    end
+                    deepest = y - first[x] <= 6 and y or deepest
+                end
+            end
+        end
+        draw(brush, { 31, deepest or first[31] }, { 60, deepest or first[31] })
+        local ground = groundOf(own)
+        for x = 31, own.flat and 45 or 60 do -- the end of flat ground can go up
+            if #ground ~= 1 or not ground[1][x] or math.abs(ground[1][x] - first[31]) > 1 then
+                return string.format("%s: a stroke from 31,%d doesn't go on with the ground in column %d", brush.name,
+                    deepest or first[31], x)
             end
         end
     end
@@ -356,6 +385,117 @@ local function checkBeside(brushes, brush, own)
     end
 end
 
+-- An area that reaches into ground goes on with it at its height, one inside of it changes nothing, and one that goes up from there raises
+-- it.
+local function checkArea(brush, own)
+    lay(brush, 15, 22, 45)
+    local first = groundOf(own)[1]
+    local y = first[30]
+    local function fill(x1, y1, x2, y2)
+        lay(brush, 15, 22, 45)
+        begin()
+        brush.placed(0, x1, y1, x2, y2)
+        return groundOf(own)
+    end
+    fill(25, y + 1, 35, y + 4)
+    if not isAsBefore() then return string.format("%s: an area inside ground changes it", brush.name) end
+    for _, rows in ipairs({ { 0, 3 }, { 2, 4 }, { -1, -1 } }) do
+        local ground = fill(38, y + rows[1], 70, y + rows[2])
+        for x = 30, 60 do
+            if #ground ~= 1 or not ground[1][x] or math.abs(ground[1][x] - y) > 1 then
+                return string.format("%s: an area in rows %d to %d doesn't go on with the ground in row %d, column %d", brush.name,
+                    y + rows[1], y + rows[2], y, x)
+            end
+        end
+    end
+    local up = min(4, level.near)
+    local ground = not own.flat and fill(20, y - up, 40, y + 1)
+    for x = 22, ground and 38 or 0 do
+        if #ground ~= 1 or not ground[1][x] or math.abs(ground[1][x] - y + up) > 2 then
+            return string.format("%s: an area from row %d up to row %d doesn't raise ground in column %d", brush.name, y, y - up, x)
+        end
+    end
+end
+
+-- Islands stay as they are when a stroke begins on the clouds between them or in the sky above, and there's a new one where it was.
+local function checkClouds(brush, own)
+    for y = 12, 26, 2 do
+        lay(brush, 10, 20, 24)
+        brush.placed(0, 62, 22, 80, 22)
+        local old, isThere = groundOf(own), {}
+        draw(brush, { 42, y }, { 48, y })
+        for _, one in ipairs(groundOf(own)) do
+            for x = 0, WIDTH - 1 do if one[x] then isThere[one[x] * WIDTH + x], isThere[-x] = true, true end end
+        end
+        for _, one in ipairs(old) do
+            for x = 0, WIDTH - 1 do
+                if one[x] and not isThere[one[x] * WIDTH + x] then
+                    return string.format("%s: a stroke in row %d between islands changes one at %d,%d", brush.name, y, x, one[x])
+                end
+            end
+        end
+        if not isThere[-45] then return string.format("%s: a stroke in row %d between islands makes nothing", brush.name, y) end
+    end
+end
+
+-- Two pieces of ground with something unknown that stands on both are one thing: from either of them they are selected, moved and removed
+-- together, and they look the same in another place. Only their outer ends can be dragged.
+local function checkGroup(brush, eraser, own)
+    local ROW = 22
+    lay(brush, 12, ROW, 28)
+    strokes = strokes + 1
+    brush.placed(0, 46, ROW, 62, ROW)
+    local ground = groundOf(own)
+    if #ground ~= 2 or ground[1][20] ~= ground[2][54] then return brush.name .. " doesn't make two islands" end
+    local y, old = ground[1][20], nil
+    for x = 20, 54 do map[y - 1][x] = 900000 + x end
+    old = copy()
+    local function pick(x) return { eraser.pick(0, x, y) } end
+    local all, other = pick(16), pick(58)
+    if all[1] ~= other[1] or all[3] ~= other[3] or not (all[1] and all[1] <= 12 and all[3] >= 62) then
+        return brush.name .. ": two islands with something on both aren't selected together"
+    end
+    if all[6] ~= "xy" or all[5]:gsub("t", "") ~= "l" or other[5]:gsub("t", "") ~= "r" then
+        return string.format("%s: two islands can be changed in the ways %s %s and %s", brush.name, all[6], all[5], other[5])
+    end
+    for _, x in ipairs({ 16, 58 }) do
+        for _, step in ipairs({ { 3, 2 }, { -2, 0 }, { 0, -4 } }) do
+            map = nil
+            map = {}
+            for row = 0, HEIGHT - 1 do
+                map[row] = {}
+                for column = 0, WIDTH - 1 do map[row][column] = old[row][column] end
+            end
+            eraser.reshape(0, x, y, all[1] + step[1], all[2] + step[2], all[3] + step[1], all[4] + step[2])
+            for row = 0, HEIGHT - 1 do
+                for column = 0, WIDTH - 1 do
+                    local was = old[row - step[2]] and old[row - step[2]][column - step[1]] or wmEMPTY
+                    if map[row][column] ~= was and old[row - step[2]] then -- but not what was below the map before
+                        return string.format("%s: two islands moved by %d,%d have %d at %d,%d instead of %d", brush.name, step[1], step[2],
+                            map[row][column], column, row, was)
+                    end
+                end
+            end
+        end
+    end
+    map = old
+    old = copy()
+    eraser.reshape(0, 16, y, all[1] - 6, all[2], all[3], all[4])
+    ground = groundOf(own)
+    if #ground ~= 2 or ground[1].x >= all[1] then return brush.name .. ": the left one of two islands can't get longer" end
+    for row = 0, HEIGHT - 1 do
+        for column = 20, WIDTH - 1 do
+            if map[row][column] ~= old[row][column] then return brush.name .. ": dragging the end of an island changes the other one" end
+        end
+    end
+    eraser.reshape(0, 58, y)
+    for row = 0, HEIGHT - 1 do
+        for column = 0, WIDTH - 1 do
+            if map[row][column] ~= wmEMPTY then return brush.name .. ": a part of two islands stays when they are removed" end
+        end
+    end
+end
+
 -- A ship gets both of its ends from one click. What the eraser leaves of it keeps the end that is on its side, and masts stand on it.
 local function checkShips(brushes, brush, own)
     local eraser = brushes[#brushes]
@@ -366,7 +506,7 @@ local function checkShips(brushes, brush, own)
         if #ground ~= 1 or not has(ground[1].first) or not has(ground[1].last) then
             return string.format("%s from %d to %d has no ends", brush.name, 90 - to, to)
         end
-        before = copy()
+        begin()
         eraser.placed(0, 44, 0, 46, HEIGHT - 1)
         ground = groundOf(own)
         local isLeft, isRight = has(ground[1] and ground[1].first), has(ground[#ground] and ground[#ground].last)
@@ -427,7 +567,7 @@ local function checkUnknown(brushes)
         local own, thing, start = level.brushes[i], nil, nil
         map = nil
         map = copy()
-        before = copy()
+        begin()
         if own then stroke(brush, own.thing and { { 45, 22 } } or { { 30, 22 }, { 60, 22 } }, 1) end
         local s = pieces.open(0)
         s.look(0, 0, WIDTH - 1, HEIGHT - 1)
@@ -484,7 +624,7 @@ local function checkLoose(eraser)
                 if (list ~= moved or dx) and x >= 0 and y < HEIGHT then wanted[y * WIDTH + x] = 900000 + 10 * i + j end
             end
         end
-        before = copy()
+        begin()
         what()
         local problem
         for y = 0, HEIGHT - 1 do
@@ -562,7 +702,7 @@ local function checkLooks(brushes, brush, own)
         map = copy()
         local one, other = places[random(1, #places)], places[random(1, #places)]
         map[one[2]][one[1]], map[other[2]][other[1]] = wmEMPTY, STRANGE
-        before = copy()
+        begin()
         local text = string.format("%s, without %d,%d and with something at %d,%d", brush.name, one[1], one[2], other[1], other[2])
         local x1, y1, x2, y2, _, moves, _, _, x, row = eraser.pick(0, LEFT + 2, ROW + 1)
         if not x1 then x1, y1, x2, y2, _, moves, _, _, x, row = eraser.pick(0, places[1][1], places[1][2]) end
@@ -587,7 +727,7 @@ local function checkLooks(brushes, brush, own)
         map = whole
         map = copy()
         for row = low, low + 6 do for x = 43, 46 do map[row][x] = STRANGE end end
-        before = copy()
+        begin()
         if i == 1 then
             stroke(eraser, { { 44, low + 5 } }, 1)
         elseif i == 2 then
@@ -806,7 +946,9 @@ for _, name in ipairs(SETS) do
                 local own = level.brushes[i]
                 local problem = empty and own and own.ground and (checkStraight(brush, own.below or 0) or checkAbove(brushes, brush, own)
                     or own.ground ~= level.spans and checkBeside(brushes, brush, own)
-                    or not level.spans and checkLooks(brushes, brush, own) or own.isEnd and checkShips(brushes, brush, own))
+                    or not own.below and checkArea(brush, own) or level.spans and not own.below and checkClouds(brush, own)
+                    or not level.spans and checkLooks(brushes, brush, own) or own.isEnd and checkShips(brushes, brush, own)
+                    or not level.spans and not own.flat and checkGroup(brush, brushes[#brushes], own))
                 local free = empty and own and own.names[1] and checkFree(brushes, brush, own.names)
                 problem = problem or free and string.format("%s without ground: %s", brush.name, free)
                 if problem then

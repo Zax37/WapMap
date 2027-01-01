@@ -20,6 +20,12 @@ local LONG = 48 -- columns that are painted anew when the mouse moves on
 local SEEN = 3 -- rows that one has to see at least of something behind the lower edge of the map that is always as tall
 local UNDER = 10 -- how far below ground the mouse can be for something to hang there that could also stand behind the lower edge
 local NEXT = 4 -- how far from what was painted a thing may have to go, because it stands on an end of ground that isn't one any more
+local FAR, FARTHER = 6, 18 -- how far from it the end of ground can change, and when it can't be done otherwise
+-- How far below and above the floor of ground the mouse can go down for a stroke to go on with that ground, and how far from the level of a
+-- ship in the air under its bow.
+local DEEP, HIGH, LINE = 6, 2, 2
+local ROUND = 2 -- how many columns at the end of ground can be lower than the rest
+local WORTH = 5 -- how much worse the ground can be for each tile of the things that can stay on it then
 local EVERYWHERE, ON_EMPTY = 0, 1 -- what wmGetPaintOn returns, 2 is for only on tiles
 local floor, ceil, min, max, abs, huge = math.floor, math.ceil, math.min, math.max, math.abs, math.huge
 
@@ -48,48 +54,143 @@ return function(level)
         return tile == wmOUTOFBOUND or (where == ON_EMPTY) == (tile == wmEMPTY)
     end
 
-    -- What the mouse has painted since its button went down: { plane, kind, rows = { [column] = row of the floor there }, row = the first
-    -- of these, shift = rows from there to the mouse, x =, y = where the mouse is, old = tiles that were there before, new = tiles that are
-    -- there now }, both by place. After a preview it's the one before.
-    local stroke, strokeBefore
+    -- What the mouse has painted since its button went down:
+    --     number, plane, kind   which stroke it is, where and of what ground
+    --     from, isNew           the place { x, y } where the button went down, and whether there was no ground
+    --     rows, row, shift      { [column] = row of the floor there }, the first of these rows, and how far below it the mouse is
+    --     old, new              tiles that were there before and that are there now, both by place
+    --     isStill               the mouse has only been on the ground where the button went down
+    local stroke
+    local function numberOf() return wmGetStroke and wmGetStroke() or {} end -- without it each use is a stroke of its own
     local waiting = {} -- where the mouse has already been in the move that isn't painted yet
     local move = {} -- the last tall thing that the mouse has made, while its button is down
     -- Ends that the eraser has made where ground can't get any shorter: { variant = piece, x =, y = }. It leaves them until its button
     -- goes down again, because then everything up to the other end goes.
     local spared = {}
 
-    -- Does it go on in these columns? What it has painted has to be on the map, and to be from this move of the mouse. When that's nothing
-    -- yet, the mouse has to be right beside its last place.
-    local function goesOn(one, plane, brush, x1, y, x2)
-        local isNear, isNow = false, false
-        for column = x1 - 1, one and one.plane == plane and one.kind == brush.ground and x2 + 1 or -huge do
-            local row = one.rows[column]
-            isNear = isNear or row and (brush.flat or abs(row - y + one.shift) <= pieces.near)
+    -- Does it go on in these columns? What it has painted has to be on the map.
+    local function goesOn(number, plane, brush, x1, y, x2)
+        local isNear, isSame = false, stroke and stroke.number == number and stroke.plane == plane and stroke.kind == brush.ground
+        for column = x1 - 1, isSame and x2 + 1 or -huge do
+            local row = stroke.rows[column]
+            isNear = isNear or row and (brush.flat or abs(row - y + stroke.shift) <= pieces.near)
         end
-        for k, tile in pairs(isNear and one.new or {}) do
+        for k, tile in pairs(isNear and stroke.new or {}) do
             local x, row = split(k)
             if wmGetTile(plane, x, row) ~= tile then return false end
-            isNow = isNow or wmGetTileBefore(plane, x, row) ~= tile
         end
-        return isNear and (isNow or next(one.new) == nil and max(abs(x1 - one.x), abs(y - one.y)) <= 1)
+        return isNear
+    end
+
+    -- The same as s.depthAt, also right above the floor and under an end of flat ground that goes up, such as the bow of a ship.
+    local function depthNear(s, x, y, isFlat)
+        local depth, kind = s.depthAt(x, y)
+        for up = 1, depth and 0 or HIGH do
+            local own, other = s.depthAt(x, y + up)
+            if own == 0 then return -up, other end
+        end
+        if depth or not isFlat then return depth, kind end
+        s.look(x, y - 2 * DEEP, x, y)
+        for _, chain in ipairs(s.chains) do
+            local column = columnsOf(chain)[x]
+            if column and column[7] and column[1] and column[1] < y and abs(y - column[7]) <= LINE then return y - column[7], column[2] end
+        end
     end
 
     -- When the mouse goes down on the side of ground, a stroke goes on with that one, so its floor is the floor and not the row of the
-    -- mouse. Returns how many rows are between them. `below` is for ground that nothing stands on, one paints its upper edge.
+    -- mouse. Returns how many rows are between them, nothing when that's too far to see it, because then the stroke begins where the mouse
+    -- leaves that ground, and whether any ground is there, other than clouds. `below` is for ground that nothing stands on, one paints its
+    -- upper edge.
     local function shiftAt(s, brush, x1, y, x2)
-        local kind, instead = brush.ground, level.instead or {}
-        for _, x in ipairs(brush.below and {} or { floor((x1 + x2) / 2), x1, x2 }) do
-            local depth, other = s.depthAt(x, y)
-            if depth and (other == kind or other == instead[kind] or instead[other] == kind) then return depth end
+        local kind, instead, middle = brush.ground, level.instead or {}, floor((x1 + x2) / 2)
+        for _, x in ipairs(brush.below and {} or { middle, x1, x2 }) do
+            local depth, other = depthNear(s, x, y, brush.flat)
+            if depth and (other == kind or other == instead[kind] or instead[other] == kind) then
+                return depth <= DEEP and depth or nil, true
+            end
         end
-        return brush.below or 0
+        local depth, other = s.depthAt(middle, y)
+        return brush.below or 0, depth ~= nil and (other ~= spans or kind == spans)
+    end
+
+    -- The floor of an area that is filled with ground: { [column] = row }. Where the upper edge of the area is in ground already or all of it
+    -- is right above its floor, that one goes on, otherwise it's this edge, except for flat ground. Returns nothing when there's ground
+    -- already in each column, and whether there's none in any of them.
+    local function levelsOf(s, brush, x1, y1, x2, y2)
+        local kind, instead, floors, levels, isNew, isInside = brush.ground, level.instead or {}, {}, {}, true, not brush.below
+        for x = x1 - ROUND, x2 + ROUND do
+            local depth, other = depthNear(s, x, y1, brush.flat)
+            if depth and depth < 0 and y1 - depth <= y2 then depth = nil end
+            local isSame = depth and not brush.below and (other == kind or other == instead[kind] or instead[other] == kind)
+            local isBeside = x < x1 or x > x2
+            floors[x], isInside = isSame and depth <= DEEP and y1 - depth or nil, isInside and (isBeside or isSame)
+            isNew = isNew and (isBeside or not depth or other == spans and kind ~= spans)
+        end
+        s.look(x1, y1, x2, y2)
+        for _, chain in ipairs(s.chains) do
+            for x = x1, x2 do
+                local column = columnsOf(chain)[x]
+                local row = column and column[2] ~= spans and column[1]
+                if row and row >= y1 and row <= y2 then
+                    isNew = false
+                    if brush.flat and column[2] == kind then floors[x] = floors[x] or column[7] or row end
+                end
+            end
+        end
+        -- How high ground goes on beyond its last column.
+        local function beyond(x, side)
+            local row = x >= x1 and x <= x2 and floors[x] or nil
+            for column = x, row and x + side * ROUND or x - side, side do row = min(row, floors[column] or huge) end
+            return row
+        end
+        for x = x1, x2 do
+            levels[x] = floors[x]
+            for far = 1, levels[x] and 0 or x2 - x1 do levels[x] = levels[x] or beyond(x - far, -1) or beyond(x + far, 1) end
+        end
+        return not isInside and levels or nil, isNew
+    end
+
+    -- Is the mouse still on the ground where its button went down, as far below its floor as there?
+    local function isStill(s, from, shift, brush, places)
+        local up = max(0, -shift)
+        local _, ground = s.find(from[1], from[2] + up)
+        for _, place in ipairs(ground and places or {}) do
+            local y = place[2] + up
+            for x = place[1], place[3] do if not s.depthAt(x, y) or select(2, s.find(x, y)) ~= ground then return false end end
+            if not brush.flat and s.depthAt(floor((place[1] + place[3]) / 2), y) ~= shift + up then return false end
+        end
+        return ground ~= nil and not brush.below
+    end
+
+    -- Ends of ground, or islands between clouds, that aren't where they were, although they are this far from these columns: a list of
+    -- columns.
+    local function farEnds(s, list, first, final, far)
+        local isThere, isFloor, result = {}, {}, {}
+        for _, chain in ipairs(list) do
+            isThere[chain] = true
+            for x, column in pairs(columnsOf(chain)) do if column[1] then isFloor[key(x, column[1])] = true end end
+        end
+        for _, chain in ipairs(s.chains) do
+            local columns, ends = columnsOf(chain), {}
+            for x = spans and not isThere[chain] and chain.x1 or huge, chain.x2 do
+                if columns[x] and columns[x][2] ~= spans then ends[#ends + 1] = { x, 1 } end
+            end
+            if not spans and not isThere[chain] then ends = { { chain.x1, 1 }, { chain.x2, -1 } } end
+            for _, one in ipairs(ends) do
+                local x, step = one[1], one[2]
+                while columns[x] and not columns[x][1] do x = x + step end -- the last column of an end may have no floor
+                local isFar = columns[x] and (x < first - far or x > final + far)
+                if isFar and not isFloor[key(x, columns[x][1])] then result[#result + 1] = x end
+            end
+        end
+        return result
     end
 
     -- Ground is painted anew each time the mouse moves: from what was there before, through all places where the mouse has been. So it
     -- doesn't matter what it looked like on the way, or that there was no room for it yet. `uses` = { { x1, y, x2 }, ... } are the new
-    -- places, the mouse is at the last one.
+    -- places, the mouse is at the last one. An area { x1, y, x2, y2 } is filled at once, what is ground in it already stays.
     local function paintGround(plane, brush, uses)
-        local all, kind, places = pieces.open(plane), brush.ground, {}
+        local all, kind, places, bottom, levels = pieces.open(plane), brush.ground, {}, uses[1][4], {}
         for _, use in ipairs(uses) do
             local x1, y, x2 = use[1], use[2], use[3]
             while x1 <= x2 and not isAllowed(all, x1, y) do x1 = x1 + 1 end
@@ -97,11 +198,30 @@ return function(level)
             x1, x2 = max(0, x1), min(all.map.width - 1, x2)
             if x1 <= x2 then places[#places + 1] = { x1, y, x2 } end
         end
-        if #places == 0 then return end
-        local function isMore(one) return goesOn(one, plane, brush, places[1][1], places[1][2], places[1][3]) end
-        local last = wmGetTileBefore and (isMore(stroke) and stroke or isMore(strokeBefore) and strokeBefore)
-            or { rows = {}, old = {}, new = {}, shift = shiftAt(all, brush, places[1][1], places[1][2], places[1][3]) }
-        local shift, row = last.shift, last.row or places[1][2] - last.shift
+        local number, last = numberOf(), nil
+        while places[1] and not last do
+            local x1, y, x2 = places[1][1], places[1][2], places[1][3]
+            last = not bottom and goesOn(number, plane, brush, x1, y, x2) and stroke
+            if not last then
+                local shift, isOnGround = shiftAt(all, brush, x1, y, x2)
+                if bottom then
+                    levels, isOnGround = levelsOf(all, brush, x1, y, x2, bottom)
+                    shift, isOnGround = levels and (brush.below or 0), not isOnGround
+                end
+                local from = { floor((x1 + x2) / 2), y }
+                last = shift and { rows = {}, old = {}, new = {}, shift = shift, from = from, isNew = not isOnGround, isStill = not bottom }
+                if not last then table.remove(places, 1) end
+            end
+        end
+        if not last then return end
+        local from, shift, row = last.from, last.shift, last.row or places[1][2] - last.shift
+        local isNew, isOnIt = last.isNew, last.isStill and isStill(all, from, shift, brush, places)
+        local function strokeWith(rows, old, new)
+            return {
+                number = number, plane = plane, kind = kind, from = from, isNew = isNew, rows = rows, row = row, shift = shift, old = old,
+                new = new, isStill = isOnIt,
+            }
+        end
         for _, place in ipairs(places) do place[2] = brush.flat and row or place[2] - shift end
 
         -- What is far behind stays as it is.
@@ -113,46 +233,92 @@ return function(level)
         end
 
         -- Paints from the map without `old`, through `rows` and the columns where the mouse is.
-        local x1, y, x2, mouse = places[#places][1], places[#places][2], places[#places][3], uses[#uses]
+        local x1, y, x2 = places[#places][1], places[#places][2], places[#places][3]
         local function try(old, rows)
-            local s, first, final = pieces.open(plane), x1, x2
-            for k, tile in pairs(old) do
-                local x, row = split(k)
-                s.map.set(x, row, tile)
-            end
-            local new = { plane = plane, kind = kind, rows = {}, row = row, shift = shift, x = mouse[1], y = mouse[2], old = {}, new = {} }
+            local new, first, final = strokeWith({}, {}, {}), x1, x2
             for column, row in pairs(rows) do new.rows[column], first, final = row, min(first, column), max(final, column) end
-            for column = x1, x2 do new.rows[column] = y end
+            for column = x1, x2 do new.rows[column] = levels[column] or y end
             -- Where it may not paint between them, it's not one stroke.
             for column = first, final do if not new.rows[column] then return false end end
-            local isPart = next(rows) == nil and next(last.rows) ~= nil
-            -- Only things right where it was painted can go. Where others would, the ground stays as it is.
-            local fixed, isMore, isDone = nil, true, false
-            local function mayGo(thing)
-                if thing.x <= final + NEXT and thing.x + #thing.variant.on > first - NEXT then return true end
+            -- The floor of ground changes only when the button went down on ground. Otherwise it can only get longer, also when the
+            -- mouse has already been elsewhere, because it would push other ground away bit by bit.
+            local isKept = isNew or next(rows) == nil and next(last.rows) ~= nil
+            -- Was the mouse there, or is it in the area?
+            local function isHit(column, row)
+                if bottom then return column >= x1 and column <= x2 and row >= y + shift and row <= bottom end
+                return new.rows[column] == row - shift
+            end
+            -- Changes the ground. Things can go when the mouse was on them, or when they were on ground that is changed, right where it
+            -- was painted. Where others would go, the ground stays as it is. With a limit, which is how bad the ground can be, the second
+            -- kind stays too. Returns the scene with the new ground, how bad it is, how much the things are worth that have gone, and the
+            -- columns that had to stay, with those of these things. `fixed` are such columns that are known already.
+            local found, begun -- what was found at first, when ends of ground are too far away, and the same when it goes on from there
+            local function change(far, limit, fixed)
+                local s, isFirst, isMore, isDone, cost, worth = begun and begun.s, not fixed, true, false, 0, 0
+                if not s then
+                    s = pieces.open(plane)
+                    for k, tile in pairs(old) do
+                        local x, row = split(k)
+                        s.map.set(x, row, tile)
+                    end
+                end
                 fixed = fixed or {}
-                for x = thing.x, thing.x + #thing.variant.on - 1 do isMore, fixed[x] = isMore or not fixed[x], true end
+                local function keep(x) isMore, fixed[x] = isMore or not fixed[x], true end
+                local gone = {}
+                while isMore and not isDone do
+                    isMore, worth = false, 0
+                    local list, price, _ = begun and begun.list, begun and begun.price, nil
+                    if not list then
+                        list, _, price = pieces.paint(s, kind, first, final, new.rows, {
+                            from = x1, to = x2, ends = brush.isEnd, isKept = isKept, isNew = isNew, isJoined = not isNew, canStay = true,
+                            fixed = next(fixed) and fixed, limit = limit,
+                        })
+                    end
+                    begun = nil
+                    local isThere = {}
+                    for _, chain in ipairs(list or {}) do isThere[chain] = true end
+                    local function mayGo(thing)
+                        local isOnChanged = thing.chain ~= nil and not isThere[thing.chain]
+                        for _, cell in ipairs((isKept or not isOnChanged) and thing.variant.cells or {}) do
+                            if isHit(thing.x + cell[1], thing.y + cell[2]) then return true end
+                        end
+                        if not isKept and isOnChanged and thing.x <= final + NEXT and thing.x + #thing.variant.on > first - NEXT then
+                            worth = worth + WORTH * #thing.variant.cells
+                            gone[#gone + 1] = thing
+                            if not limit then return true end
+                        end
+                        for x = thing.x, thing.x + #thing.variant.on - 1 do keep(x) end
+                    end
+                    local ends = list and farEnds(s, list, first, final, far) or {}
+                    if #ends > 0 then found = found or isFirst and { s = s, list = list, price = price } or {} end
+                    for _, x in ipairs(ends) do keep(x) end
+                    isDone, cost, isFirst = list and #ends == 0 and commit(s, list, s.things, false, mayGo), price, false
+                end
+                for _, thing in ipairs(gone) do for x = thing.x, thing.x + #thing.variant.on - 1 do fixed[x] = true end end
+                return isDone and s, cost, worth, fixed
             end
-            while isMore and not isDone do
-                isMore = false
-                local list = pieces.paint(s, kind, first, final, new.rows, {
-                    from = x1, to = x2, ends = brush.isEnd, isKept = isPart, canStay = true, fixed = fixed,
-                })
-                isDone = list and commit(s, list, s.things, false, mayGo)
+            local far = FAR
+            local s, cost, worth, fixed = change(far)
+            if not s and found then
+                far, begun = FARTHER, found
+                s, cost, worth, fixed = change(far)
             end
-            if not isDone then return false end
+            s = s and worth > 0 and change(far, cost + worth, fixed) or s
+            if not s then return false end
             for k in pairs(s.map.touched) do
                 local x, row = split(k)
                 local before, now = old[k] or s.map.original(x, row), s.map.get(x, row)
                 if before ~= now then new.old[k], new.new[k] = before, now end
             end
             s.map.place()
-            stroke, strokeBefore = new, last
+            stroke = new
             return true
         end
 
         local isOnlyNew = next(rows) == nil and #places == 1
         for _, place in ipairs(places) do for column = place[1], place[3] do rows[column] = place[2] end end
+        local function stay() stroke = strokeWith(rows, last.old, last.new) end
+        if isOnIt then return stay() end
         if not isOnlyNew and try(isLong and {} or last.old, rows) then return end
         if #places > 1 then
             -- There's no room for all of it at once, but maybe for a part.
@@ -160,9 +326,7 @@ return function(level)
             for i, use in ipairs(uses) do table.insert(halves[2 * i > #uses and 2 or 1], use) end
             for _, half in ipairs(halves) do paintGround(plane, brush, half) end
         elseif not try({}, {}) then
-            stroke, strokeBefore = {
-                plane = plane, kind = kind, rows = rows, row = row, shift = shift, x = mouse[1], y = mouse[2], old = last.old, new = last.new,
-            }, last
+            stay()
         end
     end
 
@@ -762,7 +926,7 @@ return function(level)
             end
             if isMixed then return end
         end
-        return ground and (ground.first ~= "rest" or ground.last ~= "rest") and ground or nil
+        return ground or nil
     end
 
     -- Its place: { x1, y1, x2, y2 }.
@@ -790,6 +954,17 @@ return function(level)
         end
         return box
     end
+    -- The same for everything that moves with ground.
+    local function boxOfAll(s, object)
+        local box, group = boxOf(s, object), not object.variant and not object.chain and pieces.groupOf(s, object) or { unknown = {} }
+        for _, list in ipairs { group, group.unknown } do
+            for _, one in ipairs(list) do
+                local other = boxOf(s, one)
+                box = { min(box[1], other[1]), min(box[2], other[2]), max(box[3], other[3]), max(box[4], other[4]) }
+            end
+        end
+        return box, group
+    end
 
     -- A thing that isn't in the tiles of the level can't be moved away from the edge of the map, because nobody knows what is behind it,
     -- nor from other ground that it touches.
@@ -815,7 +990,8 @@ return function(level)
     -- What the editor has to know about a thing or ground: its place, sides that can be dragged, ways in which all of it can be moved,
     -- its name, that it isn't only an edge, and one of its tiles.
     local function describe(s, object)
-        local variant, box, sides, moves, name, x, y = object.variant, boxOf(s, object), "", "", "", nil, nil
+        local variant, sides, moves, name, x, y = object.variant, "", "", "", nil, nil
+        local box, group = boxOfAll(s, object)
         local kinds = {}
         for _, column in pairs(variant and {} or columnsOf(object)) do kinds[column[2]] = (kinds[column[2]] or 0) + 1 end
         local most = 0
@@ -834,13 +1010,14 @@ return function(level)
             moves = not object.isBelow and (canX and "x" or "") .. (canY and "y" or "") or ""
             for _, cell in ipairs(variant.cells) do try(object.x + cell[1], object.y + cell[2]) end
         else
-            sides = (object.first == "end" and "l" or "") .. (object.last == "end" and "r" or "")
+            local own = boxOf(s, object)
+            sides = (object.first == "end" and own[1] == box[1] and "l" or "") .. (object.last == "end" and own[3] == box[3] and "r" or "")
             -- Nobody knows what is behind the left and the right edge of the map, so ground that goes on there can only move up and down.
-            -- Nor away from something that stands on it and on other ground too.
-            local isWhole = object.first ~= "rest" and object.last ~= "rest" and not object.isClosed
-            if not object.chain then isWhole = isWhole and s.standingOn(object) ~= nil and not s.isLinked(object) end
-            local isFree = object.first == "end" or isHidden(s, object, true)
-            isFree = isFree and (object.last == "end" or isHidden(s, object, false))
+            local isWhole, isFree = true, true
+            for _, one in ipairs(object.chain and { object } or group) do
+                isWhole = isWhole and not one.isClosed
+                isFree = isFree and (one.first ~= "edge" or isHidden(s, one, true)) and (one.last ~= "edge" or isHidden(s, one, false))
+            end
             moves = isWhole and (isFree and "xy" or not object.chain and "y") or ""
             for _, part in ipairs(object) do
                 for _, cell in ipairs(part[1].cells) do try(part[2] + cell[1], part[3] + cell[2]) end
@@ -919,29 +1096,36 @@ return function(level)
     end
 
     local function moveGround(s, chain, dx, dy)
-        local talls, map = pieces.talls, s.map
-        local left, right = isHidden(s, chain, true), isHidden(s, chain, false)
-        if dx ~= 0 and (chain.first ~= "end" and not left or chain.last ~= "end" and not right) then return end
-        local new = { from = { [chain] = true }, shift = { dx, dy }, isNew = true, first = chain.first, last = chain.last }
-        for i, part in ipairs(chain) do new[i] = { part[1], part[2] + dx, part[3] + dy } end
-        -- What was hidden there comes on the map: clouds, or something that nobody knows.
-        local isShown = (left or right or 0) * dy < 0
-        if isShown and not (spans and pieces.goOn(map, new, left, right)) then return end
-        -- At the upper and the lower edge of the map enough of it has to stay to be recognized.
-        for x, column in pairs(columnsOf(new)) do
-            local row = x >= 0 and x < map.width and column[1]
-            if row and (row < 0 and dy < 0 or row > map.height - pieces.least and dy > 0) then return end
+        local talls, map, group, all, isShown = pieces.talls, s.map, pieces.groupOf(s, chain), {}, false
+        group.new = {} -- [ground] = what it becomes
+        for i, one in ipairs(group) do
+            local left, right = isHidden(s, one, true), isHidden(s, one, false)
+            if dx ~= 0 and (one.first == "edge" and not left or one.last == "edge" and not right) then return end
+            local new = { from = { [one] = true }, shift = { dx, dy }, isNew = true, first = one.first, last = one.last, group = group }
+            for j, part in ipairs(one) do new[j] = { part[1], part[2] + dx, part[3] + dy } end
+            all[i], group.new[one] = new, new
+            -- What was hidden there comes on the map: clouds, or something that nobody knows.
+            local isOut = (left or right or 0) * dy < 0
+            if isOut and not (spans and pieces.goOn(map, new, left, right)) then return end
+            isShown = isShown or isOut
+            -- At the upper and the lower edge of the map enough of it has to stay to be recognized.
+            for x, column in pairs(columnsOf(new)) do
+                local row = x >= 0 and x < map.width and column[1]
+                if row and (row < 0 and dy < 0 or row > map.height - pieces.least and dy > 0) then return end
+            end
+            local box = boxOf(s, one)
+            s.look(isOut and 0 or box[1] + dx - 1, box[2] + dy - 1, isOut and map.width - 1 or box[3] + dx + 1, box[4] + dy + 1)
+            lookFor(s, one)
         end
-        local box = boxOf(s, chain)
-        s.look(isShown and 0 or box[1] + dx - 1, box[2] + dy - 1, isShown and map.width - 1 or box[3] + dx + 1, box[4] + dy + 1)
-        lookFor(s, chain)
-        local list, things = pieces.replace(s, { chain }, { new }), { known = #s.things }
+        for _, one in ipairs(group.unknown) do if isStuck(s, one, dx, dy) then return end end
+        local list, things = pieces.replace(s, group, all), { known = #s.things }
         -- Everything on it goes with it. Tall things keep their upper end, if it's at other ground, and those from below reach for it.
         for i, thing in ipairs(s.things) do
-            local variant, isOn = thing.variant, thing.chain == chain
-            local isUnder = not isOn and talls.ceiling(s.chains, thing) == chain
+            local variant, new = thing.variant, group.new[thing.chain]
+            local isOn, isUnder = new ~= nil, not new and group.new[talls.ceiling(s.chains, thing) or thing.chain] ~= nil
             things[i] = thing
-            if isOn and (thing.links or isStuck(s, thing, dx, dy)) then return end
+            for _, link in ipairs(thing.links or {}) do if (group.new[link[1]] ~= nil) ~= isOn then return end end
+            if isOn and not thing.links and isStuck(s, thing, dx, dy) then return end
             if isOn and not pieces.isInside(map, variant, thing.x + dx, thing.y + dy, thing) then return end
             if isOn then
                 things[i] = {
@@ -960,6 +1144,7 @@ return function(level)
             end
         end
         if not commit(s, list, things, true) then return end
+        local new = group.new[chain]
         new = new.mended and new.mended.mended or new.mended or new
         for _, one in ipairs(isShown and islandsOf(new) or {}) do if one.x1 == chain.x1 + dx then return one end end
         return new
@@ -1059,13 +1244,19 @@ return function(level)
     -- Finds on the changed map what should be there now.
     local function findAgain(s, object)
         local parts = object.variant and { { object.variant, object.x, object.y } } or object
+        local x1, x2 = huge, -huge -- two halves of ground that moved together can look like one there
+        for _, one in pairs(object.group and object.group.new or {}) do
+            columnsOf(one)
+            x1, x2 = min(x1, one.x1), max(x2, one.x2)
+        end
         for _, part in ipairs(parts) do
             for _, cell in ipairs(part[1].cells) do
                 local found = findWhole(s, part[2] + cell[1], part[3] + cell[2])
                 if found and object.variant then
                     if found.variant and pieces.talls.isAlike(s.map, found, object) then return found end
                 elseif found and not found.variant and columnsOf(found) and columnsOf(object) then
-                    if found.x1 == object.x1 and found.x2 == object.x2 then return found end
+                    local isBoth = found.x1 == x1 and found.x2 == x2
+                    if isBoth or found.x1 == object.x1 and found.x2 == object.x2 then return found end
                 end
             end
         end
@@ -1099,10 +1290,12 @@ return function(level)
             s.map.place()
             return
         end
+        local box, group = boxOfAll(s, object)
         if not x1 then
-            local gone, hit = object.variant and { [object] = true } or {}, object.variant and {} or { { object, -huge, huge } }
+            local gone, hit = object.variant and { [object] = true } or {}, {}
             if object.chain and not object.variant then hit = { { object.chain, object.x1, object.x2 } } end
-            local unknown, places = not object.variant and not object.chain and s.standingOn(object) or {}, {}
+            for _, one in ipairs(group) do hit[#hit + 1] = { one, -huge, huge } end
+            local unknown, places = group.unknown, {}
             if take(s, gone, hit) then
                 clearLoose(s.map, unknown)
                 for _, loose in ipairs(unknown) do for _, place in ipairs(placesOf(loose)) do places[#places + 1] = place end end
@@ -1112,7 +1305,7 @@ return function(level)
             return
         end
         x1, y1, x2, y2 = whole(x1), whole(y1), whole(x2), whole(y2)
-        local box, new = boxOf(s, object), nil
+        local new
         local dx, dy = x1 - box[1], y1 - box[2]
         local isMoved = dx == x2 - box[3] and dy == y2 - box[4]
         if isMoved and dx == 0 and dy == 0 then return describe(s, object) end
@@ -1122,7 +1315,8 @@ return function(level)
         elseif not object.variant and object.chain then
             new = stretchIsland(s, object, x1, x2)
         elseif not object.variant then
-            new = stretchGround(s, object, x1, x2)
+            local own = boxOf(s, object)
+            new = stretchGround(s, object, x1 == box[1] and own[1] or x1, x2 == box[3] and own[3] or x2)
         elseif object.variant.tall and object.variant.stands then
             local variant = object.variant
             local places = addHeights({}, s.chains, object.chain, variant.tall, variant.stands, object.x, object.y, y1, 0)
@@ -1160,7 +1354,7 @@ return function(level)
                 erase(plane, x, y, x2, y2, isArea, brush)
             elseif brush.ground then
                 -- When the mouse goes on at once, it's enough to paint there.
-                waiting[#waiting + 1] = { x, y, x2 }
+                waiting[#waiting + 1] = { x, y, x2, isArea and y2 or nil }
                 if not wmGetUsesLeft or wmGetUsesLeft() == 0 then
                     local uses = waiting
                     waiting = {}

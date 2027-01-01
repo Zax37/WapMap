@@ -177,7 +177,8 @@ public:
     // True if the map has changed.
     bool RemoveStructure(WWD::Plane *plane, const cBrushStructure &structure);
 
-    // From now on wmGetTileBefore() remembers what was on the map.
+    // From now on wmGetTileBefore() remembers what was on the map, and wmGetStroke() returns another number. Each preview has its own
+    // number too, so a script doesn't go on with what was only shown.
     static void StartStroke();
 
     void SetOwner(cTileImageSet *n) { m_hOwner = n; };

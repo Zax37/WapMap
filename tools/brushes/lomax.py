@@ -229,6 +229,9 @@ class World:
         """Ground given by its columns, see drawn()."""
         floors, height = [], 2 * level + 2  # height is in halves of a tile
         for i, step in enumerate(walk.split()):
+            if step[0] in "<>":  # a row higher or lower than the column before
+                height += 2 if step[0] == ">" else -2
+                step = step[1:]
             kind = 0 if step == "." else 192 if step == "=" else int(step)
             change = {0: 0, 16: 1, 32: 1, 48: 2}[kind & 48] * (-1 if kind & 8 else 1)
             row = min(height, height + change) // 2 if change else height // 2 - 1
@@ -311,8 +314,9 @@ class World:
     def thing(self, name, tiles, **more):
         """Something that stands on the ground, by its tiles. These don't count when pieces that come later are made. `top` is a tile
         that has to be there, when some of the others are in other things too. `common` takes the shape that most of them have and not
-        the biggest one, which can be two of them side by side. `odd` is how many neighbours that it doesn't have in the maps it can
-        have on average, where these were looked at and nobody sees them."""
+        the biggest one, which can be two of them side by side. `without` are tiles that are beside it only where it's a part of something
+        bigger. `odd` is how many neighbours that it doesn't have in the maps it can have on average, where these were looked at and
+        nobody sees them."""
         self.things.append(dict(name=name, tiles=set(numbers(tiles)), **more))
         self.owned |= self.things[-1]["tiles"]
 
@@ -711,13 +715,14 @@ class World:
         # All places of one of its tiles are tried: the one that the maps have most often, because it's the least likely to be hidden.
         x0, y0, anchor = min(shape, key=lambda cell: (
             cell[2] != thing.get("top"), sum(tile == cell[2] for _, _, tile in shape), -len(self.places[cell[2]]), cell))
-        found = defaultdict(list)
+        found, without = defaultdict(list), set(numbers(thing.get("without", "")))
         thing["count"] = 0
         for room, x, y in self.places[anchor]:
             cells = [(x - x0 + dx, y - y0 + dy, tile) for dx, dy, tile in shape]
             there = [cell for cell in cells if self.at(room, *cell[:2]) is not None]
             good = [cell for cell in there if self.at(room, *cell[:2]) == cell[2]]
-            if len(good) < 0.8 * len(there) or len(there) < len(cells):
+            around = [(cx + dx, cy + dy) for cx, cy, _ in cells for dx in (-1, 0, 1) for dy in (-1, 0, 1)] if without else []
+            if len(good) < 0.8 * len(there) or len(there) < len(cells) or any(self.at(room, *place) in without for place in around):
                 continue
             thing["count"] += 1
             for line in self.lines:
@@ -1109,6 +1114,7 @@ def village(world):
 
 def ed(world):
     world.thing("horns", "61 81 82 99 100 109-112 116-119 122-132")
+    world.thing("horn", "109 110 116 117 122 123 126 130", without="111 118 124 127 131")
     world.thing("right horn", "62 83 101 113 114 120 121")
     world.thing("left horn", "157-162")
     world.instead("35-39 27 53-55 19-21 4 4 6 7", "143-146 141 142 149-151 137-139 148 133 134 135")
@@ -1828,7 +1834,7 @@ def west(world):
     world.thing("small cactus", "63 64 147 78 79 157", odd=1)
     world.thing("cactus between rocks", "667 668 671 672")
     world.thing("skull", "148 149 158 159 248")
-    world.thing("shelter", "676 677 680 681 686-688 692-694 700-704 713-716", odd=0.6)
+    world.thing("shelter", "676 677 680 681 686-688 692-694 700-704 713-716", odd=0.7)
     world.thing("tent", "669 670 673-675 678 679 683-685 689-691 695-699 705-711 720-726")
     world.thing("totem", "717 718 727-742 746-749 752-754 757-760 764 765 773-776", odd=0.4)
     world.instead("119 124 231 106 119 242 114 126 295 126", "163 173 413 405 236 321 381 382 1179 1179")
@@ -1871,7 +1877,7 @@ def west(world):
                     if tip and i >= 4:
                         tip[i - 4] = tile
                 made.append({top - len(above) + y: tile for y, tile in enumerate(above + tiles) if tile != EMPTY})
-                soft.append(top + 4 if tip else 1000)
+                soft.append(top + 4 if tip or more.get("again") else 1000)
                 tips.append(tip or None)
             own = ("deep-" if kind == "d" else "") + name
             same = [name] if len(made) == 1 else ["%s/%d" % (name, i + 1) for i in range(len(made))]
@@ -1900,6 +1906,17 @@ def west(world):
                                 ("70 83 102 114 295 313 316 243 243 243 243 243 243 243 / 295 297 300", 0, ""),
                                 ("71 84 95 107 185 194 317 320 326 243 243 243 243 243 / 185 194 249 254 260 132", 0, "")], "= = = =", "d",
          like="right/1 right/2 left/1 left/2")
+    # The same where the second one is a row lower or higher. That's only in three places of the maps, so brushes don't make it.
+    rock("beside-down", "d6", "d2", [("76 89 100 112 190 301 314 318 243 243 243 243 243 243 243", 0, ""),
+                                     ("77 90 101 989 991 992 995 1002 243 243 243 243 243 243 243", 0, ""),
+                                     ("70 83 102 114 295 313 316 243 243 243 243 243 243 243", 1, ""),
+                                     ("71 84 95 107 185 194 317 320 326 243 243 243 243 243", 1, "")],
+         "= = >= =", "d", like="right/1 right/2 left/1 left/2", rise=1, again=1, cost=0, kept=True)
+    rock("beside-up", "d6", "d2", [("76 89 100 112 190 301 314 318 243 243 243 243 243 243", 0, ""),
+                                   ("77 90 101 113 294 302 315 319 243 243 243 243 243 243", 0, ""),
+                                   ("70 83 102 114 295 439 462 426 553 603 644 243 243 243 243", -1, ""),
+                                   ("71 84 95 107 185 194 249 254 260 604 645 243 243 243 243", -1, "")],
+         "= = <= =", "d", like="right/1 right/2 left/1 left/2", rise=-1, again=1, cost=0, kept=True)
     # Roots up and down, each in two halves.
     rock("right-up", "*6", "up", [(6, 0, "139 150 160"), (7, 0, "140 151 161 168 174"), ("141 152 162", 0, ""), ("127 142 153", -1, "")],
          "= = 216 232", rise=-1)

@@ -57,7 +57,8 @@ local MOST = 4096 -- pieces and variants of things
 local WIDE = 64 -- columns of a piece
 local EARTH, DEEP = 4, 13 -- rows of earth that tell what ground it is, and which one of those that look the same above
 local LEAST = 3 -- rows of ground that have to be on the map, so that it can be recognized
-local SURE, ENOUGH = 0.69, 0.59 -- how much of something has to be on the map, and of ground beside what is already known
+local SURE = 0.69 -- how much of something has to be on the map
+local ENOUGH = { usual = 0.59, kept = 0.8 } -- and of ground beside what is already known, more of a piece with `kept`
 local ODD = 12 -- how much has to be there beside a column that looks otherwise, so that it's still the same ground
 local FEW = 5 -- so many places at the edge of the map tell what other ground is there
 local SHOWN = 5 -- columns and rows of ground in the picture of a brush
@@ -79,7 +80,9 @@ local BESIDE = { -- beside what was painted
     least = 0, most = 400, -- the same for the other end of ground that a brush goes on with
     mixed = 20, -- for a column of another kind that doesn't look the same
 }
-local MOST_CHANGES, MORE_CHANGES = 300, 50 -- how bad it can be, for the first column that was painted and for each more
+-- How bad it can be: for the first column that was painted, for each more, and how many times as much for an island between others that
+-- have to stay, because the clouds under it can only rise as far as there's room for them.
+local CHANGES = { most = 300, more = 50, kept = 4 }
 local OTHER_END = 60 -- and for an end that isn't one of those that a brush wants
 local MOST_ASIDE = 8 -- how many columns more of ground can stay, so that it keeps an end that can't be made again
 local SPLIT = 120 -- and for ground of its own in the place of a part of other ground, when the level doesn't tell
@@ -604,8 +607,9 @@ return function(level)
             local k = key(x, y) * MOST + piece.index
             if scores[k] == nil then
                 local good, count, fits = match(piece, x, y)
+                local least = count * (piece.kept and ENOUGH.kept or ENOUGH.usual)
                 scores[k] = count == 0 and EDGE
-                    or good >= count * ENOUGH and good > 0 and good - 1.5 * (count - good) + (depthOf(piece, x, y) + fits) / 1000
+                    or good >= least and good > 0 and good - 1.5 * (count - good) + (depthOf(piece, x, y) + fits) / 1000
             end
             return scores[k] or nil
         end
@@ -726,6 +730,16 @@ return function(level)
                 if pictureOf(map.get(x, y)) == cell.picture then tops[key(x, y)] = thing end
             end
         end
+        -- Is a thing only a part of another kind of thing that is there, such as one of two horns?
+        local function isWithin(one, other)
+            if one.variant.name == other.variant.name or one.good >= other.good then return false end
+            local tiles = tilesOf(other.variant)
+            for _, cell in ipairs(one.variant.cells) do
+                local tile = tiles[key(cell[1] + one.x - other.x, cell[2] + one.y - other.y)]
+                if not tile or pictureOf(tile) ~= cell.picture then return false end
+            end
+            return true
+        end
         -- The best thing with the tile in a place, when most of it is there. The second value tells whether it's exactly like that.
         local function thingWith(chain, columns, x, y)
             local tile, found, most, isWhole = map.get(x, y), nil, nil, false
@@ -739,9 +753,9 @@ return function(level)
                         local under = columns[left + i - 1]
                         if not under or under[3] ~= name then share, isUsual = share - 0.1, false end
                     end
-                    if good >= count * SURE and (not most or share > most) then
-                        found, most = { variant = variant, x = left, y = base[1], chain = chain }, share
-                        isWhole = isUsual and good == count
+                    local thing = good >= count * SURE and { variant = variant, x = left, y = base[1], chain = chain, good = good }
+                    if thing and (not found or isWithin(found, thing) or share > most and not isWithin(thing, found)) then
+                        found, most, isWhole = thing, share, isUsual and good == count
                     end
                 end
             end
@@ -1074,6 +1088,8 @@ return function(level)
                     end
                 end
             end
+            local column = ground and columnsOf(ground)[x] -- the earth under it
+            if column and column[1] and y > column[1] then return y - (column[7] or column[1]), column[2] end
         end
         -- The ground that stops without an end right beside a place, as a list of { ground, its last column there }.
         function s.restAt(x, y)
@@ -1305,7 +1321,7 @@ return function(level)
             return variant and (variant.isStrange or not tilesOf(variant)[key(x - object.x, y - object.y)]) or false
         end
         -- The only ground that something unknown touches, false when there's none or more of them. When it's small, another one can be
-        -- beside it in a few places.
+        -- beside it in a few places. one.grounds are all that it touches then, without such ones.
         local function onlyGround(one)
             if one.ground ~= nil then return one.ground end
             local counts, sum, best, isSmall = {}, 0, nil, #one.variant.cells <= STRANGE.few
@@ -1322,7 +1338,12 @@ return function(level)
                 end
             end
             one.ground = best and counts[best] >= sum * (isSmall and STRANGE.mainly or 1) and best or false
+            one.grounds = one.ground and { [best] = true } or counts
             return one.ground
+        end
+        function s.groundsOf(one)
+            onlyGround(one)
+            return one.grounds
         end
         -- A few tiles that aren't known go with the ground that they touch: returns that ground and the tiles as in looseAt.
         function s.partAt(x, y)
@@ -1330,56 +1351,39 @@ return function(level)
             local ground = part and #part.variant.cells <= STRANGE.few and not part.variant.tall and onlyGround(part)
             if ground then return ground, part end
         end
-        -- Everything unknown that stands on ground goes with it too, like a pole with a rope: a list of them as in looseAt, or nil when
-        -- one of them also touches other ground.
-        function s.standingOn(ground)
-            local list, isIn = {}, {}
-            for x, column in pairs(columnsOf(ground)) do
-                local y = column[1]
-                while y and select(2, s.find(x, y)) == ground do y = y - 1 end
-                local one = y and y < column[1] and s.looseAt(x, y)
-                if one and not one.variant.tall and not isIn[one] then
-                    if onlyGround(one) ~= ground then return end
-                    isIn[one], list[#list + 1] = true, one
-                end
-            end
-            return list
+        -- Is a tile between two halves of ground that both move?
+        function s.isInside(k, new)
+            local halves = s.seams[k]
+            return not halves or new.group and new.group.new[halves[1]] and new.group.new[halves[2]] and true or false
         end
-        -- Does a thing stand on this ground and on other ground too? Then neither of them can be moved.
-        function s.isLinked(ground)
-            s.lookOn(ground)
-            for _, thing in ipairs(s.things) do
-                for _, link in ipairs(thing.links or {}) do
-                    if thing.chain == ground or link[1] == ground then return true end
-                end
+        -- Finds everything else that goes along with ground when it becomes `new` in another place: what isn't known and only touches this
+        -- ground, and unusual tiles of it where none of its pieces has one.
+        function s.findParts(ground, new)
+            if ground.parts then return end
+            local isIn, list = new.group and new.group.isPart or {}, {} -- isIn has parts and keys of places
+            ground.parts, ground.hasPart = {}, isIn
+            for k, owner in pairs(s.owners) do if (owner.chain or owner) == ground then list[#list + 1] = k end end
+            for _, one in ipairs(new.group and new.group.unknown or {}) do
+                if not isIn[one] then isIn[one], ground.parts[#ground.parts + 1] = true, one end
             end
-            return false
-        end
-        -- Where such parts of ground go when it becomes `new` in another place: adds { x, y, new x, new y, tile } to a list. `cells` is
-        -- what ground and things look like then, and `owners` who has these places. Returns false when there's no room for one of them, or
-        -- when one is cut off by the edge of the map and would show that.
-        function s.moveParts(ground, new, cells, owners, along)
-            local shift = new.shift
-            if not ground.parts then
-                local isIn, list = {}, {} -- isIn has parts and keys of places
-                ground.parts, ground.hasPart = {}, isIn
-                for k, owner in pairs(s.owners) do if (owner.chain or owner) == ground then list[#list + 1] = k end end
-                for _, one in ipairs(s.standingOn(ground) or {}) do isIn[one], ground.parts[#ground.parts + 1] = true, one end
-                for _, place in ipairs(list) do -- which gets longer
-                    local x, y = split(place)
-                    for _, side in ipairs(AROUND) do
-                        local i, j = x + side[1], y + side[2]
-                        local k, on, part = key(i, j), s.partAt(i, j)
-                        if on == ground and not isIn[part] then isIn[part], ground.parts[#ground.parts + 1] = true, part end
-                        -- An unusual tile of the ground where none of its pieces has one.
-                        if not isIn[k] and s.find(i, j) == ground and s.odd[k] and not s.drawn[k] and not s.seams[k] then
-                            isIn[k], list[#list + 1] = true, k
-                            ground.parts[#ground.parts + 1] = { variant = { cells = { { 0, 0, map.get(i, j) } } }, x = i, y = j }
-                        end
+            for _, place in ipairs(list) do -- which gets longer
+                local x, y = split(place)
+                for _, side in ipairs(AROUND) do
+                    local i, j = x + side[1], y + side[2]
+                    local k, on, part = key(i, j), s.partAt(i, j)
+                    if on == ground and not isIn[part] then isIn[part], ground.parts[#ground.parts + 1] = true, part end
+                    if not isIn[k] and s.find(i, j) == ground and s.odd[k] and not s.drawn[k] and s.isInside(k, new) then
+                        isIn[k], list[#list + 1] = true, k
+                        ground.parts[#ground.parts + 1] = { variant = { cells = { { 0, 0, map.get(i, j) } } }, x = i, y = j }
                     end
                 end
             end
-            local hasRoom = shift[3] or s.standingOn(ground) ~= nil
+        end
+        -- Where these parts go: adds { x, y, new x, new y, tile } to a list. `cells` is what ground and things look like then, and `owners`
+        -- who has these places. Returns false when there's no room for one of them, or when one is cut off by the edge of the map and would
+        -- show that.
+        function s.moveParts(ground, new, cells, owners, along)
+            local shift, hasRoom = new.shift, true
             for _, part in ipairs(ground.parts) do
                 local places, isMoved, isFree = {}, true, true
                 for i, cell in ipairs(part.variant.cells) do
@@ -1571,6 +1575,46 @@ return function(level)
         otherHalf(s, chain, -1)
         otherHalf(s, chain, 1)
     end
+    -- Everything that has to move together with ground: a list of ground, where something stands on both or where one stops without an end
+    -- and the other one goes on. `unknown` is what isn't known and stands on it or is where it stops, as in s.looseAt.
+    local function groupOf(s, ground)
+        local group, isIn = { ground, unknown = {}, isPart = {} }, { [ground] = true }
+        local function add(other)
+            if other and not isIn[other] then isIn[other], group[#group + 1] = true, other end
+        end
+        local function addUnknown(x, y)
+            local one = s.looseAt(x, y)
+            if not one or one.variant.tall or isIn[one] then return end
+            isIn[one], group.unknown[#group.unknown + 1] = true, one
+            for other in pairs(s.groundsOf(one)) do add(other) end
+        end
+        for _, chain in ipairs(group) do -- which gets longer
+            s.lookOn(chain)
+            for _, one in ipairs(endsOf(chain)) do
+                local side, part = one[1], one[2]
+                local isRest = (side < 0 and chain.first or side > 0 and chain.last) == "rest"
+                if isRest then add(otherHalf(s, chain, side)) end
+                for _, cell in ipairs(isRest and part[1].cells or {}) do
+                    local isLast = cell[1] == (side < 0 and 0 or part[1].width - 1)
+                    for row = -1, isLast and 1 or -2 do addUnknown(part[2] + cell[1] + side, part[3] + cell[2] + row) end
+                end
+            end
+            local columns = columnsOf(chain)
+            local function hasFloor(x) return columns[x] and columns[x][1] end
+            for x, column in pairs(columns) do
+                local y = column[1]
+                while y and select(2, s.find(x, y)) == chain do y = y - 1 end
+                -- What is instead of the floor stands there, but at an end it can be another island beside it.
+                if y and (y < column[1] or hasFloor(x - 2) and hasFloor(x + 2)) then addUnknown(x, min(y, column[1] - 1)) end
+            end
+            for _, thing in ipairs(s.things) do
+                for _, link in ipairs(thing.links or {}) do
+                    if thing.chain == chain then add(link[1]) elseif link[1] == chain then add(thing.chain) end
+                end
+            end
+        end
+        return group
+    end
     -- Is something unknown that ground went on with, also other ground, still where it goes on?
     local function hasRest(chain, list, side)
         if (side < 0 and chain.first or side > 0 and chain.last) ~= "rest" then return true end
@@ -1602,7 +1646,10 @@ return function(level)
                 local owner = owners[k]
                 local isGround = owner == thing.chain and #extra.on > 0 and extra.over[cell[1]]
                 local isSame = old == thing and (not was or was[k] == "extra" .. (sources[k] or ""))
-                hasRoom = hasRoom and (not owner or owner == thing or isGround or isSame)
+                -- Ground that it was in front of can have moved with it.
+                local shift = owner and owner.shift
+                local isAlong = shift and not shift[3] and shift[1] == thing.x - old.x and shift[2] == thing.y + rise - old.y
+                hasRoom = hasRoom and (not owner or owner == thing or isGround or isSame or isAlong)
             end
             isWhole = isWhole and hasRoom and (rise or thing.canBeCut) and true or false
             for _, cell in ipairs(rise and hasRoom and extra or {}) do
@@ -1829,8 +1876,11 @@ return function(level)
             return true
         end
         for _, extra in ipairs(s.extras) do
-            local owner, moved = true, true
-            for id in pairs(extra.parts) do owner, moved = owner and chainOf[id], moved and movedTo[id] end
+            local owner, moved, isBetween = true, true, false
+            for id in pairs(extra.parts) do
+                isBetween = isBetween or moved and moved ~= true and movedTo[id] and movedTo[id] ~= moved
+                owner, moved = owner and chainOf[id], moved and movedTo[id]
+            end
             local shift = not owner and moved and moved.shift or { 0, 0 }
             owner = owner or moved
             local isWhole = owner and true
@@ -1845,6 +1895,8 @@ return function(level)
                     isWhole = false
                 end
             end
+            -- Two halves of ground wouldn't fit together without it.
+            if isBetween and not isWhole then return end
             if isWhole then extras[#extras + 1] = { extra, owner, shift } end
             for id in pairs(extra.parts) do if isWhole then hasExtra[id] = true end end
             for id in pairs(not isWhole and extra.near or {}) do isPlain[id] = true end
@@ -1915,7 +1967,7 @@ return function(level)
                 -- The same goes for what has moved together with it, unless that wasn't on the map.
                 local was = owner and thing.was
                 if was and not isSame and map.get(x - thing.x + was.x, y - thing.y + was.y) ~= wmOUTOFBOUND then
-                    local range = owner == thing.chain and owner.shift
+                    local range = (owner == thing.chain or owner.group and owner.group == thing.chain.group) and owner.shift
                     isSame = owner.was or range and (not range[3] or x >= range[3] and x <= range[4])
                 end
                 if owner and not cell.isSoft and not isBase and not isSame
@@ -2145,7 +2197,7 @@ return function(level)
                     end
                     if new then
                         for old in pairs(chain.from or {}) do new.from[old] = true end
-                        new.shift = chain.shift
+                        new.shift, new.group = chain.shift, chain.group
                         take(new)
                         chain.mended, chains[i], chain = new, new, new
                     elseif not wasThere[id] then
@@ -2414,11 +2466,13 @@ return function(level)
             local isOther = from and from ~= k and old[k] and map.get(x, y) ~= map.get(x - shift[1], y - shift[2])
             if old[k] ~= tile or sources[k] ~= s.sources[k] or isOther then
                 local isSame = from and from ~= k and old[from] == tile and not s.plain[k]
-                local was = isSame and not s.seams[from] and groundAt(s.owners, from)
+                local was = isSame and s.isInside(from, ground) and groundAt(s.owners, from)
                 -- Something else can have been in front of it there, or the tile shows something unknown beside it too. What was missing
                 -- there still is, but not in another row of a tall thing.
                 local shown, here = was and s.find(x - shift[1], y - shift[2]), was and map.get(x - shift[1], y - shift[2])
-                if was and here ~= wmEMPTY and (not shown or (shown.variant and shown.chain or shown) ~= was) then was = nil end
+                shown = shown and shown.variant and shown.chain or shown
+                local isOwn = shown == was or shown and ground.group and ground.group.new[shown]
+                if was and here ~= wmEMPTY and not isOwn then was = nil end
                 if was and here == wmEMPTY and owners[k].variant ~= s.owners[from].variant then was = nil end
                 was = was and ground.from[was]
                 changes[k], cameFrom[k] = was and here or tile, was and from or nil
@@ -2426,6 +2480,9 @@ return function(level)
         end
         -- A few tiles that aren't known go along with ground that moves.
         local along = {}
+        for _, chain in ipairs(chains) do
+            for ground in pairs(chain.shift and chain.from or {}) do s.findParts(ground, chain) end
+        end
         for _, chain in ipairs(chains) do
             for ground in pairs(chain.shift and chain.from or {}) do
                 local hasRoom = s.moveParts(ground, chain, cells, owners, along)
@@ -2689,6 +2746,7 @@ return function(level)
     --     ends                 { [name of a piece] = true } of the ends that it should get, others are a lot worse
     --     isJoined             it can't be ground of its own beside what is there
     --     isKept               ground that is there has to stay where it is, it can only get longer
+    --     isNew                no ground was where the mouse went down
     --     canStay              nothing has to change when there's ground already
     --     isErasing            the rest of the ground should stay like it is, rather than reach these columns
     --     isRest               it's what is left of ground, so it can't be where there was none
@@ -2767,7 +2825,7 @@ return function(level)
             for x = max(0, first), want.isApart and -huge or min(map.width - 1, last) do
                 local column = was[x]
                 if column and column[1] and (bases or x < x1 or x > x2) then
-                    if isCareful then return huge, 1 end
+                    if isCareful or fixed and fixed[x] then return huge, 1 end
                     cost, count = cost + removing(x, column), count + ((column[5] or column[2] == spans) and 0 or 1)
                 end
             end
@@ -2852,6 +2910,7 @@ return function(level)
                 if want.isLevel and row and not isOld and row ~= want.row then return end
                 if row and not isOld and not isBearing(column, row, piece.tops[i]) then return end
                 local isAsBefore = isOld or was[column] and was[column][1] == row
+                if want.isKept and not isAsBefore and was[column] and was[column][1] and was[column][2] ~= spans then return end
                 if column < 0 or column >= map.width then
                     -- Nobody sees it.
                 elseif row and not isAsBefore and piece.kind ~= spans and (row < 0 or row > map.height - LEAST) then
@@ -3301,8 +3360,22 @@ return function(level)
             end
             return true
         end
+        -- When ground can only be added, its floor stays everywhere.
+        local function isKept(old, list)
+            local stays = {}
+            for _, chain in ipairs(want.isKept and list or {}) do
+                for x, column in pairs(columnsOf(chain)) do if column[1] then stays[key(x, column[1])] = true end end
+            end
+            for _, chain in ipairs(want.isKept and old or {}) do
+                for x, column in pairs(columnsOf(chain)) do
+                    if column[1] and column[2] ~= spans and not stays[key(x, column[1])] then return false end
+                end
+            end
+            return true
+        end
         local best, gone
-        local least = want.limit or want.isErasing and huge or MOST_CHANGES + MORE_CHANGES * (x2 - x1)
+        local least = want.limit or want.isErasing and huge or CHANGES.most + CHANGES.more * (x2 - x1)
+        if want.isNew and spans and not want.limit then least = least * CHANGES.kept end
         -- Is it there already?
         for i = 1, want.canStay and #s.chains or 0 do
             local columns, cost = columnsOf(s.chains[i]), 0
@@ -3326,7 +3399,9 @@ return function(level)
                 for _, chain in ipairs(want.chains) do isThere = isThere or chain == want.ground end
                 local found, cost
                 if isThere then found, cost = search(s, want) end
-                if found and hasRests(want.chains, { found }) then best, least, gone = found, cost + try / 2, want.chains end
+                if found and hasRests(want.chains, { found }) and isKept(want.chains, { found }) then
+                    best, least, gone = found, cost + try / 2, want.chains
+                end
             end
         end
         local new = { best or nil }
@@ -3337,9 +3412,11 @@ return function(level)
             for _, chain in ipairs(inside) do others[#others + 1] = chain end
             others[#others + 1] = left
             if right ~= left then others[#others + 1] = right end
-            want.left, want.right, want.chains, want.limit, want.isApart = nil, nil, others, least - split, true
+            want.left, want.right, want.chains, want.limit, want.isApart = nil, nil, want.isKept and {} or others, least - split, true
             local found, cost = search(s, want)
-            if found then
+            if found and want.isKept then
+                best, least, gone, new = found, cost + split, {}, { found }
+            elseif found then
                 local list = { found }
                 columnsOf(found)
                 cost = cost + split
@@ -3355,14 +3432,6 @@ return function(level)
                 end
                 if cost < least and hasRests(others, list) then best, least, gone, new = found, cost, others, list end
             end
-        end
-        -- When the mouse has already been elsewhere, ground can only be added. Otherwise it would push other ground away bit by bit.
-        local stays = {}
-        for _, chain in ipairs(want.isKept and new or {}) do
-            for x, column in pairs(columnsOf(chain)) do if column[1] then stays[key(x, column[1])] = true end end
-        end
-        for _, chain in ipairs(want.isKept and gone or {}) do
-            for x, column in pairs(columnsOf(chain)) do if column[1] and not stays[key(x, column[1])] then return end end
         end
         if gone then return replace(s, gone, new), best, least end
     end
@@ -3471,6 +3540,7 @@ return function(level)
     return {
         open = open, AROUND = AROUND, STRANGE = STRANGE, paint = paint, cut = cut, commit = commit, replace = replace,
         findVariant = findVariant, isLow = isLow, otherHalf = otherHalf, hasRest = hasRest, carry = carry, goOn = goOn,
+        groupOf = groupOf,
         behind = behind, countCuts = countCuts,
         isInside = isInside, show = show, columnsOf = columnsOf, found = found, things = things, tall = data.tall or {}, talls = talls,
         period = period, near = near, highest = HIGHEST, least = LEAST,
