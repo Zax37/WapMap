@@ -6,8 +6,10 @@
 #include <algorithm>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <random>
 #include <set>
+#include <tuple>
 
 extern "C" {
 #include <lua.h>
@@ -43,6 +45,8 @@ struct Script {
     Brushes::Brush *configured = nullptr; // whose settings are being added
     std::string error;
     int instructions = 0;
+    int stroke = 0, usesLeft = 0; // the number of the current stroke, and how many uses follow the current one
+    std::map<std::tuple<WWD::Plane *, int, int>, int> tilesBefore; // those that the stroke has changed
 
     Script(Brushes *owner, std::string directory) : L(luaL_newstate()), owner(owner), directory(std::move(directory)) {
         if (!L) throw std::bad_alloc();
@@ -138,13 +142,39 @@ struct Script {
         throw std::runtime_error("expected a setting");
     }
 
-    static int GetTile(Script &script, lua_State *L) {
-        auto *plane = script.GetPlane(1);
-        const int x = script.GetInteger(2), y = script.GetInteger(3);
-        // Brushes look for edges of a plane, also of one that repeats behind them.
+    // Brushes look for edges of a plane, also of one that repeats behind them.
+    static int GetId(WWD::Plane *plane, int x, int y) {
         const bool isInside = x >= 0 && y >= 0 && x < plane->GetPlaneWidth() && y < plane->GetPlaneHeight();
         auto *tile = isInside ? plane->GetTile(x, y) : nullptr;
-        lua_pushinteger(L, !tile ? outOfBounds : tile->IsInvisible() ? emptyTile : tile->IsFilled() ? filledTile : tile->GetID());
+        return !tile ? outOfBounds : tile->IsInvisible() ? emptyTile : tile->IsFilled() ? filledTile : tile->GetID();
+    }
+
+    static int GetTile(Script &script, lua_State *L) {
+        lua_pushinteger(L, GetId(script.GetPlane(1), script.GetInteger(2), script.GetInteger(3)));
+        return 1;
+    }
+
+    static int GetTileBefore(Script &script, lua_State *L) {
+        auto *plane = script.GetPlane(1);
+        const int x = script.GetInteger(2), y = script.GetInteger(3);
+        const auto found = script.tilesBefore.find({plane, x, y});
+        lua_pushinteger(L, found != script.tilesBefore.end() ? found->second : GetId(plane, x, y));
+        return 1;
+    }
+
+    static int GetStroke(Script &script, lua_State *L) {
+        lua_pushinteger(L, script.stroke);
+        return 1;
+    }
+
+    static int GetUsesLeft(Script &script, lua_State *L) {
+        lua_pushinteger(L, script.usesLeft);
+        return 1;
+    }
+
+    // Everywhere, not only on empty tiles or only on others.
+    static int GetPaintOn(Script &, lua_State *L) {
+        lua_pushinteger(L, 0);
         return 1;
     }
 
@@ -158,6 +188,7 @@ struct Script {
         const int x = script.GetInteger(2), y = script.GetInteger(3), id = script.GetInteger(4);
         if (x < 0 || y < 0 || x >= plane->GetPlaneWidth() || y >= plane->GetPlaneHeight()) return 0; // brushes paint over the edges
         auto *tile = plane->GetTile(x, y);
+        script.tilesBefore.try_emplace({plane, x, y}, GetId(plane, x, y));
         if (id == emptyTile) tile->SetInvisible();
         else if (id == filledTile) tile->SetFilled();
         else if (id >= 0 && id <= SHRT_MAX) tile->SetID(static_cast<short>(id));
@@ -324,6 +355,8 @@ struct Script {
     void Register() {
         const std::pair<const char *, lua_CFunction> functions[] = {
             {"wmGetTile", Call<GetTile>}, {"wmCanStandOn", Call<CanStandOn>}, {"wmPlaceTile", Call<PlaceTile>},
+            {"wmGetTileBefore", Call<GetTileBefore>}, {"wmGetStroke", Call<GetStroke>}, {"wmGetUsesLeft", Call<GetUsesLeft>},
+            {"wmGetPaintOn", Call<GetPaintOn>},
             {"wmRandInt", Call<GetRandom>}, {"wmLog", Call<Log>},
             {"wmAddSetting", Call<AddSetting>}, {"wmAddDropDownOption", Call<AddOption>}, {"wmGetSettingValue", Call<GetSettingValue>},
             {"wmGetLangCode", Call<GetLanguage>}, {"wmIsPlaneMain", Call<IsMain>}, {"wmCreateObject", Call<CreateObject>},
@@ -425,6 +458,7 @@ void Brushes::LoadLevel(const std::string &directory, const std::string &file) {
         brush.icon = script->GetNumber("icon", false, -1);
         brush.file = file;
         brush.script = script;
+        brush.hasTools = true;
         brush.placed = script->GetFunction("placed", false);
         const int settings = script->GetFunction("settings", false);
         lua_pop(L, 1);
@@ -451,6 +485,11 @@ void Brushes::LoadFile(const std::string &directory, const std::string &file) {
         script->GetNumber("levelID", true, -1) != document.GetLevel() || !GetPlane(brush)) return;
     brush.placed = script->GetFunction("cbBrushPlaced", true);
     if (brush.placed < 0) return;
+    lua_getglobal(script->L, "brushTools");
+    brush.hasTools = lua_toboolean(script->L, -1);
+    lua_pop(script->L, 1);
+    brush.stepX = std::max(1, script->GetNumber("brushStepX", true, 1));
+    brush.stepY = std::max(1, script->GetNumber("brushStepY", true, 1));
     const int settings = script->GetNumber("enableSettings", true, 0) ? script->GetFunction("cbInitSettings", true) : -1;
     brushes.push_back(std::move(brush));
     script->Configure(brushes.back(), settings);
@@ -501,15 +540,30 @@ void Brushes::Set(Brush &brush, const Json &values) {
     }
 }
 
-void Brushes::Apply(Brush &brush, const std::vector<std::pair<int, int>> &tiles) {
+void Brushes::Apply(Brush &brush, const std::vector<Use> &uses) {
     auto *plane = GetPlane(brush);
-    lua_State *L = brush.script->L;
-    for (const auto &[x, y] : tiles) {
+    auto &script = *brush.script;
+    lua_State *L = script.L;
+    const auto call = [&](const Use &use) {
         lua_rawgeti(L, LUA_REGISTRYINDEX, brush.placed);
         lua_pushlightuserdata(L, plane);
-        lua_pushinteger(L, x);
-        lua_pushinteger(L, y);
-        if (!brush.script->Run(3, 0)) throw ToolError("the brush failed: " + brush.script->error);
+        lua_pushinteger(L, use.x);
+        lua_pushinteger(L, use.y);
+        if (use.x2 >= 0) {
+            lua_pushinteger(L, use.x2);
+            lua_pushinteger(L, use.y2);
+        }
+        if (!script.Run(use.x2 >= 0 ? 5 : 3, 0)) throw ToolError("the brush failed: " + script.error);
+    };
+    script.tilesBefore.clear();
+    ++script.stroke;
+    script.usesLeft = static_cast<int>(uses.size());
+    for (const auto &use : uses) {
+        --script.usesLeft;
+        if (brush.hasTools) call(use);
+        else
+            for (int y = use.y; y <= std::max(use.y, use.y2); y += brush.stepY)
+                for (int x = use.x; x <= std::max(use.x, use.x2); x += brush.stepX) call({x, y});
     }
 }
 }

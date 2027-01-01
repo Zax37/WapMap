@@ -1,6 +1,7 @@
 #include "../editing_ww.h"
 #include "../../globals.h"
 #include "../../../shared/commonFunc.h"
+#include "../../../shared/tileLine.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -172,19 +173,9 @@ bool State::EditingWW::TileThink(bool pbConsumed) {
     return 0;
 }
 
-// Tiles from one to the other, side by side, without the first one.
+// Without the first tile.
 static void AddLine(std::vector<cBrushUse> &uses, int x, int y, int toX, int toY) {
-    const int dx = abs(toX - x), dy = abs(toY - y), stepX = toX > x ? 1 : -1, stepY = toY > y ? 1 : -1;
-    for (int doneX = 0, doneY = 0; doneX != dx || doneY != dy;) {
-        if (doneY == dy || doneX < dx && (2 * doneX + 1) * dy < (2 * doneY + 1) * dx) {
-            x += stepX;
-            ++doneX;
-        } else {
-            y += stepY;
-            ++doneY;
-        }
-        uses.push_back({x, y});
-    }
+    SHR::ForTilesOnLine(x, y, toX, toY, [&](int x, int y) { uses.push_back({x, y}); });
 }
 
 void State::EditingWW::BrushThink(int hx, int hy) {

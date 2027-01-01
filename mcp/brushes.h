@@ -33,6 +33,14 @@ namespace Mcp {
             friend class Brushes;
             Script *script = nullptr;
             int placed = -1; // a registry reference
+            bool hasTools = false; // it fills areas by itself
+            int stepX = 1, stepY = 1;
+        };
+
+        // Where a brush is used: at a place, or in a whole area when x2 and y2 are given.
+        struct Use {
+            int x, y;
+            int x2 = -1, y2 = -1;
         };
 
         const std::vector<Brush> &GetBrushes() const { return brushes; }
@@ -44,8 +52,8 @@ namespace Mcp {
         void Set(Brush &brush, const Json &values);
         Brush &Find(const std::string &name);
 
-        // The brush painted over the tiles in the given order.
-        void Apply(Brush &brush, const std::vector<std::pair<int, int>> &tiles);
+        // One stroke: the button of the mouse is held from the first use to the last one.
+        void Apply(Brush &brush, const std::vector<Use> &uses);
 
         WWD::Plane *GetPlane(const Brush &brush);
 

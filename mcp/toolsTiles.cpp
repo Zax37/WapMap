@@ -1,5 +1,6 @@
 #include "tools.h"
 #include "brushes.h"
+#include "../shared/tileLine.h"
 #include <algorithm>
 #include <climits>
 #include <set>
@@ -7,7 +8,7 @@
 namespace Mcp {
 namespace {
     constexpr int emptyTile = -1, filledTile = -2;
-    constexpr int readLimit = 20'000, writeLimit = 1'000'000; // tiles in one call
+    constexpr int readLimit = 20'000, writeLimit = 1'000'000, paintLimit = 100'000; // tiles in one call
 
     int GetId(WWD::Tile &tile) { return tile.IsInvisible() ? emptyTile : tile.IsFilled() ? filledTile : tile.GetID(); }
 
@@ -337,10 +338,10 @@ void AddTileTools(Server &server, Workspace &workspace) {
             return result;
         }});
 
-    server.Add({"apply_brush", "Paint with a brush", "Paints with a brush over tiles, one after another, as if the mouse was dragged over them. Look at the result with render_map, because some brushes need a place that suits them.", Tool::Edits,
+    server.Add({"apply_brush", "Paint with a brush", "Paints with a brush like the mouse in the editor: fills areas, or goes along a path with its button held. Look at the result with render_map, because some brushes need a place that suits them.", Tool::Edits,
         {{"map", MapParameter()}, {"brush", Parameter("string", "Its name or file from list_brushes")},
-         {"areas", ListParameter(AreaParameter("[column, row, columns, rows]"), "Rectangles to paint, row by row")},
-         {"path", ListParameter(ListParameter({{"type", "integer"}}, "[column, row]", {{"minItems", 2}, {"maxItems", 2}}), "Places to paint in this order")},
+         {"areas", ListParameter(AreaParameter("[column, row, columns, rows]"), "Rectangles to paint, one after another. An area of one tile is a click, for example to put a tree there")},
+         {"path", ListParameter(ListParameter({{"type", "integer"}}, "[column, row]", {{"minItems", 2}, {"maxItems", 2}}), "Places where the mouse goes, also over all tiles between them, for example along the top of hilly ground")},
          {"settings", Parameter("object", "Settings of the brush by their labels: true or false, a text, a number, or one of the options")}}, {"map", "brush"},
         [&workspace](const Json &arguments) -> ToolResult {
             auto &document = OpenMap(workspace, arguments);
@@ -348,22 +349,27 @@ void AddTileTools(Server &server, Workspace &workspace) {
             auto &brush = brushes.Find(arguments["brush"].get<std::string>());
             brushes.Set(brush, arguments.value("settings", Json::object()));
             auto &plane = *brushes.GetPlane(brush);
-            std::vector<std::pair<int, int>> tiles;
+            std::vector<std::vector<Brushes::Use>> strokes;
             for (const auto &rectangle : arguments.value("areas", Json::array())) {
-                const Area area = GetArea({{"areas", rectangle}}, "areas", plane, 100'000);
-                for (int y = 0; y < area.height; ++y)
-                    for (int x = 0; x < area.width; ++x) tiles.emplace_back(area.x + x, area.y + y);
+                const Area area = GetArea({{"areas", rectangle}}, "areas", plane, paintLimit);
+                if (area.width == 1 && area.height == 1) strokes.push_back({{area.x, area.y}});
+                else strokes.push_back({{area.x, area.y, area.x + area.width - 1, area.y + area.height - 1}});
             }
+            std::vector<Brushes::Use> path;
             for (const auto &place : arguments.value("path", Json::array())) {
-                tiles.emplace_back(place[0].get<int>(), place[1].get<int>());
-                if (!plane.GetTile(tiles.back().first, tiles.back().second)) throw ToolError("there is no tile " + place.dump() + " in the plane");
+                const int x = place[0].get<int>(), y = place[1].get<int>();
+                if (!plane.GetTile(x, y)) throw ToolError("there is no tile " + place.dump() + " in the plane");
+                if (path.empty()) path.push_back({x, y});
+                else SHR::ForTilesOnLine(path.back().x, path.back().y, x, y, [&](int x, int y) { path.push_back({x, y}); });
+                if (path.size() > paintLimit) throw ToolError("the path is too long, paint a part of it at a time");
             }
-            if (tiles.empty()) throw ToolError("give areas or a path to paint");
+            if (!path.empty()) strokes.push_back(std::move(path));
+            if (strokes.empty()) throw ToolError("give areas or a path to paint");
             return EditMap(workspace, document, "apply_brush", [&](Json &result) {
                 std::vector<int> before;
                 const int count = plane.GetPlaneWidth() * plane.GetPlaneHeight();
                 for (int i = 0; i < count; ++i) before.push_back(GetId(*plane.GetTile(i)));
-                brushes.Apply(brush, tiles);
+                for (const auto &stroke : strokes) brushes.Apply(brush, stroke);
                 int left = INT_MAX, top = INT_MAX, right = -1, bottom = -1, changed = 0;
                 for (int i = 0; i < count; ++i) {
                     if (GetId(*plane.GetTile(i)) == before[i]) continue;

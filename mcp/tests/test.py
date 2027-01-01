@@ -456,10 +456,19 @@ def brushes():
         map = island.as_posix()
         names = [brush["name"] for brush in c("list_brushes", map=map)["brushes"]]
         assert "Ground" in names and "Horns" in names, names
-        c("apply_brush", map=map, brush="Ground", areas=[[10, 15, 31, 1]])
+        # One island comes from an area as well as from a path, whose places can be far from each other. A click puts something on it.
+        for where in {"areas": [[10, 15, 31, 1]]}, {"path": [[10, 15], [40, 15]]}:
+            c("apply_brush", map=map, brush="Ground", **where)
+            rows = c("get_tiles", map=map)["rows"]
+            assert all(rows[y][x] != -1 for y in (15, 16) for x in range(10, 41)), (where, rows[13:18])
+            assert c("apply_brush", map=map, brush="Horns", areas=[[25, 14, 1, 1]])["changedTiles"] > 0
+            c("apply_brush", map=map, brush="Eraser", areas=[[0, 0, 60, 30]])
+            assert all(tile == -1 for row in c("get_tiles", map=map)["rows"] for tile in row)
+        # Ground goes down and up with the path.
+        c("apply_brush", map=map, brush="Ground", path=[[5, 10], [25, 18], [45, 10]])
         rows = c("get_tiles", map=map)["rows"]
-        assert all(any(rows[y][x] != -1 for y in range(12, 19)) for x in range(10, 41))
-        assert c("apply_brush", map=map, brush="Horns", path=[[25, 14]])["changedTiles"] > 0
+        tops = [min((y for y in range(30) if rows[y][x] != -1), default=99) for x in range(5, 46)]
+        assert max(tops) < 99 and tops[20] >= min(tops[0], tops[40]) + 5, tops
 
 
 for test in (protocol, files, tiles, objects, links, pictures, brushes):
