@@ -411,7 +411,7 @@ void State::EditingWW::DrawNativeChrome() {
         }
     }
     const WapMapImGui::MenuStyle menuStyle;
-    if(ImGui::BeginPopup("###WapMapContext")) {
+    if(WapMapImGui::BeginMenuPopup("###WapMapContext")) {
         if(!hParser || n.contextDocument!=hParser || !_isOnTop()) {
             ImGui::CloseCurrentPopup();
         } else {
