@@ -79,6 +79,8 @@ namespace SHR {
             delete mListBox;
         }
 
+        delete mListModel;
+
         setInternalFocusHandler(NULL);
     }
 
@@ -142,7 +144,7 @@ namespace SHR {
         fnt->SetColor(SETA(0xe1e1e1, (isEnabled() ? 0xFF : 0x77) * getAlpha() / 255.f));
         fnt->Render(x + 5 - mXScroll, ceil(y + h / 2) - 1, HGETEXT_LEFT | HGETEXT_MIDDLE, mText.c_str(), true);
 
-        if (bTextFocused && mSelectionPosition != -1 && mSelectionPosition != mCaretPosition) {
+        if (mSelectionPosition != -1 && mSelectionPosition != mCaretPosition) {
             int starti, endi;
             if (mCaretPosition < mSelectionPosition) {
                 starti = mCaretPosition;
@@ -151,14 +153,17 @@ namespace SHR {
                 starti = mSelectionPosition;
                 endi = mCaretPosition;
             }
-            int startX = x + GV->fntMyriad16->GetStringWidth(mText.substr(0, starti).c_str(), false, true) - mXScroll + 5,
-                endX = x + GV->fntMyriad16->GetStringWidth(mText.substr(0, endi).c_str(), false, true) - mXScroll + 5;
+            int startX = x + GV->fntMyriad16->GetStringWidth(mText.substr(0, starti).c_str(), false, true) + 5,
+                endX = x + GV->fntMyriad16->GetStringWidth(mText.substr(0, endi).c_str(), false, true) + 5;
             SHR::SetQuad(&q, 0x553393e6, startX, y + 4, endX, y + getFont()->getHeight() + 1);
             hge->Gfx_RenderQuad(&q);
             hge->Gfx_RenderLine(startX, y + 4, startX, y + getFont()->getHeight() + 1, 0xFF3393e6);
             hge->Gfx_RenderLine(endX, y + 4, endX, y + getFont()->getHeight() + 1, 0xFF3393e6);
-        } else if (bTextFocused && mCaretPosition != -1) {
-            drawCaret(graphics, GV->fntMyriad16->GetStringWidth(mText.substr(0, mCaretPosition).c_str(), false, true) - mXScroll);
+        } else if ((isFocused() || mScrollArea->isFocused()) && mCaretPosition >= 0 && mCaretPosition <= mText.length()) {
+            // draw caret
+            int x = GV->fntMyriad16->GetStringWidth(mText.substr(0, mCaretPosition).c_str(), false, true);
+            graphics->setColor(0x3393e6);
+            graphics->drawLine(x + 2, 2, x + 2, GV->fntMyriad16->GetHeight() - 2);
         }
         graphics->popClipArea();
     }
@@ -187,31 +192,39 @@ namespace SHR {
         bool bSelection = mSelectionPosition != -1 && mSelectionPosition != mCaretPosition;
         Key key = keyEvent.getKey();
 
-        if (keyEvent.isConsumed() || key.getValue() == Key::TAB) {
+        if (key.getValue() == Key::TAB) {
             return;
-        }
-
-        if (key.getValue() == Key::ESCAPE) {
+        } else if (key.getValue() == Key::ESCAPE) {
             if (mDroppedDown) {
                 foldUp();
-            } else {
-                return;
+                keyEvent.consume();
             }
+            return;
+        } else if (key.getValue() == Key::ENTER) {
+            if (mCaretPosition != -1) {
+                setActionEventId("ENTER");
+                distributeActionEvent();
+            }
+            if (mDroppedDown) {
+                foldUp();
+            }
+            keyEvent.consume();
+            return;
         } else if (key.getValue() == Key::UP) {
+            mCaretPosition = mText.size();
+            mSelectionPosition = -1;
             if (mDroppedDown) {
                 return;
             }
         } else if (key.getValue() == Key::DOWN) {
+            mCaretPosition = mText.size();
+            mSelectionPosition = -1;
             if (mDroppedDown) {
                 return;
             }
-
-            mCaretPosition = -1;
-            mSelectionPosition = -1;
             dropDown();
         } else if (key.getValue() == Key::LEFT) {
-            if (mDroppedDown) {
-            } else if (mCaretPosition == -1) {
+            if (mCaretPosition == -1) {
                 mCaretPosition = 0;
             } else if (keyEvent.isShiftPressed()) {
                 if (mSelectionPosition > 0)
@@ -226,8 +239,7 @@ namespace SHR {
                 }
             } else mSelectionPosition = -1;
         } else if (key.getValue() == Key::RIGHT) {
-            if (mDroppedDown) {
-            } else if (mCaretPosition == -1) {
+            if (mCaretPosition == -1) {
                 mCaretPosition = mText.length();
             } else if (keyEvent.isShiftPressed()) {
                 if (mSelectionPosition < mText.length() && mSelectionPosition != -1)
@@ -262,22 +274,7 @@ namespace SHR {
             }
             setActionEventId("");
             distributeActionEvent();
-        } else if (key.getValue() == Key::ENTER) {
-            if (mDroppedDown) {
-                return;
-            }
-
-            if (mCaretPosition == -1) {
-                dropDown();
-            } else {
-                setActionEventId("ENTER");
-                distributeActionEvent();
-            }
         } else if (key.getValue() == Key::HOME) {
-            if (mDroppedDown) {
-                return;
-            }
-
             if (keyEvent.isShiftPressed()) {
                 mSelectionPosition = 0;
             } else {
@@ -285,10 +282,6 @@ namespace SHR {
                 mSelectionPosition = -1;
             }
         } else if (key.getValue() == Key::END) {
-            if (mDroppedDown) {
-                return;
-            }
-
             if (keyEvent.isShiftPressed()) {
                 mSelectionPosition = mText.size();
             } else {
@@ -299,6 +292,8 @@ namespace SHR {
             if (key.getValue() == 'v') { // paste
                 if (bSelection) deleteSelection();
                 int pastepos = mCaretPosition;
+                if (pastepos < 0)
+                    pastepos = 0;
                 char *cb = SHR::GetClipboard();
                 if (cb != NULL) {
                     char *nlfix = new char[strlen(cb) + 1];
@@ -312,30 +307,43 @@ namespace SHR {
                             nlfix[i - offset] = cb[i];
                     }
                     mText.insert(pastepos, nlfix);
-                    mCaretPosition += strlen(nlfix);
+                    mCaretPosition = pastepos + strlen(nlfix);
                     delete[] nlfix;
                     delete[] cb;
                     setActionEventId("");
                     distributeActionEvent();
                 }
             } else if (key.getValue() == 'c' && bSelection) { // copy
-                int start = (mSelectionPosition < mCaretPosition ? mSelectionPosition : mCaretPosition),
-                        end = (mSelectionPosition < mCaretPosition ? mCaretPosition : mSelectionPosition);
-                SHR::SetClipboard(mText.substr(start, end - start).c_str());
+                int copypos = mCaretPosition;
+                if (copypos < 0) copypos = 0;
+                if (mSelectionPosition != -1 && mSelectionPosition <= mText.length() && mSelectionPosition != copypos) {
+                    int start = (mSelectionPosition < copypos ? mSelectionPosition : copypos),
+                            end = (mSelectionPosition < copypos ? copypos : mSelectionPosition);
+                    SHR::SetClipboard(mText.substr(start, end - start).c_str());
+                }
             } else if (key.getValue() == 'x' && bSelection) { // cut
-                int start = (mSelectionPosition < mCaretPosition ? mSelectionPosition : mCaretPosition),
-                        end = (mSelectionPosition < mCaretPosition ? mCaretPosition : mSelectionPosition);
-                SHR::SetClipboard(mText.substr(start, end - start).c_str());
-                deleteSelection();
-                setActionEventId("");
-                distributeActionEvent();
+                int cutpos = mCaretPosition;
+                if (cutpos < 0) cutpos = 0;
+                if (mSelectionPosition != -1 && mSelectionPosition <= mText.length() && mSelectionPosition != cutpos) {
+                    int start = (mSelectionPosition < cutpos ? mSelectionPosition : cutpos),
+                            end = (mSelectionPosition < cutpos ? cutpos : mSelectionPosition);
+                    SHR::SetClipboard(mText.substr(start, end - start).c_str());
+                    deleteSelection();
+                    setActionEventId("");
+                    distributeActionEvent();
+                }
             } else if (key.getValue() == 'a') { // select all
                 mCaretPosition = 0;
                 mSelectionPosition = mText.length();
             }
         } else if (mCaretPosition == -1 && key.getValue() == Key::SPACE) {
             dropDown();
-        } else if (mCaretPosition != -1 && key.isCharacter() || key.isNumber()) {
+        } else if (key.isCharacter() || key.isNumber()) {
+            if (mCaretPosition < 0) {
+                mCaretPosition = mText.length();
+                bSelection = 1;
+                mSelectionPosition = 0;
+            }
             if (bSelection) {
                 int caretpos = (mSelectionPosition < mCaretPosition ? mSelectionPosition : mCaretPosition);
                 deleteSelection();
@@ -347,6 +355,12 @@ namespace SHR {
             distributeActionEvent();
         }
 
+        bool changed = mListModel->setFilter(mText);
+        if (changed) {
+            mListBox->adjustSize();
+            dropDown();
+            adjustHeight();
+        }
         fixScroll();
         keyEvent.consume();
     }
@@ -449,7 +463,9 @@ namespace SHR {
     }
 
     void TextDropDown::setListModel(ListModel *listModel) {
-        mListBox->setListModel(listModel);
+        mListModel = new SHR::FilteredListModel(listModel);
+        mListBox->setListModel(mListModel);
+        mListBox->setWrappingEnabled(1);
 
         if (mListBox->getSelected() < 0) {
             mListBox->setSelected(0);
@@ -497,6 +513,7 @@ namespace SHR {
         // Resize the ListBox to exactly fit the ScrollArea.
         mListBox->setWidth(mScrollArea->getChildrenArea().width);
         mScrollArea->setPosition(0, 0);
+        mScrollArea->setVerticalScrollAmount(0);
     }
 
     void TextDropDown::dropDown() {
@@ -687,6 +704,12 @@ namespace SHR {
         mText = text;
         if (bGenerateActionEvent)
             distributeActionEvent();
+
+        bool changed = mListModel->setFilter(mText);
+        if (changed) {
+            mListBox->adjustSize();
+            adjustHeight();
+        }
     }
 
     const std::string &TextDropDown::getText() const {
@@ -727,7 +750,9 @@ namespace SHR {
 
     void TextDropDown::deleteSelection() {
         int min = (mCaretPosition < mSelectionPosition ? mCaretPosition : mSelectionPosition);
+        if (min < 0) min = 0;
         int max = (mCaretPosition < mSelectionPosition ? mSelectionPosition : mCaretPosition);
+        if (max > mText.size()) max = mText.size();
         mText.erase(min, max - min);
         if (mCaretPosition == max)
             mCaretPosition -= max - min;

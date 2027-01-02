@@ -86,6 +86,7 @@ add_executable(WapMap
 	${PROJECT_SOURCE_DIR}/shared/ZipLib/detail/ZipLocalFileHeader.cpp
 	${PROJECT_SOURCE_DIR}/shared/ZipLib/ZipArchive.cpp
 	${PROJECT_SOURCE_DIR}/shared/ZipLib/ZipArchiveEntry.cpp
+	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/cFilteredListModel.cpp
 	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/cTooltip.cpp
 	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wButton.cpp
 	${PROJECT_SOURCE_DIR}/shared/gcnwidgets/wCheckbox.cpp

@@ -14,6 +14,7 @@
 #include "../../shared/gcnWidgets/wTabbedArea.h"
 #include "../../shared/gcnWidgets/wRadioBut.h"
 #include "../../shared/gcnWidgets/wTextDropDown.h"
+#include "../../shared/gcnWidgets/cFilteredListModel.h"
 #include "../../shared/cWWD.h"
 #include "../wViewport.h"
 #include "../cSoundPlayer.h"
@@ -80,7 +81,7 @@ namespace State {
 
     class ObjProp;
 
-    class cObjectProp : public gcn::ListModel, public gcn::KeyListener, public gcn::FocusListener {
+    class cObjectProp : public gcn::KeyListener, public gcn::FocusListener {
     protected:
         bool bKill;
         bool bCanceled;
@@ -106,7 +107,7 @@ namespace State {
         SHR::RadBut *rbLogicStandard, *rbLogicCustom;
         cRectPropGUI *guirectMinMax, *guirectMove, *guirectHit, *guirectAttack, *guirectClip, *guirectUser[2];
         SHR::DropDown *ddAdvType;
-        gcn::GenericListModel *lmAdvType;
+        gcn::GenericListModel *lmAdvType, *lmLogics, *lmCustomLogics;
         cObjPropVP *vpCB;
         WIDG::Viewport *vpAdv, *vpisPick;
         State::EditingWW *hState;
@@ -151,10 +152,6 @@ namespace State {
         void Save();
 
         void Dismiss();
-
-        std::string getElementAt(int i) override;
-
-        int getNumberOfElements() override;
 
         void keyPressed(KeyEvent& keyEvent) override;
         void focusLost(const FocusEvent& event) override;

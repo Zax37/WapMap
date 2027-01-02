@@ -6,7 +6,6 @@
 #include "../cObjectUserData.h"
 #include "../../shared/gcnWidgets/wTab.h"
 #include "../databanks/logics.h"
-#include <math.h>
 
 #include "editing_ww.h"
 #include "../../shared/commonFunc.h"
@@ -23,8 +22,8 @@ namespace State {
         if (actionEvent.getSource() == m_hOwn->butSave) {
             bool logicFound = false;
             if (m_hOwn->rbLogicStandard->isSelected()) {
-                for (size_t i = 0; i < m_hOwn->getNumberOfElements(); i++)
-                    if (m_hOwn->getElementAt(i).compare(m_hOwn->tddadvLogic->getText()) == 0) {
+                for (const auto &logic : GV->vstrClawLogics)
+                    if (logic.compare(m_hOwn->tddadvLogic->getText()) == 0) {
                         logicFound = true;
                         break;
                     }
@@ -35,7 +34,7 @@ namespace State {
                 }
             } else {
                 for (size_t i = 0; i < GV->editState->hCustomLogics->getNumberOfElements(); i++)
-                    if (GV->editState->hCustomLogics->getElementAt(i) == m_hOwn->tddadvCustomLogic->getText()) {
+                    if (GV->editState->hCustomLogics->getElementAt(i).compare(m_hOwn->tddadvCustomLogic->getText()) == 0) {
                         logicFound = true;
                         break;
                     }
@@ -750,14 +749,30 @@ namespace State {
         labadvLogic->adjustSize();
         window->add(labadvLogic, xOffset, yOffset + 1);
 
-        tddadvLogic = new SHR::TextDropDown(obj->GetLogic(), this);
+        lmLogics = new gcn::GenericListModel();
+        for (const auto &logic : GV->vstrClawLogics)
+            lmLogics->addElement(logic);
+
+        tddadvLogic = new SHR::TextDropDown(obj->GetLogic(), lmLogics);
         tddadvLogic->setDimension(gcn::Rectangle(0, 0, 230, 20));
         tddadvLogic->SetGfx(&GV->gcnParts);
         tddadvLogic->addActionListener(hAL);
         window->add(tddadvLogic, xOffset + 85, yOffset);
         tddadvLogic->setVisible(rbLogicStandard->isSelected());
 
-        tddadvCustomLogic = new SHR::TextDropDown(isCustomLogic ? obj->GetName() : "", GV->editState->hCustomLogics);
+        lmCustomLogics = new gcn::GenericListModel();
+        auto *custLogics = GV->editState->hCustomLogics;
+        auto *globalScript = custLogics->GetGlobalScript();
+        if (globalScript != NULL) {
+            auto name = globalScript->GetName();
+            for (int i = 0; i < custLogics->getNumberOfElements(); i++) {
+                if (custLogics->getElementAt(i) != name)
+                    lmCustomLogics->addElement(custLogics->getElementAt(i));
+            }
+        }
+
+
+        tddadvCustomLogic = new SHR::TextDropDown(isCustomLogic ? obj->GetName() : "", lmCustomLogics);
         tddadvCustomLogic->setDimension(gcn::Rectangle(0, 0, 230, 20));
         tddadvCustomLogic->SetGfx(&GV->gcnParts);
         tddadvCustomLogic->addActionListener(hAL);
@@ -1470,6 +1485,8 @@ namespace State {
         }
         delete ddAdvType;
         delete lmAdvType;
+        delete lmLogics;
+        delete lmCustomLogics;
         for (int i = 0; i < 8; i++) {
             delete labadvUserValue[i];
             delete tfadvUserValue[i];
@@ -1673,15 +1690,6 @@ void State::ObjProp::GainFocus(const ReturnCode& code, bool bFlipped) {
 void State::ObjProp::OnResize() {
     conMain->setDimension(
             gcn::Rectangle(0, 0, hge->System_GetState(HGE_SCREENWIDTH), hge->System_GetState(HGE_SCREENHEIGHT)));
-}
-
-std::string State::cObjectProp::getElementAt(int i) {
-    if (i < 0 || i >= GV->vstrClawLogics.size()) return "";
-    return GV->vstrClawLogics[i];
-}
-
-int State::cObjectProp::getNumberOfElements() {
-    return GV->vstrClawLogics.size();
 }
 
 void State::cObjectProp::Dismiss() {

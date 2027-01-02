@@ -309,6 +309,9 @@
     <ClCompile Include="..\shared\cWWD.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\shared\gcnwidgets\cFilteredListModel.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\shared\gcnwidgets\cTooltip.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -876,6 +879,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\shared\SimpleIni.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shared\gcnwidgets\cFilteredListModel.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\shared\gcnwidgets\cTooltip.h">
